@@ -1,0 +1,148 @@
+/* PROTOTYPE (Throwaway — Ticket #10, Sub-shape A on real qalart-app.html)
+   Three structurally different responsive shell variants (?variant=A|B|C)
+   applied directly onto the REAL Qalart v2 UI across 320px / 390px / 768px / 1100px. */
+
+/* Studio viewport switcher controls */
+.proto-vp-card{background:#FFFFFF;border:1px solid #EDE7DA;border-radius:13px;padding:8px 9px;display:flex;flex-direction:column;gap:6px;}
+.proto-vp-title{font-family:var(--font-display);font-weight:800;font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);display:flex;align-items:center;justify-content:space-between;}
+.proto-vp-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px;}
+.proto-vp-btn{height:28px;border-radius:8px;background:var(--well,#F2EDE1);color:var(--muted);font-family:var(--font-display);font-weight:800;font-size:11px;border:1px solid transparent;transition:all .15s ease;}
+.proto-vp-btn.on{background:var(--forest,#236B43);color:#FFFFFF;}
+.proto-vp-row{display:flex;gap:4px;}
+.proto-vp-row .proto-vp-btn{flex:1;}
+
+/* Live frame sizing controlled by viewport buttons */
+.studio-stage{padding:18px 20px 84px;align-items:center;justify-content:center;overflow:auto;}
+.phone-frame{transition:width .28s cubic-bezier(0.34,1.56,0.64,1),height .24s ease,border-radius .24s ease;}
+.phone-frame.vp-320{width:342px;height:min(700px,calc(100vh - 96px));border-radius:42px;}
+.phone-frame.vp-390{width:412px;height:min(836px,calc(100vh - 96px));border-radius:48px;}
+.phone-frame.vp-768{width:790px;height:min(860px,calc(100vh - 96px));border-radius:34px;}
+.phone-frame.vp-1100{width:min(1122px,calc(100vw - 340px));height:min(760px,calc(100vh - 96px));border-radius:30px;}
+.phone-frame.vp-768 .phone-island,.phone-frame.vp-1100 .phone-island{display:none;}
+.phone-frame.vp-768 .phone-screen,.phone-frame.vp-1100 .phone-screen{border-radius:22px;}
+.phone-frame.vp-320 .phone-screen{border-radius:32px;}
+
+/* Unclamp inner app widths inside tablet viewports (keeps 100% original phone craft on 320/390) */
+.phone-screen.is-tablet .app,
+.phone-screen.is-tablet .app-shell,
+.phone-screen.is-tablet .phone-shell{max-width:none;}
+
+/* Small Phone (320px) anti-overflow polish */
+.phone-frame.vp-320 .screen,.phone-frame.vp-320 .page{padding:0 11px 24px;}
+.phone-frame.vp-320 .top-bar{padding:10px 11px 6px;gap:6px;}
+.phone-frame.vp-320 .btn{padding:0 10px;font-size:12px;}
+.phone-frame.vp-320 .tk-code{font-size:23px;}
+.phone-frame.vp-320 .grid-2{gap:8px;}
+.phone-frame.vp-320 .p-card{padding:8px;}
+.phone-frame.vp-320 .p-illu{height:82px;}
+
+/* Tablet multi-column grids for REAL Store / Guest Menu / Hub tiles */
+.phone-screen.vp-768 .grid-2{grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;}
+.phone-screen.vp-1100 .grid-2{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;}
+.phone-screen.is-tablet .hs-tiles{grid-template-columns:repeat(4,minmax(0,1fr));}
+.phone-screen.is-tablet .screen{padding:0 22px 28px;}
+.phone-screen.is-tablet .top-bar,.phone-screen.is-tablet .sub-top{padding-inline:22px;}
+
+/* Tablet Split-Pane Host (real Operator Home + real Ticket Order side-by-side on 1100px) */
+.proto-split-wrap{display:grid;grid-template-columns:minmax(0,46%) minmax(0,54%);gap:18px;padding:0 22px 28px;align-items:start;}
+.proto-split-wrap > .proto-pane-left > .screen,
+.proto-split-wrap > .proto-pane-right > .screen{padding:0;}
+.proto-pane-right{background:var(--card);border-radius:22px;box-shadow:var(--shadow);padding:14px 16px 16px;position:sticky;top:64px;max-height:calc(100% - 12px);overflow-y:auto;scrollbar-width:none;}
+.proto-pane-right::-webkit-scrollbar{display:none;}
+.proto-pane-right .sub-top{display:none;}
+.proto-pane-right #screen-ticket-order .op-tray-dock{position:sticky;bottom:0;margin:12px -16px -16px;padding:10px 16px 14px;}
+.proto-pane-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--line);}
+.proto-pane-title{font-family:var(--font-display);font-weight:800;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;}
+
+/* ================================================================
+   VARIANT A — Adaptive Side Navigation Rail + Centered Tablet Sheets
+   ================================================================ */
+.phone-screen.is-tablet.proto-var-A{padding-inline-start:82px;}
+.phone-screen.is-tablet.proto-var-A.has-nav .phone-scroll{padding-bottom:24px;}
+.phone-screen.is-tablet.proto-var-A #phoneBottomNav{
+  position:absolute;top:38px;bottom:0;inset-inline-start:0;width:82px;z-index:500;
+}
+.phone-screen.is-tablet.proto-var-A .bottom-nav{
+  position:static;width:100%;height:100%;max-width:none;border-radius:0;
+  border-inline-end:1px solid var(--line);box-shadow:none;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+  gap:8px;padding:16px 6px;
+}
+.phone-screen.is-tablet.proto-var-A .bn-center{order:-1;margin-bottom:8px;}
+.phone-screen.is-tablet.proto-var-A .fab-wrap{transform:none;}
+.phone-screen.is-tablet.proto-var-A .bn-fab{transform:none;box-shadow:0 6px 16px rgba(35,107,67,0.22);}
+.phone-screen.is-tablet.proto-var-A .bn-item{width:66px;height:56px;border-radius:15px;}
+.phone-screen.is-tablet.proto-var-A .bn-item.on{background:var(--mint);color:var(--forest-deep);}
+.phone-screen.is-tablet.proto-var-A > .q-scrim:not(.full){align-items:center;padding:24px;}
+.phone-screen.is-tablet.proto-var-A > .q-scrim:not(.full) .q-sheet{
+  max-width:460px;border-radius:26px;padding-bottom:20px;box-shadow:0 18px 48px rgba(27,36,30,0.20);
+}
+.phone-screen.is-tablet.proto-var-A .sheet-grip{display:none;}
+
+/* ================================================================
+   VARIANT B — Permanent Docked Side Drawer (No Bottom Bar) + Side Sheet
+   ================================================================ */
+.phone-screen.vp-1100.proto-var-B{padding-inline-start:248px;}
+.phone-screen.vp-1100.proto-var-B.has-nav .phone-scroll{padding-bottom:24px;}
+.phone-screen.vp-1100.proto-var-B #phoneBottomNav{display:none !important;}
+.phone-screen.vp-1100.proto-var-B .top-bar > .icon-btn[aria-label="Menu"]{display:none;}
+.proto-docked-rail{display:none;}
+.phone-screen.vp-1100.proto-var-B .proto-docked-rail{
+  display:flex;flex-direction:column;position:absolute;top:38px;bottom:0;inset-inline-start:0;width:248px;
+  background:var(--card);border-inline-end:1px solid var(--line);z-index:480;overflow-y:auto;scrollbar-width:none;
+}
+.proto-docked-rail::-webkit-scrollbar{display:none;}
+.proto-dr-head{padding:16px 16px 12px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.proto-dr-brand{display:flex;align-items:center;gap:10px;}
+.proto-dr-sec{padding:10px 10px 6px;display:flex;flex-direction:column;gap:3px;}
+.proto-dr-lbl{font-family:var(--font-display);font-weight:800;font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);padding:4px 10px 3px;}
+.proto-dr-btn{display:flex;align-items:center;gap:11px;width:100%;padding:9px 11px;border-radius:12px;font-family:var(--font-display);font-weight:700;font-size:13px;color:var(--ink);text-align:start;transition:background .15s ease;}
+.proto-dr-btn:hover{background:var(--well);}
+.proto-dr-btn.on{background:var(--mint);color:var(--forest-deep);font-weight:800;}
+.phone-screen.vp-768.proto-var-B{padding-inline-start:0;}
+.phone-screen.vp-768.proto-var-B .bottom-nav{left:50%;right:auto;bottom:12px;transform:translateX(-50%);width:420px;border-radius:24px;box-shadow:0 10px 28px rgba(27,36,30,0.12);}
+/* Side Sheet on Tablet for Variant B */
+.phone-screen.is-tablet.proto-var-B > .q-scrim:not(.full){align-items:stretch;justify-content:flex-end;padding:0;}
+.phone-screen.is-tablet.proto-var-B > .q-scrim:not(.full) .q-sheet{
+  width:420px;max-width:92%;height:100%;max-height:100%;border-radius:24px 0 0 24px;
+  transform:translateX(28px);padding-top:16px;
+}
+html[dir="rtl"] .phone-screen.is-tablet.proto-var-B > .q-scrim:not(.full) .q-sheet{border-radius:0 24px 24px 0;}
+.phone-screen.is-tablet.proto-var-B > .q-scrim.open:not(.full) .q-sheet{transform:translateX(0);}
+.phone-screen.is-tablet.proto-var-B .sheet-grip{display:none;}
+
+/* ================================================================
+   VARIANT C — Consistent Floating Pill Bottom Dock + Arc FAB + Split POS
+   ================================================================ */
+.phone-screen.is-tablet.proto-var-C .bottom-nav{
+  left:50%;right:auto;bottom:14px;transform:translateX(-50%);
+  width:440px;max-width:calc(100% - 32px);height:64px;
+  border-radius:24px;box-shadow:0 12px 32px rgba(27,36,30,0.14);
+}
+.phone-screen.is-tablet.proto-var-C.has-nav .phone-scroll{padding-bottom:96px;}
+.phone-screen.is-tablet.proto-var-C > .q-scrim:not(.full){align-items:center;padding:24px;}
+.phone-screen.is-tablet.proto-var-C > .q-scrim:not(.full) .q-sheet{
+  max-width:460px;border-radius:26px;padding-bottom:20px;box-shadow:0 18px 48px rgba(27,36,30,0.20);
+}
+.phone-screen.is-tablet.proto-var-C .sheet-grip{display:none;}
+
+/* Guest centered balance on Tablet */
+.phone-screen.is-tablet #screen-guest-home,
+.phone-screen.is-tablet #screen-guest-pass,
+.phone-screen.is-tablet #screen-guest-menu,
+.phone-screen.is-tablet #screen-account{max-width:860px;margin:0 auto;}
+
+/* Floating Bottom-Center Prototype Variant Switcher (UI.md spec) */
+.proto-switcher{
+  position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:2000;
+  display:inline-flex;align-items:center;gap:8px;padding:6px 8px;border-radius:999px;
+  background:#1B241E;color:#FAF7F0;
+  box-shadow:0 12px 32px rgba(27,36,30,0.32),0 0 0 1px rgba(255,255,255,0.12);
+  font-family:var(--font-display);
+}
+.proto-switcher button{
+  width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,0.14);color:#FFFFFF;
+  display:grid;place-items:center;font-weight:800;font-size:14px;transition:all .15s ease;
+}
+.proto-switcher button:hover{background:#CFEAD9;color:#1A5233;}
+.proto-switcher span{padding:0 8px;font-size:12px;font-weight:800;white-space:nowrap;}
