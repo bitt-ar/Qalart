@@ -5,12 +5,16 @@ import android.os.Bundle;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.qalart.plugins.QalartQrScannerPlugin;
+import com.qalart.plugins.alerts.AlertChannels;
+import com.qalart.plugins.alerts.QalartAlertsPlugin;
 
 public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(QalartQrScannerPlugin.class);
+        registerPlugin(QalartAlertsPlugin.class);
         super.onCreate(savedInstanceState);
+        AlertChannels.INSTANCE.ensureChannels(this);
         WindowInsetsControllerCompat controller =
             new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
         controller.setAppearanceLightStatusBars(true);

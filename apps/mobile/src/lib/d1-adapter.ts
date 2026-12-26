@@ -2,9 +2,12 @@ import type {
   CreateQueueInput,
   CreateSubQueueInput,
   DeleteSubQueueResponse,
+  GuestAlertPrefsInput,
   GuestJoinInput,
   GuestTicketStateResponse,
   MainQueue,
+  OperatorDevice,
+  OperatorDeviceRegistrationInput,
   PublicQueue,
   PublicQueueLookupResponse,
   QueueRepository,
@@ -320,5 +323,40 @@ export class D1Adapter implements StoreRepository, QueueRepository {
       },
       { mode: 'ticket', ticketToken },
     );
+  }
+
+  async markTicketEnRoute(
+    ticketId: string,
+    ticketToken: string,
+  ): Promise<GuestTicketStateResponse> {
+    return this.request<GuestTicketStateResponse>(
+      `/api/tickets/${encodeURIComponent(ticketId)}/en-route`,
+      { method: 'POST' },
+      { mode: 'ticket', ticketToken },
+    );
+  }
+
+  async updateGuestAlertPrefs(
+    ticketId: string,
+    ticketToken: string,
+    input: GuestAlertPrefsInput,
+  ): Promise<GuestTicketStateResponse> {
+    return this.request<GuestTicketStateResponse>(
+      `/api/tickets/${encodeURIComponent(ticketId)}/alert-prefs`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      },
+      { mode: 'ticket', ticketToken },
+    );
+  }
+
+  async registerOperatorDevice(
+    input: OperatorDeviceRegistrationInput,
+  ): Promise<OperatorDevice> {
+    return this.request<OperatorDevice>('/api/operator/devices', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   }
 }

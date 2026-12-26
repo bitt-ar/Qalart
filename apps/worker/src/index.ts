@@ -29,6 +29,11 @@ import {
   type QueueDeltaDispatcher,
 } from './dispatch.js';
 import {
+  createFcmDispatcher,
+  type FcmDispatcher,
+  type FcmDispatcherOptions,
+} from './fcm.js';
+import {
   handleBanTicketDevice,
   handleCallTicket,
   handleCompleteTicket,
@@ -37,13 +42,16 @@ import {
   handleDeleteSubQueue,
   handleGetQueueState,
   handleGuestCancelTicket,
+  handleGuestEnRoute,
   handleGuestGetTicketState,
   handleGuestJoinQueue,
   handleGuestSwitchSubQueue,
+  handleGuestUpdateAlertPrefs,
   handleListQueues,
   handleMintStreamToken,
   handleMoveTicketToBack,
   handlePublicQueueLookup,
+  handleRegisterOperatorDevice,
   handleRestoreSubQueue,
   handleRotateInvite,
   handleUpdateQueue,
@@ -53,6 +61,8 @@ import { createRateLimiter, getClientIp } from './rate-limit.js';
 import type { StoreRow, WorkerEnv } from './types.js';
 
 export type {
+  FcmDispatcher,
+  FcmDispatcherOptions,
   FirebaseTokenVerifierOptions,
   JwksDocument,
   JwksFetcher,
@@ -256,6 +266,8 @@ export function createWorkerHandler(
     rateLimit?: WorkerRateLimitOptions;
     dispatchEvent?: QueueDeltaDispatcher;
     dispatcherOptions?: OracleDispatcherOptions;
+    fcmDispatcher?: FcmDispatcher;
+    fcmOptions?: FcmDispatcherOptions;
   } = {},
 ): ExportedHandler<WorkerEnv> {
   const verifier = new FirebaseTokenVerifier(options.fetchJwks, options.verifierOptions);
@@ -279,6 +291,7 @@ export function createWorkerHandler(
         ctx,
         dispatch:
           options.dispatchEvent ?? createOracleDispatcher(env, options.dispatcherOptions),
+        fcm: options.fcmDispatcher ?? createFcmDispatcher(env, options.fcmOptions),
       };
       const url = new URL(request.url);
       const { pathname } = url;
@@ -351,6 +364,43 @@ export function createWorkerHandler(
         const ticketId = safeDecodeSegment(guestStateMatch[1]);
         if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
         return handleGuestGetTicketState(request, env, ticketId);
+      }
+
+      const guestEnRouteMatch = /^\/api\/tickets\/([^/]+)\/en-route$/.exec(pathname);
+      if (guestEnRouteMatch?.[1]) {
+        if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+        const ticketId = safeDecodeSegment(guestEnRouteMatch[1]);
+        if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
+        return handleGuestEnRoute(request, env, ticketId, dispatchHooks);
+      }
+
+      const guestAlertPrefsMatch = /^\/api\/tickets\/([^/]+)\/alert-prefs$/.exec(pathname);
+      if (guestAlertPrefsMatch?.[1]) {
+        if (method !== 'PATCH') return errorResponse(405, 'Method not allowed.', request, env);
+        const ticketId = safeDecodeSegment(guestAlertPrefsMatch[1]);
+        if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
+        return handleGuestUpdateAlertPrefs(request, env, ticketId);
+      }
+
+      const guestDeviceTokenMatch = /^\/api\/tickets\/([^/]+)\/device-token$/.exec(pathname);
+      if (guestDeviceTokenMatch?.[1]) {
+        if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+        const ticketId = safeDecodeSegment(guestDeviceTokenMatch[1]);
+        if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
+        return handleGuestUpdateAlertPrefs(request, env, ticketId);
+      }
+
+      if (pathname === '/api/operator/devices') {
+        if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+        const authResult = await verifier.verifyIdToken(
+          request.headers.get('Authorization'),
+          env.FIREBASE_PROJECT_ID,
+        );
+        if (!authResult.ok) {
+          return errorResponse(401, authResult.error, request, env);
+        }
+        const store = await getOrBootstrapStore(env.DB, authResult.user);
+        return handleRegisterOperatorDevice(request, env, authResult.user, store);
       }
 
       const guestCancelMatch = /^\/api\/tickets\/([^/]+)\/cancel$/.exec(pathname);

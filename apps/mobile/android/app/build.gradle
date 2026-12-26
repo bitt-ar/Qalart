@@ -54,6 +54,7 @@ dependencies {
     implementation "androidx.camera:camera-lifecycle:$cameraXVersion"
     implementation "androidx.camera:camera-view:$cameraXVersion"
     implementation "com.google.mlkit:barcode-scanning:$mlkitBarcodeVersion"
+    implementation "com.squareup.okhttp3:okhttp:$okhttpVersion"
     implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"

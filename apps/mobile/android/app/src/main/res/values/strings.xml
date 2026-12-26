@@ -4,4 +4,21 @@
     <string name="title_activity_main">Qalart</string>
     <string name="package_name">com.qalart</string>
     <string name="custom_url_scheme">com.qalart</string>
+    <string name="qalart_turn_title">It’s your turn!</string>
+    <string name="qalart_turn_body">Ticket %1$s is ready now.</string>
+    <string name="qalart_turn_body_caller">Ticket %1$s — please head to %2$s.</string>
+    <string name="qalart_operator_alert_title">Qalart Counter Update</string>
+    <string name="qalart_operator_alert_body">Open Qalart to view the latest counter update.</string>
+    <string name="qalart_live_title">Ticket %1$s</string>
+    <string name="qalart_live_body">%1$d ahead · live tracking</string>
+    <string name="qalart_action_en_route">I’m on my way</string>
+    <string name="qalart_action_stop_tracking">Stop live tracking</string>
+    <string name="qalart_channel_live_name">Live Ticket Tracking</string>
+    <string name="qalart_channel_live_desc">Shows your active queue ticket position while you wait.</string>
+    <string name="qalart_channel_turn_name">Turn Alerts</string>
+    <string name="qalart_channel_turn_desc">Sound and vibration alerts when your ticket is called.</string>
+    <string name="qalart_channel_alarm_name">Loud Turn Alarm</string>
+    <string name="qalart_channel_alarm_desc">Optional alarm-volume alert when your ticket is called.</string>
+    <string name="qalart_channel_operator_name">Counter &amp; Team Alerts</string>
+    <string name="qalart_channel_operator_desc">Updates for operators and team members.</string>
 </resources>

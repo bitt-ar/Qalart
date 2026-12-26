@@ -5,6 +5,20 @@ export interface WorkerEnv {
   FIREBASE_PROJECT_ID: string;
   HMAC_SECRET?: string;
   HMAC_SECRET_PREV?: string;
+  FCM_SERVICE_ACCOUNT_JSON?: string;
+}
+
+export interface OperatorDeviceRow {
+  id: string;
+  store_id: string;
+  operator_uid: string;
+  caller_identity: string;
+  fcm_token: string | null;
+  platform: string;
+  locale: string;
+  alarm_mode?: number;
+  created_at_ms: number;
+  updated_at_ms: number;
 }
 
 export interface StoreRow {

@@ -135,11 +135,21 @@ export function SignInScreen({
 
       <p className="guest-login-legal">
         <span>{t(locale, 'auth.legalPrefix')} </span>
-        <button type="button" className="link-btn" onClick={() => setLegal('terms')}>
+        <button
+          type="button"
+          className="link-btn"
+          style={{ paddingInline: 0 }}
+          onClick={() => setLegal('terms')}
+        >
           {t(locale, 'auth.terms')}
         </button>
         <span> {t(locale, 'auth.and')} </span>
-        <button type="button" className="link-btn" onClick={() => setLegal('privacy')}>
+        <button
+          type="button"
+          className="link-btn"
+          style={{ paddingInline: 0 }}
+          onClick={() => setLegal('privacy')}
+        >
           {PRIVACY_POLICY_LABEL[locale]}
         </button>
         <span>.</span>

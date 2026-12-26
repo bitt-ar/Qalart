@@ -1,0 +1,210 @@
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import type { AlertDiagnosticsResult, AlertSettingsTarget } from '@qalart/shared';
+
+export interface StartTicketTrackingInput {
+  ticketId: string;
+  ticketToken: string;
+  ticketCode: string;
+  aheadCount: number;
+  alarmMode: boolean;
+}
+
+export interface EnRouteNotificationEvent {
+  ticketId: string;
+  ok: boolean;
+}
+
+interface QalartAlertsNativePlugin {
+  initChannels(): Promise<{ channels: string[] }>;
+  startTicketTracking(input: StartTicketTrackingInput): Promise<{ started: boolean }>;
+  stopTicketTracking(): Promise<{ stopped: boolean }>;
+  markEnRoute(input: { ticketId: string }): Promise<{ ok: boolean }>;
+  getDiagnostics(input: { alarmMode: boolean }): Promise<AlertDiagnosticsResult>;
+  openNotificationSettings(input: { target?: AlertSettingsTarget }): Promise<{ opened: boolean }>;
+  setStatusBarStyle(input: { dark: boolean }): Promise<{ applied: boolean }>;
+  addListener(
+    eventName: 'enRouteFromNotification',
+    listenerFunc: (event: EnRouteNotificationEvent) => void,
+  ): Promise<PluginListenerHandle>;
+}
+
+const NativeAlerts = registerPlugin<QalartAlertsNativePlugin>('QalartAlerts');
+
+export interface QalartAlertsBridge {
+  initChannels(): Promise<string[]>;
+  startTicketTracking(input: StartTicketTrackingInput): Promise<boolean>;
+  stopTicketTracking(): Promise<boolean>;
+  markEnRoute(ticketId: string): Promise<boolean>;
+  getDiagnostics(alarmMode: boolean): Promise<AlertDiagnosticsResult>;
+  openNotificationSettings(target?: AlertSettingsTarget): Promise<boolean>;
+  setStatusBarStyle(dark: boolean): Promise<boolean>;
+  onEnRouteFromNotification(listener: (event: EnRouteNotificationEvent) => void): () => void;
+  playChimePreview(options?: { sound?: boolean; vibration?: boolean }): void;
+  stopAlertFeedback(): void;
+}
+
+const HEALTHY_DIAGNOSTICS: AlertDiagnosticsResult = {
+  hasIssue: false,
+  issues: [],
+  settingsTarget: 'none',
+  notificationsEnabled: true,
+  turnChannelBlocked: false,
+  alarmChannelBlocked: false,
+  dndActive: false,
+};
+
+const TURN_VIBRATE_PATTERN = [250, 120, 250, 120, 400];
+
+function playWebChime(): void {
+  if (typeof window === 'undefined') return;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return;
+  try {
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const playTone = (freq: number, startOffset: number, dur: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + startOffset);
+      gain.gain.setValueAtTime(0.001, now + startOffset);
+      gain.gain.exponentialRampToValueAtTime(0.18, now + startOffset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + startOffset);
+      osc.stop(now + startOffset + dur + 0.02);
+    };
+    playTone(783.99, 0, 0.45);
+    playTone(987.77, 0.24, 0.65);
+    setTimeout(() => {
+      void ctx.close().catch(() => undefined);
+    }, 1100);
+  } catch {
+    // Web Audio may be blocked until user gesture; never throw.
+  }
+}
+
+export const capacitorAlertsBridge: QalartAlertsBridge = {
+  async initChannels(): Promise<string[]> {
+    if (!Capacitor.isNativePlatform()) return [];
+    try {
+      const res = await NativeAlerts.initChannels();
+      return res.channels ?? [];
+    } catch {
+      return [];
+    }
+  },
+
+  async startTicketTracking(input: StartTicketTrackingInput): Promise<boolean> {
+    if (!Capacitor.isNativePlatform()) return false;
+    try {
+      const res = await NativeAlerts.startTicketTracking(input);
+      return Boolean(res.started);
+    } catch {
+      return false;
+    }
+  },
+
+  async stopTicketTracking(): Promise<boolean> {
+    if (!Capacitor.isNativePlatform()) return false;
+    try {
+      const res = await NativeAlerts.stopTicketTracking();
+      return Boolean(res.stopped);
+    } catch {
+      return false;
+    }
+  },
+
+  async markEnRoute(ticketId: string): Promise<boolean> {
+    if (!Capacitor.isNativePlatform()) return false;
+    try {
+      const res = await NativeAlerts.markEnRoute({ ticketId });
+      return Boolean(res.ok);
+    } catch {
+      return false;
+    }
+  },
+
+  async getDiagnostics(alarmMode: boolean): Promise<AlertDiagnosticsResult> {
+    if (!Capacitor.isNativePlatform()) return HEALTHY_DIAGNOSTICS;
+    try {
+      return await NativeAlerts.getDiagnostics({ alarmMode });
+    } catch {
+      return HEALTHY_DIAGNOSTICS;
+    }
+  },
+
+  async openNotificationSettings(target?: AlertSettingsTarget): Promise<boolean> {
+    if (!Capacitor.isNativePlatform()) return false;
+    try {
+      const res = await NativeAlerts.openNotificationSettings({ target });
+      return Boolean(res.opened);
+    } catch {
+      return false;
+    }
+  },
+
+  async setStatusBarStyle(dark: boolean): Promise<boolean> {
+    if (!Capacitor.isNativePlatform()) return false;
+    try {
+      const res = await NativeAlerts.setStatusBarStyle({ dark });
+      return Boolean(res.applied);
+    } catch {
+      return false;
+    }
+  },
+
+  onEnRouteFromNotification(listener: (event: EnRouteNotificationEvent) => void): () => void {
+    if (!Capacitor.isNativePlatform()) return () => undefined;
+    let disposed = false;
+    let handle: PluginListenerHandle | null = null;
+    void NativeAlerts.addListener('enRouteFromNotification', (event) => {
+      if (!disposed) listener(event);
+    }).then((attached) => {
+      if (disposed) {
+        void attached.remove();
+      } else {
+        handle = attached;
+      }
+    });
+    return () => {
+      disposed = true;
+      if (handle) {
+        void handle.remove();
+        handle = null;
+      }
+    };
+  },
+
+  playChimePreview(options?: { sound?: boolean; vibration?: boolean }): void {
+    const sound = options?.sound ?? true;
+    const vibration = options?.vibration ?? true;
+    if (sound) {
+      playWebChime();
+    }
+    if (
+      vibration &&
+      typeof navigator !== 'undefined' &&
+      typeof navigator.vibrate === 'function'
+    ) {
+      try {
+        navigator.vibrate(TURN_VIBRATE_PATTERN);
+      } catch {
+        // Requires user activation on some browsers.
+      }
+    }
+  },
+
+  stopAlertFeedback(): void {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate(0);
+      } catch {
+        // Ignore.
+      }
+    }
+  },
+};
