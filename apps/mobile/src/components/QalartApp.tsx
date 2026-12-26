@@ -229,6 +229,7 @@ export function QalartApp({
           errorMessage={authError}
           onGoogleSignIn={() => void handleGoogleSignIn()}
           onContinueAsGuest={handleContinueAsGuest}
+          onBack={() => setOnboardingDone(false)}
         />
       ) : (
         <AppShell

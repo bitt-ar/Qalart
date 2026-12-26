@@ -9,36 +9,63 @@ import {
   type Ticket,
 } from '@qalart/shared';
 import { useEffect, useRef, useState } from 'react';
-import {
-  ArchiveIcon,
-  BanIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  CloseIcon,
-  MegaphoneIcon,
-  MoveBackIcon,
-  PauseIcon,
-  PlayIcon,
-  PlusIcon,
-  QrIcon,
-  RefreshIcon,
-  SettingsIcon,
-  TvIcon,
-} from './Icons';
-
-export interface QueueCardItemProps {
-  queue: MainQueue;
-  isSelected: boolean;
-  locale: LocaleCode;
-  onSelect: (queue: MainQueue) => void;
-  onOpenOptions: (queue: MainQueue) => void;
-}
+import { QIcon, QQrArt, QScene, QTicketArt } from './QalartArt';
 
 const LONG_PRESS_MS = 480;
 
+const SLIDE_TO_COMPLETE_LABEL: Record<LocaleCode, string> = {
+  en: 'Slide to complete',
+  ar: 'اسحب للإكمال',
+  fr: 'Glisser pour terminer',
+  es: 'Desliza para completar',
+  de: 'Zum Abschließen schieben',
+  tr: 'Tamamlamak için kaydır',
+};
+
+const NOT_HERE_YET_LABEL: Record<LocaleCode, string> = {
+  en: 'Not here yet?',
+  ar: 'لم يحضر بعد؟',
+  fr: 'Pas encore là ?',
+  es: '¿Aún no llega?',
+  de: 'Noch nicht da?',
+  tr: 'Henüz gelmedi mi?',
+};
+
+const MOVE_TO_END_LABEL: Record<LocaleCode, string> = {
+  en: 'Move to end',
+  ar: 'نقل للنهاية',
+  fr: 'Mettre à la fin',
+  es: 'Mover al final',
+  de: 'Ans Ende setzen',
+  tr: 'Sona al',
+};
+
+const UP_NEXT_LABEL: Record<LocaleCode, string> = {
+  en: 'Up next',
+  ar: 'التالي في الدور',
+  fr: 'Suivants',
+  es: 'Siguientes',
+  de: 'Als Nächstes',
+  tr: 'Sıradakiler',
+};
+
+function queueToneClass(status: string): string {
+  if (status === 'paused') return 'warn';
+  if (status === 'closed') return 'danger';
+  return 'mint';
+}
+
+function ticketToneClass(status: string): string {
+  if (status === 'called' || status === 'en_route') return 'mint';
+  if (status === 'completed') return 'sky';
+  if (status === 'cancelled') return 'danger';
+  return '';
+}
+
 /**
- * Directory card for a Main Queue.
- * Intentionally has NO 3-dots button: tap opens the queue, press-and-hold or right-click opens options.
+ * Directory card for a Main Queue (1:1 renderQueues .qp-card).
+ * Zero 3-dots buttons: tap opens queue, press-and-hold or right-click opens options,
+ * aligned right QR trigger opens QR sheet directly.
  */
 function QueueDirectoryCard({
   queue,
@@ -46,7 +73,15 @@ function QueueDirectoryCard({
   locale,
   onSelect,
   onOpenOptions,
-}: QueueCardItemProps) {
+  onOpenQr,
+}: {
+  queue: MainQueue;
+  isSelected: boolean;
+  locale: LocaleCode;
+  onSelect: (queue: MainQueue) => void;
+  onOpenOptions: (queue: MainQueue) => void;
+  onOpenQr?: (queue: MainQueue) => void;
+}) {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressedRef = useRef(false);
 
@@ -87,41 +122,47 @@ function QueueDirectoryCard({
     onOpenOptions(queue);
   };
 
-  const statusLabel =
-    queue.status === 'open'
-      ? t(locale, 'queue.statusOpen')
-      : queue.status === 'paused'
-        ? t(locale, 'queue.statusPaused')
-        : t(locale, 'queue.statusClosed');
+  const waitingCount = queue.waitingCount ?? 0;
 
   return (
-    <button
-      type="button"
-      className={`queue-dir-card${isSelected ? ' is-selected' : ''}`}
-      data-testid={`queue-card-${queue.code}`}
-      onPointerDown={handlePointerDown}
-      onPointerUp={handlePointerEnd}
-      onPointerCancel={handlePointerEnd}
-      onPointerLeave={handlePointerEnd}
-      onClick={handleClick}
-      onContextMenu={handleContextMenu}
-    >
-      <div style={{ minWidth: 0 }}>
-        <div className="section-title" style={{ fontSize: 15.5 }}>
-          {queue.name}
-        </div>
-        <div className="queue-dir-meta">
-          <span className="queue-code-pill num">{queue.code}</span>
-          <span className="num">
-            {queue.waitingCount ?? 0} {t(locale, 'operator.waitingLabel')}
+    <div className={`qp-card${isSelected ? ' on' : ''}`}>
+      <div className="qp-line">
+        <button
+          type="button"
+          className="qp-main"
+          data-testid={`queue-card-${queue.code}`}
+          onPointerDown={handlePointerDown}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+          onPointerLeave={handlePointerEnd}
+          onClick={handleClick}
+          onContextMenu={handleContextMenu}
+        >
+          <span className="row-sq bg-mint">
+            <QIcon name="ticket" size={20} />
           </span>
-          <span className="num">
-            {queue.nowServingSeq > 0 ? formatTicketCode(queue.nowServingSeq) : '—'}
+          <span className="qp-txt">
+            <b>{queue.name}</b>
+            <small className="num">
+              {queue.code} ·{' '}
+              {queue.status === 'paused'
+                ? t(locale, 'queue.statusPaused')
+                : `${waitingCount} ${t(locale, 'operator.waitingLabel').toLowerCase()}`}
+            </small>
           </span>
-        </div>
+        </button>
+        {onOpenQr && (
+          <button
+            type="button"
+            className="qp-btn"
+            aria-label={`${t(locale, 'queue.qrCode')} ${queue.name}`}
+            onClick={() => onOpenQr(queue)}
+          >
+            <QIcon name="qr" size={18} />
+          </button>
+        )}
       </div>
-      <span className={`status-pill ${queue.status}`}>{statusLabel}</span>
-    </button>
+    </div>
   );
 }
 
@@ -131,7 +172,9 @@ export interface QueuesDirectoryProps {
   activeQueueId: string | null;
   onSelectQueue: (queue: MainQueue) => void;
   onOpenOptions: (queue: MainQueue) => void;
+  onOpenQr?: (queue: MainQueue) => void;
   onOpenCreate: () => void;
+  onBack?: () => void;
 }
 
 export function QueuesDirectory({
@@ -140,39 +183,48 @@ export function QueuesDirectory({
   activeQueueId,
   onSelectQueue,
   onOpenOptions,
+  onOpenQr,
   onOpenCreate,
+  onBack,
 }: QueuesDirectoryProps) {
   return (
-    <section aria-label={t(locale, 'queue.directoryTitle')}>
-      <div className="section-head">
-        <h2 className="section-title">{t(locale, 'queue.directoryTitle')}</h2>
-        <button
-          type="button"
-          className="q-btn q-btn-forest q-btn-sm"
-          onClick={onOpenCreate}
-        >
-          <PlusIcon size={16} />
-          <span>{t(locale, 'queue.createBtn')}</span>
-        </button>
+    <section className="screen" id="screen-queues" aria-label={t(locale, 'queue.directoryTitle')}>
+      <div className="sub-top" style={{ paddingInline: 0 }}>
+        {onBack ? (
+          <button
+            type="button"
+            className="icon-btn flat"
+            aria-label={t(locale, 'common.back')}
+            onClick={onBack}
+          >
+            <QIcon name="back" size={18} className="q-flip-rtl" />
+          </button>
+        ) : (
+          <span className="sub-spacer" />
+        )}
+        <h2 className="sub-title">{t(locale, 'queue.directoryTitle')}</h2>
+        <div className="sub-spacer" />
       </div>
 
       {queues.length === 0 ? (
-        <div className="q-card empty-state">
-          <h3 className="empty-title">{t(locale, 'queue.noQueuesYet')}</h3>
-          <p className="empty-body">{t(locale, 'queue.noQueuesBody')}</p>
+        <div className="empty-state aui-stagger">
+          <div className="empty-art">
+            <QScene name="empty_queues" />
+          </div>
+          <div className="empty-title">{t(locale, 'queue.noQueuesYet')}</div>
+          <p className="empty-text">{t(locale, 'queue.noQueuesBody')}</p>
           <button
             type="button"
-            className="q-btn q-btn-forest q-btn-sm"
-            style={{ marginTop: 6 }}
+            className="btn forest q-solid-forest aui-ripple"
             onClick={onOpenCreate}
           >
-            {t(locale, 'queue.createBtn')}
+            <QIcon name="plus" size={16} />
+            <span>{t(locale, 'queue.createBtn')}</span>
           </button>
         </div>
       ) : (
         <>
-          <p className="queue-hint">{t(locale, 'queue.directoryHint')}</p>
-          <div className="ticket-list">
+          <div className="aui-stagger">
             {queues.map((q) => (
               <QueueDirectoryCard
                 key={q.id}
@@ -181,8 +233,20 @@ export function QueuesDirectory({
                 locale={locale}
                 onSelect={onSelectQueue}
                 onOpenOptions={onOpenOptions}
+                onOpenQr={onOpenQr}
               />
             ))}
+          </div>
+          <p className="q-hint">{t(locale, 'queue.directoryHint')}</p>
+          <div className="qs-save">
+            <button
+              type="button"
+              className="btn forest q-solid-forest aui-ripple block"
+              onClick={onOpenCreate}
+            >
+              <QIcon name="plus" size={16} />
+              <span>{t(locale, 'queue.createBtn')}</span>
+            </button>
           </div>
         </>
       )}
@@ -190,12 +254,104 @@ export function QueuesDirectory({
   );
 }
 
+/**
+ * Interactive slide-to-complete pill with full pointer drag + click + keyboard accessibility.
+ */
+function SlideToComplete({
+  locale,
+  ticketCode,
+  disabled,
+  onComplete,
+}: {
+  locale: LocaleCode;
+  ticketCode: string;
+  disabled: boolean;
+  onComplete: () => void;
+}) {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const startXRef = useRef<number | null>(null);
+  const [dragX, setDragX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+
+  const maxOffset = () => {
+    const w = trackRef.current?.clientWidth ?? 240;
+    return Math.max(80, w - 46);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    startXRef.current = e.clientX;
+    setDragging(true);
+    setDragX(0);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragging || startXRef.current === null) return;
+    const raw = e.clientX - startXRef.current;
+    const clamped = Math.max(0, Math.min(maxOffset(), raw));
+    setDragX(clamped);
+  };
+
+  const finishDrag = () => {
+    if (!dragging) return;
+    const threshold = maxOffset() * 0.72;
+    const shouldComplete = dragX >= threshold;
+    setDragging(false);
+    setDragX(0);
+    startXRef.current = null;
+    if (shouldComplete && !disabled) {
+      onComplete();
+    }
+  };
+
+  return (
+    <div
+      ref={trackRef}
+      className={`q-slide${dragging ? ' dragging' : ''}`}
+      role="button"
+      tabIndex={0}
+      aria-label={`${SLIDE_TO_COMPLETE_LABEL[locale]} ${ticketCode}`}
+      aria-disabled={disabled}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={finishDrag}
+      onPointerCancel={finishDrag}
+      onClick={() => {
+        if (!disabled && dragX < 8) onComplete();
+      }}
+      onKeyDown={(e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && !disabled) {
+          e.preventDefault();
+          onComplete();
+        }
+      }}
+    >
+      <span
+        className="q-slide-fill"
+        style={{ width: `${46 + dragX}px`, opacity: dragX > 4 ? 1 : 0 }}
+      />
+      <span className="q-slide-label">{SLIDE_TO_COMPLETE_LABEL[locale]}</span>
+      <span
+        className="q-slide-knob"
+        style={{ transform: `translateX(${dragX}px)` }}
+      >
+        <span className="a">
+          <QIcon name="chevron_right" size={20} className="q-flip-rtl" />
+        </span>
+      </span>
+    </div>
+  );
+}
+
 export interface ActiveQueueLivePanelProps {
   locale: LocaleCode;
+  queues?: MainQueue[];
   activeQueue: MainQueue | null;
   queueState: QueueStateResponse | null;
+  specialty?: string;
   busy: boolean;
   errorMessage: string | null;
+  onSelectQueue?: (queue: MainQueue) => void;
   onOpenQueueMenu: (queue: MainQueue) => void;
   onOpenCreate: () => void;
   onRefresh: () => void;
@@ -207,10 +363,13 @@ export interface ActiveQueueLivePanelProps {
 
 export function ActiveQueueLivePanel({
   locale,
+  queues,
   activeQueue,
   queueState,
+  specialty = 'cafe',
   busy,
   errorMessage,
+  onSelectQueue,
   onOpenQueueMenu,
   onOpenCreate,
   onRefresh,
@@ -221,73 +380,81 @@ export function ActiveQueueLivePanel({
 }: ActiveQueueLivePanelProps) {
   if (!activeQueue) {
     return (
-      <>
-        <section className="hero-card" aria-label={t(locale, 'operator.mainQueueTitle')}>
-          <div>
-            <div className="hero-label">{t(locale, 'operator.servingLabel')}</div>
-            <div className="hero-metric num">—</div>
-          </div>
-          <div className="hero-waiting num">
-            <span>0</span>
-            <span>{t(locale, 'operator.waitingLabel')}</span>
-          </div>
-        </section>
-
-        <div className="q-card empty-state" style={{ marginBottom: 16 }}>
-          <h3 className="empty-title">{t(locale, 'operator.emptyQueueTitle')}</h3>
-          <p className="empty-body">{t(locale, 'operator.emptyQueueBody')}</p>
-          <button
-            type="button"
-            className="q-btn q-btn-forest q-btn-sm"
-            style={{ marginTop: 8 }}
-            onClick={onOpenCreate}
-          >
-            <PlusIcon size={16} />
-            <span>{t(locale, 'queue.createBtn')}</span>
-          </button>
+      <div className="empty-state aui-stagger" style={{ marginTop: 8 }}>
+        <div className="empty-art">
+          <QScene name="empty_queues" />
         </div>
-      </>
+        <div className="empty-title">{t(locale, 'operator.emptyQueueTitle')}</div>
+        <div className="empty-text">{t(locale, 'operator.emptyQueueBody')}</div>
+        <button
+          type="button"
+          className="btn forest q-solid-forest aui-ripple"
+          onClick={onOpenCreate}
+        >
+          <QIcon name="plus" size={16} />
+          <span>{t(locale, 'queue.createBtn')}</span>
+        </button>
+      </div>
     );
   }
 
+  const chipQueues = queues && queues.length > 0 ? queues : [activeQueue];
   const tickets = queueState?.tickets ?? [];
   const activeTickets = tickets.filter(
     (tk) => tk.status === 'waiting' || tk.status === 'called' || tk.status === 'en_route',
   );
+  const servingTicket =
+    activeTickets.find((tk) => tk.status === 'called' || tk.status === 'en_route') ?? null;
+  const waitingList = activeTickets;
   const waitingCount = queueState?.waitingCount ?? activeQueue.waitingCount ?? 0;
-  const nowServingText =
-    activeQueue.nowServingSeq > 0 ? formatTicketCode(activeQueue.nowServingSeq) : '—';
   const statusLabel =
     activeQueue.status === 'open'
       ? t(locale, 'queue.statusOpen')
       : activeQueue.status === 'paused'
         ? t(locale, 'queue.statusPaused')
         : t(locale, 'queue.statusClosed');
+  const firstWaiting = activeTickets.find((tk) => tk.status === 'waiting') ?? null;
 
   return (
-    <>
-      <div className="queue-chip-row">
+    <div id="screen-home">
+      {/* Horizontal scrollable queue chips (1:1 renderHome .q-bar .q-chips) */}
+      <div className="q-bar">
+        <div className="q-chips" id="homeQueueTabs" role="tablist">
+          {chipQueues.map((q) => {
+            const isActive = q.id === activeQueue.id;
+            const chipWaiting = isActive
+              ? waitingCount
+              : (q.waitingCount ?? 0);
+            return (
+              <button
+                key={q.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                className={`q-chip${isActive ? ' on' : ''}`}
+                data-testid={isActive ? 'active-queue-chip' : `queue-chip-${q.code}`}
+                onClick={() => {
+                  if (isActive) onOpenQueueMenu(q);
+                  else onSelectQueue?.(q);
+                }}
+              >
+                <span>{q.name}</span>
+                {isActive && (
+                  <span className={`q-chip-status ${q.status}`}>{statusLabel}</span>
+                )}
+                {chipWaiting > 0 && <b className="num">{chipWaiting}</b>}
+              </button>
+            );
+          })}
+        </div>
         <button
           type="button"
-          className="active-queue-chip"
-          aria-label={t(locale, 'queue.menuTitle')}
-          data-testid="active-queue-chip"
-          onClick={() => onOpenQueueMenu(activeQueue)}
-        >
-          <span className="queue-chip-name">{activeQueue.name}</span>
-          <span className="queue-code-pill num">{activeQueue.code}</span>
-          <span className={`status-pill ${activeQueue.status}`}>{statusLabel}</span>
-          <ChevronDownIcon size={16} />
-        </button>
-
-        <button
-          type="button"
-          className="q-icon-btn"
+          className="icon-btn flat"
           aria-label={t(locale, 'queue.refreshBtn')}
           disabled={busy}
           onClick={onRefresh}
         >
-          <RefreshIcon size={17} />
+          <QIcon name="refresh" size={17} />
         </button>
       </div>
 
@@ -297,101 +464,233 @@ export function ActiveQueueLivePanel({
         </div>
       )}
 
-      <section className="hero-card" aria-label={t(locale, 'operator.mainQueueTitle')}>
-        <div>
-          <div className="hero-label">{t(locale, 'operator.servingLabel')}</div>
-          <div className="hero-metric num">{nowServingText}</div>
+      {/* Perforated Now Serving ticket card (1:1 renderHome .q-tk) */}
+      {activeQueue.status === 'paused' ? (
+        <div className="ticket-card">
+          <div className="tk-head">
+            <div>
+              <div className="tk-label">
+                {t(locale, 'queue.statusPaused')} · {activeQueue.name}
+              </div>
+              <div className="tk-code num">
+                {activeQueue.nowServingSeq > 0
+                  ? formatTicketCode(activeQueue.nowServingSeq)
+                  : t(locale, 'queue.statusPaused')}
+              </div>
+              <div className="tk-name">{activeQueue.code}</div>
+            </div>
+            <span className="chip warn">{t(locale, 'queue.statusPaused')}</span>
+          </div>
+          <div className="tk-dash" />
+          <div className="tk-meta">
+            <span>
+              {t(locale, 'operator.waitingLabel')}{' '}
+              <strong className="num">{waitingCount}</strong>
+            </span>
+          </div>
+          <div className="btn-row" style={{ marginTop: 12 }}>
+            <button
+              type="button"
+              className="btn forest q-solid-forest aui-ripple"
+              onClick={() => onOpenQueueMenu(activeQueue)}
+            >
+              <QIcon name="play" size={16} />
+              <span>{t(locale, 'queue.resume')}</span>
+            </button>
+          </div>
         </div>
-        <div className="hero-waiting num">
-          <span>{waitingCount}</span>
-          <span>{t(locale, 'operator.waitingLabel')}</span>
-        </div>
-      </section>
-
-      <div className="section-head">
-        <h2 className="section-title">{t(locale, 'queue.upNextTitle')}</h2>
-        <span className="queue-code-pill num">
-          v{activeQueue.version}
-        </span>
-      </div>
-
-      {activeTickets.length === 0 ? (
-        <div className="q-card empty-state" style={{ marginBottom: 16 }}>
-          <h3 className="empty-title">{t(locale, 'queue.noTicketsTitle')}</h3>
-          <p className="empty-body">{t(locale, 'queue.noTicketsBody')}</p>
+      ) : servingTicket ? (
+        <div className="q-tk" role="region" aria-label={t(locale, 'operator.servingLabel')}>
+          <div className="q-tk-head">
+            <QTicketArt bizType={specialty} />
+            <div className="q-tk-top">
+              <span>{t(locale, 'operator.servingLabel')}</span>
+              <span className="q-tk-pill num">
+                {servingTicket.status === 'en_route'
+                  ? t(locale, 'guest.statusEnRoute')
+                  : t(locale, 'guest.statusCalled')}
+              </span>
+            </div>
+            <div className="q-tk-code">
+              <span className="aui-num num" id="homeServingNum">
+                {servingTicket.code}
+              </span>
+            </div>
+            <div className="q-tk-name">
+              {servingTicket.guestName || activeQueue.name}
+            </div>
+          </div>
+          <div className="q-tk-tear" aria-hidden="true" />
+          <div className="q-tk-body">
+            <div className="q-tk-actions">
+              <SlideToComplete
+                locale={locale}
+                ticketCode={servingTicket.code}
+                disabled={busy}
+                onComplete={() => onCompleteTicket(servingTicket)}
+              />
+              <button
+                type="button"
+                className="q-bell"
+                aria-label={t(locale, 'queue.callBtn')}
+                disabled={busy}
+                onClick={() => onCallTicket(servingTicket)}
+              >
+                <QIcon name="bell" size={20} />
+              </button>
+            </div>
+            <div className="noshow">
+              <span className="noshow-lbl">
+                <QIcon name="clock" size={15} />
+                <span>{NOT_HERE_YET_LABEL[locale]}</span>
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onMoveBackTicket(servingTicket)}
+              >
+                <QIcon name="refresh" size={13} /> {MOVE_TO_END_LABEL[locale]}
+              </button>
+            </div>
+          </div>
         </div>
       ) : (
-        <div className="ticket-list" data-testid="operator-ticket-list">
-          {activeTickets.map((tk) => {
-            const isCalled = tk.status === 'called' || tk.status === 'en_route';
+        <div className="ticket-card">
+          <div className="tk-head">
+            <div>
+              <div className="tk-label">
+                {t(locale, 'operator.servingLabel')} · {activeQueue.name}
+              </div>
+              <div className="tk-code num">
+                {activeQueue.nowServingSeq > 0
+                  ? formatTicketCode(activeQueue.nowServingSeq)
+                  : '—'}
+              </div>
+              <div className="tk-name">
+                {activeQueue.code} · {t(locale, 'operator.waitingLabel')}: {waitingCount}
+              </div>
+            </div>
+            <span className={`chip ${queueToneClass(activeQueue.status)}`}>
+              {statusLabel}
+            </span>
+          </div>
+          {firstWaiting && (
+            <>
+              <div className="tk-dash" />
+              <div className="btn-row">
+                <button
+                  type="button"
+                  className="btn forest q-solid-forest sheet-full aui-ripple"
+                  disabled={busy}
+                  onClick={() => onCallTicket(firstWaiting)}
+                >
+                  <QIcon name="bell" size={16} />
+                  <span>
+                    {t(locale, 'queue.callBtn')} {firstWaiting.code}
+                  </span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Up Next Section (1:1 renderHome .q-line-list) */}
+      <div className="section-head up-head">
+        <h3 className="section-title">
+          {UP_NEXT_LABEL[locale]}
+          {waitingList.length > 0 && (
+            <span className="up-count num">{waitingList.length}</span>
+          )}
+        </h3>
+        <span className="chip num">v{activeQueue.version}</span>
+      </div>
+
+      {waitingList.length === 0 ? (
+        <div className="card empty-mini">
+          <div style={{ fontWeight: 800, color: 'var(--ink)', marginBottom: 2 }}>
+            {t(locale, 'queue.noTicketsTitle')}
+          </div>
+          <div>{t(locale, 'queue.noTicketsBody')}</div>
+        </div>
+      ) : (
+        <div className="q-line-list aui-stagger" id="homeWaitingList" data-testid="operator-ticket-list">
+          {waitingList.map((tk, idx) => {
             const statusText =
               tk.status === 'called'
                 ? t(locale, 'guest.statusCalled')
                 : tk.status === 'en_route'
                   ? t(locale, 'guest.statusEnRoute')
                   : t(locale, 'guest.statusWaiting');
+            const tone = ticketToneClass(tk.status);
             return (
-              <article
-                key={tk.id}
-                className={`op-ticket-row${isCalled ? ' is-called' : ''}`}
-                data-testid={`ticket-row-${tk.code}`}
-              >
-                <div className="op-ticket-top">
-                  <div className="op-ticket-id">
-                    <span className="op-ticket-num num">{tk.code}</span>
-                    {tk.guestName && <span className="op-ticket-guest">{tk.guestName}</span>}
+              <div className="q-wait-wrap" key={tk.id}>
+                <article
+                  className={`row-card q-wait${idx === 0 ? ' first' : ''}`}
+                  data-testid={`ticket-row-${tk.code}`}
+                >
+                  <div className="q-wait-head">
+                    <span className="q-stub num">{tk.code.replace('#', '')}</span>
+                    <span className="row-txt">
+                      <span className="row-title">
+                        {tk.guestName || tk.code}
+                      </span>
+                      <span className="q-order num">{tk.code}</span>
+                    </span>
+                    <span className={`chip${tone ? ` ${tone}` : ''}`}>
+                      {statusText}
+                    </span>
                   </div>
-                  <span className={`status-pill ${tk.status}`}>{statusText}</span>
-                </div>
-                <div className="op-ticket-actions">
-                  <button
-                    type="button"
-                    className="q-btn q-btn-forest q-btn-sm"
-                    disabled={busy}
-                    onClick={() => onCallTicket(tk)}
-                  >
-                    <MegaphoneIcon size={15} />
-                    <span>{t(locale, 'queue.callBtn')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="q-btn q-btn-surface q-btn-sm"
-                    disabled={busy}
-                    onClick={() => onCompleteTicket(tk)}
-                  >
-                    <CheckIcon size={15} />
-                    <span>{t(locale, 'queue.completeBtn')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="q-btn q-btn-well q-btn-sm"
-                    disabled={busy}
-                    onClick={() => onMoveBackTicket(tk)}
-                  >
-                    <MoveBackIcon size={15} />
-                    <span>{t(locale, 'queue.moveBackBtn')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="q-btn q-btn-danger-soft q-btn-sm"
-                    disabled={busy}
-                    onClick={() => onRequestBanTicket(tk)}
-                  >
-                    <BanIcon size={15} />
-                    <span>{t(locale, 'queue.banBtn')}</span>
-                  </button>
-                </div>
-              </article>
+                  <div className="q-wait-actions">
+                    <button
+                      type="button"
+                      className="btn sm q-act-call aui-ripple"
+                      disabled={busy}
+                      onClick={() => onCallTicket(tk)}
+                    >
+                      <QIcon name="bell" size={14} />
+                      <span>{t(locale, 'queue.callBtn')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn sm q-act-complete aui-ripple"
+                      disabled={busy}
+                      onClick={() => onCompleteTicket(tk)}
+                    >
+                      <QIcon name="check" size={14} />
+                      <span>{t(locale, 'queue.completeBtn')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn sm q-act-move aui-ripple"
+                      disabled={busy}
+                      onClick={() => onMoveBackTicket(tk)}
+                    >
+                      <QIcon name="refresh" size={14} />
+                      <span>{t(locale, 'queue.moveBackBtn')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn sm q-act-ban aui-ripple"
+                      disabled={busy}
+                      onClick={() => onRequestBanTicket(tk)}
+                    >
+                      <QIcon name="trash" size={14} />
+                      <span>{t(locale, 'queue.banBtn')}</span>
+                    </button>
+                  </div>
+                </article>
+              </div>
             );
           })}
         </div>
       )}
-    </>
+    </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Operator Queue Sheets
+// Operator Queue Sheets (1:1 Qalart Soft Bottom Sheets)
 // ---------------------------------------------------------------------------
 
 export function CreateQueueSheet({
@@ -413,13 +712,14 @@ export function CreateQueueSheet({
     const trimmed = name.trim();
     if (!trimmed) return;
     const parsedCap = capText.trim() ? Number.parseInt(capText.trim(), 10) : null;
-    const capacity = parsedCap && Number.isInteger(parsedCap) && parsedCap > 0 ? parsedCap : null;
+    const capacity =
+      parsedCap && Number.isInteger(parsedCap) && parsedCap > 0 ? parsedCap : null;
     await onCreate({ name: trimmed, capacity });
   };
 
   return (
     <div
-      className="q-scrim"
+      className="q-scrim open"
       role="dialog"
       aria-modal="true"
       aria-label={t(locale, 'queue.createTitle')}
@@ -427,27 +727,27 @@ export function CreateQueueSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="q-sheet">
+      <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
           <h2 className="sheet-title">{t(locale, 'queue.createTitle')}</h2>
           <button
             type="button"
-            className="q-icon-btn"
+            className="icon-btn flat"
             aria-label={t(locale, 'common.close')}
             onClick={onClose}
           >
-            <CloseIcon size={18} />
+            <QIcon name="close" size={18} />
           </button>
         </div>
         <form onSubmit={(e) => void handleSubmit(e)}>
-          <div className="q-field">
-            <label className="q-label" htmlFor="newQueueName">
+          <div className="field">
+            <label className="label" htmlFor="newQueueName">
               {t(locale, 'queue.nameLabel')}
             </label>
             <input
               id="newQueueName"
-              className="q-input"
+              className="input"
               maxLength={80}
               required
               placeholder={t(locale, 'queue.namePlaceholder')}
@@ -455,8 +755,8 @@ export function CreateQueueSheet({
               onChange={(e) => setName(e.target.value)}
             />
           </div>
-          <div className="q-field">
-            <label className="q-label" htmlFor="newQueueCap">
+          <div className="field">
+            <label className="label" htmlFor="newQueueCap">
               {t(locale, 'queue.capacityLabel')}
             </label>
             <input
@@ -465,13 +765,17 @@ export function CreateQueueSheet({
               min={1}
               max={100000}
               inputMode="numeric"
-              className="q-input num"
+              className="input num"
               placeholder={t(locale, 'queue.capacityPlaceholder')}
               value={capText}
               onChange={(e) => setCapText(e.target.value)}
             />
           </div>
-          <button type="submit" className="q-btn q-btn-forest q-btn-block" disabled={busy || !name.trim()}>
+          <button
+            type="submit"
+            className="btn forest q-solid-forest sheet-full aui-ripple"
+            disabled={busy || !name.trim()}
+          >
             {t(locale, 'queue.createBtn')}
           </button>
         </form>
@@ -505,7 +809,7 @@ export function QueueOptionsSheet({
 }) {
   return (
     <div
-      className="q-scrim"
+      className="q-scrim open"
       role="dialog"
       aria-modal="true"
       aria-label={t(locale, 'queue.menuTitle')}
@@ -513,67 +817,80 @@ export function QueueOptionsSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="q-sheet">
+      <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
           <div>
             <h2 className="sheet-title">{queue.name}</h2>
-            <span className="queue-code-pill num">{queue.code}</span>
+            <span className="code-chip num" style={{ marginTop: 4 }}>
+              {queue.code}
+            </span>
           </div>
           <button
             type="button"
-            className="q-icon-btn"
+            className="icon-btn flat"
             aria-label={t(locale, 'common.close')}
             onClick={onClose}
           >
-            <CloseIcon size={18} />
+            <QIcon name="close" size={18} />
           </button>
         </div>
 
-        <div className="q-card-group" style={{ boxShadow: 'none', background: 'var(--well)' }}>
-          <button type="button" className="q-list-row" onClick={onQr}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-              <QrIcon size={18} />
-              <strong>{t(locale, 'queue.qrCode')}</strong>
+        <div className="card-group">
+          <button type="button" className="set-row" onClick={onQr}>
+            <span className="row-sq bg-mint">
+              <QIcon name="qr" size={18} />
+            </span>
+            <span className="row-txt">
+              <span className="row-title">{t(locale, 'queue.qrCode')}</span>
             </span>
           </button>
-          <button type="button" className="q-list-row" onClick={onTv}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-              <TvIcon size={18} />
-              <strong>{t(locale, 'queue.tvDisplay')}</strong>
+          <button type="button" className="set-row" onClick={onTv}>
+            <span className="row-sq bg-sky">
+              <QIcon name="tv" size={18} />
+            </span>
+            <span className="row-txt">
+              <span className="row-title">{t(locale, 'queue.tvDisplay')}</span>
             </span>
           </button>
-          <button type="button" className="q-list-row" onClick={onTogglePause}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-              {queue.status === 'paused' ? <PlayIcon size={18} /> : <PauseIcon size={18} />}
-              <strong>
-                {queue.status === 'paused' ? t(locale, 'queue.resume') : t(locale, 'queue.pause')}
-              </strong>
+          <button type="button" className="set-row" onClick={onTogglePause}>
+            <span className="row-sq bg-butter">
+              <QIcon name={queue.status === 'paused' ? 'play' : 'pause'} size={18} />
+            </span>
+            <span className="row-txt">
+              <span className="row-title">
+                {queue.status === 'paused'
+                  ? t(locale, 'queue.resume')
+                  : t(locale, 'queue.pause')}
+              </span>
             </span>
           </button>
-          <button type="button" className="q-list-row" onClick={onSettings}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-              <SettingsIcon size={18} />
-              <strong>{t(locale, 'common.settings')}</strong>
+          <button type="button" className="set-row" onClick={onSettings}>
+            <span className="row-sq bg-lav">
+              <QIcon name="settings" size={18} />
+            </span>
+            <span className="row-txt">
+              <span className="row-title">{t(locale, 'common.settings')}</span>
             </span>
           </button>
           {showAllQueuesAction && (
-            <button type="button" className="q-list-row" onClick={onAllQueues}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                <ArchiveIcon size={18} />
-                <strong>{t(locale, 'queue.allQueues')}</strong>
+            <button type="button" className="set-row" onClick={onAllQueues}>
+              <span className="row-sq bg-well">
+                <QIcon name="users" size={18} />
+              </span>
+              <span className="row-txt">
+                <span className="row-title">{t(locale, 'queue.allQueues')}</span>
               </span>
             </button>
           )}
-          <button
-            type="button"
-            className="q-list-row"
-            style={{ color: 'var(--danger)' }}
-            onClick={onCloseQueue}
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-              <CloseIcon size={18} />
-              <strong>{t(locale, 'queue.closeQueue')}</strong>
+          <button type="button" className="set-row" onClick={onCloseQueue}>
+            <span className="row-sq" style={{ background: 'var(--danger-bg)', color: 'var(--danger)' }}>
+              <QIcon name="trash" size={18} />
+            </span>
+            <span className="row-txt">
+              <span className="row-title" style={{ color: 'var(--danger)' }}>
+                {t(locale, 'queue.closeQueue')}
+              </span>
             </span>
           </button>
         </div>
@@ -599,7 +916,7 @@ export function QueueQrSheet({
 }) {
   return (
     <div
-      className="q-scrim"
+      className="q-scrim open"
       role="dialog"
       aria-modal="true"
       aria-label={t(locale, 'queue.qrCode')}
@@ -607,27 +924,30 @@ export function QueueQrSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="q-sheet">
+      <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
           <h2 className="sheet-title">{t(locale, 'queue.qrCode')}</h2>
           <button
             type="button"
-            className="q-icon-btn"
+            className="icon-btn flat"
             aria-label={t(locale, 'common.close')}
             onClick={onClose}
           >
-            <CloseIcon size={18} />
+            <QIcon name="close" size={18} />
           </button>
         </div>
         <div className="qr-preview-box">
-          <QrIcon size={56} />
+          <QQrArt name="qr_badge" size={126} />
           <span className="tk-label">{t(locale, 'queue.joinCodeLabel')}</span>
           <div className="qr-big-code num">{queue.code}</div>
-          <span className="tk-label" style={{ marginTop: 6 }}>
+          <span className="tk-label" style={{ marginTop: 4 }}>
             {t(locale, 'queue.inviteTokenLabel')}
           </span>
-          <code className="num" style={{ fontSize: 12, color: 'var(--muted)', wordBreak: 'break-all' }}>
+          <code
+            className="num"
+            style={{ fontSize: 12, color: 'var(--muted)', wordBreak: 'break-all' }}
+          >
             {queue.inviteToken}
           </code>
         </div>
@@ -636,11 +956,11 @@ export function QueueQrSheet({
         )}
         <button
           type="button"
-          className="q-btn q-btn-well q-btn-block"
+          className="btn soft sheet-full aui-ripple"
           disabled={busy}
           onClick={onRotateInvite}
         >
-          <RefreshIcon size={16} />
+          <QIcon name="refresh" size={16} />
           <span>{t(locale, 'queue.rotateInvite')}</span>
         </button>
       </div>
@@ -661,7 +981,7 @@ export function QueueTvSheet({
 }) {
   return (
     <div
-      className="q-scrim"
+      className="q-scrim open"
       role="dialog"
       aria-modal="true"
       aria-label={t(locale, 'queue.tvDisplay')}
@@ -669,17 +989,17 @@ export function QueueTvSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="q-sheet">
+      <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
           <h2 className="sheet-title">{t(locale, 'queue.tvDisplay')}</h2>
           <button
             type="button"
-            className="q-icon-btn"
+            className="icon-btn flat"
             aria-label={t(locale, 'common.close')}
             onClick={onClose}
           >
-            <CloseIcon size={18} />
+            <QIcon name="close" size={18} />
           </button>
         </div>
         <div className="tv-board-preview">
@@ -691,9 +1011,7 @@ export function QueueTvSheet({
             {waitingCount} {t(locale, 'operator.waitingLabel')} · {queue.code}
           </div>
         </div>
-        <p className="empty-body" style={{ maxWidth: 'none' }}>
-          {t(locale, 'queue.tvPreviewHint')}
-        </p>
+        <p className="dlg-text">{t(locale, 'queue.tvPreviewHint')}</p>
       </div>
     </div>
   );
@@ -715,20 +1033,23 @@ export function QueueSettingsSheet({
   onRotateInvite: () => void;
 }) {
   const [name, setName] = useState(queue.name);
-  const [capText, setCapText] = useState(queue.capacity !== null ? String(queue.capacity) : '');
+  const [capText, setCapText] = useState(
+    queue.capacity !== null ? String(queue.capacity) : '',
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
     const parsedCap = capText.trim() ? Number.parseInt(capText.trim(), 10) : null;
-    const capacity = parsedCap && Number.isInteger(parsedCap) && parsedCap > 0 ? parsedCap : null;
+    const capacity =
+      parsedCap && Number.isInteger(parsedCap) && parsedCap > 0 ? parsedCap : null;
     await onSave({ name: trimmed, capacity });
   };
 
   return (
     <div
-      className="q-scrim"
+      className="q-scrim open"
       role="dialog"
       aria-modal="true"
       aria-label={t(locale, 'common.settings')}
@@ -736,35 +1057,35 @@ export function QueueSettingsSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="q-sheet">
+      <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
           <h2 className="sheet-title">{queue.name}</h2>
           <button
             type="button"
-            className="q-icon-btn"
+            className="icon-btn flat"
             aria-label={t(locale, 'common.close')}
             onClick={onClose}
           >
-            <CloseIcon size={18} />
+            <QIcon name="close" size={18} />
           </button>
         </div>
         <form onSubmit={(e) => void handleSubmit(e)}>
-          <div className="q-field">
-            <label className="q-label" htmlFor="editQueueName">
+          <div className="field">
+            <label className="label" htmlFor="editQueueName">
               {t(locale, 'queue.nameLabel')}
             </label>
             <input
               id="editQueueName"
-              className="q-input"
+              className="input"
               maxLength={80}
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
           </div>
-          <div className="q-field">
-            <label className="q-label" htmlFor="editQueueCap">
+          <div className="field">
+            <label className="label" htmlFor="editQueueCap">
               {t(locale, 'queue.capacityLabel')}
             </label>
             <input
@@ -773,24 +1094,28 @@ export function QueueSettingsSheet({
               min={1}
               max={100000}
               inputMode="numeric"
-              className="q-input num"
+              className="input num"
               placeholder={t(locale, 'queue.capacityPlaceholder')}
               value={capText}
               onChange={(e) => setCapText(e.target.value)}
             />
           </div>
-          <button type="submit" className="q-btn q-btn-forest q-btn-block" disabled={busy || !name.trim()}>
+          <button
+            type="submit"
+            className="btn forest q-solid-forest sheet-full aui-ripple"
+            disabled={busy || !name.trim()}
+          >
             {t(locale, 'queue.saveChanges')}
           </button>
         </form>
-        <div style={{ marginTop: 12 }}>
+        <div style={{ marginTop: 10 }}>
           <button
             type="button"
-            className="q-btn q-btn-well q-btn-block"
+            className="btn soft sheet-full aui-ripple"
             disabled={busy}
             onClick={onRotateInvite}
           >
-            <RefreshIcon size={16} />
+            <QIcon name="refresh" size={16} />
             <span>{t(locale, 'queue.rotateInvite')}</span>
           </button>
         </div>
@@ -818,7 +1143,7 @@ export function ConfirmActionSheet({
 }) {
   return (
     <div
-      className="q-scrim"
+      className="q-scrim open"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -826,29 +1151,34 @@ export function ConfirmActionSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="q-sheet">
+      <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
           <h2 className="sheet-title">{title}</h2>
           <button
             type="button"
-            className="q-icon-btn"
+            className="icon-btn flat"
             aria-label={t(locale, 'common.close')}
             onClick={onClose}
           >
-            <CloseIcon size={18} />
+            <QIcon name="close" size={18} />
           </button>
         </div>
-        <p className="empty-body" style={{ maxWidth: 'none', marginBottom: 16 }}>
+        <p className="dlg-text" style={{ marginBottom: 14 }}>
           {body}
         </p>
-        <div className="q-btn-row">
-          <button type="button" className="q-btn q-btn-well" disabled={busy} onClick={onClose}>
+        <div className="btn-row">
+          <button
+            type="button"
+            className="btn well"
+            disabled={busy}
+            onClick={onClose}
+          >
             {t(locale, 'common.cancel')}
           </button>
           <button
             type="button"
-            className="q-btn q-btn-danger-soft"
+            className="btn danger aui-ripple"
             disabled={busy}
             onClick={onConfirm}
           >

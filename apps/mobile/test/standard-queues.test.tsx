@@ -427,10 +427,18 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
       />,
     );
 
-    // Join using lowercase 6-char code -> auto-uppercased.
-    fireEvent.change(screen.getByLabelText('6-Character Code'), { target: { value: 'abc234' } });
-    fireEvent.change(screen.getByLabelText('Your Name (optional)'), { target: { value: 'Sara' } });
+    // Open Quick Join sheet from Guest Home empty state.
     fireEvent.click(screen.getByRole('button', { name: 'Join Queue' }));
+    const joinDialog = await screen.findByRole('dialog', { name: 'Join a Queue' });
+
+    // Join using lowercase 6-char code -> auto-uppercased.
+    fireEvent.change(within(joinDialog).getByLabelText('6-Character Code'), {
+      target: { value: 'abc234' },
+    });
+    fireEvent.change(within(joinDialog).getByLabelText('Your Name (optional)'), {
+      target: { value: 'Sara' },
+    });
+    fireEvent.click(within(joinDialog).getByRole('button', { name: 'Join Queue' }));
 
     const pass = await screen.findByTestId('guest-ticket-card');
     expect(within(pass).getByText('#003')).toBeInTheDocument();
@@ -453,7 +461,7 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     const confirmDialog = await screen.findByRole('dialog', { name: 'Cancel your ticket?' });
     fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Cancel Ticket' }));
 
-    expect(await screen.findByText('Cancelled')).toBeInTheDocument();
+    expect((await screen.findAllByText('Cancelled')).length).toBeGreaterThanOrEqual(1);
     await waitFor(() => {
       expect(window.localStorage.getItem('qalart.v2.activeTicketToken')).toBeNull();
     });
