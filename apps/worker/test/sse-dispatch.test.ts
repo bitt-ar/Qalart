@@ -97,6 +97,10 @@ describe('Worker stream-token & Oracle dispatch seam (Ticket #18)', () => {
     resolve(import.meta.dirname, '../migrations/0002_standard_queues_and_tickets.sql'),
     'utf8',
   );
+  const migration0003 = readFileSync(
+    resolve(import.meta.dirname, '../migrations/0003_sub_queues.sql'),
+    'utf8',
+  );
 
   beforeAll(async () => {
     rsa = await createRsaKeyMaterial();
@@ -119,16 +123,22 @@ describe('Worker stream-token & Oracle dispatch seam (Ticket #18)', () => {
 
   beforeEach(async () => {
     await db.exec('PRAGMA foreign_keys = OFF;');
+    await db.exec('DROP VIEW IF EXISTS v_public_sub_queues;');
     await db.exec('DROP VIEW IF EXISTS v_public_queues;');
     await db.exec('DROP TABLE IF EXISTS queue_bans;');
     await db.exec('DROP TABLE IF EXISTS tickets;');
+    await db.exec('DROP TABLE IF EXISTS sub_queues;');
     await db.exec('DROP TABLE IF EXISTS queues;');
     await db.exec('DROP VIEW IF EXISTS v_public_stores;');
     await db.exec('DROP TABLE IF EXISTS operator_devices;');
     await db.exec('DROP TABLE IF EXISTS stores;');
     await db.exec('PRAGMA foreign_keys = ON;');
 
-    for (const stmt of [...runMigrationSql(migration0001), ...runMigrationSql(migration0002)]) {
+    for (const stmt of [
+      ...runMigrationSql(migration0001),
+      ...runMigrationSql(migration0002),
+      ...runMigrationSql(migration0003),
+    ]) {
       await db.prepare(stmt).run();
     }
   });
@@ -379,5 +389,105 @@ describe('Worker stream-token & Oracle dispatch seam (Ticket #18)', () => {
     });
     await expect(failingDispatch(event)).resolves.toBeUndefined();
     expect(failingFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('emits delta events via waitUntil on sub-queue create, update, delete, restore, and switch-sub-queue', async () => {
+    const dispatched: QueueDeltaEvent[] = [];
+    const worker = createWorkerHandler({
+      fetchJwks: async () => ({ jwks: rsa.jwks, maxAgeSeconds: 300 }),
+      dispatchEvent: async (ev) => {
+        dispatched.push(ev);
+      },
+    });
+    const { ctx, flush } = makeCtx();
+
+    const req = (path: string, init?: RequestInit) =>
+      worker.fetch!(
+        new Request(`${PUBLIC_BASE_URL}${path}`, init) as unknown as Request<
+          unknown,
+          IncomingRequestCfProperties
+        >,
+        env,
+        ctx,
+      );
+
+    const created = (await (
+      await req('/api/queues', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${opToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'SubQ SSE Line' }),
+      })
+    ).json()) as MainQueue;
+
+    // 1. Create two sub-queues (2x queue_updated)
+    const sq1 = (await (
+      await req(`/api/queues/${created.id}/sub-queues`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${opToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Table 1' }),
+      })
+    ).json()) as { id: string; code: string };
+    const sq2 = (await (
+      await req(`/api/queues/${created.id}/sub-queues`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${opToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Table 2' }),
+      })
+    ).json()) as { id: string; code: string };
+
+    // 2. Update sub-queue (queue_updated)
+    await req(`/api/queues/${created.id}/sub-queues/${sq1.id}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${opToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Table 1 VIP' }),
+    });
+
+    // 3. Delete sub-queue (queue_updated)
+    const delRes = (await (
+      await req(`/api/queues/${created.id}/sub-queues/${sq2.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${opToken}` },
+      })
+    ).json()) as { undoToken: string };
+
+    // 4. Restore sub-queue (queue_updated)
+    await req(`/api/queues/${created.id}/sub-queues/${sq2.id}/restore`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${opToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ undoToken: delRes.undoToken }),
+    });
+
+    // 5. Guest joins sq1 and switches to sq2 (ticket_joined + ticket_moved_to_back)
+    const g = (await (
+      await req('/api/public/queues/join', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: sq1.code, guestDeviceId: 'dev_sq_sse_1' }),
+      })
+    ).json()) as GuestTicketStateResponse;
+    await req(`/api/tickets/${g.ticket.id}/switch-sub-queue`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${g.ticketToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ targetSubQueueId: sq2.id }),
+    });
+
+    await flush();
+
+    expect(dispatched.map((e) => e.type)).toEqual([
+      'queue_updated',
+      'queue_updated',
+      'queue_updated',
+      'queue_updated',
+      'queue_updated',
+      'ticket_joined',
+      'ticket_moved_to_back',
+    ]);
+    expect(dispatched[6]!.ticketId).toBe(g.ticket.id);
+    for (let i = 1; i < dispatched.length; i += 1) {
+      expect(dispatched[i]!.version).toBeGreaterThan(dispatched[i - 1]!.version);
+    }
   });
 });

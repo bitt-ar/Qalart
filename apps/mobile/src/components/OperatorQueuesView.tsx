@@ -7,10 +7,13 @@ import {
   type LocaleCode,
   type MainQueue,
   type QueueStateResponse,
+  type SubQueue,
   type Ticket,
 } from '@qalart/shared';
 import { useEffect, useRef, useState } from 'react';
+import { getSpecialtyMeta } from '@/lib/specialty';
 import { QIcon, QQrArt, QScene, QTicketArt } from './QalartArt';
+import { SubQueueListSection } from './SubQueueSheets';
 
 const LONG_PRESS_MS = 480;
 
@@ -380,7 +383,7 @@ export interface ActiveQueueLivePanelProps {
   queues?: MainQueue[];
   activeQueue: MainQueue | null;
   queueState: QueueStateResponse | null;
-  specialty?: string;
+  specialty?: string | null;
   busy: boolean;
   errorMessage: string | null;
   onSelectQueue?: (queue: MainQueue) => void;
@@ -391,6 +394,9 @@ export interface ActiveQueueLivePanelProps {
   onCompleteTicket: (ticket: Ticket) => void;
   onMoveBackTicket: (ticket: Ticket) => void;
   onRequestBanTicket: (ticket: Ticket) => void;
+  onAddSubQueue?: () => void;
+  onOpenSubQueueOptions?: (subQueue: SubQueue) => void;
+  onOpenSubQueueQr?: (subQueue: SubQueue) => void;
 }
 
 export function ActiveQueueLivePanel({
@@ -398,7 +404,7 @@ export function ActiveQueueLivePanel({
   queues,
   activeQueue,
   queueState,
-  specialty = 'cafe',
+  specialty = 'cafe_bakery',
   busy,
   errorMessage,
   onSelectQueue,
@@ -409,11 +415,21 @@ export function ActiveQueueLivePanel({
   onCompleteTicket,
   onMoveBackTicket,
   onRequestBanTicket,
+  onAddSubQueue,
+  onOpenSubQueueOptions,
+  onOpenSubQueueQr,
 }: ActiveQueueLivePanelProps) {
+  const specMeta = getSpecialtyMeta(specialty);
+
   if (!activeQueue) {
     return (
-      <div className="empty-state aui-stagger" style={{ marginTop: 8 }}>
-        <div className="empty-art">
+      <div
+        className="empty-state aui-stagger"
+        style={{ marginTop: 8 }}
+        data-specialty={specMeta.id}
+        data-testid="operator-hero-card"
+      >
+        <div className="empty-art" data-specialty-art={specMeta.bizKey}>
           <QScene name="empty_queues" />
         </div>
         <div className="empty-title">{t(locale, 'operator.emptyQueueTitle')}</div>
@@ -432,6 +448,8 @@ export function ActiveQueueLivePanel({
 
   const chipQueues = queues && queues.length > 0 ? queues : [activeQueue];
   const tickets = queueState?.tickets ?? [];
+  const subQueues = queueState?.subQueues ?? [];
+  const subQueueById = new Map(subQueues.map((sq) => [sq.id, sq]));
   const activeTickets = tickets.filter(
     (tk) => tk.status === 'waiting' || tk.status === 'called' || tk.status === 'en_route',
   );
@@ -498,7 +516,12 @@ export function ActiveQueueLivePanel({
 
       {/* Perforated Now Serving ticket card (1:1 renderHome .q-tk) */}
       {activeQueue.status === 'paused' ? (
-        <div className="ticket-card">
+        <div
+          className="ticket-card"
+          data-specialty={specMeta.id}
+          data-specialty-art={specMeta.bizKey}
+          data-testid="operator-hero-card"
+        >
           <div className="tk-head">
             <div>
               <div className="tk-label">
@@ -532,9 +555,15 @@ export function ActiveQueueLivePanel({
           </div>
         </div>
       ) : servingTicket ? (
-        <div className="q-tk" role="region" aria-label={t(locale, 'operator.servingLabel')}>
-          <div className="q-tk-head">
-            <QTicketArt bizType={specialty} />
+        <div
+          className="q-tk"
+          role="region"
+          aria-label={t(locale, 'operator.servingLabel')}
+          data-specialty={specMeta.id}
+          data-testid="operator-hero-card"
+        >
+          <div className="q-tk-head" data-specialty-art={specMeta.bizKey}>
+            <QTicketArt bizType={specMeta.bizKey} />
             <div className="q-tk-top">
               <span>{t(locale, 'operator.servingLabel')}</span>
               <span className="q-tk-pill num">
@@ -587,7 +616,15 @@ export function ActiveQueueLivePanel({
           </div>
         </div>
       ) : (
-        <div className="ticket-card">
+        <div
+          className="ticket-card pass-ticket"
+          data-specialty={specMeta.id}
+          data-testid="operator-hero-card"
+        >
+          <div className="pass-biz-art" data-specialty-art={specMeta.bizKey}>
+            <QTicketArt bizType={specMeta.bizKey} />
+            <span className="pass-biz-lbl">{t(locale, specMeta.nameKey)}</span>
+          </div>
           <div className="tk-head">
             <div>
               <div className="tk-label">
@@ -627,6 +664,16 @@ export function ActiveQueueLivePanel({
         </div>
       )}
 
+      {onAddSubQueue && onOpenSubQueueOptions && onOpenSubQueueQr && (
+        <SubQueueListSection
+          locale={locale}
+          subQueues={subQueues}
+          onAdd={onAddSubQueue}
+          onOpenOptions={onOpenSubQueueOptions}
+          onOpenQr={onOpenSubQueueQr}
+        />
+      )}
+
       {/* Up Next Section (1:1 renderHome .q-line-list) */}
       <div className="section-head up-head">
         <h3 className="section-title">
@@ -660,6 +707,8 @@ export function ActiveQueueLivePanel({
                 <article
                   className={`row-card q-wait${idx === 0 ? ' first' : ''}`}
                   data-testid={`ticket-row-${tk.code}`}
+                  data-specialty={specMeta.id}
+                  data-specialty-art={specMeta.bizKey}
                 >
                   <div className="q-wait-head">
                     <span className="q-stub num">{tk.code.replace('#', '')}</span>
@@ -667,7 +716,17 @@ export function ActiveQueueLivePanel({
                       <span className="row-title">
                         {tk.guestName || tk.code}
                       </span>
-                      <span className="q-order num">{tk.code}</span>
+                      <span
+                        className="q-order num"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}
+                      >
+                        <span>{tk.code}</span>
+                        {tk.subQueueId && subQueueById.get(tk.subQueueId) && (
+                          <span className="chip mint" style={{ padding: '2px 7px', fontSize: 10.5 }}>
+                            {subQueueById.get(tk.subQueueId)!.name}
+                          </span>
+                        )}
+                      </span>
                     </span>
                     <span className={`chip${tone ? ` ${tone}` : ''}`}>
                       {statusText}

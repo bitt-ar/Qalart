@@ -7,17 +7,22 @@ import {
   getLocaleDirection,
   t,
   type CatalogRepository,
+  type GuestTicketStateResponse,
   type LocaleCode,
   type MainQueue,
   type QueueRepository,
+  type CreateSubQueueInput,
   type QueueStateResponse,
   type Store,
   type StoreUpdateInput,
+  type SubQueue,
   type ThemeMode,
   type Ticket,
+  type UpdateSubQueueInput,
 } from '@qalart/shared';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { getApiBaseUrl } from '@/lib/config';
+import type { QrScannerBridge } from '@/lib/qr-scanner';
 import { createSseClient, type SseClientHandle } from '@/lib/sse-client';
 import { CatalogView } from './CatalogView';
 import { GuestQueueView } from './GuestQueueView';
@@ -31,7 +36,16 @@ import {
   QueueTvSheet,
   QueuesDirectory,
 } from './OperatorQueuesView';
-import { QalartBrandLogo, QIcon, type QalartIconName } from './QalartArt';
+import { getSpecialtyMeta } from '@/lib/specialty';
+import { QalartBrandLogo, QBizArt, QIcon, type QalartIconName } from './QalartArt';
+import { StoreIdentitySheet } from './StoreIdentitySheet';
+import {
+  CreateSubQueueSheet,
+  SubQueueOptionsSheet,
+  SubQueueQrSheet,
+  SubQueueRenameSheet,
+  SubQueueSettingsSheet,
+} from './SubQueueSheets';
 
 interface AppShellProps {
   role: 'operator' | 'guest';
@@ -42,6 +56,8 @@ interface AppShellProps {
   storeStatus: 'idle' | 'syncing' | 'synced' | 'offline';
   queueRepository: QueueRepository;
   catalogRepository: CatalogRepository;
+  qrScannerBridge?: QrScannerBridge;
+  guestTicketSeed?: GuestTicketStateResponse | null;
   onChangeLocale: (locale: LocaleCode) => void;
   onChangeTheme: (mode: ThemeMode) => void;
   onToggleNotifications: (enabled: boolean) => void;
@@ -61,6 +77,21 @@ type QueueSheetState =
   | { kind: 'confirm_ban'; queue: MainQueue; ticket: Ticket }
   | null;
 
+type SubQueueSheetState =
+  | { kind: 'create'; queueId: string }
+  | { kind: 'options'; queueId: string; subQueue: SubQueue }
+  | { kind: 'qr'; subQueue: SubQueue }
+  | { kind: 'rename'; queueId: string; subQueue: SubQueue }
+  | { kind: 'settings'; queueId: string; subQueue: SubQueue }
+  | null;
+
+type UndoToastState = {
+  message: string;
+  queueId: string;
+  subQueueId: string;
+  undoToken: string;
+} | null;
+
 export function AppShell({
   role,
   locale,
@@ -70,6 +101,8 @@ export function AppShell({
   storeStatus,
   queueRepository,
   catalogRepository,
+  qrScannerBridge,
+  guestTicketSeed,
   onChangeLocale,
   onChangeTheme,
   onToggleNotifications,
@@ -81,8 +114,9 @@ export function AppShell({
   const [arcOpen, setArcOpen] = useState(false);
   const [sheet, setSheet] = useState<ActiveSheet>(null);
   const [queueSheet, setQueueSheet] = useState<QueueSheetState>(null);
+  const [subQueueSheet, setSubQueueSheet] = useState<SubQueueSheetState>(null);
+  const [undoToast, setUndoToast] = useState<UndoToastState>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [draftName, setDraftName] = useState(store?.displayName ?? 'My Qalart Store');
   const [guestJoinSeq, setGuestJoinSeq] = useState(0);
   const [guestPassSeq, setGuestPassSeq] = useState(0);
 
@@ -331,6 +365,82 @@ export function AppShell({
     }
   };
 
+  const handleCreateSubQueue = async (queueId: string, input: CreateSubQueueInput) => {
+    setQueueBusy(true);
+    setQueueError(null);
+    try {
+      await queueRepository.createSubQueue(queueId, input);
+      setSubQueueSheet(null);
+      await refreshQueueState(queueId);
+    } catch {
+      setQueueError(t(locale, 'queue.errorGeneric'));
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+
+  const handleUpdateSubQueue = async (
+    queueId: string,
+    subQueueId: string,
+    patch: UpdateSubQueueInput,
+  ) => {
+    setQueueBusy(true);
+    setQueueError(null);
+    try {
+      await queueRepository.updateSubQueue(queueId, subQueueId, patch);
+      setSubQueueSheet(null);
+      await refreshQueueState(queueId);
+    } catch {
+      setQueueError(t(locale, 'queue.errorGeneric'));
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!undoToast) return;
+    const timer = setTimeout(() => {
+      setUndoToast(null);
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [undoToast]);
+
+  const handleDeleteSubQueue = async (queueId: string, subQueue: SubQueue) => {
+    setQueueBusy(true);
+    setQueueError(null);
+    try {
+      const deleted = await queueRepository.deleteSubQueue(queueId, subQueue.id);
+      setSubQueueSheet(null);
+      setUndoToast({
+        message: `${t(locale, 'subq.deletedToast')}: ${subQueue.name}`,
+        queueId,
+        subQueueId: subQueue.id,
+        undoToken: deleted.undoToken,
+      });
+      await refreshQueueState(queueId);
+    } catch {
+      setQueueError(t(locale, 'queue.errorGeneric'));
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+
+  const handleUndoDeleteSubQueue = async () => {
+    if (!undoToast) return;
+    const { queueId, subQueueId, undoToken } = undoToast;
+    setQueueBusy(true);
+    setQueueError(null);
+    try {
+      await queueRepository.restoreSubQueue(queueId, subQueueId, undoToken);
+      setUndoToast(null);
+      await refreshQueueState(queueId);
+    } catch {
+      setQueueError(t(locale, 'queue.errorGeneric'));
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+
   const runTicketMutation = async (
     fn: () => Promise<{ ticket: Ticket; queue: MainQueue }>,
     after?: () => void,
@@ -363,9 +473,10 @@ export function AppShell({
   ];
 
   const openStoreEditor = () => {
-    setDraftName(store?.displayName ?? 'My Qalart Store');
     setSheet('store');
   };
+
+  const specMeta = getSpecialtyMeta(store?.specialty);
 
   const activeQueueWaitingCount =
     queueState?.waitingCount ?? activeQueue?.waitingCount ?? 0;
@@ -467,7 +578,7 @@ export function AppShell({
                     queues={queues}
                     activeQueue={activeQueue}
                     queueState={queueState}
-                    specialty={store?.specialty ?? 'cafe'}
+                    specialty={store?.specialty ?? 'cafe_bakery'}
                     busy={queueBusy}
                     errorMessage={queueError}
                     onSelectQueue={(q) => {
@@ -502,6 +613,15 @@ export function AppShell({
                       if (!activeQueue) return;
                       setQueueSheet({ kind: 'confirm_ban', queue: activeQueue, ticket: tk });
                     }}
+                    onAddSubQueue={() => {
+                      if (!activeQueue) return;
+                      setSubQueueSheet({ kind: 'create', queueId: activeQueue.id });
+                    }}
+                    onOpenSubQueueOptions={(sq) => {
+                      if (!activeQueue) return;
+                      setSubQueueSheet({ kind: 'options', queueId: activeQueue.id, subQueue: sq });
+                    }}
+                    onOpenSubQueueQr={(sq) => setSubQueueSheet({ kind: 'qr', subQueue: sq })}
                   />
                 </div>
 
@@ -519,13 +639,16 @@ export function AppShell({
                   </div>
                   <div className="card-group">
                     <button type="button" className="set-row" onClick={openStoreEditor}>
-                      <span className="row-sq bg-butter">
-                        <QIcon name="store" size={18} />
+                      <span
+                        className={`row-sq ${specMeta.bgClass}`}
+                        data-specialty-art={specMeta.bizKey}
+                      >
+                        <QBizArt name={specMeta.bizKey} size={22} />
                       </span>
                       <span className="row-txt">
-                        <span className="row-title">{t(locale, 'operator.storeNameLabel')}</span>
+                        <span className="row-title">{t(locale, 'storeIdentity.title')}</span>
                         <span className="row-sub">
-                          {store?.displayName ?? t(locale, 'app.name')}
+                          {store?.displayName ?? t(locale, 'app.name')} · {t(locale, specMeta.nameKey)}
                         </span>
                       </span>
                       <span className="chev">
@@ -576,9 +699,13 @@ export function AppShell({
             locale={locale}
             notificationsEnabled={notificationsEnabled}
             queueRepository={queueRepository}
+            qrScannerBridge={qrScannerBridge}
+            initialTicketState={guestTicketSeed}
             onToggleNotifications={onToggleNotifications}
             openJoinRequestSeq={guestJoinSeq}
             openPassRequestSeq={guestPassSeq}
+            onSwitchToOperator={() => onSwitchRole('signed_out')}
+            onOpenSettings={() => setSheet('settings')}
           />
         )}
       </main>
@@ -613,6 +740,14 @@ export function AppShell({
                     if (item.id === 'queue') {
                       if (role === 'operator') setSheet('create_queue');
                       else setGuestJoinSeq((n) => n + 1);
+                    } else if (item.id === 'subq') {
+                      if (role === 'operator' && activeQueue) {
+                        setSubQueueSheet({ kind: 'create', queueId: activeQueue.id });
+                      } else if (role === 'operator') {
+                        setSheet('create_queue');
+                      } else {
+                        setGuestJoinSeq((n) => n + 1);
+                      }
                     } else if (item.id === 'join') {
                       if (role === 'guest') setGuestJoinSeq((n) => n + 1);
                       else onSwitchRole('guest');
@@ -1024,57 +1159,118 @@ export function AppShell({
         </div>
       )}
 
-      {/* Store Profile Editor Sheet */}
+      {/* Store Identity Sheet */}
       {sheet === 'store' && (
-        <div
-          className="q-scrim open"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t(locale, 'settings.storeProfile')}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSheet(null);
-          }}
-        >
-          <div className="q-sheet open">
-            <div className="sheet-grip" />
-            <div className="sheet-head">
-              <h2 className="sheet-title">{t(locale, 'settings.storeProfile')}</h2>
-              <button
-                type="button"
-                className="icon-btn flat"
-                aria-label={t(locale, 'common.close')}
-                onClick={() => setSheet(null)}
-              >
-                <QIcon name="close" size={18} />
-              </button>
-            </div>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!draftName.trim()) return;
-                await onUpdateStore({ displayName: draftName.trim() });
-                setSheet(null);
-              }}
+        <StoreIdentitySheet
+          locale={locale}
+          store={store}
+          onClose={() => setSheet(null)}
+          onSave={onUpdateStore}
+        />
+      )}
+
+      {/* Sub-Queue Sheets */}
+      {subQueueSheet?.kind === 'create' && (
+        <CreateSubQueueSheet
+          locale={locale}
+          busy={queueBusy}
+          onClose={() => setSubQueueSheet(null)}
+          onCreate={(input) => handleCreateSubQueue(subQueueSheet.queueId, input)}
+        />
+      )}
+
+      {subQueueSheet?.kind === 'options' && (
+        <SubQueueOptionsSheet
+          locale={locale}
+          subQueue={subQueueSheet.subQueue}
+          busy={queueBusy}
+          onClose={() => setSubQueueSheet(null)}
+          onQr={() => setSubQueueSheet({ kind: 'qr', subQueue: subQueueSheet.subQueue })}
+          onRename={() =>
+            setSubQueueSheet({
+              kind: 'rename',
+              queueId: subQueueSheet.queueId,
+              subQueue: subQueueSheet.subQueue,
+            })
+          }
+          onToggleOccupied={() =>
+            void handleUpdateSubQueue(subQueueSheet.queueId, subQueueSheet.subQueue.id, {
+              availability:
+                subQueueSheet.subQueue.availability === 'occupied' ? 'open' : 'occupied',
+            })
+          }
+          onSettings={() =>
+            setSubQueueSheet({
+              kind: 'settings',
+              queueId: subQueueSheet.queueId,
+              subQueue: subQueueSheet.subQueue,
+            })
+          }
+          onDelete={() =>
+            void handleDeleteSubQueue(subQueueSheet.queueId, subQueueSheet.subQueue)
+          }
+        />
+      )}
+
+      {subQueueSheet?.kind === 'qr' && (
+        <SubQueueQrSheet
+          locale={locale}
+          subQueue={subQueueSheet.subQueue}
+          onClose={() => setSubQueueSheet(null)}
+        />
+      )}
+
+      {subQueueSheet?.kind === 'rename' && (
+        <SubQueueRenameSheet
+          locale={locale}
+          subQueue={subQueueSheet.subQueue}
+          busy={queueBusy}
+          onClose={() => setSubQueueSheet(null)}
+          onSave={(name) =>
+            handleUpdateSubQueue(subQueueSheet.queueId, subQueueSheet.subQueue.id, { name })
+          }
+        />
+      )}
+
+      {subQueueSheet?.kind === 'settings' && (
+        <SubQueueSettingsSheet
+          locale={locale}
+          subQueue={subQueueSheet.subQueue}
+          busy={queueBusy}
+          onClose={() => setSubQueueSheet(null)}
+          onSave={(patch) =>
+            handleUpdateSubQueue(subQueueSheet.queueId, subQueueSheet.subQueue.id, patch)
+          }
+        />
+      )}
+
+      {undoToast && (
+        <div className="toast-host" role="status" aria-live="polite" data-testid="undo-toast">
+          <div className="cozy-toast">
+            <span className="toast-badge" aria-hidden="true">
+              <QIcon name="trash" size={16} />
+            </span>
+            <span className="toast-txt">
+              <span className="toast-title">{undoToast.message}</span>
+            </span>
+            <button
+              type="button"
+              className="toast-act aui-ripple"
+              disabled={queueBusy}
+              onClick={() => void handleUndoDeleteSubQueue()}
             >
-              <div className="field">
-                <label className="label" htmlFor="storeNameInput">
-                  {t(locale, 'operator.storeNameLabel')}
-                </label>
-                <input
-                  id="storeNameInput"
-                  className="input"
-                  maxLength={80}
-                  value={draftName}
-                  onChange={(e) => setDraftName(e.target.value)}
-                />
-              </div>
-              <button
-                type="submit"
-                className="btn forest q-solid-forest sheet-full aui-ripple"
-              >
-                {t(locale, 'operator.saveStore')}
-              </button>
-            </form>
+              {t(locale, 'subq.undo')}
+            </button>
+            <button
+              type="button"
+              className="icon-btn flat"
+              style={{ width: 28, height: 28, flex: '0 0 28px' }}
+              aria-label={t(locale, 'common.close')}
+              data-testid="undo-toast-dismiss"
+              onClick={() => setUndoToast(null)}
+            >
+              <QIcon name="close" size={15} />
+            </button>
           </div>
         </div>
       )}

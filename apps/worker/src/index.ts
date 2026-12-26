@@ -46,16 +46,21 @@ import {
   handleCallTicket,
   handleCompleteTicket,
   handleCreateQueue,
+  handleCreateSubQueue,
+  handleDeleteSubQueue,
   handleGetQueueState,
   handleGuestCancelTicket,
   handleGuestGetTicketState,
   handleGuestJoinQueue,
+  handleGuestSwitchSubQueue,
   handleListQueues,
   handleMintStreamToken,
   handleMoveTicketToBack,
   handlePublicQueueLookup,
+  handleRestoreSubQueue,
   handleRotateInvite,
   handleUpdateQueue,
+  handleUpdateSubQueue,
 } from './queues.js';
 import { createRateLimiter, getClientIp } from './rate-limit.js';
 import type { StoreRow, WorkerEnv } from './types.js';
@@ -89,6 +94,9 @@ function rowToStore(row: StoreRow): Store {
     ownerUid: row.owner_uid,
     displayName: row.display_name,
     specialty: row.specialty as StoreSpecialty,
+    phone: row.phone ?? '',
+    address: row.address ?? '',
+    openingHours: row.opening_hours ?? '08:00 - 22:00',
     locale: row.locale as LocaleCode,
     currency: row.currency as CurrencyCode,
     queueMode: row.queue_mode as QueueMode,
@@ -123,10 +131,10 @@ async function getOrBootstrapStore(
   await db
     .prepare(
       `INSERT OR IGNORE INTO stores (
-        id, owner_uid, display_name, specialty, locale, currency,
-        queue_mode, theme_mode, sub_queue_picker_enabled, allow_guest_orders,
+        id, owner_uid, display_name, specialty, phone, address, opening_hours,
+        locale, currency, queue_mode, theme_mode, sub_queue_picker_enabled, allow_guest_orders,
         printer_ip, printer_port, receipt_footer, created_at_ms, updated_at_ms
-      ) VALUES (?, ?, ?, 'general', 'en', 'USD', 'standard', 'light', 0, 0, NULL, 9100, '', ?, ?)`,
+      ) VALUES (?, ?, ?, 'retail_general', '', '', '08:00 - 22:00', 'en', 'USD', 'standard', 'light', 0, 0, NULL, 9100, '', ?, ?)`,
     )
     .bind(id, user.uid, defaultName, nowMs, nowMs)
     .run();
@@ -181,6 +189,18 @@ async function handlePatchStoreMe(
   if (patch.specialty !== undefined) {
     sets.push('specialty = ?');
     params.push(patch.specialty);
+  }
+  if (patch.phone !== undefined) {
+    sets.push('phone = ?');
+    params.push(patch.phone);
+  }
+  if (patch.address !== undefined) {
+    sets.push('address = ?');
+    params.push(patch.address);
+  }
+  if (patch.openingHours !== undefined) {
+    sets.push('opening_hours = ?');
+    params.push(patch.openingHours);
   }
   if (patch.locale !== undefined) {
     sets.push('locale = ?');
@@ -354,6 +374,14 @@ export function createWorkerHandler(
         return handleGuestCancelTicket(request, env, ticketId, dispatchHooks);
       }
 
+      const guestSwitchMatch = /^\/api\/tickets\/([^/]+)\/switch-sub-queue$/.exec(pathname);
+      if (guestSwitchMatch?.[1]) {
+        if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+        const ticketId = safeDecodeSegment(guestSwitchMatch[1]);
+        if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
+        return handleGuestSwitchSubQueue(request, env, ticketId, dispatchHooks);
+      }
+
       // Public Guest Catalog endpoint (zero account required, reads strictly from v_public_catalog_items)
       const publicCatalogMatch = /^\/api\/public\/catalog\/([^/]+)$/.exec(pathname);
       if (publicCatalogMatch?.[1]) {
@@ -504,6 +532,42 @@ export function createWorkerHandler(
             return handleMoveTicketToBack(request, env, authResult.user, queueId, ticketId, dispatchHooks);
           }
           return handleBanTicketDevice(request, env, authResult.user, queueId, ticketId, dispatchHooks);
+        }
+
+        const subQueueRestoreMatch =
+          /^\/api\/queues\/([^/]+)\/sub-queues\/([^/]+)\/restore$/.exec(pathname);
+        if (subQueueRestoreMatch?.[1] && subQueueRestoreMatch[2]) {
+          if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+          const queueId = safeDecodeSegment(subQueueRestoreMatch[1]);
+          const subQueueId = safeDecodeSegment(subQueueRestoreMatch[2]);
+          if (!queueId || !subQueueId) {
+            return errorResponse(400, 'Invalid queue or sub-queue identifier.', request, env);
+          }
+          return handleRestoreSubQueue(request, env, authResult.user, queueId, subQueueId, dispatchHooks);
+        }
+
+        const subQueueItemMatch = /^\/api\/queues\/([^/]+)\/sub-queues\/([^/]+)$/.exec(pathname);
+        if (subQueueItemMatch?.[1] && subQueueItemMatch[2]) {
+          const queueId = safeDecodeSegment(subQueueItemMatch[1]);
+          const subQueueId = safeDecodeSegment(subQueueItemMatch[2]);
+          if (!queueId || !subQueueId) {
+            return errorResponse(400, 'Invalid queue or sub-queue identifier.', request, env);
+          }
+          if (method === 'PATCH') {
+            return handleUpdateSubQueue(request, env, authResult.user, queueId, subQueueId, dispatchHooks);
+          }
+          if (method === 'DELETE') {
+            return handleDeleteSubQueue(request, env, authResult.user, queueId, subQueueId, dispatchHooks);
+          }
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+
+        const subQueuesMatch = /^\/api\/queues\/([^/]+)\/sub-queues$/.exec(pathname);
+        if (subQueuesMatch?.[1]) {
+          if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+          const queueId = safeDecodeSegment(subQueuesMatch[1]);
+          if (!queueId) return errorResponse(400, 'Invalid queue identifier.', request, env);
+          return handleCreateSubQueue(request, env, authResult.user, queueId, dispatchHooks);
         }
 
         const queueMatch = /^\/api\/queues\/([^/]+)$/.exec(pathname);

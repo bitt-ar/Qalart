@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CANONICAL_SPECIALTIES,
+  normalizeStoreSpecialty,
+} from '../src/domain.js';
+import {
   INPUT_LIMITS,
   formatTicketCode,
   isValidImagePath,
   normalizeQueueCode,
+  parseJoinPayload,
   sanitizeText,
   validateBulkCatalogAction,
   validateCatalogImportInput,
@@ -192,5 +197,91 @@ describe('validation & sanitization', () => {
         rows: [{ category: 'Coffee', name: 'Espresso', price: 3.5 }],
       }).ok,
     ).toBe(true);
+  });
+
+  it('strictly parses qalart://join QR and deep-link payloads without pre-decoding', () => {
+    expect(parseJoinPayload('qalart://join?code=ABC123')).toEqual({
+      code: 'ABC123',
+      rawPayload: 'qalart://join?code=ABC123',
+    });
+    expect(
+      parseJoinPayload('qalart://join?code=ABCD1234EFGH5678&t=inv_Tok-987654'),
+    ).toEqual({
+      code: 'ABCD1234EFGH5678',
+      inviteToken: 'inv_Tok-987654',
+      rawPayload: 'qalart://join?code=ABCD1234EFGH5678&t=inv_Tok-987654',
+    });
+
+    // Rejects arbitrary schemes, bare codes, lowercase, percent-encoding, control chars, extras, >256B.
+    for (const bad of [
+      '',
+      null,
+      undefined,
+      'ABC123',
+      'https://qalart.app/join?code=ABC123',
+      'http://example.com/?code=ABC123',
+      'javascript:alert(1)',
+      'queue://join?code=ABC123',
+      'qalart://join?code=abc123',
+      'qalart://join?code=ABC12',
+      'qalart://join?code=ABCDEFGHIJKLMNOPQ',
+      'qalart://join?code=ABC123%26x=1',
+      'qalart://join?code=%41%42%43%31%32%33',
+      'qalart://join?code=ABC123&extra=1',
+      'qalart://join?code=ABC123#frag',
+      'qalart://join?code=ABC123&t=',
+      'qalart://join?code=ABC123&t=short',
+      `qalart://join?code=ABC123&t=${'a'.repeat(65)}`,
+      'qalart://join?code=ABC123\n',
+      'qalart://join?code=ABC\u0000123',
+      ' qalart://join?code=ABC123',
+      `qalart://join?code=ABC123&t=${'a'.repeat(235)}`,
+    ]) {
+      expect(parseJoinPayload(bad as string | null | undefined), String(bad)).toBeNull();
+    }
+  });
+
+  it('validates Store Identity fields and normalizes canonical + legacy specialties', () => {
+    expect(CANONICAL_SPECIALTIES).toEqual([
+      'cafe_bakery',
+      'restaurant_dining',
+      'clinic_pharmacy',
+      'barber_salon',
+      'bank_service',
+      'retail_general',
+    ]);
+    expect(normalizeStoreSpecialty('cafe')).toBe('cafe_bakery');
+    expect(normalizeStoreSpecialty('bakery')).toBe('cafe_bakery');
+    expect(normalizeStoreSpecialty('restaurant')).toBe('restaurant_dining');
+    expect(normalizeStoreSpecialty('clinic')).toBe('clinic_pharmacy');
+    expect(normalizeStoreSpecialty('pharmacy')).toBe('clinic_pharmacy');
+    expect(normalizeStoreSpecialty('salon')).toBe('barber_salon');
+    expect(normalizeStoreSpecialty('barbershop')).toBe('barber_salon');
+    expect(normalizeStoreSpecialty('service_desk')).toBe('bank_service');
+    expect(normalizeStoreSpecialty('general')).toBe('retail_general');
+    expect(normalizeStoreSpecialty('unknown')).toBe('retail_general');
+
+    const ok = validateStorePatch({
+      specialty: 'clinic_pharmacy',
+      phone: '  +1 555\u0000 0199  ',
+      address: '  42 Garden Way\nSuite 3 ',
+      openingHours: ' 09:00 - 19:00 ',
+      currency: 'EUR',
+      receiptFooter: ' Get well soon ',
+    });
+    expect(ok).toEqual({
+      ok: true,
+      value: {
+        specialty: 'clinic_pharmacy',
+        phone: '+1 555 0199',
+        address: '42 Garden Way Suite 3',
+        openingHours: '09:00 - 19:00',
+        currency: 'EUR',
+        receiptFooter: 'Get well soon',
+      },
+    });
+    expect(validateStorePatch({ phone: '1'.repeat(41) }).ok).toBe(false);
+    expect(validateStorePatch({ address: 'a'.repeat(161) }).ok).toBe(false);
+    expect(validateStorePatch({ openingHours: 'h'.repeat(81) }).ok).toBe(false);
   });
 });

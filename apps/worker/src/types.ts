@@ -12,6 +12,9 @@ export interface StoreRow {
   owner_uid: string;
   display_name: string;
   specialty: string;
+  phone: string;
+  address: string;
+  opening_hours: string;
   locale: string;
   currency: string;
   queue_mode: string;
@@ -23,6 +26,18 @@ export interface StoreRow {
   receipt_footer: string;
   created_at_ms: number;
   updated_at_ms: number;
+}
+
+export interface PublicStoreRow {
+  id: string;
+  display_name: string;
+  specialty: string;
+  locale: string;
+  currency: string;
+  opening_hours: string;
+  queue_mode: string;
+  sub_queue_picker_enabled: number;
+  allow_guest_orders: number;
 }
 
 export interface QueueRow {
@@ -52,6 +67,35 @@ export interface PublicQueueRow {
   version: number;
   now_serving_seq: number;
   created_at: number;
+  sub_queue_picker_enabled?: number;
+}
+
+export interface SubQueueRow {
+  id: string;
+  queue_id: string;
+  operator_id: string;
+  name: string;
+  code: string;
+  capacity: number | null;
+  manual_release: number;
+  availability: string;
+  deleted_at: number | null;
+  created_at: number;
+  updated_at: number;
+  active_count?: number;
+  waiting_count?: number;
+}
+
+export interface PublicSubQueueRow {
+  id: string;
+  queue_id: string;
+  name: string;
+  code: string;
+  capacity: number | null;
+  manual_release: number;
+  availability: string;
+  created_at: number;
+  active_count?: number;
 }
 
 export interface TicketRow {

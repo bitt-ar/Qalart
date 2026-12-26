@@ -11,6 +11,8 @@ import type {
   CreateCatalogCategoryInput,
   CreateCatalogItemInput,
   CreateQueueInput,
+  CreateSubQueueInput,
+  DeleteSubQueueResponse,
   GuestJoinInput,
   GuestTicketStateResponse,
   ImageUploadTokenResponse,
@@ -19,6 +21,7 @@ import type {
   Order,
   PublicCatalogResponse,
   PublicQueue,
+  PublicQueueLookupResponse,
   PublicStore,
   QueueStateResponse,
   StockPurchase,
@@ -26,6 +29,7 @@ import type {
   StoreUpdateInput,
   StreamTokenResponse,
   SubQueue,
+  SwitchSubQueueInput,
   Team,
   TeamMember,
   Ticket,
@@ -34,6 +38,7 @@ import type {
   UpdateCatalogItemInput,
   UpdateQueueInput,
   UploadedImageResponse,
+  UpdateSubQueueInput,
 } from './domain.js';
 
 /**
@@ -89,8 +94,23 @@ export interface QueueRepository {
     options?: { reason?: string },
   ): Promise<TicketMutationResponse>;
 
+  // Operator Sub-Queue lifecycle (atomic with queues.version bump)
+  createSubQueue(queueId: string, input: CreateSubQueueInput): Promise<SubQueue>;
+  updateSubQueue(
+    queueId: string,
+    subQueueId: string,
+    patch: UpdateSubQueueInput,
+  ): Promise<SubQueue>;
+  deleteSubQueue(queueId: string, subQueueId: string): Promise<DeleteSubQueueResponse>;
+  restoreSubQueue(
+    queueId: string,
+    subQueueId: string,
+    undoToken: string,
+  ): Promise<SubQueue>;
+
   // Guest zero-account actions
   lookupPublicQueue(code: string): Promise<PublicQueue | null>;
+  lookupPublicQueueDetails(code: string): Promise<PublicQueueLookupResponse | null>;
   joinQueueAsGuest(input: GuestJoinInput): Promise<GuestTicketStateResponse>;
   getGuestTicketState(
     ticketId: string,
@@ -99,6 +119,11 @@ export interface QueueRepository {
   cancelGuestTicket(
     ticketId: string,
     ticketToken: string,
+  ): Promise<GuestTicketStateResponse>;
+  switchTicketSubQueue(
+    ticketId: string,
+    ticketToken: string,
+    input: SwitchSubQueueInput,
   ): Promise<GuestTicketStateResponse>;
 
   // Future ticket seams (optional until implemented in later slices)

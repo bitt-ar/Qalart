@@ -10,23 +10,29 @@ import type {
   CreateCatalogCategoryInput,
   CreateCatalogItemInput,
   CreateQueueInput,
+  CreateSubQueueInput,
+  DeleteSubQueueResponse,
   GuestJoinInput,
   GuestTicketStateResponse,
   ImageUploadTokenResponse,
   MainQueue,
   PublicCatalogResponse,
   PublicQueue,
+  PublicQueueLookupResponse,
   QueueRepository,
   QueueStateResponse,
   Store,
   StoreRepository,
   StoreUpdateInput,
   StreamTokenResponse,
+  SubQueue,
+  SwitchSubQueueInput,
   TicketMutationResponse,
   UpdateCatalogCategoryInput,
   UpdateCatalogItemInput,
   UpdateQueueInput,
   UploadedImageResponse,
+  UpdateSubQueueInput,
 } from '@qalart/shared';
 import { getApiBaseUrl } from './config';
 
@@ -206,16 +212,77 @@ export class D1Adapter implements StoreRepository, QueueRepository, CatalogRepos
     );
   }
 
+  // ---- QueueRepository (Operator Sub-Queues) ----
+
+  async createSubQueue(queueId: string, input: CreateSubQueueInput): Promise<SubQueue> {
+    return this.request<SubQueue>(
+      `/api/queues/${encodeURIComponent(queueId)}/sub-queues`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  async updateSubQueue(
+    queueId: string,
+    subQueueId: string,
+    patch: UpdateSubQueueInput,
+  ): Promise<SubQueue> {
+    return this.request<SubQueue>(
+      `/api/queues/${encodeURIComponent(queueId)}/sub-queues/${encodeURIComponent(subQueueId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      },
+    );
+  }
+
+  async deleteSubQueue(
+    queueId: string,
+    subQueueId: string,
+  ): Promise<DeleteSubQueueResponse> {
+    return this.request<DeleteSubQueueResponse>(
+      `/api/queues/${encodeURIComponent(queueId)}/sub-queues/${encodeURIComponent(subQueueId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async restoreSubQueue(
+    queueId: string,
+    subQueueId: string,
+    undoToken: string,
+  ): Promise<SubQueue> {
+    return this.request<SubQueue>(
+      `/api/queues/${encodeURIComponent(queueId)}/sub-queues/${encodeURIComponent(subQueueId)}/restore`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ undoToken }),
+      },
+    );
+  }
+
   // ---- QueueRepository (Guest zero-account) ----
 
   async lookupPublicQueue(code: string): Promise<PublicQueue | null> {
+    const details = await this.lookupPublicQueueDetails(code);
+    return details?.queue ?? null;
+  }
+
+  async lookupPublicQueueDetails(code: string): Promise<PublicQueueLookupResponse | null> {
     try {
-      const res = await this.request<{ queue: PublicQueue }>(
+      const res = await this.request<PublicQueueLookupResponse>(
         `/api/public/queues/lookup?code=${encodeURIComponent(code.trim().toUpperCase())}`,
         { method: 'GET' },
         { mode: 'none' },
       );
-      return res.queue;
+      return {
+        queue: res.queue,
+        store: res.store ?? null,
+        matchedSubQueue: res.matchedSubQueue ?? null,
+        subQueuePickerEnabled: res.subQueuePickerEnabled ?? res.queue.subQueuePickerEnabled ?? false,
+        availableSubQueues: res.availableSubQueues ?? [],
+      };
     } catch (err) {
       if (err instanceof D1AdapterError && err.status === 404) return null;
       throw err;
@@ -251,6 +318,21 @@ export class D1Adapter implements StoreRepository, QueueRepository, CatalogRepos
     return this.request<GuestTicketStateResponse>(
       `/api/tickets/${encodeURIComponent(ticketId)}/cancel`,
       { method: 'POST' },
+      { mode: 'ticket', ticketToken },
+    );
+  }
+
+  async switchTicketSubQueue(
+    ticketId: string,
+    ticketToken: string,
+    input: SwitchSubQueueInput,
+  ): Promise<GuestTicketStateResponse> {
+    return this.request<GuestTicketStateResponse>(
+      `/api/tickets/${encodeURIComponent(ticketId)}/switch-sub-queue`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
       { mode: 'ticket', ticketToken },
     );
   }
