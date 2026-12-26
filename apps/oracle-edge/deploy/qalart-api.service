@@ -20,6 +20,7 @@ Environment=SSE_MAX_GUEST=420
 Environment=SSE_MAX_OPERATOR=80
 Environment=SSE_MAX_PER_IP=50
 Environment=SSE_HEARTBEAT_MS=25000
+Environment=UPLOAD_DIR=/var/lib/qalart-api/uploads
 ExecStart=/usr/bin/node --max-old-space-size=256 /opt/qalart-api/dist/index.js
 Restart=always
 RestartSec=3
@@ -33,6 +34,8 @@ OOMScoreAdjust=200
 # Security hardening (100% stateless: zero DB, zero Google credentials, zero FCM tokens)
 NoNewPrivileges=true
 ProtectSystem=strict
+StateDirectory=qalart-api
+ReadWritePaths=/var/lib/qalart-api/uploads /opt/foodq-uploads
 ProtectHome=true
 PrivateTmp=true
 PrivateDevices=true

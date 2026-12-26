@@ -14,6 +14,9 @@ CREATE TABLE IF NOT EXISTS catalog_categories (
 CREATE INDEX IF NOT EXISTS idx_catalog_categories_operator_sort
   ON catalog_categories (operator_id, sort_order);
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_catalog_categories_op_lower_name
+  ON catalog_categories (operator_id, lower(name));
+
 CREATE TABLE IF NOT EXISTS catalog_items (
   id TEXT PRIMARY KEY,
   operator_id TEXT NOT NULL,

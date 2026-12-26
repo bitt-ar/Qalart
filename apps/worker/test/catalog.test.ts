@@ -374,6 +374,150 @@ describe('Worker Catalog v2 HTTP + D1 seam (Ticket #22)', () => {
     expect(snap.items.find((i) => i.name.toLowerCase() === 'mint lemonade')?.price).toBe(4.2);
   });
 
+  it('enforces case-insensitive unique category names at API and SQL index layers (F4)', async () => {
+    const opA = await signJwt('op_uniq', privateKey);
+    const first = await api('/api/catalog/categories', {
+      method: 'POST',
+      token: opA,
+      body: { name: 'Coffee Bar' },
+    });
+    expect(first.status).toBe(201);
+    const firstCat = (await first.json()) as { id: string };
+
+    const dupApi = await api('/api/catalog/categories', {
+      method: 'POST',
+      token: opA,
+      body: { name: 'coffee bar' },
+    });
+    expect(dupApi.status).toBe(409);
+
+    // Direct SQL insert must also be rejected by unique index idx_catalog_categories_op_lower_name.
+    const now = Date.now();
+    await expect(
+      db
+        .prepare(
+          `INSERT INTO catalog_categories (id, operator_id, name, sort_order, created_at, updated_at)
+           VALUES (?, 'op_uniq', 'COFFEE BAR', 9, ?, ?)`,
+        )
+        .bind('cat_dup_sql', now, now)
+        .run(),
+    ).rejects.toThrow(/unique constraint/i);
+
+    // Renaming another category to collide case-insensitively also returns 409.
+    const second = await api('/api/catalog/categories', {
+      method: 'POST',
+      token: opA,
+      body: { name: 'Bakery' },
+    });
+    expect(second.status).toBe(201);
+    const secondCat = (await second.json()) as { id: string };
+    const renameDup = await api(`/api/catalog/categories/${secondCat.id}`, {
+      method: 'PATCH',
+      token: opA,
+      body: { name: 'COFFEE BAR' },
+    });
+    expect(renameDup.status).toBe(409);
+    expect(firstCat.id).not.toBe(secondCat.id);
+  });
+
+  it('does not clobber name or price during a concurrent stockDelta PATCH (F6)', async () => {
+    const opA = await signJwt('op_race', privateKey);
+    const cat = (await (
+      await api('/api/catalog/categories', {
+        method: 'POST',
+        token: opA,
+        body: { name: 'Hot Drinks' },
+      })
+    ).json()) as { id: string };
+
+    const created = (await (
+      await api('/api/catalog/items', {
+        method: 'POST',
+        token: opA,
+        body: {
+          categoryId: cat.id,
+          name: 'Original Latte',
+          price: 4.5,
+          costPrice: 1.5,
+          trackStock: true,
+          stock: 10,
+        },
+      })
+    ).json()) as { id: string };
+
+    // Intercept the SELECT inside handleUpdateCatalogItem and mutate name/price concurrently
+    // before the stockDelta UPDATE executes.
+    let injected = false;
+    const racingDb = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop === 'prepare') {
+          return (query: string) => {
+            const stmt = target.prepare(query);
+            if (!injected && query.includes('SELECT * FROM catalog_items WHERE id = ?')) {
+              return new Proxy(stmt, {
+                get(sTarget, sProp, sReceiver) {
+                  if (sProp === 'bind') {
+                    return (...args: unknown[]) => {
+                      const bound = sTarget.bind(...args);
+                      return new Proxy(bound, {
+                        get(bTarget, bProp, bReceiver) {
+                          if (bProp === 'first') {
+                            return async () => {
+                              const row = await bTarget.first();
+                              if (!injected) {
+                                injected = true;
+                                await target
+                                  .prepare(
+                                    'UPDATE catalog_items SET name = ?, price = ?, cost_price = ? WHERE id = ?',
+                                  )
+                                  .bind('Renamed Latte', 7.25, 2.1, created.id)
+                                  .run();
+                              }
+                              return row;
+                            };
+                          }
+                          return Reflect.get(bTarget, bProp, bReceiver);
+                        },
+                      });
+                    };
+                  }
+                  return Reflect.get(sTarget, sProp, sReceiver);
+                },
+              });
+            }
+            return stmt;
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    }) as D1Database;
+
+    const raceRes = await handler.fetch!(
+      new Request(`${PUBLIC_BASE_URL}/api/catalog/items/${created.id}`, {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${opA}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ stockDelta: -2 }),
+      }) as Parameters<NonNullable<ExportedHandler<WorkerEnv>['fetch']>>[0],
+      { ...env, DB: racingDb },
+      {} as ExecutionContext,
+    );
+    expect(raceRes.status).toBe(200);
+    const updated = (await raceRes.json()) as {
+      name: string;
+      price: number;
+      costPrice: number;
+      stock: number;
+    };
+    expect(injected).toBe(true);
+    expect(updated.stock).toBe(8);
+    expect(updated.name).toBe('Renamed Latte');
+    expect(updated.price).toBe(7.25);
+    expect(updated.costPrice).toBe(2.1);
+  });
+
   it('mints short-lived 15-min image upload streamToken scoped to the operator', async () => {
     const opA = await signJwt('op_img_01', privateKey);
     const res = await api('/api/images/upload-token', { method: 'POST', token: opA });

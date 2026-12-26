@@ -215,9 +215,12 @@ export function createOracleServer(
   });
 
   const imagePipeline = new ImagePipeline({
-    uploadDir: config.uploadDir ?? './uploads',
+    uploadDir: config.uploadDir ?? '/var/lib/qalart-api/uploads',
     maxBytes: config.imageMaxBytes,
     maxPixels: config.imageMaxPixels,
+    maxConcurrentUploads: config.imageMaxConcurrentUploads,
+    uploadTimeoutMs: config.imageUploadTimeoutMs,
+    transformTimeoutMs: config.imageTransformTimeoutMs,
     onBeforeTransform: options.onBeforeImageTransform,
   });
 
@@ -321,18 +324,22 @@ export function createOracleServer(
           }
           const scope = verified.payload.scope;
           const operatorId = verified.payload.operatorId;
-          if (
-            (scope !== 'image_upload' && scope !== 'stream') ||
-            typeof operatorId !== 'string' ||
-            !isSafeImageSegment(operatorId)
-          ) {
-            sendJson(res, 401, { error: 'Invalid image upload token scope.' }, corsHeaders(req));
+          if (scope !== 'image_upload') {
+            sendJson(res, 403, { error: 'Forbidden: image_upload token scope required.' }, corsHeaders(req));
+            return;
+          }
+          if (typeof operatorId !== 'string' || !isSafeImageSegment(operatorId)) {
+            sendJson(res, 401, { error: 'Invalid image upload token payload.' }, corsHeaders(req));
             return;
           }
 
           const result = await imagePipeline.handleUpload(req, operatorId);
           if (!result.ok) {
-            sendJson(res, result.status, { error: result.error }, corsHeaders(req));
+            const extraHeaders: Record<string, string> = { ...corsHeaders(req) };
+            if (result.retryAfterSeconds !== undefined) {
+              extraHeaders['Retry-After'] = String(result.retryAfterSeconds);
+            }
+            sendJson(res, result.status, { error: result.error }, extraHeaders);
             return;
           }
           sendJson(
@@ -392,8 +399,12 @@ export function createOracleServer(
           }
           const scope = verified.payload.scope;
           const tokenOpId = verified.payload.operatorId;
-          if ((scope !== 'image_upload' && scope !== 'stream') || typeof tokenOpId !== 'string') {
-            sendJson(res, 401, { error: 'Invalid image token scope.' }, corsHeaders(req));
+          if (scope !== 'image_upload') {
+            sendJson(res, 403, { error: 'Forbidden: image_upload token scope required.' }, corsHeaders(req));
+            return;
+          }
+          if (typeof tokenOpId !== 'string') {
+            sendJson(res, 401, { error: 'Invalid image token payload.' }, corsHeaders(req));
             return;
           }
           if (tokenOpId !== operatorId) {

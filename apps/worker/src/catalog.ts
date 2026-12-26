@@ -145,6 +145,26 @@ function imagePathMatchesOperator(imagePath: string, operatorId: string): boolea
   return parts.length === 5 && parts[3] === operatorId;
 }
 
+function isUniqueConstraintError(err: unknown): boolean {
+  return err instanceof Error && /unique constraint/i.test(err.message);
+}
+
+function resolveStockFields(
+  nextTrackStock: number,
+  patch: { stock?: number | null; lowStockThreshold?: number | null },
+  existing: Pick<CatalogItemRow, 'stock' | 'low_stock_threshold'>,
+): { stock: number | null; lowStockThreshold: number | null } {
+  if (nextTrackStock !== 1) {
+    return { stock: null, lowStockThreshold: null };
+  }
+  const stock = 'stock' in patch ? (patch.stock ?? 0) : (existing.stock ?? 0);
+  const lowStockThreshold =
+    'lowStockThreshold' in patch
+      ? (patch.lowStockThreshold ?? null)
+      : existing.low_stock_threshold;
+  return { stock, lowStockThreshold };
+}
+
 export async function handleGetCatalog(
   request: Request,
   env: WorkerEnv,
@@ -176,21 +196,6 @@ export async function handleCreateCategory(
   const parsed = validateCreateCategoryInput(body.data);
   if (!parsed.ok) return errorResponse(400, parsed.error, request, env);
 
-  const countRow = await env.DB.prepare(
-    'SELECT COUNT(*) AS cnt FROM catalog_categories WHERE operator_id = ?',
-  )
-    .bind(user.uid)
-    .first<{ cnt: number }>();
-
-  if ((countRow?.cnt ?? 0) >= CATALOG_LIMITS.maxCategories) {
-    return errorResponse(
-      409,
-      `Category limit reached (maximum ${CATALOG_LIMITS.maxCategories}).`,
-      request,
-      env,
-    );
-  }
-
   const dupRow = await env.DB.prepare(
     'SELECT id FROM catalog_categories WHERE operator_id = ? AND lower(name) = lower(?) LIMIT 1',
   )
@@ -211,12 +216,39 @@ export async function handleCreateCategory(
   const id = makeId('cat');
   const sortOrder = parsed.value.sortOrder ?? (maxOrderRow?.max_order ?? -1) + 1;
 
-  await env.DB.prepare(
-    `INSERT INTO catalog_categories (id, operator_id, name, sort_order, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-  )
-    .bind(id, user.uid, parsed.value.name, sortOrder, now, now)
-    .run();
+  let insertResult: D1Result;
+  try {
+    insertResult = await env.DB.prepare(
+      `INSERT INTO catalog_categories (id, operator_id, name, sort_order, created_at, updated_at)
+       SELECT ?, ?, ?, ?, ?, ?
+       WHERE (SELECT COUNT(*) FROM catalog_categories WHERE operator_id = ?) < ?`,
+    )
+      .bind(
+        id,
+        user.uid,
+        parsed.value.name,
+        sortOrder,
+        now,
+        now,
+        user.uid,
+        CATALOG_LIMITS.maxCategories,
+      )
+      .run();
+  } catch (err) {
+    if (isUniqueConstraintError(err)) {
+      return errorResponse(409, 'A category with this name already exists.', request, env);
+    }
+    throw err;
+  }
+
+  if ((insertResult.meta?.changes ?? 0) === 0) {
+    return errorResponse(
+      409,
+      `Category limit reached (maximum ${CATALOG_LIMITS.maxCategories}).`,
+      request,
+      env,
+    );
+  }
 
   const row = await env.DB.prepare(
     'SELECT * FROM catalog_categories WHERE id = ? AND operator_id = ? LIMIT 1',
@@ -260,17 +292,24 @@ export async function handleUpdateCategory(
   }
 
   const now = Date.now();
-  await env.DB.prepare(
-    'UPDATE catalog_categories SET name = ?, sort_order = ?, updated_at = ? WHERE id = ? AND operator_id = ?',
-  )
-    .bind(
-      parsed.value.name ?? existing.name,
-      parsed.value.sortOrder ?? existing.sort_order,
-      now,
-      categoryId,
-      user.uid,
+  try {
+    await env.DB.prepare(
+      'UPDATE catalog_categories SET name = ?, sort_order = ?, updated_at = ? WHERE id = ? AND operator_id = ?',
     )
-    .run();
+      .bind(
+        parsed.value.name ?? existing.name,
+        parsed.value.sortOrder ?? existing.sort_order,
+        now,
+        categoryId,
+        user.uid,
+      )
+      .run();
+  } catch (err) {
+    if (isUniqueConstraintError(err)) {
+      return errorResponse(409, 'A category with this name already exists.', request, env);
+    }
+    throw err;
+  }
 
   const updated = await env.DB.prepare(
     'SELECT * FROM catalog_categories WHERE id = ? AND operator_id = ? LIMIT 1',
@@ -336,26 +375,14 @@ export async function handleCreateCatalogItem(
     return errorResponse(403, 'imagePath does not belong to this operator.', request, env);
   }
 
-  const [catRow, countRow] = await env.DB.batch([
-    env.DB.prepare(
-      'SELECT id FROM catalog_categories WHERE id = ? AND operator_id = ? LIMIT 1',
-    ).bind(v.categoryId, user.uid),
-    env.DB.prepare(
-      'SELECT COUNT(*) AS cnt FROM catalog_items WHERE operator_id = ?',
-    ).bind(user.uid),
-  ]);
+  const catRow = await env.DB.prepare(
+    'SELECT id FROM catalog_categories WHERE id = ? AND operator_id = ? LIMIT 1',
+  )
+    .bind(v.categoryId, user.uid)
+    .first<{ id: string }>();
 
-  if (!catRow?.results?.length) {
+  if (!catRow) {
     return errorResponse(404, 'Category not found.', request, env);
-  }
-  const currentCount = ((countRow?.results?.[0] as { cnt?: number } | undefined)?.cnt ?? 0);
-  if (currentCount >= CATALOG_LIMITS.maxItems) {
-    return errorResponse(
-      409,
-      `Catalog limit reached (maximum ${CATALOG_LIMITS.maxItems} items).`,
-      request,
-      env,
-    );
   }
 
   const now = Date.now();
@@ -365,12 +392,14 @@ export async function handleCreateCatalogItem(
   const lowThreshold = v.trackStock ? (v.lowStockThreshold ?? null) : null;
   const isAvailable = v.isAvailable === false ? 0 : 1;
 
-  await env.DB.prepare(
+  const insertResult = await env.DB.prepare(
     `INSERT INTO catalog_items (
       id, operator_id, category_id, name, description, price, cost_price,
       track_stock, stock, low_stock_threshold, is_available, variants_json,
       image_path, food_art, sort_order, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+    WHERE (SELECT COUNT(*) FROM catalog_items WHERE operator_id = ?) < ?`,
   )
     .bind(
       id,
@@ -390,8 +419,19 @@ export async function handleCreateCatalogItem(
       v.sortOrder ?? 0,
       now,
       now,
+      user.uid,
+      CATALOG_LIMITS.maxItems,
     )
     .run();
+
+  if ((insertResult.meta?.changes ?? 0) === 0) {
+    return errorResponse(
+      409,
+      `Catalog limit reached (maximum ${CATALOG_LIMITS.maxItems} items).`,
+      request,
+      env,
+    );
+  }
 
   const row = await env.DB.prepare(
     'SELECT * FROM catalog_items WHERE id = ? AND operator_id = ? LIMIT 1',
@@ -438,78 +478,84 @@ export async function handleUpdateCatalogItem(
   }
 
   const nextTrackStock =
-    patch.trackStock !== undefined ? (patch.trackStock ? 1 : 0) : existing.track_stock;
+    'trackStock' in patch ? (patch.trackStock ? 1 : 0) : existing.track_stock;
   const now = Date.now();
 
-  if (patch.stockDelta !== undefined && nextTrackStock === 1) {
-    await env.DB.prepare(
-      `UPDATE catalog_items
-       SET category_id = ?, name = ?, description = ?, price = ?, cost_price = ?,
-           track_stock = ?, stock = MAX(0, COALESCE(stock, 0) + ?),
-           low_stock_threshold = ?, is_available = ?, variants_json = ?,
-           image_path = ?, food_art = ?, sort_order = ?, updated_at = ?
-       WHERE id = ? AND operator_id = ?`,
-    )
-      .bind(
-        patch.categoryId ?? existing.category_id,
-        patch.name ?? existing.name,
-        patch.description ?? existing.description,
-        patch.price ?? existing.price,
-        'costPrice' in patch ? (patch.costPrice ?? null) : existing.cost_price,
-        nextTrackStock,
-        patch.stockDelta,
-        'lowStockThreshold' in patch ? (patch.lowStockThreshold ?? null) : existing.low_stock_threshold,
-        patch.isAvailable !== undefined ? (patch.isAvailable ? 1 : 0) : existing.is_available,
-        patch.variants !== undefined ? JSON.stringify(patch.variants) : existing.variants_json,
-        'imagePath' in patch ? (patch.imagePath ?? null) : existing.image_path,
-        'foodArt' in patch ? (patch.foodArt ?? null) : existing.food_art,
-        patch.sortOrder ?? existing.sort_order,
-        now,
-        itemId,
-        user.uid,
-      )
-      .run();
-  } else {
-    const nextStock =
-      nextTrackStock === 1
-        ? 'stock' in patch
-          ? (patch.stock ?? 0)
-          : (existing.stock ?? 0)
-        : null;
-    const nextLow =
-      nextTrackStock === 1
-        ? 'lowStockThreshold' in patch
-          ? (patch.lowStockThreshold ?? null)
-          : existing.low_stock_threshold
-        : null;
+  const setClauses: string[] = [];
+  const bindings: unknown[] = [];
 
-    await env.DB.prepare(
-      `UPDATE catalog_items
-       SET category_id = ?, name = ?, description = ?, price = ?, cost_price = ?,
-           track_stock = ?, stock = ?, low_stock_threshold = ?, is_available = ?,
-           variants_json = ?, image_path = ?, food_art = ?, sort_order = ?, updated_at = ?
-       WHERE id = ? AND operator_id = ?`,
-    )
-      .bind(
-        patch.categoryId ?? existing.category_id,
-        patch.name ?? existing.name,
-        patch.description ?? existing.description,
-        patch.price ?? existing.price,
-        'costPrice' in patch ? (patch.costPrice ?? null) : existing.cost_price,
-        nextTrackStock,
-        nextStock,
-        nextLow,
-        patch.isAvailable !== undefined ? (patch.isAvailable ? 1 : 0) : existing.is_available,
-        patch.variants !== undefined ? JSON.stringify(patch.variants) : existing.variants_json,
-        'imagePath' in patch ? (patch.imagePath ?? null) : existing.image_path,
-        'foodArt' in patch ? (patch.foodArt ?? null) : existing.food_art,
-        patch.sortOrder ?? existing.sort_order,
-        now,
-        itemId,
-        user.uid,
-      )
-      .run();
+  if ('categoryId' in patch) {
+    setClauses.push('category_id = ?');
+    bindings.push(patch.categoryId);
   }
+  if ('name' in patch) {
+    setClauses.push('name = ?');
+    bindings.push(patch.name);
+  }
+  if ('description' in patch) {
+    setClauses.push('description = ?');
+    bindings.push(patch.description);
+  }
+  if ('price' in patch) {
+    setClauses.push('price = ?');
+    bindings.push(patch.price);
+  }
+  if ('costPrice' in patch) {
+    setClauses.push('cost_price = ?');
+    bindings.push(patch.costPrice ?? null);
+  }
+  if ('trackStock' in patch) {
+    setClauses.push('track_stock = ?');
+    bindings.push(nextTrackStock);
+  }
+  if ('isAvailable' in patch) {
+    setClauses.push('is_available = ?');
+    bindings.push(patch.isAvailable ? 1 : 0);
+  }
+  if ('variants' in patch) {
+    setClauses.push('variants_json = ?');
+    bindings.push(JSON.stringify(patch.variants));
+  }
+  if ('imagePath' in patch) {
+    setClauses.push('image_path = ?');
+    bindings.push(patch.imagePath ?? null);
+  }
+  if ('foodArt' in patch) {
+    setClauses.push('food_art = ?');
+    bindings.push(patch.foodArt ?? null);
+  }
+  if ('sortOrder' in patch) {
+    setClauses.push('sort_order = ?');
+    bindings.push(patch.sortOrder);
+  }
+
+  if (patch.stockDelta !== undefined && nextTrackStock === 1) {
+    setClauses.push('stock = MAX(0, COALESCE(stock, 0) + ?)');
+    bindings.push(patch.stockDelta);
+    if ('lowStockThreshold' in patch) {
+      setClauses.push('low_stock_threshold = ?');
+      bindings.push(patch.lowStockThreshold ?? null);
+    }
+  } else if ('trackStock' in patch || 'stock' in patch || 'lowStockThreshold' in patch) {
+    const resolved = resolveStockFields(nextTrackStock, patch, existing);
+    if ('trackStock' in patch || 'stock' in patch) {
+      setClauses.push('stock = ?');
+      bindings.push(resolved.stock);
+    }
+    if ('trackStock' in patch || 'lowStockThreshold' in patch) {
+      setClauses.push('low_stock_threshold = ?');
+      bindings.push(resolved.lowStockThreshold);
+    }
+  }
+
+  setClauses.push('updated_at = ?');
+  bindings.push(now, itemId, user.uid);
+
+  await env.DB.prepare(
+    `UPDATE catalog_items SET ${setClauses.join(', ')} WHERE id = ? AND operator_id = ?`,
+  )
+    .bind(...bindings)
+    .run();
 
   const updated = await env.DB.prepare(
     'SELECT * FROM catalog_items WHERE id = ? AND operator_id = ? LIMIT 1',
@@ -735,7 +781,14 @@ export async function handleImportCatalogCsv(
   }
 
   if (statements.length > 0) {
-    await env.DB.batch(statements);
+    try {
+      await env.DB.batch(statements);
+    } catch (err) {
+      if (isUniqueConstraintError(err)) {
+        return errorResponse(409, 'A category with this name already exists.', request, env);
+      }
+      throw err;
+    }
   }
 
   return jsonResponse(
