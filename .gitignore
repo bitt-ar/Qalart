@@ -20,3 +20,18 @@ GoogleService-Info.plist
 .env
 .env.*
 !.env.example
+
+# Tooling & build artifacts
+.wrangler/
+node_modules/
+.next/
+out/
+dist/
+coverage/
+.turbo/
+apps/mobile/android/.gradle/
+apps/mobile/android/build/
+apps/mobile/android/app/build/
+apps/mobile/android/local.properties
+*.apk
+*.aab
