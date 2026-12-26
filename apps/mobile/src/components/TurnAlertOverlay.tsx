@@ -54,7 +54,7 @@ export function TurnAlertOverlay({
   const counterLabel =
     callerIdentity && callerIdentity.trim().length > 0
       ? callerIdentity.trim()
-      : t(locale, 'turn.defaultCaller');
+      : null;
 
   return (
     <div
@@ -189,10 +189,12 @@ export function TurnAlertOverlay({
 
         <h2>{t(locale, 'turn.title')}</h2>
         <div className="turn-num num">{ticketCode}</div>
-        <div className="turn-counter" data-testid="turn-caller-identity">
-          <QIcon name="store" size={19} />
-          <span>{counterLabel}</span>
-        </div>
+        {counterLabel && (
+          <div className="turn-counter" data-testid="turn-caller-identity">
+            <QIcon name="store" size={19} />
+            <span>{counterLabel}</span>
+          </div>
+        )}
         <div className="turn-store">
           {queueName}
           {storeName ? ` · ${storeName}` : ''}

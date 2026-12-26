@@ -238,6 +238,7 @@ export interface ParsedJoinPayload {
 export interface CreateQueueInput {
   name: string;
   capacity?: number | null;
+  teamId?: string | null;
 }
 
 export interface UpdateQueueInput {
@@ -415,6 +416,7 @@ export interface StreamTokenPayload {
   scope: 'stream';
   queueId: string;
   operatorId: string;
+  memberUid?: string;
   iat: number;
   exp: number;
 }
@@ -435,6 +437,7 @@ export const QUEUE_DELTA_EVENT_TYPES = [
   'ticket_moved_to_back',
   'ticket_cancelled',
   'ticket_banned',
+  'team_kicked',
 ] as const;
 
 export type QueueDeltaEventType = (typeof QUEUE_DELTA_EVENT_TYPES)[number];
@@ -443,6 +446,8 @@ export interface QueueDeltaEvent {
   type: QueueDeltaEventType;
   queueId: string;
   ticketId?: string;
+  teamId?: string;
+  targetUid?: string;
   version: number;
   eventSeq?: number;
   payload?: Record<string, unknown>;
@@ -700,25 +705,115 @@ export interface BurdenPreset {
   isFixedMonthly: boolean;
 }
 
+export const TEAM_LIMITS = {
+  maxOwnedTeams: 2,
+  maxMembersPerTeam: 20,
+  maxName: 60,
+  maxDescription: 120,
+  maxDisplayName: 48,
+  maxCallerIdentity: 48,
+  maxLogoKey: 80,
+  maxEmail: 254,
+} as const;
+
+export const TEAM_ROLES = ['owner', 'member'] as const;
+export type TeamRole = (typeof TEAM_ROLES)[number];
+
+export const TEAM_INVITATION_STATUSES = [
+  'pending',
+  'accepted',
+  'rejected',
+  'cancelled',
+] as const;
+export type TeamInvitationStatus = (typeof TEAM_INVITATION_STATUSES)[number];
+
+export const TEAM_EMBLEMS = [
+  'users',
+  'store',
+  'coffee',
+  'bag',
+  'ticket',
+  'bell',
+  'sparkle',
+  'chart',
+] as const;
+export type TeamEmblemKey = (typeof TEAM_EMBLEMS)[number];
+
 export interface TeamMember {
+  teamId: string;
+  memberUid: string;
+  email: string;
+  displayName: string;
+  callerIdentity: string;
+  role: TeamRole;
+  joinedAtMs: number;
+}
+
+export interface TeamInvitation {
   id: string;
   teamId: string;
-  operatorUid: string;
-  email: string;
-  callerIdentity: string;
-  role: 'owner' | 'member';
-  joinedAtMs: number;
+  teamName?: string;
+  teamDescription?: string;
+  teamLogoKey?: string;
+  ownerName?: string;
+  memberCount?: number;
+  activeQueueCode?: string | null;
+  inviterUid: string;
+  inviteeEmail: string;
+  role: 'member';
+  status: TeamInvitationStatus;
+  createdAtMs: number;
+  respondedAtMs: number | null;
 }
 
 export interface Team {
   id: string;
-  storeId: string;
   ownerUid: string;
   name: string;
   description: string;
-  inviteCode: string;
-  activeMainQueueId: string | null;
+  logoKey: string;
+  role: TeamRole;
+  ownerName?: string;
+  memberCount: number;
+  activeQueue: MainQueue | null;
   createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface TeamsListResponse {
+  teams: Team[];
+  invitations: TeamInvitation[];
+  ownedCount: number;
+  maxOwned: number;
+}
+
+export interface TeamDetailResponse {
+  team: Team;
+  members: TeamMember[];
+  invitations: TeamInvitation[];
+  activeQueue: MainQueue | null;
+  subQueues: SubQueue[];
+}
+
+export interface CreateTeamInput {
+  name: string;
+  description?: string;
+  logoKey?: string;
+}
+
+export interface UpdateTeamInput {
+  name?: string;
+  description?: string;
+  logoKey?: string;
+}
+
+export interface CreateTeamInvitationInput {
+  email: string;
+}
+
+export interface UpdateTeamMemberInput {
+  displayName?: string;
+  callerIdentity?: string;
 }
 
 export interface AuthSession {

@@ -807,15 +807,17 @@ export function ActiveQueueLivePanel({
 export function CreateQueueSheet({
   locale,
   busy,
+  defaultName = '',
   onClose,
   onCreate,
 }: {
   locale: LocaleCode;
   busy: boolean;
+  defaultName?: string;
   onClose: () => void;
   onCreate: (input: { name: string; capacity: number | null }) => Promise<void>;
 }) {
-  const [name, setName] = useState('');
+  const [name, setName] = useState(defaultName);
   const [capText, setCapText] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {

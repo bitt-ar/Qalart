@@ -8,6 +8,7 @@ import {
   SUB_QUEUE_AVAILABILITIES,
   SUPPORTED_CURRENCIES,
   SUPPORTED_LOCALES,
+  TEAM_LIMITS,
   THEME_MODES,
   type CatalogBulkActionInput,
   type CatalogCsvRow,
@@ -18,6 +19,8 @@ import {
   type CreateCatalogItemInput,
   type CreateQueueInput,
   type CreateSubQueueInput,
+  type CreateTeamInput,
+  type CreateTeamInvitationInput,
   type CurrencyCode,
   type GuestAlertPrefsInput,
   type GuestJoinInput,
@@ -35,6 +38,8 @@ import {
   type UpdateCatalogItemInput,
   type UpdateQueueInput,
   type UpdateSubQueueInput,
+  type UpdateTeamInput,
+  type UpdateTeamMemberInput,
 } from './domain.js';
 
 export const INPUT_LIMITS = {
@@ -236,7 +241,7 @@ export function validateStorePatch(raw: unknown): ValidationResult<StoreUpdateIn
 }
 
 const QUEUE_CODE_RE = new RegExp(`^[A-Z0-9]{${QUEUE_CODE_LENGTH}}$`);
-const ALLOWED_QUEUE_CREATE_KEYS = new Set<string>(['name', 'capacity']);
+const ALLOWED_QUEUE_CREATE_KEYS = new Set<string>(['name', 'capacity', 'teamId']);
 const ALLOWED_QUEUE_UPDATE_KEYS = new Set<string>(['name', 'status', 'capacity']);
 const ALLOWED_GUEST_JOIN_KEYS = new Set<string>([
   'code',
@@ -353,7 +358,24 @@ export function validateCreateQueueInput(raw: unknown): ValidationResult<CreateQ
     capacity = record.capacity;
   }
 
-  return { ok: true, value: { name, capacity } };
+  let teamId: string | null | undefined;
+  if ('teamId' in record && record.teamId !== undefined) {
+    if (record.teamId === null) {
+      teamId = null;
+    } else if (typeof record.teamId === 'string') {
+      const cleaned = record.teamId.trim();
+      if (!ENTITY_ID_RE.test(cleaned)) {
+        return { ok: false, error: 'teamId is invalid.' };
+      }
+      teamId = cleaned;
+    } else {
+      return { ok: false, error: 'teamId must be a string or null.' };
+    }
+  }
+
+  const value: CreateQueueInput = { name, capacity };
+  if (teamId !== undefined) value.teamId = teamId;
+  return { ok: true, value };
 }
 
 export function validateQueueUpdateInput(raw: unknown): ValidationResult<UpdateQueueInput> {
@@ -1415,4 +1437,215 @@ export function validateCatalogImportInput(
   }
 
   return { ok: true, value: { rows, duplicatePolicy } };
+}
+
+// ---------------------------------------------------------------------------
+// Teams, Invitations & Caller Identity Validation (Ticket #24)
+// ---------------------------------------------------------------------------
+
+const EMAIL_RE = /^[^\s@<>()[\]\\,;:"']+@[^\s@<>()[\]\\,;:"']+\.[^\s@<>()[\]\\,;:"']{2,}$/;
+const SAFE_LOGO_KEY_RE = /^[a-z0-9_:-]{1,80}$/;
+
+const ALLOWED_TEAM_CREATE_KEYS = new Set<string>(['name', 'description', 'logoKey']);
+const ALLOWED_TEAM_UPDATE_KEYS = new Set<string>(['name', 'description', 'logoKey']);
+const ALLOWED_TEAM_INVITE_KEYS = new Set<string>(['email']);
+const ALLOWED_TEAM_MEMBER_UPDATE_KEYS = new Set<string>(['displayName', 'callerIdentity']);
+
+export function normalizeEmail(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toLowerCase();
+  if (cleaned.length < 3 || cleaned.length > TEAM_LIMITS.maxEmail) return null;
+  if (/[\u0000-\u0020\u007F]/.test(cleaned)) return null;
+  return EMAIL_RE.test(cleaned) ? cleaned : null;
+}
+
+export function validateCreateTeamInput(raw: unknown): ValidationResult<CreateTeamInput> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const record = raw as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!ALLOWED_TEAM_CREATE_KEYS.has(key)) {
+      return { ok: false, error: `Field "${key}" is not allowed.` };
+    }
+  }
+  if (typeof record.name !== 'string') {
+    return { ok: false, error: 'name must be a string.' };
+  }
+  const name = cleanSingleLine(record.name);
+  if (name.length === 0 || name.length > TEAM_LIMITS.maxName) {
+    return {
+      ok: false,
+      error: `name must be between 1 and ${TEAM_LIMITS.maxName} characters.`,
+    };
+  }
+
+  let description = '';
+  if ('description' in record && record.description !== undefined && record.description !== null) {
+    if (typeof record.description !== 'string') {
+      return { ok: false, error: 'description must be a string.' };
+    }
+    const cleanedDesc = record.description
+      .replace(CONTROL_CHARS_RE, '')
+      .replace(LINE_BREAK_TAB_RE, ' ')
+      .replace(MULTI_SPACE_RE, ' ')
+      .trim();
+    if (cleanedDesc.length > TEAM_LIMITS.maxDescription) {
+      return {
+        ok: false,
+        error: `description must be at most ${TEAM_LIMITS.maxDescription} characters.`,
+      };
+    }
+    description = cleanedDesc;
+  }
+
+  let logoKey = 'users';
+  if ('logoKey' in record && record.logoKey !== undefined && record.logoKey !== null) {
+    if (typeof record.logoKey !== 'string') {
+      return { ok: false, error: 'logoKey must be a string.' };
+    }
+    const trimmed = record.logoKey.trim().toLowerCase();
+    if (!SAFE_LOGO_KEY_RE.test(trimmed)) {
+      return { ok: false, error: 'logoKey is invalid.' };
+    }
+    logoKey = trimmed;
+  }
+
+  return { ok: true, value: { name, description, logoKey } };
+}
+
+export function validateUpdateTeamInput(raw: unknown): ValidationResult<UpdateTeamInput> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const record = raw as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (keys.length === 0) {
+    return { ok: false, error: 'At least one field must be provided.' };
+  }
+  for (const key of keys) {
+    if (!ALLOWED_TEAM_UPDATE_KEYS.has(key)) {
+      return { ok: false, error: `Field "${key}" is not editable.` };
+    }
+  }
+
+  const value: UpdateTeamInput = {};
+  if ('name' in record) {
+    if (typeof record.name !== 'string') {
+      return { ok: false, error: 'name must be a string.' };
+    }
+    const name = cleanSingleLine(record.name);
+    if (name.length === 0 || name.length > TEAM_LIMITS.maxName) {
+      return {
+        ok: false,
+        error: `name must be between 1 and ${TEAM_LIMITS.maxName} characters.`,
+      };
+    }
+    value.name = name;
+  }
+  if ('description' in record) {
+    if (typeof record.description !== 'string') {
+      return { ok: false, error: 'description must be a string.' };
+    }
+    const cleanedDesc = record.description
+      .replace(CONTROL_CHARS_RE, '')
+      .replace(LINE_BREAK_TAB_RE, ' ')
+      .replace(MULTI_SPACE_RE, ' ')
+      .trim();
+    if (cleanedDesc.length > TEAM_LIMITS.maxDescription) {
+      return {
+        ok: false,
+        error: `description must be at most ${TEAM_LIMITS.maxDescription} characters.`,
+      };
+    }
+    value.description = cleanedDesc;
+  }
+  if ('logoKey' in record) {
+    if (typeof record.logoKey !== 'string') {
+      return { ok: false, error: 'logoKey must be a string.' };
+    }
+    const trimmed = record.logoKey.trim().toLowerCase();
+    if (!SAFE_LOGO_KEY_RE.test(trimmed)) {
+      return { ok: false, error: 'logoKey is invalid.' };
+    }
+    value.logoKey = trimmed;
+  }
+
+  return { ok: true, value };
+}
+
+export function validateTeamInviteInput(
+  raw: unknown,
+): ValidationResult<CreateTeamInvitationInput> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const record = raw as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!ALLOWED_TEAM_INVITE_KEYS.has(key)) {
+      return { ok: false, error: `Field "${key}" is not allowed.` };
+    }
+  }
+  const email = normalizeEmail(record.email);
+  if (!email) {
+    return { ok: false, error: 'Please enter a valid email address.' };
+  }
+  return { ok: true, value: { email } };
+}
+
+export function validateUpdateTeamMemberInput(
+  raw: unknown,
+): ValidationResult<UpdateTeamMemberInput> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const record = raw as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (keys.length === 0) {
+    return { ok: false, error: 'At least one field must be provided.' };
+  }
+  for (const key of keys) {
+    if (!ALLOWED_TEAM_MEMBER_UPDATE_KEYS.has(key)) {
+      return { ok: false, error: `Field "${key}" is not editable.` };
+    }
+  }
+
+  const value: UpdateTeamMemberInput = {};
+  if ('displayName' in record) {
+    if (typeof record.displayName !== 'string') {
+      return { ok: false, error: 'displayName must be a string.' };
+    }
+    const cleaned = record.displayName
+      .replace(CONTROL_CHARS_RE, '')
+      .replace(LINE_BREAK_TAB_RE, ' ')
+      .replace(MULTI_SPACE_RE, ' ')
+      .trim();
+    if (cleaned.length > TEAM_LIMITS.maxDisplayName) {
+      return {
+        ok: false,
+        error: `displayName must be at most ${TEAM_LIMITS.maxDisplayName} characters.`,
+      };
+    }
+    value.displayName = cleaned;
+  }
+
+  if ('callerIdentity' in record) {
+    if (typeof record.callerIdentity !== 'string') {
+      return { ok: false, error: 'callerIdentity must be a string.' };
+    }
+    const cleaned = record.callerIdentity
+      .replace(CONTROL_CHARS_RE, '')
+      .replace(LINE_BREAK_TAB_RE, ' ')
+      .replace(MULTI_SPACE_RE, ' ')
+      .trim();
+    if (cleaned.length > TEAM_LIMITS.maxCallerIdentity) {
+      return {
+        ok: false,
+        error: `callerIdentity must be at most ${TEAM_LIMITS.maxCallerIdentity} characters.`,
+      };
+    }
+    value.callerIdentity = cleaned;
+  }
+
+  return { ok: true, value };
 }

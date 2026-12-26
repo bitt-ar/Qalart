@@ -14,6 +14,7 @@ import {
   type Store,
   type StoreRepository,
   type StoreUpdateInput,
+  type TeamRepository,
   type ThemeMode,
 } from '@qalart/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -38,6 +39,7 @@ export interface QalartAppProps {
   storeRepository?: StoreRepository;
   queueRepository?: QueueRepository;
   catalogRepository?: CatalogRepository;
+  teamRepository?: TeamRepository;
   qrScannerBridge?: QrScannerBridge;
   alertsBridge?: QalartAlertsBridge;
   initialOnboardingDone?: boolean;
@@ -61,6 +63,7 @@ export function QalartApp({
   storeRepository,
   queueRepository,
   catalogRepository,
+  teamRepository,
   qrScannerBridge = capacitorQrScannerBridge,
   alertsBridge = capacitorAlertsBridge,
   initialOnboardingDone,
@@ -120,6 +123,7 @@ export function QalartApp({
   const repo = storeRepository ?? defaultAdapter;
   const qRepo = queueRepository ?? defaultAdapter;
   const cRepo = catalogRepository ?? defaultAdapter;
+  const tRepo = teamRepository ?? defaultAdapter;
 
   const openExternalDeepLink = useCallback(
     async (incoming: ParsedJoinPayload) => {
@@ -427,6 +431,8 @@ export function QalartApp({
           storeStatus={storeStatus}
           queueRepository={qRepo}
           catalogRepository={cRepo}
+          teamRepository={tRepo}
+          currentUserUid={store?.ownerUid ?? null}
           qrScannerBridge={qrScannerBridge}
           alertsBridge={alertsBridge}
           guestTicketSeed={guestTicketSeed}

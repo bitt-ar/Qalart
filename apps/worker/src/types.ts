@@ -24,6 +24,7 @@ export interface OperatorDeviceRow {
 export interface StoreRow {
   id: string;
   owner_uid: string;
+  owner_email?: string | null;
   display_name: string;
   specialty: string;
   phone: string;
@@ -180,4 +181,44 @@ export interface PublicCatalogItemRow {
   image_path: string | null;
   food_art: string | null;
   sort_order: number;
+}
+
+export interface TeamRow {
+  id: string;
+  owner_uid: string;
+  name: string;
+  description: string;
+  logo_key: string;
+  created_at: number;
+  updated_at: number;
+  role?: string;
+  member_count?: number;
+  owner_name?: string | null;
+}
+
+export interface TeamMemberRow {
+  team_id: string;
+  member_uid: string;
+  email: string;
+  display_name: string;
+  caller_identity: string;
+  role: string;
+  joined_at: number;
+}
+
+export interface TeamInvitationRow {
+  id: string;
+  team_id: string;
+  inviter_uid: string;
+  invitee_email: string;
+  role: string;
+  status: string;
+  created_at: number;
+  responded_at: number | null;
+  team_name?: string;
+  team_description?: string;
+  team_logo_key?: string;
+  owner_name?: string | null;
+  member_count?: number;
+  active_queue_code?: string | null;
 }

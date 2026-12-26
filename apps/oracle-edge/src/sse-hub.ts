@@ -15,6 +15,7 @@ interface StreamClient {
   role: 'guest' | 'operator';
   queueId: string;
   ticketId?: string;
+  memberUid?: string;
   clientIp: string;
   res: ServerResponse;
   closed: boolean;
@@ -239,6 +240,7 @@ export class SseHub {
   registerOperatorStream(params: {
     res: ServerResponse;
     queueId: string;
+    memberUid?: string;
     clientIp: string;
   }): RegisterStreamResult {
     if (this.operatorCount >= this.options.maxOperator) {
@@ -263,6 +265,7 @@ export class SseHub {
       id: this.nextId++,
       role: 'operator',
       queueId: params.queueId,
+      ...(params.memberUid ? { memberUid: params.memberUid } : {}),
       clientIp: params.clientIp,
       res: params.res,
       closed: false,
@@ -286,12 +289,28 @@ export class SseHub {
   /**
    * Fans out a queue/ticket delta event to all matching Operator and Guest SSE streams.
    * Guest streams NEVER receive another Guest's ticketId or payload (only sanitized version bumps).
+   * `team_kicked` delivers ONLY to matching `(queueId, targetUid)` Operator streams and immediately evicts them.
    */
   broadcast(event: QueueDeltaEvent): number {
     let delivered = 0;
 
     const fullFrame = `data: ${JSON.stringify(event)}\n\n`;
     const operators = this.operatorsByQueue.get(event.queueId);
+
+    if (event.type === 'team_kicked' && event.targetUid) {
+      if (operators) {
+        for (const client of [...operators]) {
+          if (client.memberUid === event.targetUid) {
+            if (this.writeFrame(client, fullFrame)) {
+              delivered += 1;
+            }
+            this.evictClient(client, false);
+          }
+        }
+      }
+      return delivered;
+    }
+
     if (operators) {
       for (const client of [...operators]) {
         if (this.writeFrame(client, fullFrame)) {

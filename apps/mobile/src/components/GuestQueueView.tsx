@@ -1122,6 +1122,14 @@ export function GuestQueueView({
                     {activeTicket.status === 'en_route'
                       ? t(locale, 'guest.statusEnRoute')
                       : t(locale, 'guest.statusCalled')}
+                    {activeTicket.calledByIdentity?.trim() ? (
+                      <>
+                        {' · '}
+                        <strong data-testid="guest-caller-identity">
+                          {t(locale, 'guest.calledByLabel')}: {activeTicket.calledByIdentity.trim()}
+                        </strong>
+                      </>
+                    ) : null}
                   </span>
                 </div>
               ) : isCompleted ? (
