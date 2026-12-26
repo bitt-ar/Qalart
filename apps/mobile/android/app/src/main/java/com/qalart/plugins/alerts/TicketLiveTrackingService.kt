@@ -25,6 +25,57 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Pure JVM-testable session epoch & reconnect coordinator for [TicketLiveTrackingService].
+ * Same-ticket updates refresh metadata/notification in place without incrementing [loopEpoch]
+ * or tearing down the active SSE stream.
+ */
+class TrackingSessionCoordinator {
+    data class StartDecision(val shouldRestartLoop: Boolean, val epoch: Int)
+
+    private val running = AtomicBoolean(false)
+    private val loopEpoch = AtomicInteger(0)
+    private val reconnectScheduled = AtomicBoolean(false)
+
+    @Volatile
+    var activeTicketId: String? = null
+        private set
+
+    fun isRunning(): Boolean = running.get()
+
+    fun currentEpoch(): Int = loopEpoch.get()
+
+    fun shouldContinue(myEpoch: Int): Boolean =
+        running.get() && loopEpoch.get() == myEpoch
+
+    @Synchronized
+    fun onStart(ticketId: String): StartDecision {
+        if (running.get() && ticketId == activeTicketId) {
+            return StartDecision(shouldRestartLoop = false, epoch = loopEpoch.get())
+        }
+        running.set(true)
+        activeTicketId = ticketId
+        reconnectScheduled.set(false)
+        return StartDecision(shouldRestartLoop = true, epoch = loopEpoch.incrementAndGet())
+    }
+
+    @Synchronized
+    fun onStop() {
+        running.set(false)
+        activeTicketId = null
+        reconnectScheduled.set(false)
+        loopEpoch.incrementAndGet()
+    }
+
+    fun tryScheduleReconnect(hasActiveCall: Boolean): Boolean =
+        running.get() && !hasActiveCall && reconnectScheduled.compareAndSet(false, true)
+
+    fun onLoopStarted() {
+        reconnectScheduled.set(false)
+    }
+}
 
 /**
  * Play-compliant `specialUse` Foreground Service running strictly while a Guest holds an active
@@ -35,14 +86,14 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - Sends `Authorization: Bearer <ticketToken>` in the header ONLY (never query string).
  * - Uses OkHttp `readTimeout = 45s` matching the server's 25s `: keepalive\n\n` heartbeats.
  * - Holds ZERO idle WakeLock; acquires a `10_000L`-capped micro-WakeLock strictly at alert render time.
- * - Deduplicates against FCM via [AlertDeduplicator] + `NotificationManager.activeNotifications` tag check.
+ * - Deduplicates against FCM via [AlertDeduplicator.shared] + `NotificationManager.activeNotifications` tag check.
  * - Stops immediately via [stopSelf] on ticket completion/cancellation/ban, queue close, or user stop action.
  */
 class TicketLiveTrackingService : Service() {
 
-    private val running = AtomicBoolean(false)
+    private val session = TrackingSessionCoordinator()
     private val workerExecutor: ExecutorService = Executors.newSingleThreadExecutor()
-    private val deduplicator = AlertDeduplicator()
+    private val deduplicator = AlertDeduplicator.shared
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
@@ -53,16 +104,26 @@ class TicketLiveTrackingService : Service() {
     @Volatile
     private var activeCall: Call? = null
     private var networkCallbackRegistered = false
+
+    @Volatile
     private var activeTicketId: String? = null
+
+    @Volatile
     private var activeTicketToken: String? = null
+
+    @Volatile
     private var activeTicketCode: String = ""
+
+    @Volatile
     private var activeAheadCount: Int = 0
+
+    @Volatile
     private var activeAlarmMode: Boolean = false
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            if (running.get() && activeCall == null) {
-                startStreamLoop()
+            if (session.tryScheduleReconnect(activeCall != null)) {
+                startStreamLoop(session.currentEpoch())
             }
         }
     }
@@ -95,6 +156,7 @@ class TicketLiveTrackingService : Service() {
                 // Persist active session strictly in MODE_PRIVATE prefs for lock-screen ActionReceiver.
                 persistTrackingState(this, ticketId!!, ticketToken, ticketCode, aheadCount, alarmMode)
 
+                val decision = session.onStart(ticketId)
                 activeTicketId = ticketId
                 activeTicketToken = ticketToken
                 activeTicketCode = ticketCode
@@ -102,6 +164,13 @@ class TicketLiveTrackingService : Service() {
                 activeAlarmMode = alarmMode
 
                 val ongoing = buildOngoingNotification(ticketCode, aheadCount)
+                if (!decision.shouldRestartLoop) {
+                    // Same active ticket: update ongoing notification in place without tearing down SSE.
+                    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    nm?.notify(LIVE_NOTIFICATION_ID, ongoing)
+                    return START_NOT_STICKY
+                }
+
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     startForeground(
                         LIVE_NOTIFICATION_ID,
@@ -113,19 +182,16 @@ class TicketLiveTrackingService : Service() {
                 }
 
                 registerNetworkCallback()
-                if (running.compareAndSet(false, true)) {
-                    startStreamLoop()
-                } else {
-                    activeCall?.cancel()
-                    startStreamLoop()
-                }
+                activeCall?.cancel()
+                activeCall = null
+                startStreamLoop(decision.epoch)
                 return START_NOT_STICKY
             }
         }
     }
 
     override fun onDestroy() {
-        running.set(false)
+        session.onStop()
         activeCall?.cancel()
         activeCall = null
         unregisterNetworkCallback()
@@ -133,9 +199,8 @@ class TicketLiveTrackingService : Service() {
         super.onDestroy()
     }
 
-    private fun startStreamLoop() {
+    private fun startStreamLoop(myEpoch: Int) {
         val ticketId = activeTicketId ?: return
-        val ticketToken = activeTicketToken ?: return
         val streamUrl = AlertHostConfig.buildTicketStreamUrl(ticketId)
         if (streamUrl == null) {
             stopAndCleanup()
@@ -143,8 +208,10 @@ class TicketLiveTrackingService : Service() {
         }
 
         workerExecutor.execute {
+            session.onLoopStarted()
             var backoffMs = 1_000L
-            while (running.get()) {
+            while (session.shouldContinue(myEpoch)) {
+                val ticketToken = activeTicketToken ?: break
                 try {
                     val request = Request.Builder()
                         .url(streamUrl)
@@ -155,7 +222,9 @@ class TicketLiveTrackingService : Service() {
                     activeCall = call
                     call.execute().use { response ->
                         if (response.code == 401 || response.code == 403 || response.code == 404) {
-                            stopAndCleanup()
+                            if (session.shouldContinue(myEpoch)) {
+                                stopAndCleanup()
+                            }
                             return@execute
                         }
                         if (!response.isSuccessful) {
@@ -166,7 +235,7 @@ class TicketLiveTrackingService : Service() {
                         val reader = BufferedReader(InputStreamReader(body.byteStream(), Charsets.UTF_8))
                         val dataLines = StringBuilder()
 
-                        while (running.get()) {
+                        while (session.shouldContinue(myEpoch)) {
                             val line = reader.readLine() ?: break
                             when {
                                 line.startsWith(":") -> {
@@ -190,7 +259,7 @@ class TicketLiveTrackingService : Service() {
                     activeCall = null
                 }
 
-                if (!running.get()) break
+                if (!session.shouldContinue(myEpoch)) break
                 try {
                     Thread.sleep(backoffMs)
                 } catch (_: InterruptedException) {
@@ -387,7 +456,7 @@ class TicketLiveTrackingService : Service() {
     }
 
     private fun stopAndCleanup() {
-        running.set(false)
+        session.onStop()
         activeCall?.cancel()
         activeCall = null
         clearTrackingState(this)
@@ -415,6 +484,17 @@ class TicketLiveTrackingService : Service() {
         const val KEY_TICKET_CODE = "ticket_code"
         const val KEY_AHEAD_COUNT = "ahead_count"
         const val KEY_ALARM_MODE = "alarm_mode"
+        const val KEY_FCM_TOKEN = "fcm_token"
+
+        fun persistFcmToken(context: Context, token: String) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .putString(KEY_FCM_TOKEN, token)
+                .apply()
+        }
+
+        fun loadStoredFcmToken(context: Context): String? =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_FCM_TOKEN, null)
 
         fun persistTrackingState(
             context: Context,
@@ -441,7 +521,13 @@ class TicketLiveTrackingService : Service() {
         }
 
         fun clearTrackingState(context: Context) {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply()
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .remove(KEY_TICKET_ID)
+                .remove(KEY_TICKET_TOKEN)
+                .remove(KEY_TICKET_CODE)
+                .remove(KEY_AHEAD_COUNT)
+                .remove(KEY_ALARM_MODE)
+                .apply()
         }
 
         fun cancelTurnAlertsForTicket(context: Context, ticketId: String) {

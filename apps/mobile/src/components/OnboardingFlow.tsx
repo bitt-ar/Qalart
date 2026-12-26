@@ -2,11 +2,13 @@
 
 import { getLocaleDirection, t, type LocaleCode } from '@qalart/shared';
 import { useRef, useState } from 'react';
+import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
 import { QIcon } from './QalartArt';
 
 interface OnboardingFlowProps {
   locale: LocaleCode;
   notificationsEnabled: boolean;
+  alertsBridge?: QalartAlertsBridge;
   onToggleNotifications: (enabled: boolean) => void;
   onComplete: (notificationsEnabled: boolean) => void;
 }
@@ -42,6 +44,7 @@ const SWIPE_THRESHOLD_PX = 48;
 export function OnboardingFlow({
   locale,
   notificationsEnabled,
+  alertsBridge = capacitorAlertsBridge,
   onToggleNotifications,
   onComplete,
 }: OnboardingFlowProps) {
@@ -198,7 +201,15 @@ export function OnboardingFlow({
                       aria-pressed={notificationsEnabled}
                       onClick={(e) => {
                         e.stopPropagation();
-                        onToggleNotifications(!notificationsEnabled);
+                        const next = !notificationsEnabled;
+                        onToggleNotifications(next);
+                        if (next) {
+                          void alertsBridge.requestNotificationPermission().then((granted) => {
+                            if (!granted) {
+                              onToggleNotifications(false);
+                            }
+                          });
+                        }
                       }}
                     >
                       <QIcon name={notificationsEnabled ? 'check' : 'bell'} size={16} />

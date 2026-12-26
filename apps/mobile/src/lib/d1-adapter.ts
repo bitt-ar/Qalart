@@ -1,13 +1,25 @@
 import type {
+  CatalogBulkActionInput,
+  CatalogCategory,
+  CatalogCsvRow,
+  CatalogDuplicatePolicy,
+  CatalogImportResult,
+  CatalogItem,
+  CatalogRepository,
+  CatalogSnapshot,
+  CreateCatalogCategoryInput,
+  CreateCatalogItemInput,
   CreateQueueInput,
   CreateSubQueueInput,
   DeleteSubQueueResponse,
   GuestAlertPrefsInput,
   GuestJoinInput,
   GuestTicketStateResponse,
+  ImageUploadTokenResponse,
   MainQueue,
   OperatorDevice,
   OperatorDeviceRegistrationInput,
+  PublicCatalogResponse,
   PublicQueue,
   PublicQueueLookupResponse,
   QueueRepository,
@@ -19,7 +31,10 @@ import type {
   SubQueue,
   SwitchSubQueueInput,
   TicketMutationResponse,
+  UpdateCatalogCategoryInput,
+  UpdateCatalogItemInput,
   UpdateQueueInput,
+  UploadedImageResponse,
   UpdateSubQueueInput,
 } from '@qalart/shared';
 import { getApiBaseUrl } from './config';
@@ -44,7 +59,7 @@ export interface D1AdapterOptions {
  * Persistence Seam adapter backed by the Cloudflare Worker `/api/*` + D1 SQLite control plane.
  * Strictly event-driven (zero background polling timers).
  */
-export class D1Adapter implements StoreRepository, QueueRepository {
+export class D1Adapter implements StoreRepository, QueueRepository, CatalogRepository {
   private readonly baseUrl: string;
   private readonly getIdToken: () => Promise<string | null>;
   private readonly fetchImpl: typeof fetch;
@@ -291,10 +306,21 @@ export class D1Adapter implements StoreRepository, QueueRepository {
   async getGuestTicketState(
     ticketId: string,
     ticketToken: string,
+    options?: { fcmToken?: string | null; alarmMode?: boolean; locale?: GuestJoinInput['locale'] },
   ): Promise<GuestTicketStateResponse> {
+    const headers: Record<string, string> = {};
+    if (options?.fcmToken) {
+      headers['X-Qalart-Fcm-Token'] = options.fcmToken;
+    }
+    if (typeof options?.alarmMode === 'boolean') {
+      headers['X-Qalart-Alarm-Mode'] = options.alarmMode ? '1' : '0';
+    }
+    if (options?.locale) {
+      headers['X-Qalart-Locale'] = options.locale;
+    }
     return this.request<GuestTicketStateResponse>(
       `/api/tickets/${encodeURIComponent(ticketId)}/state`,
-      { method: 'GET' },
+      { method: 'GET', headers },
       { mode: 'ticket', ticketToken },
     );
   }
@@ -358,5 +384,146 @@ export class D1Adapter implements StoreRepository, QueueRepository {
       method: 'POST',
       body: JSON.stringify(input),
     });
+  }
+
+  // ---- CatalogRepository ----
+
+  async getCatalog(): Promise<CatalogSnapshot> {
+    return this.request<CatalogSnapshot>('/api/catalog', { method: 'GET' });
+  }
+
+  async createCategory(input: CreateCatalogCategoryInput): Promise<CatalogCategory> {
+    return this.request<CatalogCategory>('/api/catalog/categories', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  async updateCategory(
+    categoryId: string,
+    patch: UpdateCatalogCategoryInput,
+  ): Promise<CatalogCategory> {
+    return this.request<CatalogCategory>(
+      `/api/catalog/categories/${encodeURIComponent(categoryId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      },
+    );
+  }
+
+  async deleteCategory(categoryId: string): Promise<void> {
+    await this.request<{ deleted: boolean }>(
+      `/api/catalog/categories/${encodeURIComponent(categoryId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async createItem(input: CreateCatalogItemInput): Promise<CatalogItem> {
+    return this.request<CatalogItem>('/api/catalog/items', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  async updateItem(itemId: string, patch: UpdateCatalogItemInput): Promise<CatalogItem> {
+    return this.request<CatalogItem>(
+      `/api/catalog/items/${encodeURIComponent(itemId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      },
+    );
+  }
+
+  async deleteItem(itemId: string): Promise<void> {
+    await this.request<{ deleted: boolean }>(
+      `/api/catalog/items/${encodeURIComponent(itemId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async bulkItems(input: CatalogBulkActionInput): Promise<{ affected: number }> {
+    return this.request<{ affected: number }>('/api/catalog/items/bulk', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  async importCsvRows(
+    rows: CatalogCsvRow[],
+    duplicatePolicy: CatalogDuplicatePolicy,
+  ): Promise<CatalogImportResult> {
+    return this.request<CatalogImportResult>('/api/catalog/import', {
+      method: 'POST',
+      body: JSON.stringify({ rows, duplicatePolicy }),
+    });
+  }
+
+  async mintImageUploadToken(): Promise<ImageUploadTokenResponse> {
+    return this.request<ImageUploadTokenResponse>('/api/images/upload-token', {
+      method: 'POST',
+    });
+  }
+
+  async uploadImage(file: Blob | File): Promise<UploadedImageResponse> {
+    if (!this.baseUrl) {
+      throw new D1AdapterError(0, 'NEXT_PUBLIC_API_BASE_URL is not configured.');
+    }
+    const tokenRes = await this.mintImageUploadToken();
+    const form = new FormData();
+    form.append('file', file, file instanceof File ? file.name : 'upload.bin');
+
+    const response = await this.fetchImpl(`${this.baseUrl}/v1/images`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${tokenRes.streamToken}`,
+      },
+      body: form,
+      cache: 'no-store',
+    });
+
+    if (!response.ok) {
+      let message = `HTTP ${response.status}`;
+      try {
+        const body = (await response.json()) as { error?: string };
+        if (body?.error) message = body.error;
+      } catch {
+        // Keep status-based message.
+      }
+      throw new D1AdapterError(response.status, message);
+    }
+
+    return (await response.json()) as UploadedImageResponse;
+  }
+
+  async deleteImage(imagePath: string): Promise<void> {
+    if (!this.baseUrl) {
+      throw new D1AdapterError(0, 'NEXT_PUBLIC_API_BASE_URL is not configured.');
+    }
+    const tokenRes = await this.mintImageUploadToken();
+    const response = await this.fetchImpl(`${this.baseUrl}${imagePath}`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${tokenRes.streamToken}`,
+      },
+      cache: 'no-store',
+    });
+    if (!response.ok && response.status !== 404) {
+      throw new D1AdapterError(response.status, `HTTP ${response.status}`);
+    }
+  }
+
+  async getPublicCatalog(operatorId: string): Promise<PublicCatalogResponse | null> {
+    try {
+      return await this.request<PublicCatalogResponse>(
+        `/api/public/catalog/${encodeURIComponent(operatorId)}`,
+        { method: 'GET' },
+        { mode: 'none' },
+      );
+    } catch (err) {
+      if (err instanceof D1AdapterError && err.status === 404) return null;
+      throw err;
+    }
   }
 }

@@ -1586,6 +1586,11 @@ export async function handleGuestEnRoute(
     return errorResponse(404, 'Ticket not found.', request, env);
   }
 
+  if (ticket.status === 'en_route') {
+    const response = await buildGuestStateResponse(env.DB, env, ticket, false);
+    return jsonResponse(response, 200, request, env);
+  }
+
   const nowMs = Date.now();
   const batchResults = await env.DB.batch([
     env.DB.prepare(
@@ -1609,6 +1614,15 @@ export async function handleGuestEnRoute(
   if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
     if (await isDeviceBanned(env.DB, ticket.queue_id, verified.payload.guestDeviceId)) {
       return errorResponse(403, 'This device is banned from this queue.', request, env);
+    }
+    const latest = await env.DB.prepare(
+      'SELECT * FROM tickets WHERE id = ? AND queue_id = ? AND guest_device_id = ? LIMIT 1',
+    )
+      .bind(ticket.id, ticket.queue_id, verified.payload.guestDeviceId)
+      .first<TicketRow>();
+    if (latest && latest.status === 'en_route') {
+      const response = await buildGuestStateResponse(env.DB, env, latest, false);
+      return jsonResponse(response, 200, request, env);
     }
     return errorResponse(409, 'Only a called ticket can be marked en route.', request, env);
   }

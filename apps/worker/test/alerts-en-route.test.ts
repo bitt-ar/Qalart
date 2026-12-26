@@ -531,8 +531,8 @@ describe('Ticket #19 — Worker FCM HTTP v1 & En Route API (Miniflare + D1)', ()
     expect(patchRes.status).toBe(200);
     const patchedState = (await patchRes.json()) as GuestTicketStateResponse;
 
-    // POST /device-token alias also works.
-    const aliasRes = await worker.fetch!(
+    // Dead POST /device-token alias was removed (F3).
+    const removedAliasRes = await worker.fetch!(
       makeReq(`${PUBLIC_BASE_URL}/api/tickets/${joined.ticket.id}/device-token`, {
         method: 'POST',
         headers: {
@@ -544,7 +544,14 @@ describe('Ticket #19 — Worker FCM HTTP v1 & En Route API (Miniflare + D1)', ()
       env,
       makeCtx().ctx,
     );
-    expect(aliasRes.status).toBe(200);
+    expect(removedAliasRes.status).toBe(404);
+
+    // Piggybacked header already persisted token; PATCH alert-prefs updated it to finalToken.
+    const storedAfterPatch = await db
+      .prepare('SELECT fcm_token FROM tickets WHERE id = ?')
+      .bind(joined.ticket.id)
+      .first<{ fcm_token: string | null }>();
+    expect(storedAfterPatch?.fcm_token).toBe(finalToken);
 
     // Operator calls ticket -> triggers waitUntil FCM push on qalart_turn_alarm_v2 with ZERO PII!
     const callCtx = makeCtx();
@@ -600,7 +607,7 @@ describe('Ticket #19 — Worker FCM HTTP v1 & En Route API (Miniflare + D1)', ()
     expect(enRoute.ticketToken.length).toBeGreaterThan(20);
     expect(dispatchedEvents.some((e) => e.type === 'ticket_en_route')).toBe(true);
 
-    // Second en-route call returns 409 (already en_route, no longer 'called').
+    // Second en-route call returns 200 idempotently with fresh sliding ticketToken (D1).
     const dupRes = await worker.fetch!(
       makeReq(`${PUBLIC_BASE_URL}/api/tickets/${joined.ticket.id}/en-route`, {
         method: 'POST',
@@ -609,7 +616,12 @@ describe('Ticket #19 — Worker FCM HTTP v1 & En Route API (Miniflare + D1)', ()
       env,
       makeCtx().ctx,
     );
-    expect(dupRes.status).toBe(409);
+    expect(dupRes.status).toBe(200);
+    const dupBody = (await dupRes.json()) as GuestTicketStateResponse;
+    expect(dupBody.ticket.status).toBe('en_route');
+    expect(dupBody.ticket.eventSeq).toBe(enRoute.ticket.eventSeq);
+    expect(dupBody.ticketToken.length).toBeGreaterThan(20);
+    expect(dupBody.queue.version).toBe(enRoute.queue.version);
 
     // Banned device gets 403 on en-route.
     await db
@@ -653,5 +665,116 @@ describe('Ticket #19 — Worker FCM HTTP v1 & En Route API (Miniflare + D1)', ()
       makeCtx().ctx,
     );
     expect(dev2.status).toBe(403);
+  });
+
+  it('allows X-Qalart-Fcm-Token, X-Qalart-Alarm-Mode, and X-Qalart-Locale on OPTIONS preflight (F2)', async () => {
+    const env = makeEnv(false);
+    const worker = createWorkerHandler({
+      fetchJwks: async () => ({ jwks: rsa.jwks, maxAgeSeconds: 300 }),
+      dispatchEvent: async () => {},
+    });
+
+    const res = await worker.fetch!(
+      makeReq(`${PUBLIC_BASE_URL}/api/tickets/tk_123/state`, {
+        method: 'OPTIONS',
+        headers: {
+          Origin: 'https://localhost',
+          'Access-Control-Request-Method': 'GET',
+          'Access-Control-Request-Headers':
+            'Authorization, X-Qalart-Fcm-Token, X-Qalart-Alarm-Mode, X-Qalart-Locale',
+        },
+      }),
+      env,
+      makeCtx().ctx,
+    );
+    expect(res.status).toBe(204);
+    const allowHeaders = res.headers.get('Access-Control-Allow-Headers') ?? '';
+    expect(allowHeaders).toContain('Authorization');
+    expect(allowHeaders).toContain('Content-Type');
+    expect(allowHeaders).toContain('X-Qalart-Fcm-Token');
+    expect(allowHeaders).toContain('X-Qalart-Alarm-Mode');
+    expect(allowHeaders).toContain('X-Qalart-Locale');
+  });
+
+  it('does NOT prune fcm_token on malformed 404 JSON or generic NOT_FOUND without UNREGISTERED (F6)', async () => {
+    const env = makeEnv(true);
+    const worker = createWorkerHandler({
+      fetchJwks: async () => ({ jwks: rsa.jwks, maxAgeSeconds: 300 }),
+      dispatchEvent: async () => {},
+    });
+    const { joined } = await seedQueueAndTicket(worker, env);
+    const validToken = 'keep_this_fcm_token_123456789012';
+    await db
+      .prepare('UPDATE tickets SET fcm_token = ? WHERE id = ?')
+      .bind(validToken, joined.ticket.id)
+      .run();
+
+    const malformedFcm = createFcmDispatcher(env, {
+      db,
+      fetchImpl: async (input) => {
+        if (String(input).includes('oauth2.googleapis.com')) {
+          return new Response(JSON.stringify({ access_token: 'tok', expires_in: 3600 }), {
+            status: 200,
+          });
+        }
+        return new Response('<html>404 Not Found</html>', {
+          status: 404,
+          headers: { 'Content-Type': 'text/html' },
+        });
+      },
+    });
+    const malformedRes = await malformedFcm.sendOne({
+      type: 'turn_called',
+      ticketId: joined.ticket.id,
+      queueId: joined.queue.id,
+      eventSeq: 2,
+      ticketCode: joined.ticket.code,
+      callerIdentity: null,
+      fcmToken: validToken,
+      locale: 'en',
+      alarmMode: false,
+    });
+    expect(malformedRes.ok).toBe(false);
+    expect(malformedRes.unregistered).toBeUndefined();
+
+    const genericNotFoundFcm = createFcmDispatcher(env, {
+      db,
+      fetchImpl: async (input) => {
+        if (String(input).includes('oauth2.googleapis.com')) {
+          return new Response(JSON.stringify({ access_token: 'tok', expires_in: 3600 }), {
+            status: 200,
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 404,
+              status: 'NOT_FOUND',
+              message: 'Requested entity was not found.',
+            },
+          }),
+          { status: 404, headers: { 'Content-Type': 'application/json' } },
+        );
+      },
+    });
+    const genericRes = await genericNotFoundFcm.sendOne({
+      type: 'turn_called',
+      ticketId: joined.ticket.id,
+      queueId: joined.queue.id,
+      eventSeq: 2,
+      ticketCode: joined.ticket.code,
+      callerIdentity: null,
+      fcmToken: validToken,
+      locale: 'en',
+      alarmMode: false,
+    });
+    expect(genericRes.ok).toBe(false);
+    expect(genericRes.unregistered).toBeUndefined();
+
+    const tkRow = await db
+      .prepare('SELECT fcm_token FROM tickets WHERE id = ?')
+      .bind(joined.ticket.id)
+      .first<{ fcm_token: string | null }>();
+    expect(tkRow?.fcm_token).toBe(validToken);
   });
 });

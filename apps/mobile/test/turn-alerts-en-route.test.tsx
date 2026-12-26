@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type {
   AlertDiagnosticsResult,
+  CatalogRepository,
   GuestTicketStateResponse,
   MainQueue,
   QueueRepository,
@@ -14,9 +15,26 @@ import type {
 import { AppShell } from '@/components/AppShell';
 import { GuestQueueView } from '@/components/GuestQueueView';
 import { NotificationSettingsSheet } from '@/components/NotificationSettingsSheet';
+import { OnboardingFlow } from '@/components/OnboardingFlow';
 import { ActiveQueueLivePanel } from '@/components/OperatorQueuesView';
 import { QalartApp } from '@/components/QalartApp';
 import type { QalartAlertsBridge } from '@/lib/alerts';
+import { D1Adapter } from '@/lib/d1-adapter';
+
+function makeStubCatalogRepo(): CatalogRepository {
+  return {
+    getCatalog: vi.fn(async () => ({ categories: [], items: [] })),
+    createCategory: vi.fn(),
+    updateCategory: vi.fn(),
+    deleteCategory: vi.fn(),
+    createItem: vi.fn(),
+    updateItem: vi.fn(),
+    deleteItem: vi.fn(),
+    bulkItems: vi.fn(),
+    importCsvRows: vi.fn(),
+    mintImageUploadToken: vi.fn(),
+  };
+}
 
 function makeAlertsBridge(
   diagnostics: AlertDiagnosticsResult = {
@@ -24,9 +42,12 @@ function makeAlertsBridge(
     issues: [],
     settingsTarget: 'none',
   },
+  overrides: Partial<QalartAlertsBridge> = {},
 ): QalartAlertsBridge {
   return {
     initChannels: vi.fn(async () => []),
+    getFcmToken: vi.fn(async () => null),
+    requestNotificationPermission: vi.fn(async () => true),
     startTicketTracking: vi.fn(async () => true),
     stopTicketTracking: vi.fn(async () => true),
     markEnRoute: vi.fn(async () => true),
@@ -34,8 +55,10 @@ function makeAlertsBridge(
     openNotificationSettings: vi.fn(async () => true),
     setStatusBarStyle: vi.fn(async () => true),
     onEnRouteFromNotification: vi.fn(() => () => undefined),
+    onFcmTokenRefreshed: vi.fn(() => () => undefined),
     playChimePreview: vi.fn(),
     stopAlertFeedback: vi.fn(),
+    ...overrides,
   };
 }
 
@@ -183,6 +206,7 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
     });
     expect(alerts.stopAlertFeedback).toHaveBeenCalled();
     expect(alerts.markEnRoute).toHaveBeenCalledWith('tk_7');
+    expect(qRepo.markTicketEnRoute).toHaveBeenCalledTimes(1);
     expect(qRepo.markTicketEnRoute).toHaveBeenCalledWith('tk_7', 'tok_initial_123456789');
     expect(await screen.findByTestId('guest-en-route-banner')).toBeInTheDocument();
   });
@@ -366,6 +390,7 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
         initialThemeMode="light"
         storeRepository={storeRepo}
         queueRepository={makeStubQueueRepo()}
+        catalogRepository={makeStubCatalogRepo()}
         alertsBridge={alerts}
       />,
     );
@@ -387,6 +412,7 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
         store={null}
         storeStatus="idle"
         queueRepository={makeStubQueueRepo()}
+        catalogRepository={makeStubCatalogRepo()}
         alertsBridge={alerts}
         guestTicketSeed={arState}
         onChangeLocale={vi.fn()}
@@ -399,5 +425,179 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
     );
 
     expect(screen.getByLabelText('تقدم التذكرة')).toBeInTheDocument();
+  });
+
+  it('requests POST_NOTIFICATIONS on Onboarding Slide 4 toggle and rolls back if denied (F1)', async () => {
+    const user = userEvent.setup();
+    const onToggle = vi.fn();
+    const alerts = makeAlertsBridge(undefined, {
+      requestNotificationPermission: vi.fn(async () => false),
+    });
+
+    render(
+      <OnboardingFlow
+        locale="en"
+        notificationsEnabled={false}
+        alertsBridge={alerts}
+        onToggleNotifications={onToggle}
+        onComplete={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole('tab', { name: /Step 4/i }));
+    await user.click(screen.getByRole('button', { name: 'Enable notifications' }));
+    await waitFor(() => expect(alerts.requestNotificationPermission).toHaveBeenCalledTimes(1));
+    expect(onToggle).toHaveBeenNthCalledWith(1, true);
+    await waitFor(() => expect(onToggle).toHaveBeenNthCalledWith(2, false));
+  });
+
+  it('acquires FCM token for Guest & Operator, refreshes on fcmTokenRefreshed, and piggybacks headers in D1Adapter (F1)', async () => {
+    let emitGuestToken: ((ev: { token: string }) => void) | null = null;
+    const guestAlerts = makeAlertsBridge(undefined, {
+      getFcmToken: vi.fn(async () => 'fcm_guest_initial_token_12345'),
+      onFcmTokenRefreshed: vi.fn((cb) => {
+        emitGuestToken = cb;
+        return () => undefined;
+      }),
+    });
+    let emitEnRoute: ((ev: { ticketId: string; ok: boolean }) => void) | null = null;
+    guestAlerts.onEnRouteFromNotification = vi.fn((cb) => {
+      emitEnRoute = cb;
+      return () => undefined;
+    });
+
+    const guestRepo = makeStubQueueRepo();
+    const waitingState = makeCalledGuestState();
+    waitingState.ticket.status = 'waiting';
+
+    const { unmount } = render(
+      <GuestQueueView
+        locale="en"
+        notificationsEnabled
+        alarmMode
+        queueRepository={guestRepo}
+        alertsBridge={guestAlerts}
+        initialTicketState={waitingState}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(guestRepo.updateGuestAlertPrefs).toHaveBeenCalledWith(
+        'tk_7',
+        'tok_initial_123456789',
+        { fcmToken: 'fcm_guest_initial_token_12345', alarmMode: true, locale: 'en' },
+      );
+    });
+
+    emitGuestToken!({ token: 'fcm_guest_refreshed_token_999' });
+    await waitFor(() => {
+      expect(guestRepo.updateGuestAlertPrefs).toHaveBeenCalledWith(
+        'tk_7',
+        'tok_initial_123456789',
+        { fcmToken: 'fcm_guest_refreshed_token_999', alarmMode: true, locale: 'en' },
+      );
+    });
+
+    emitEnRoute!({ ticketId: 'tk_7', ok: true });
+    await waitFor(() => {
+      expect(guestRepo.getGuestTicketState).toHaveBeenCalledWith(
+        'tk_7',
+        'tok_initial_123456789',
+        {
+          fcmToken: 'fcm_guest_refreshed_token_999',
+          alarmMode: true,
+          locale: 'en',
+        },
+      );
+    });
+    unmount();
+
+    // Operator device registration + refresh.
+    let emitOpToken: ((ev: { token: string }) => void) | null = null;
+    const opAlerts = makeAlertsBridge(undefined, {
+      getFcmToken: vi.fn(async () => 'fcm_operator_token_initial_123'),
+      onFcmTokenRefreshed: vi.fn((cb) => {
+        emitOpToken = cb;
+        return () => undefined;
+      }),
+    });
+    const registerOperatorDevice = vi.fn(async (input) => ({
+      id: input.deviceId,
+      storeId: 's_1',
+      operatorUid: 'op_1',
+      callerIdentity: 'Counter 1',
+      fcmToken: input.fcmToken ?? null,
+      platform: 'android' as const,
+      locale: 'en' as const,
+      alarmMode: false,
+      createdAtMs: 0,
+      updatedAtMs: 0,
+    }));
+
+    render(
+      <AppShell
+        role="operator"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled
+        alarmMode={false}
+        store={null}
+        storeStatus="idle"
+        queueRepository={makeStubQueueRepo({ registerOperatorDevice })}
+        catalogRepository={makeStubCatalogRepo()}
+        alertsBridge={opAlerts}
+        onChangeLocale={vi.fn()}
+        onChangeTheme={vi.fn()}
+        onToggleNotifications={vi.fn()}
+        onUpdateStore={vi.fn(async () => undefined)}
+        onSwitchRole={vi.fn()}
+        onReplayOnboarding={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(registerOperatorDevice).toHaveBeenCalledWith(
+        expect.objectContaining({
+          fcmToken: 'fcm_operator_token_initial_123',
+          locale: 'en',
+          alarmMode: false,
+        }),
+      );
+    });
+
+    emitOpToken!({ token: 'fcm_operator_token_rotated_456' });
+    await waitFor(() => {
+      expect(registerOperatorDevice).toHaveBeenCalledWith(
+        expect.objectContaining({
+          fcmToken: 'fcm_operator_token_rotated_456',
+          locale: 'en',
+          alarmMode: false,
+        }),
+      );
+    });
+
+    // D1Adapter piggybacks X-Qalart-* headers on GET /api/tickets/:id/state.
+    const fetchSpy = vi.fn<typeof fetch>(
+      async () =>
+        new Response(JSON.stringify(waitingState), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    );
+    const adapter = new D1Adapter({
+      baseUrl: 'https://api.example.test',
+      getIdToken: async () => null,
+      fetchImpl: fetchSpy,
+    });
+    await adapter.getGuestTicketState('tk_7', 'tok_abc', {
+      fcmToken: 'fcm_header_token_123456',
+      alarmMode: true,
+      locale: 'ar',
+    });
+    const init = fetchSpy.mock.calls[0]?.[1];
+    const headers = new Headers(init?.headers);
+    expect(headers.get('X-Qalart-Fcm-Token')).toBe('fcm_header_token_123456');
+    expect(headers.get('X-Qalart-Alarm-Mode')).toBe('1');
+    expect(headers.get('X-Qalart-Locale')).toBe('ar');
   });
 });

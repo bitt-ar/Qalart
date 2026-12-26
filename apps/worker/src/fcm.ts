@@ -388,9 +388,9 @@ async function isUnregisteredResponse(response: Response): Promise<boolean> {
     const errorCode = body?.error?.details?.find((d) => d.errorCode === 'UNREGISTERED');
     if (errorCode) return true;
     const msg = `${body?.error?.status ?? ''} ${body?.error?.message ?? ''}`;
-    return /UNREGISTERED|NOT_FOUND/i.test(msg);
+    return /\bUNREGISTERED\b/i.test(msg);
   } catch {
-    return true;
+    return false;
   }
 }
 

@@ -115,6 +115,10 @@ export function GuestQueueView({
   const sseRef = useRef<SseClientHandle | null>(null);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const localeRef = useRef<LocaleCode>(locale);
+  const alarmModeRef = useRef<boolean>(alarmMode);
+  const fcmTokenRef = useRef<string | null>(null);
+  const lastRegisteredAlertKeyRef = useRef<string | null>(null);
+  const [fcmToken, setFcmToken] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialTicketState) {
@@ -127,6 +131,34 @@ export function GuestQueueView({
   useEffect(() => {
     localeRef.current = locale;
   }, [locale]);
+
+  useEffect(() => {
+    alarmModeRef.current = alarmMode;
+  }, [alarmMode]);
+
+  useEffect(() => {
+    fcmTokenRef.current = fcmToken;
+  }, [fcmToken]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void alertsBridge.getFcmToken().then((token) => {
+      if (!cancelled && token) {
+        fcmTokenRef.current = token;
+        setFcmToken(token);
+      }
+    });
+    const unsubscribe = alertsBridge.onFcmTokenRefreshed(({ token }) => {
+      if (!cancelled && token) {
+        fcmTokenRef.current = token;
+        setFcmToken(token);
+      }
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [alertsBridge]);
 
   useEffect(() => {
     ticketTokenRef.current = ticketState?.ticketToken ?? null;
@@ -144,7 +176,13 @@ export function GuestQueueView({
       const token = ticketTokenRef.current;
       if (!token) return;
       try {
-        const refreshed = await queueRepository.getGuestTicketState(ticketId, token);
+        const refreshed = fcmTokenRef.current
+          ? await queueRepository.getGuestTicketState(ticketId, token, {
+              fcmToken: fcmTokenRef.current,
+              alarmMode: alarmModeRef.current,
+              locale: localeRef.current,
+            })
+          : await queueRepository.getGuestTicketState(ticketId, token);
         sseRef.current?.updateLastSeenVersion(refreshed.queue.version);
         ticketTokenRef.current = refreshed.ticketToken;
         setTicketState(refreshed);
@@ -455,32 +493,43 @@ export function GuestQueueView({
     });
   }, [activeTrackingAhead, activeTrackingCode, activeTrackingId, alarmMode, alertsBridge]);
 
-  // Sync alarmMode / locale alert preferences to Worker whenever Guest has an active Ticket.
-  const prevAlarmModeRef = useRef(alarmMode);
+  // Register FCM token, alarmMode, and locale on active Ticket (and on token refresh / toggle change).
   useEffect(() => {
-    if (prevAlarmModeRef.current === alarmMode) return;
-    prevAlarmModeRef.current = alarmMode;
     if (
-      activeTrackingId &&
-      ticketTokenRef.current &&
-      typeof queueRepository.updateGuestAlertPrefs === 'function'
+      !activeTrackingId ||
+      !ticketTokenRef.current ||
+      typeof queueRepository.updateGuestAlertPrefs !== 'function'
     ) {
-      void queueRepository
-        .updateGuestAlertPrefs(activeTrackingId, ticketTokenRef.current, {
-          alarmMode,
-          locale,
-        })
-        .then((updated) => {
-          ticketTokenRef.current = updated.ticketToken;
-          setTicketState(updated);
-          void saveGuestTicketSession({
-            ticketId: updated.ticket.id,
-            ticketToken: updated.ticketToken,
-          });
-        })
-        .catch(() => undefined);
+      return;
     }
-  }, [activeTrackingId, alarmMode, locale, queueRepository]);
+    const key = `${activeTrackingId}|${fcmToken ?? ''}|${alarmMode ? '1' : '0'}|${locale}`;
+    if (lastRegisteredAlertKeyRef.current === key) return;
+    if (!fcmToken && lastRegisteredAlertKeyRef.current === null) {
+      // Nothing to register yet until either FCM token arrives or user changes alert prefs.
+      lastRegisteredAlertKeyRef.current = key;
+      return;
+    }
+    lastRegisteredAlertKeyRef.current = key;
+    void queueRepository
+      .updateGuestAlertPrefs(activeTrackingId, ticketTokenRef.current, {
+        ...(fcmToken ? { fcmToken } : {}),
+        alarmMode,
+        locale,
+      })
+      .then((updated) => {
+        ticketTokenRef.current = updated.ticketToken;
+        setTicketState(updated);
+        void saveGuestTicketSession({
+          ticketId: updated.ticket.id,
+          ticketToken: updated.ticketToken,
+        });
+      })
+      .catch(() => {
+        if (lastRegisteredAlertKeyRef.current === key) {
+          lastRegisteredAlertKeyRef.current = null;
+        }
+      });
+  }, [activeTrackingId, alarmMode, fcmToken, locale, queueRepository]);
 
   // Listen for lock-screen "I'm on my way" broadcast events emitted by QalartAlertsPlugin.
   useEffect(() => {

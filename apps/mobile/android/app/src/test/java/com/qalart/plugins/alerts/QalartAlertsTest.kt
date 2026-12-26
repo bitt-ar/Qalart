@@ -157,9 +157,12 @@ class QalartAlertsTest {
         assertTrue(xml.contains("android:foregroundServiceType=\"specialUse\""))
         assertTrue(xml.contains("android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"))
         assertTrue(xml.contains("android:name=\".plugins.alerts.TicketLiveTrackingService\""))
+        assertTrue(xml.contains("android:name=\".plugins.alerts.QalartFirebaseMessagingService\""))
+        assertTrue(xml.contains("com.google.firebase.MESSAGING_EVENT"))
         assertTrue(xml.contains("android:name=\".plugins.alerts.AlertActionReceiver\""))
-        // Both service and receiver must stay exported="false".
+        // Service, FCM service, and receiver must stay exported="false".
         assertFalse(Regex("TicketLiveTrackingService[\\s\\S]{0,120}exported=\"true\"").containsMatchIn(xml))
+        assertFalse(Regex("QalartFirebaseMessagingService[\\s\\S]{0,120}exported=\"true\"").containsMatchIn(xml))
         assertFalse(Regex("AlertActionReceiver[\\s\\S]{0,120}exported=\"true\"").containsMatchIn(xml))
 
         val serviceFile = findProjectFile("src/main/java/com/qalart/plugins/alerts/TicketLiveTrackingService.kt")
@@ -170,6 +173,21 @@ class QalartAlertsTest {
         assertTrue(serviceSrc.contains("MICRO_WAKE_LOCK_TIMEOUT_MS = 10_000L"))
         assertTrue(serviceSrc.contains("readTimeout(45, TimeUnit.SECONDS)"))
 
+        val receiverFile = findProjectFile("src/main/java/com/qalart/plugins/alerts/AlertActionReceiver.kt")
+        assertNotNull(receiverFile)
+        val receiverSrc = receiverFile!!.readText()
+        assertTrue(receiverSrc.contains("callTimeout(8, TimeUnit.SECONDS)"))
+        assertTrue(receiverSrc.contains("connectTimeout(4, TimeUnit.SECONDS)"))
+        assertTrue(receiverSrc.contains("readTimeout(5, TimeUnit.SECONDS)"))
+        assertTrue(receiverSrc.contains("writeTimeout(4, TimeUnit.SECONDS)"))
+
+        val pluginFile = findProjectFile("src/main/java/com/qalart/plugins/alerts/QalartAlertsPlugin.kt")
+        assertNotNull(pluginFile)
+        val pluginSrc = pluginFile!!.readText()
+        assertFalse("markEnRoute must not fire duplicate native HTTP request (D1)", pluginSrc.contains("sendEnRouteRequest"))
+        assertTrue(pluginSrc.contains("fun getFcmToken("))
+        assertTrue(pluginSrc.contains("fun requestNotificationPermission("))
+
         val keepXml = findProjectFile("src/main/res/raw/keep.xml")
         assertNotNull(keepXml)
         assertTrue(keepXml!!.readText().contains("@raw/turn_alert"))
@@ -177,6 +195,43 @@ class QalartAlertsTest {
         val wavFile = findProjectFile("src/main/res/raw/turn_alert.wav")
         assertNotNull(wavFile)
         assertTrue(wavFile!!.length() > 1000L)
+    }
+
+    @Test
+    fun trackingSessionCoordinatorUpdatesSameTicketInPlaceWithoutEpochBumpOrRestart() {
+        val coordinator = TrackingSessionCoordinator()
+
+        // First start allocates epoch 1 and requests SSE loop start.
+        val first = coordinator.onStart("tk_alpha")
+        assertTrue(first.shouldRestartLoop)
+        assertEquals(1, first.epoch)
+        assertTrue(coordinator.shouldContinue(first.epoch))
+
+        // Same-ticket update (aheadCount / alarmMode / token refresh) MUST NOT bump epoch or restart SSE.
+        val updateSame = coordinator.onStart("tk_alpha")
+        assertFalse(updateSame.shouldRestartLoop)
+        assertEquals(1, updateSame.epoch)
+        assertTrue(coordinator.shouldContinue(first.epoch))
+
+        // Switching to a different ticket MUST bump epoch and invalidate the old loop.
+        val switchTicket = coordinator.onStart("tk_beta")
+        assertTrue(switchTicket.shouldRestartLoop)
+        assertEquals(2, switchTicket.epoch)
+        assertFalse(coordinator.shouldContinue(first.epoch))
+        assertTrue(coordinator.shouldContinue(switchTicket.epoch))
+
+        // Reconnect guard prevents duplicate Runnables and refuses reconnect when a call is active.
+        assertFalse(coordinator.tryScheduleReconnect(hasActiveCall = true))
+        assertTrue(coordinator.tryScheduleReconnect(hasActiveCall = false))
+        assertFalse(coordinator.tryScheduleReconnect(hasActiveCall = false))
+        coordinator.onLoopStarted()
+        assertTrue(coordinator.tryScheduleReconnect(hasActiveCall = false))
+
+        // Stop invalidates the active epoch immediately.
+        coordinator.onStop()
+        assertFalse(coordinator.isRunning())
+        assertFalse(coordinator.shouldContinue(switchTicket.epoch))
+        assertFalse(coordinator.tryScheduleReconnect(hasActiveCall = false))
     }
 
     private fun findProjectFile(relativePath: String): File? {

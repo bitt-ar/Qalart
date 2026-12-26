@@ -9,6 +9,7 @@ import {
   type TicketTokenPayload,
 } from '@qalart/shared';
 import type { OracleEdgeConfig } from './config.js';
+import { ImagePipeline, isSafeImageSegment } from './images.js';
 import { NonceCache } from './nonce-cache.js';
 import { SseHub } from './sse-hub.js';
 
@@ -21,6 +22,7 @@ export interface OracleEdgeServer {
   server: Server;
   hub: SseHub;
   nonceCache: NonceCache;
+  imagePipeline: ImagePipeline;
   close: () => Promise<void>;
 }
 
@@ -188,7 +190,11 @@ function getHeaderString(req: IncomingMessage, name: string): string | null {
 
 export function createOracleServer(
   config: OracleEdgeConfig,
-  options: { nowMs?: () => number; dispatchBodyTimeoutMs?: number } = {},
+  options: {
+    nowMs?: () => number;
+    dispatchBodyTimeoutMs?: number;
+    onBeforeImageTransform?: () => Promise<void> | void;
+  } = {},
 ): OracleEdgeServer {
   const nowMs = options.nowMs ?? (() => Date.now());
   const dispatchBodyTimeoutMs =
@@ -207,6 +213,49 @@ export function createOracleServer(
     maxEntries: config.dispatchMaxNonces,
     windowMs: config.dispatchWindowMs,
   });
+
+  const imagePipeline = new ImagePipeline({
+    uploadDir: config.uploadDir ?? '/var/lib/qalart-api/uploads',
+    maxBytes: config.imageMaxBytes,
+    maxPixels: config.imageMaxPixels,
+    maxConcurrentUploads: config.imageMaxConcurrentUploads,
+    uploadTimeoutMs: config.imageUploadTimeoutMs,
+    transformTimeoutMs: config.imageTransformTimeoutMs,
+    onBeforeTransform: options.onBeforeImageTransform,
+  });
+
+  const allowedOrigins = new Set([
+    'https://localhost',
+    'http://localhost',
+    'http://localhost:3000',
+    'http://10.0.2.2:3000',
+    'capacitor://localhost',
+  ]);
+  if (config.publicBaseUrl) {
+    try {
+      allowedOrigins.add(new URL(config.publicBaseUrl).origin);
+    } catch {
+      // Ignore malformed env URL.
+    }
+  }
+
+  function corsHeaders(req: IncomingMessage): Record<string, string> {
+    const rawOrigin = getHeaderString(req, 'origin');
+    if (!rawOrigin) return {};
+    try {
+      const origin = new URL(rawOrigin).origin;
+      if (!allowedOrigins.has(origin)) return {};
+      return {
+        'Access-Control-Allow-Origin': origin,
+        'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+        'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+        'Access-Control-Max-Age': '600',
+        Vary: 'Origin',
+      };
+    } catch {
+      return {};
+    }
+  }
 
   const keys = {
     primary: config.hmacSecret,
@@ -238,6 +287,144 @@ export function createOracleServer(
           activeGuestStreams: hub.activeGuestStreams,
           activeOperatorStreams: hub.activeOperatorStreams,
         });
+        return;
+      }
+
+      // ============================================================
+      // Stateless WebP Image Pipeline (/v1/images)
+      // ============================================================
+      if (pathname === '/v1/images' || pathname === '/v1/images/' || pathname.startsWith('/v1/images/')) {
+        if (method === 'OPTIONS') {
+          res.writeHead(204, {
+            'X-Content-Type-Options': 'nosniff',
+            ...corsHeaders(req),
+          });
+          res.end();
+          return;
+        }
+
+        // POST /v1/images (Operator upload authenticated via Worker-minted streamToken)
+        if (pathname === '/v1/images' || pathname === '/v1/images/') {
+          if (method !== 'POST') {
+            sendJson(res, 405, { error: 'Method not allowed.' }, corsHeaders(req));
+            return;
+          }
+          const bearer = extractBearerToken(req);
+          if (!bearer) {
+            sendJson(res, 401, { error: 'Missing Authorization bearer token.' }, corsHeaders(req));
+            return;
+          }
+          const verified = await verifyToken<Record<string, unknown>>(bearer, keys, {
+            nowMs: nowMs(),
+          });
+          if (!verified.ok) {
+            const status = verified.reason === 'not_configured' ? 500 : 401;
+            sendJson(res, status, { error: `Invalid stream token: ${verified.reason}.` }, corsHeaders(req));
+            return;
+          }
+          const scope = verified.payload.scope;
+          const operatorId = verified.payload.operatorId;
+          if (scope !== 'image_upload') {
+            sendJson(res, 403, { error: 'Forbidden: image_upload token scope required.' }, corsHeaders(req));
+            return;
+          }
+          if (typeof operatorId !== 'string' || !isSafeImageSegment(operatorId)) {
+            sendJson(res, 401, { error: 'Invalid image upload token payload.' }, corsHeaders(req));
+            return;
+          }
+
+          const result = await imagePipeline.handleUpload(req, operatorId);
+          if (!result.ok) {
+            const extraHeaders: Record<string, string> = { ...corsHeaders(req) };
+            if (result.retryAfterSeconds !== undefined) {
+              extraHeaders['Retry-After'] = String(result.retryAfterSeconds);
+            }
+            sendJson(res, result.status, { error: result.error }, extraHeaders);
+            return;
+          }
+          sendJson(
+            res,
+            201,
+            { id: result.id, path: result.path },
+            corsHeaders(req),
+          );
+          return;
+        }
+
+        // GET / DELETE /v1/images/:operatorId/:imageId
+        const rawPath = (req.url ?? '').split('?')[0] ?? '';
+        const imageMatch = /^\/v1\/images\/([^/]+)\/([^/]+)$/.exec(rawPath);
+        if (!imageMatch?.[1] || !imageMatch[2]) {
+          sendJson(res, 400, { error: 'Invalid image path.' }, corsHeaders(req));
+          return;
+        }
+        const operatorId = imageMatch[1];
+        const imageId = imageMatch[2];
+        if (!isSafeImageSegment(operatorId) || !isSafeImageSegment(imageId)) {
+          sendJson(res, 400, { error: 'Invalid image identifier.' }, corsHeaders(req));
+          return;
+        }
+
+        if (method === 'GET') {
+          const found = await imagePipeline.readImage(operatorId, imageId);
+          if (!found) {
+            sendJson(res, 404, { error: 'Image not found.' }, corsHeaders(req));
+            return;
+          }
+          res.writeHead(200, {
+            'Content-Type': found.contentType,
+            'Cache-Control': 'public, max-age=31536000, immutable',
+            'X-Content-Type-Options': 'nosniff',
+            'Cross-Origin-Resource-Policy': 'cross-origin',
+            'Access-Control-Allow-Origin': '*',
+            'Content-Length': String(found.buffer.byteLength),
+          });
+          res.end(found.buffer);
+          return;
+        }
+
+        if (method === 'DELETE') {
+          const bearer = extractBearerToken(req);
+          if (!bearer) {
+            sendJson(res, 401, { error: 'Missing Authorization bearer token.' }, corsHeaders(req));
+            return;
+          }
+          const verified = await verifyToken<Record<string, unknown>>(bearer, keys, {
+            nowMs: nowMs(),
+          });
+          if (!verified.ok) {
+            const status = verified.reason === 'not_configured' ? 500 : 401;
+            sendJson(res, status, { error: `Invalid stream token: ${verified.reason}.` }, corsHeaders(req));
+            return;
+          }
+          const scope = verified.payload.scope;
+          const tokenOpId = verified.payload.operatorId;
+          if (scope !== 'image_upload') {
+            sendJson(res, 403, { error: 'Forbidden: image_upload token scope required.' }, corsHeaders(req));
+            return;
+          }
+          if (typeof tokenOpId !== 'string') {
+            sendJson(res, 401, { error: 'Invalid image token payload.' }, corsHeaders(req));
+            return;
+          }
+          if (tokenOpId !== operatorId) {
+            sendJson(res, 403, { error: 'Cannot delete another operator image.' }, corsHeaders(req));
+            return;
+          }
+          const deleted = await imagePipeline.deleteImage(operatorId, imageId);
+          if (!deleted) {
+            sendJson(res, 404, { error: 'Image not found.' }, corsHeaders(req));
+            return;
+          }
+          res.writeHead(204, {
+            'X-Content-Type-Options': 'nosniff',
+            ...corsHeaders(req),
+          });
+          res.end();
+          return;
+        }
+
+        sendJson(res, 405, { error: 'Method not allowed.' }, corsHeaders(req));
         return;
       }
 
@@ -430,6 +617,7 @@ export function createOracleServer(
     server,
     hub,
     nonceCache,
+    imagePipeline,
     close: () =>
       new Promise<void>((resolve) => {
         hub.closeAll();

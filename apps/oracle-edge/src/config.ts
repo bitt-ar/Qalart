@@ -14,6 +14,13 @@ export interface OracleEdgeConfig {
   dispatchMaxNonces: number;
   trustCfHeader: boolean;
   retryAfterSeconds: number;
+  uploadDir?: string;
+  imageMaxBytes?: number;
+  imageMaxPixels?: number;
+  imageMaxConcurrentUploads?: number;
+  imageUploadTimeoutMs?: number;
+  imageTransformTimeoutMs?: number;
+  publicBaseUrl?: string;
 }
 
 function parsePositiveInt(raw: string | undefined, fallback: number): number {
@@ -49,5 +56,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): OracleEdgeConf
     dispatchMaxNonces: parsePositiveInt(env.DISPATCH_MAX_NONCES, 10_000),
     trustCfHeader: parseBoolean(env.TRUST_CF_HEADER, true),
     retryAfterSeconds: parsePositiveInt(env.RETRY_AFTER_SECONDS, 5),
+    uploadDir: env.UPLOAD_DIR?.trim() || '/var/lib/qalart-api/uploads',
+    imageMaxBytes: parsePositiveInt(env.IMAGE_MAX_BYTES, 12 * 1024 * 1024),
+    imageMaxPixels: parsePositiveInt(env.IMAGE_MAX_PIXELS, 25_000_000),
+    imageMaxConcurrentUploads: parsePositiveInt(env.IMAGE_MAX_CONCURRENT_UPLOADS, 4),
+    imageUploadTimeoutMs: parsePositiveInt(env.IMAGE_UPLOAD_TIMEOUT_MS, 30_000),
+    imageTransformTimeoutMs: parsePositiveInt(env.IMAGE_TRANSFORM_TIMEOUT_MS, 15_000),
+    publicBaseUrl: env.PUBLIC_BASE_URL?.trim() || '',
   };
 }

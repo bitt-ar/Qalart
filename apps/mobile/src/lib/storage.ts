@@ -27,6 +27,7 @@ const STORAGE_KEYS = {
   themeMode: 'qalart.v2.themeMode',
   role: 'qalart.v2.role',
   guestDeviceId: 'qalart.v2.guestDeviceId',
+  operatorDeviceId: 'qalart.v2.operatorDeviceId',
   activeTicketId: 'qalart.v2.activeTicketId',
   activeTicketToken: 'qalart.v2.activeTicketToken',
 } as const;
@@ -162,6 +163,16 @@ export async function getOrCreateGuestDeviceId(): Promise<string> {
   }
   const created = generateGuestDeviceId();
   await writeKey(STORAGE_KEYS.guestDeviceId, created);
+  return created;
+}
+
+export async function getOrCreateOperatorDeviceId(): Promise<string> {
+  const existing = await readKey(STORAGE_KEYS.operatorDeviceId);
+  if (existing && existing.trim().length >= 4) {
+    return existing.trim();
+  }
+  const created = `op_${generateGuestDeviceId().replace(/^dev_/, '')}`;
+  await writeKey(STORAGE_KEYS.operatorDeviceId, created);
   return created;
 }
 

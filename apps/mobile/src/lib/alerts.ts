@@ -14,10 +14,17 @@ export interface EnRouteNotificationEvent {
   ok: boolean;
 }
 
+export interface FcmTokenRefreshedEvent {
+  token: string;
+}
+
 interface QalartAlertsNativePlugin {
   initChannels(): Promise<{ channels: string[] }>;
+  getFcmToken(): Promise<{ token: string | null }>;
+  requestNotificationPermission(): Promise<{ granted: boolean }>;
   startTicketTracking(input: StartTicketTrackingInput): Promise<{ started: boolean }>;
   stopTicketTracking(): Promise<{ stopped: boolean }>;
+  /** Silences/cancels local ringing turn alert notifications (does NOT fire HTTP POST). */
   markEnRoute(input: { ticketId: string }): Promise<{ ok: boolean }>;
   getDiagnostics(input: { alarmMode: boolean }): Promise<AlertDiagnosticsResult>;
   openNotificationSettings(input: { target?: AlertSettingsTarget }): Promise<{ opened: boolean }>;
@@ -26,19 +33,27 @@ interface QalartAlertsNativePlugin {
     eventName: 'enRouteFromNotification',
     listenerFunc: (event: EnRouteNotificationEvent) => void,
   ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'fcmTokenRefreshed',
+    listenerFunc: (event: FcmTokenRefreshedEvent) => void,
+  ): Promise<PluginListenerHandle>;
 }
 
 const NativeAlerts = registerPlugin<QalartAlertsNativePlugin>('QalartAlerts');
 
 export interface QalartAlertsBridge {
   initChannels(): Promise<string[]>;
+  getFcmToken(): Promise<string | null>;
+  requestNotificationPermission(): Promise<boolean>;
   startTicketTracking(input: StartTicketTrackingInput): Promise<boolean>;
   stopTicketTracking(): Promise<boolean>;
+  /** Silences/cancels local ringing turn alert notifications (does NOT fire HTTP POST). */
   markEnRoute(ticketId: string): Promise<boolean>;
   getDiagnostics(alarmMode: boolean): Promise<AlertDiagnosticsResult>;
   openNotificationSettings(target?: AlertSettingsTarget): Promise<boolean>;
   setStatusBarStyle(dark: boolean): Promise<boolean>;
   onEnRouteFromNotification(listener: (event: EnRouteNotificationEvent) => void): () => void;
+  onFcmTokenRefreshed(listener: (event: FcmTokenRefreshedEvent) => void): () => void;
   playChimePreview(options?: { sound?: boolean; vibration?: boolean }): void;
   stopAlertFeedback(): void;
 }
@@ -95,6 +110,28 @@ export const capacitorAlertsBridge: QalartAlertsBridge = {
       return res.channels ?? [];
     } catch {
       return [];
+    }
+  },
+
+  async getFcmToken(): Promise<string | null> {
+    if (!Capacitor.isNativePlatform()) return null;
+    try {
+      const res = await NativeAlerts.getFcmToken();
+      return typeof res.token === 'string' && res.token.trim().length > 0
+        ? res.token.trim()
+        : null;
+    } catch {
+      return null;
+    }
+  },
+
+  async requestNotificationPermission(): Promise<boolean> {
+    if (!Capacitor.isNativePlatform()) return true;
+    try {
+      const res = await NativeAlerts.requestNotificationPermission();
+      return Boolean(res.granted);
+    } catch {
+      return false;
     }
   },
 
@@ -163,6 +200,30 @@ export const capacitorAlertsBridge: QalartAlertsBridge = {
     let handle: PluginListenerHandle | null = null;
     void NativeAlerts.addListener('enRouteFromNotification', (event) => {
       if (!disposed) listener(event);
+    }).then((attached) => {
+      if (disposed) {
+        void attached.remove();
+      } else {
+        handle = attached;
+      }
+    });
+    return () => {
+      disposed = true;
+      if (handle) {
+        void handle.remove();
+        handle = null;
+      }
+    };
+  },
+
+  onFcmTokenRefreshed(listener: (event: FcmTokenRefreshedEvent) => void): () => void {
+    if (!Capacitor.isNativePlatform()) return () => undefined;
+    let disposed = false;
+    let handle: PluginListenerHandle | null = null;
+    void NativeAlerts.addListener('fcmTokenRefreshed', (event) => {
+      if (!disposed && typeof event.token === 'string' && event.token.trim().length > 0) {
+        listener({ token: event.token.trim() });
+      }
     }).then((attached) => {
       if (disposed) {
         void attached.remove();

@@ -6,6 +6,7 @@ import {
   THEME_MODES,
   getLocaleDirection,
   t,
+  type CatalogRepository,
   type GuestTicketStateResponse,
   type LocaleCode,
   type MainQueue,
@@ -24,6 +25,8 @@ import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
 import { getApiBaseUrl } from '@/lib/config';
 import type { QrScannerBridge } from '@/lib/qr-scanner';
 import { createSseClient, type SseClientHandle } from '@/lib/sse-client';
+import { getOrCreateOperatorDeviceId } from '@/lib/storage';
+import { CatalogView } from './CatalogView';
 import { GuestQueueView } from './GuestQueueView';
 import { NotificationSettingsSheet } from './NotificationSettingsSheet';
 import {
@@ -58,6 +61,7 @@ interface AppShellProps {
   store: Store | null;
   storeStatus: 'idle' | 'syncing' | 'synced' | 'offline';
   queueRepository: QueueRepository;
+  catalogRepository: CatalogRepository;
   qrScannerBridge?: QrScannerBridge;
   alertsBridge?: QalartAlertsBridge;
   guestTicketSeed?: GuestTicketStateResponse | null;
@@ -109,6 +113,7 @@ export function AppShell({
   store,
   storeStatus,
   queueRepository,
+  catalogRepository,
   qrScannerBridge,
   alertsBridge = capacitorAlertsBridge,
   guestTicketSeed,
@@ -230,6 +235,49 @@ export function AppShell({
     // Load once when entering Operator role (no polling).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role]);
+
+  // Register Operator Android device + FCM token for counter alerts (and re-register on token refresh).
+  const registerOpDevice = useCallback(
+    async (fcmToken: string | null) => {
+      if (role !== 'operator' || typeof queueRepository.registerOperatorDevice !== 'function') {
+        return;
+      }
+      if (!fcmToken) return;
+      try {
+        const deviceId = await getOrCreateOperatorDeviceId();
+        await queueRepository.registerOperatorDevice({
+          deviceId,
+          fcmToken,
+          locale,
+          alarmMode,
+        });
+      } catch {
+        // Non-fatal: keep Operator console responsive offline or without FCM.
+      }
+    },
+    [alarmMode, locale, queueRepository, role],
+  );
+
+  useEffect(() => {
+    if (role !== 'operator' || typeof queueRepository.registerOperatorDevice !== 'function') {
+      return;
+    }
+    let cancelled = false;
+    void alertsBridge.getFcmToken().then((token) => {
+      if (!cancelled && token) {
+        void registerOpDevice(token);
+      }
+    });
+    const unsubscribe = alertsBridge.onFcmTokenRefreshed(({ token }) => {
+      if (!cancelled && token) {
+        void registerOpDevice(token);
+      }
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [alertsBridge, queueRepository, registerOpDevice, role]);
 
   // Self-healing Operator SSE stream (zero /api polling).
   const activeQueueStreamId =
@@ -539,7 +587,14 @@ export function AppShell({
 
       <main className="q-scroll">
         {role === 'operator' ? (
-          tab === 'tickets' ? (
+          tab === 'catalog' ? (
+            <CatalogView
+              locale={locale}
+              currency={store?.currency ?? 'USD'}
+              searchQuery={searchQuery}
+              catalogRepository={catalogRepository}
+            />
+          ) : tab === 'tickets' ? (
             <QueuesDirectory
               locale={locale}
               queues={queues}

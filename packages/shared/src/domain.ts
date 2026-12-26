@@ -448,26 +448,199 @@ export interface QueueDeltaEvent {
   payload?: Record<string, unknown>;
 }
 
-export interface CatalogItemVariant {
+export const CATALOG_LIMITS = {
+  maxCategories: 20,
+  maxItems: 200,
+  maxVariants: 5,
+  maxImportRows: 100,
+  maxCsvBytes: 512 * 1024,
+  maxCsvColumns: 10,
+  maxCategoryName: 40,
+  maxItemName: 80,
+  maxDescription: 200,
+  maxVariantLabel: 24,
+  maxPrice: 1_000_000,
+  maxStock: 1_000_000,
+} as const;
+
+export const IMAGE_PATH_RE = /^\/v1\/images\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/;
+export const SAFE_IMAGE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+
+export const CATALOG_FOOD_ARTS = [
+  'matcha_cup',
+  'coffee_cup',
+  'tea_pot',
+  'croissant',
+  'bread_loaf',
+  'baguette',
+  'burger',
+  'layer_cake',
+  'juice_glass',
+] as const;
+
+export type CatalogFoodArt = (typeof CATALOG_FOOD_ARTS)[number];
+
+export interface CatalogCategory {
+  id: string;
+  operatorId: string;
+  name: string;
+  sortOrder: number;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface PublicCatalogCategory {
   id: string;
   name: string;
-  priceMinor: number;
+  sortOrder: number;
+}
+
+export interface CatalogItemVariant {
+  id: string;
+  label: string;
+  price: number;
 }
 
 export interface CatalogItem {
   id: string;
-  storeId: string;
+  operatorId: string;
   categoryId: string;
   name: string;
   description: string;
-  priceMinor: number;
-  costMinor: number | null;
+  price: number;
+  costPrice: number | null;
   trackStock: boolean;
-  stockCount: number | null;
-  isPaused: boolean;
+  stock: number | null;
+  lowStockThreshold: number | null;
+  isAvailable: boolean;
   variants: CatalogItemVariant[];
-  imageUrl: string | null;
+  imagePath: string | null;
+  foodArt: string | null;
+  sortOrder: number;
+  createdAtMs: number;
   updatedAtMs: number;
+}
+
+/** Public Guest Catalog projection read strictly from `v_public_catalog_items` (never exposes `costPrice`). */
+export interface PublicCatalogItem {
+  id: string;
+  categoryId: string;
+  name: string;
+  description: string;
+  price: number;
+  trackStock: boolean;
+  stock: number | null;
+  isAvailable: boolean;
+  variants: CatalogItemVariant[];
+  imagePath: string | null;
+  foodArt: string | null;
+  sortOrder: number;
+}
+
+export interface CatalogSnapshot {
+  categories: CatalogCategory[];
+  items: CatalogItem[];
+}
+
+export interface PublicCatalogResponse {
+  operatorId: string;
+  categories: PublicCatalogCategory[];
+  items: PublicCatalogItem[];
+}
+
+export interface CreateCatalogCategoryInput {
+  name: string;
+  sortOrder?: number;
+}
+
+export interface UpdateCatalogCategoryInput {
+  name?: string;
+  sortOrder?: number;
+}
+
+export interface CreateCatalogItemInput {
+  categoryId: string;
+  name: string;
+  description?: string;
+  price: number;
+  costPrice?: number | null;
+  trackStock?: boolean;
+  stock?: number | null;
+  lowStockThreshold?: number | null;
+  isAvailable?: boolean;
+  variants?: Array<{ id?: string; label: string; price: number }>;
+  imagePath?: string | null;
+  foodArt?: string | null;
+  sortOrder?: number;
+}
+
+export interface UpdateCatalogItemInput {
+  categoryId?: string;
+  name?: string;
+  description?: string;
+  price?: number;
+  costPrice?: number | null;
+  trackStock?: boolean;
+  stock?: number | null;
+  stockDelta?: number;
+  lowStockThreshold?: number | null;
+  isAvailable?: boolean;
+  variants?: Array<{ id?: string; label: string; price: number }>;
+  imagePath?: string | null;
+  foodArt?: string | null;
+  sortOrder?: number;
+}
+
+export type CatalogBulkActionInput =
+  | { action: 'move_category'; itemIds: string[]; categoryId: string }
+  | { action: 'set_available'; itemIds: string[]; isAvailable: boolean }
+  | { action: 'delete'; itemIds: string[] };
+
+export type CatalogDuplicatePolicy = 'update' | 'skip';
+
+export interface CatalogCsvRow {
+  category: string;
+  name: string;
+  price: number;
+  trackStock: boolean;
+  stock: number | null;
+  lowStockThreshold: number | null;
+  costPrice: number | null;
+  variants: CatalogItemVariant[];
+  isAvailable: boolean;
+  description: string;
+}
+
+export interface CatalogImportInput {
+  rows: CatalogCsvRow[];
+  duplicatePolicy: CatalogDuplicatePolicy;
+}
+
+export interface CatalogImportResult {
+  createdCategories: number;
+  createdItems: number;
+  updatedItems: number;
+  skippedItems: number;
+}
+
+export interface ImageUploadTokenPayload {
+  [key: string]: unknown;
+  typ: 'stream';
+  scope: 'image_upload';
+  operatorId: string;
+  iat: number;
+  exp: number;
+}
+
+export interface ImageUploadTokenResponse {
+  streamToken: string;
+  expiresAtMs: number;
+  operatorId: string;
+}
+
+export interface UploadedImageResponse {
+  id: string;
+  path: string;
 }
 
 export interface OrderItem {

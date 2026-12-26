@@ -47,6 +47,9 @@ class AlertDeduplicator(
     }
 
     companion object {
+        /** Process-wide registry shared between FCM and the live tracking FGS. */
+        val shared: AlertDeduplicator = AlertDeduplicator()
+
         fun buildTag(ticketId: String, eventSeq: Long): String =
             "qalart_${ticketId}_${eventSeq}"
     }

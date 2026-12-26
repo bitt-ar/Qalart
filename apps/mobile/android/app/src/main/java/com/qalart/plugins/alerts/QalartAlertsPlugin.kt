@@ -1,29 +1,44 @@
 package com.qalart.plugins.alerts
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
+import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import com.getcapacitor.annotation.Permission
+import com.getcapacitor.annotation.PermissionCallback
+import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
 import java.lang.ref.WeakReference
-import java.util.concurrent.Executors
 
 /**
  * Native Kotlin Capacitor plugin (`QalartAlerts`) implementing ADR 0001:
  * - Immutable v2 notification channels + legacy v1 deletion
+ * - Native FCM token acquisition + `fcmTokenRefreshed` event forwarding
+ * - Android 13+ `POST_NOTIFICATIONS` runtime permission request
  * - `specialUse` Foreground Service lifecycle (never accepts raw URLs/hosts from JS!)
- * - Lock-screen & in-app En Route acknowledgment
+ * - Local ringing alert silence on in-app En Route acknowledgment (single-owner JS HTTP call)
  * - Silent local OEM/notification health diagnostics + settings deep links
  * - Dynamic status bar icon contrast for Dark / Light mode
  */
-@CapacitorPlugin(name = "QalartAlerts")
+@CapacitorPlugin(
+    name = "QalartAlerts",
+    permissions = [
+        Permission(
+            strings = [Manifest.permission.POST_NOTIFICATIONS],
+            alias = "notifications",
+        ),
+    ],
+)
 class QalartAlertsPlugin : Plugin() {
-
-    private val executor = Executors.newSingleThreadExecutor()
 
     override fun load() {
         super.load()
@@ -35,7 +50,6 @@ class QalartAlertsPlugin : Plugin() {
         if (activeInstance?.get() === this) {
             activeInstance = null
         }
-        executor.shutdownNow()
         super.handleOnDestroy()
     }
 
@@ -47,6 +61,50 @@ class QalartAlertsPlugin : Plugin() {
             channels.put(id)
         }
         call.resolve(JSObject().put("channels", channels))
+    }
+
+    @PluginMethod
+    fun getFcmToken(call: PluginCall) {
+        try {
+            if (FirebaseApp.getApps(context).isEmpty()) {
+                call.resolve(JSObject().put("token", JSObject.NULL))
+                return
+            }
+            FirebaseMessaging.getInstance().token
+                .addOnCompleteListener { task ->
+                    if (task.isSuccessful) {
+                        val token = task.result
+                        if (!token.isNullOrBlank()) {
+                            TicketLiveTrackingService.persistFcmToken(context.applicationContext, token)
+                            call.resolve(JSObject().put("token", token))
+                            return@addOnCompleteListener
+                        }
+                    }
+                    call.resolve(JSObject().put("token", JSObject.NULL))
+                }
+        } catch (_: Exception) {
+            call.resolve(JSObject().put("token", JSObject.NULL))
+        }
+    }
+
+    @PluginMethod
+    fun requestNotificationPermission(call: PluginCall) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            val enabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+            call.resolve(JSObject().put("granted", enabled))
+            return
+        }
+        if (getPermissionState("notifications") == PermissionState.GRANTED) {
+            call.resolve(JSObject().put("granted", true))
+            return
+        }
+        requestPermissionForAlias("notifications", call, "notificationPermissionCallback")
+    }
+
+    @PermissionCallback
+    private fun notificationPermissionCallback(call: PluginCall) {
+        val granted = getPermissionState("notifications") == PermissionState.GRANTED
+        call.resolve(JSObject().put("granted", granted))
     }
 
     @PluginMethod
@@ -110,12 +168,10 @@ class QalartAlertsPlugin : Plugin() {
             call.reject("Valid ticketId is required.")
             return
         }
+        // D1: Only silence/cancel local ringing notifications; JS owns the HTTP POST /en-route
+        // for in-app taps (AlertActionReceiver owns HTTP POST strictly for lock-screen taps).
         TicketLiveTrackingService.cancelTurnAlertsForTicket(context, ticketId!!)
-        val appContext = context.applicationContext
-        executor.execute {
-            val ok = AlertActionReceiver.sendEnRouteRequest(appContext, ticketId)
-            call.resolve(JSObject().put("ok", ok))
-        }
+        call.resolve(JSObject().put("ok", true))
     }
 
     @PluginMethod
@@ -165,6 +221,7 @@ class QalartAlertsPlugin : Plugin() {
 
     companion object {
         const val EVENT_EN_ROUTE_FROM_NOTIFICATION = "enRouteFromNotification"
+        const val EVENT_FCM_TOKEN_REFRESHED = "fcmTokenRefreshed"
 
         @Volatile
         private var activeInstance: WeakReference<QalartAlertsPlugin>? = null
@@ -174,6 +231,15 @@ class QalartAlertsPlugin : Plugin() {
             plugin.notifyListeners(
                 EVENT_EN_ROUTE_FROM_NOTIFICATION,
                 JSObject().put("ticketId", ticketId).put("ok", ok),
+                false,
+            )
+        }
+
+        fun emitFcmTokenRefreshed(token: String) {
+            val plugin = activeInstance?.get() ?: return
+            plugin.notifyListeners(
+                EVENT_FCM_TOKEN_REFRESHED,
+                JSObject().put("token", token),
                 false,
             )
         }

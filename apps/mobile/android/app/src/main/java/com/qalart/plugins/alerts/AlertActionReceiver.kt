@@ -67,9 +67,10 @@ class AlertActionReceiver : BroadcastReceiver() {
 
         private val executor = Executors.newSingleThreadExecutor()
         private val httpClient = OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .writeTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(8, TimeUnit.SECONDS)
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .writeTimeout(4, TimeUnit.SECONDS)
             .build()
 
         fun sendEnRouteRequest(context: Context, ticketId: String): Boolean {
