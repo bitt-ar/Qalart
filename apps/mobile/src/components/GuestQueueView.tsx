@@ -6,7 +6,10 @@ import {
   t,
   type GuestTicketStateResponse,
   type LocaleCode,
+  type PublicQueueLookupResponse,
+  type PublicSubQueue,
   type QueueRepository,
+  type SwitchSubQueueInput,
 } from '@qalart/shared';
 import { useEffect, useState } from 'react';
 import { D1AdapterError } from '@/lib/d1-adapter';
@@ -32,6 +35,13 @@ function mapGuestError(locale: LocaleCode, err: unknown): string {
     if (err.status === 403) return t(locale, 'guest.errorBanned');
     if (err.status === 409) {
       const msg = err.message.toLowerCase();
+      if (msg.includes('different main queue')) return t(locale, 'subq.errorWrongQueue');
+      if (msg.includes('occupied')) return t(locale, 'subq.errorOccupied');
+      if (msg.includes('hidden')) return t(locale, 'subq.errorHidden');
+      if (msg.includes('sub-queue') && (msg.includes('capacity') || msg.includes('full'))) {
+        return t(locale, 'subq.errorFull');
+      }
+      if (msg.includes('called or closed')) return t(locale, 'subq.switchLocked');
       if (msg.includes('paused')) return t(locale, 'guest.errorPaused');
       if (msg.includes('closed')) return t(locale, 'guest.errorClosed');
       if (msg.includes('capacity')) return t(locale, 'guest.errorFull');
@@ -55,6 +65,10 @@ export function GuestQueueView({
   const [error, setError] = useState<string | null>(null);
   const [ticketState, setTicketState] = useState<GuestTicketStateResponse | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [pickerState, setPickerState] = useState<PublicQueueLookupResponse | null>(null);
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const [switchCode, setSwitchCode] = useState('');
+  const [pendingSwitch, setPendingSwitch] = useState<{ label: string; input: SwitchSubQueueInput } | null>(null);
 
   // Restore saved Guest ticket once on mount (zero polling).
   useEffect(() => {
@@ -84,6 +98,32 @@ export function GuestQueueView({
     };
   }, [queueRepository]);
 
+  const completeJoin = async (targetCode: string, subQueueId?: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const guestDeviceId = await getOrCreateGuestDeviceId();
+      const joined = await queueRepository.joinQueueAsGuest({
+        code: targetCode,
+        guestDeviceId,
+        ...(guestName.trim() ? { guestName: guestName.trim() } : {}),
+        ...(subQueueId ? { subQueueId } : {}),
+        locale,
+      });
+      setPickerState(null);
+      setTicketState(joined);
+      await saveGuestTicketSession({
+        ticketId: joined.ticket.id,
+        ticketToken: joined.ticketToken,
+      });
+    } catch (err) {
+      setPickerState(null);
+      setError(mapGuestError(locale, err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -94,19 +134,44 @@ export function GuestQueueView({
     }
     setBusy(true);
     try {
-      const guestDeviceId = await getOrCreateGuestDeviceId();
-      const joined = await queueRepository.joinQueueAsGuest({
-        code: normalized,
-        guestDeviceId,
-        ...(guestName.trim() ? { guestName: guestName.trim() } : {}),
-        locale,
-      });
-      setTicketState(joined);
-      await saveGuestTicketSession({
-        ticketId: joined.ticket.id,
-        ticketToken: joined.ticketToken,
-      });
+      const details = await queueRepository.lookupPublicQueueDetails(normalized);
+      if (
+        details &&
+        !details.matchedSubQueue &&
+        details.subQueuePickerEnabled &&
+        details.availableSubQueues.length > 0
+      ) {
+        setPickerState(details);
+        return;
+      }
+      await completeJoin(normalized);
     } catch (err) {
+      setError(mapGuestError(locale, err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConfirmSwitch = async () => {
+    if (!ticketState || !pendingSwitch) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const switched = await queueRepository.switchTicketSubQueue(
+        ticketState.ticket.id,
+        ticketState.ticketToken,
+        pendingSwitch.input,
+      );
+      setTicketState(switched);
+      await saveGuestTicketSession({
+        ticketId: switched.ticket.id,
+        ticketToken: switched.ticketToken,
+      });
+      setPendingSwitch(null);
+      setSwitchOpen(false);
+      setSwitchCode('');
+    } catch (err) {
+      setPendingSwitch(null);
       setError(mapGuestError(locale, err));
     } finally {
       setBusy(false);
@@ -155,6 +220,10 @@ export function GuestQueueView({
 
   const activeTicket = ticketState?.ticket ?? null;
   const activeQueue = ticketState?.queue ?? null;
+  const activeSubQueue = ticketState?.subQueue ?? null;
+  const canSwitchSubQueue =
+    activeTicket?.status === 'waiting' && Boolean(ticketState?.subQueuePickerEnabled);
+  const switchOptions: PublicSubQueue[] = ticketState?.availableSubQueues ?? [];
   const isTerminal =
     activeTicket?.status === 'completed' || activeTicket?.status === 'cancelled';
 
@@ -215,8 +284,13 @@ export function GuestQueueView({
           <div className="ticket-card" data-testid="guest-ticket-card">
             <div className="tk-head">
               <div>
-                <div className="tk-label">
-                  {t(locale, 'guest.ticketLabel')} · {activeQueue.code}
+                <div className="tk-label" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                  <span>{t(locale, 'guest.ticketLabel')} · {activeQueue.code}</span>
+                  {activeSubQueue && (
+                    <span className="subq-badge" data-testid="guest-subqueue-badge">
+                      {activeSubQueue.name}
+                    </span>
+                  )}
                 </div>
                 <div className="tk-code num">{activeTicket.code}</div>
                 {activeTicket.guestName && (
@@ -264,6 +338,20 @@ export function GuestQueueView({
             <div className="q-btn-row">
               {!isTerminal ? (
                 <>
+                  {canSwitchSubQueue && (
+                    <button
+                      type="button"
+                      className="q-btn q-btn-surface"
+                      data-testid="guest-change-subq-btn"
+                      disabled={busy}
+                      onClick={() => {
+                        setError(null);
+                        setSwitchOpen(true);
+                      }}
+                    >
+                      {t(locale, 'subq.changeBtn')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="q-btn q-btn-well"
@@ -363,6 +451,189 @@ export function GuestQueueView({
           {t(locale, 'guest.signInOperator')}
         </button>
       </div>
+
+      {pickerState && (
+        <div
+          className="q-scrim"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(locale, 'subq.pickerTitle')}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPickerState(null);
+          }}
+        >
+          <div className="q-sheet">
+            <div className="sheet-grip" />
+            <div className="sheet-head">
+              <h2 className="sheet-title">{t(locale, 'subq.pickerTitle')}</h2>
+              <button
+                type="button"
+                className="q-icon-btn"
+                aria-label={t(locale, 'common.close')}
+                onClick={() => setPickerState(null)}
+              >
+                <CloseIcon size={18} />
+              </button>
+            </div>
+            <p className="empty-body" style={{ maxWidth: 'none', marginBottom: 12 }}>
+              {t(locale, 'subq.pickerBody')}
+            </p>
+            <div className="picker-list" data-testid="subqueue-picker-list">
+              {pickerState.availableSubQueues.map((sq) => (
+                <button
+                  key={sq.id}
+                  type="button"
+                  className="picker-opt"
+                  disabled={busy}
+                  onClick={() => void completeJoin(pickerState.queue.code, sq.id)}
+                >
+                  <span>{sq.name}</span>
+                  <span className="queue-code-pill num">{sq.code}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {switchOpen && !pendingSwitch && (
+        <div
+          className="q-scrim"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(locale, 'subq.switchTitle')}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSwitchOpen(false);
+          }}
+        >
+          <div className="q-sheet">
+            <div className="sheet-grip" />
+            <div className="sheet-head">
+              <h2 className="sheet-title">{t(locale, 'subq.switchTitle')}</h2>
+              <button
+                type="button"
+                className="q-icon-btn"
+                aria-label={t(locale, 'common.close')}
+                onClick={() => setSwitchOpen(false)}
+              >
+                <CloseIcon size={18} />
+              </button>
+            </div>
+            {switchOptions.length > 0 && (
+              <div className="picker-list" data-testid="switch-subqueue-list">
+                {switchOptions.map((sq) => (
+                  <button
+                    key={sq.id}
+                    type="button"
+                    className="picker-opt"
+                    disabled={busy}
+                    onClick={() =>
+                      setPendingSwitch({
+                        label: sq.name,
+                        input: { targetSubQueueId: sq.id },
+                      })
+                    }
+                  >
+                    <span>{sq.name}</span>
+                    <span className="queue-code-pill num">{sq.code}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const normalized = normalizeQueueCode(switchCode);
+                if (!normalized) {
+                  setError(t(locale, 'guest.errorInvalidCode'));
+                  return;
+                }
+                setPendingSwitch({
+                  label: normalized,
+                  input: { targetSubQueueCode: normalized },
+                });
+              }}
+            >
+              <div className="q-field">
+                <label className="q-label" htmlFor="switchSubQueueCode">
+                  {t(locale, 'subq.switchCodeLabel')}
+                </label>
+                <input
+                  id="switchSubQueueCode"
+                  className="q-input code-input num"
+                  autoCapitalize="characters"
+                  maxLength={6}
+                  placeholder={t(locale, 'guest.codePlaceholder')}
+                  value={switchCode}
+                  onChange={(e) =>
+                    setSwitchCode(
+                      e.target.value
+                        .toUpperCase()
+                        .replace(/[^A-Z0-9]/g, '')
+                        .slice(0, 6),
+                    )
+                  }
+                />
+              </div>
+              <button
+                type="submit"
+                className="q-btn q-btn-forest q-btn-block"
+                disabled={busy || switchCode.length !== 6}
+              >
+                {t(locale, 'subq.changeBtn')}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {pendingSwitch && (
+        <div
+          className="q-scrim"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(locale, 'subq.switchConfirmTitle')}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPendingSwitch(null);
+          }}
+        >
+          <div className="q-sheet">
+            <div className="sheet-grip" />
+            <div className="sheet-head">
+              <h2 className="sheet-title">{t(locale, 'subq.switchConfirmTitle')}</h2>
+              <button
+                type="button"
+                className="q-icon-btn"
+                aria-label={t(locale, 'common.close')}
+                onClick={() => setPendingSwitch(null)}
+              >
+                <CloseIcon size={18} />
+              </button>
+            </div>
+            <p className="empty-body" style={{ maxWidth: 'none', marginBottom: 16 }}>
+              {pendingSwitch.label} — {t(locale, 'subq.switchConfirmBody')}
+            </p>
+            <div className="q-btn-row">
+              <button
+                type="button"
+                className="q-btn q-btn-well"
+                disabled={busy}
+                onClick={() => setPendingSwitch(null)}
+              >
+                {t(locale, 'common.cancel')}
+              </button>
+              <button
+                type="button"
+                className="q-btn q-btn-forest"
+                disabled={busy}
+                onClick={() => void handleConfirmSwitch()}
+              >
+                {t(locale, 'subq.switchConfirmBtn')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {confirmCancel && (
         <div

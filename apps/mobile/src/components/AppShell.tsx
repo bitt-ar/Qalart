@@ -9,11 +9,14 @@ import {
   type LocaleCode,
   type MainQueue,
   type QueueRepository,
+  type CreateSubQueueInput,
   type QueueStateResponse,
   type Store,
   type StoreUpdateInput,
+  type SubQueue,
   type ThemeMode,
   type Ticket,
+  type UpdateSubQueueInput,
 } from '@qalart/shared';
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { GuestQueueView } from './GuestQueueView';
@@ -42,6 +45,13 @@ import {
   QueuesDirectory,
 } from './OperatorQueuesView';
 import { QalartLogo } from './QalartLogo';
+import {
+  CreateSubQueueSheet,
+  SubQueueOptionsSheet,
+  SubQueueQrSheet,
+  SubQueueRenameSheet,
+  SubQueueSettingsSheet,
+} from './SubQueueSheets';
 
 interface AppShellProps {
   role: 'operator' | 'guest';
@@ -70,6 +80,20 @@ type QueueSheetState =
   | { kind: 'confirm_ban'; queue: MainQueue; ticket: Ticket }
   | null;
 
+type SubQueueSheetState =
+  | { kind: 'create'; queueId: string }
+  | { kind: 'options'; queueId: string; subQueue: SubQueue }
+  | { kind: 'qr'; subQueue: SubQueue }
+  | { kind: 'rename'; queueId: string; subQueue: SubQueue }
+  | { kind: 'settings'; queueId: string; subQueue: SubQueue }
+  | null;
+
+type UndoToastState = {
+  message: string;
+  queueId: string;
+  subQueueId: string;
+} | null;
+
 export function AppShell({
   role,
   locale,
@@ -89,6 +113,8 @@ export function AppShell({
   const [arcOpen, setArcOpen] = useState(false);
   const [sheet, setSheet] = useState<ActiveSheet>(null);
   const [queueSheet, setQueueSheet] = useState<QueueSheetState>(null);
+  const [subQueueSheet, setSubQueueSheet] = useState<SubQueueSheetState>(null);
+  const [undoToast, setUndoToast] = useState<UndoToastState>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [draftName, setDraftName] = useState(store?.displayName ?? 'My Qalart Store');
 
@@ -255,6 +281,73 @@ export function AppShell({
     }
   };
 
+  const handleCreateSubQueue = async (queueId: string, input: CreateSubQueueInput) => {
+    setQueueBusy(true);
+    setQueueError(null);
+    try {
+      await queueRepository.createSubQueue(queueId, input);
+      setSubQueueSheet(null);
+      await refreshQueueState(queueId);
+    } catch {
+      setQueueError(t(locale, 'queue.errorGeneric'));
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+
+  const handleUpdateSubQueue = async (
+    queueId: string,
+    subQueueId: string,
+    patch: UpdateSubQueueInput,
+  ) => {
+    setQueueBusy(true);
+    setQueueError(null);
+    try {
+      await queueRepository.updateSubQueue(queueId, subQueueId, patch);
+      setSubQueueSheet(null);
+      await refreshQueueState(queueId);
+    } catch {
+      setQueueError(t(locale, 'queue.errorGeneric'));
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+
+  const handleDeleteSubQueue = async (queueId: string, subQueue: SubQueue) => {
+    setQueueBusy(true);
+    setQueueError(null);
+    try {
+      await queueRepository.deleteSubQueue(queueId, subQueue.id);
+      setSubQueueSheet(null);
+      setUndoToast({
+        message: `${t(locale, 'subq.deletedToast')}: ${subQueue.name}`,
+        queueId,
+        subQueueId: subQueue.id,
+      });
+      await refreshQueueState(queueId);
+    } catch {
+      setQueueError(t(locale, 'queue.errorGeneric'));
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+
+  const handleUndoDeleteSubQueue = async () => {
+    if (!undoToast) return;
+    const { queueId, subQueueId } = undoToast;
+    setQueueBusy(true);
+    setQueueError(null);
+    try {
+      await queueRepository.restoreSubQueue(queueId, subQueueId);
+      setUndoToast(null);
+      await refreshQueueState(queueId);
+    } catch {
+      setQueueError(t(locale, 'queue.errorGeneric'));
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+
   const runTicketMutation = async (
     fn: () => Promise<{ ticket: Ticket; queue: MainQueue }>,
     after?: () => void,
@@ -396,6 +489,15 @@ export function AppShell({
                       if (!activeQueue) return;
                       setQueueSheet({ kind: 'confirm_ban', queue: activeQueue, ticket: tk });
                     }}
+                    onAddSubQueue={() => {
+                      if (!activeQueue) return;
+                      setSubQueueSheet({ kind: 'create', queueId: activeQueue.id });
+                    }}
+                    onOpenSubQueueOptions={(sq) => {
+                      if (!activeQueue) return;
+                      setSubQueueSheet({ kind: 'options', queueId: activeQueue.id, subQueue: sq });
+                    }}
+                    onOpenSubQueueQr={(sq) => setSubQueueSheet({ kind: 'qr', subQueue: sq })}
                   />
 
                   <div className="tile-grid">
@@ -504,6 +606,14 @@ export function AppShell({
                     if (item.id === 'queue') {
                       if (role === 'operator') setSheet('create_queue');
                       else setSheet('search');
+                    } else if (item.id === 'subq') {
+                      if (role === 'operator' && activeQueue) {
+                        setSubQueueSheet({ kind: 'create', queueId: activeQueue.id });
+                      } else if (role === 'operator') {
+                        setSheet('create_queue');
+                      } else {
+                        setSheet('search');
+                      }
                     } else if (item.id === 'join') {
                       onSwitchRole('guest');
                     } else {
@@ -881,11 +991,117 @@ export function AppShell({
                   onChange={(e) => setDraftName(e.target.value)}
                 />
               </div>
+              <div className="q-switch-row">
+                <div className="q-switch-copy">
+                  <span className="q-switch-title">{t(locale, 'subq.pickerSettingTitle')}</span>
+                  <span className="q-switch-hint">{t(locale, 'subq.pickerSettingHint')}</span>
+                </div>
+                <label className="q-switch">
+                  <input
+                    type="checkbox"
+                    aria-label={t(locale, 'subq.pickerSettingTitle')}
+                    checked={Boolean(store?.subQueuePickerEnabled)}
+                    onChange={(e) => {
+                      void onUpdateStore({ subQueuePickerEnabled: e.target.checked });
+                    }}
+                  />
+                  <span className="q-switch-track" />
+                </label>
+              </div>
               <button type="submit" className="q-btn q-btn-forest q-btn-block">
                 {t(locale, 'operator.saveStore')}
               </button>
             </form>
           </div>
+        </div>
+      )}
+
+      {/* Sub-Queue Sheets */}
+      {subQueueSheet?.kind === 'create' && (
+        <CreateSubQueueSheet
+          locale={locale}
+          busy={queueBusy}
+          onClose={() => setSubQueueSheet(null)}
+          onCreate={(input) => handleCreateSubQueue(subQueueSheet.queueId, input)}
+        />
+      )}
+
+      {subQueueSheet?.kind === 'options' && (
+        <SubQueueOptionsSheet
+          locale={locale}
+          subQueue={subQueueSheet.subQueue}
+          busy={queueBusy}
+          onClose={() => setSubQueueSheet(null)}
+          onQr={() => setSubQueueSheet({ kind: 'qr', subQueue: subQueueSheet.subQueue })}
+          onRename={() =>
+            setSubQueueSheet({
+              kind: 'rename',
+              queueId: subQueueSheet.queueId,
+              subQueue: subQueueSheet.subQueue,
+            })
+          }
+          onToggleOccupied={() =>
+            void handleUpdateSubQueue(subQueueSheet.queueId, subQueueSheet.subQueue.id, {
+              availability:
+                subQueueSheet.subQueue.availability === 'occupied' ? 'open' : 'occupied',
+            })
+          }
+          onSettings={() =>
+            setSubQueueSheet({
+              kind: 'settings',
+              queueId: subQueueSheet.queueId,
+              subQueue: subQueueSheet.subQueue,
+            })
+          }
+          onDelete={() =>
+            void handleDeleteSubQueue(subQueueSheet.queueId, subQueueSheet.subQueue)
+          }
+        />
+      )}
+
+      {subQueueSheet?.kind === 'qr' && (
+        <SubQueueQrSheet
+          locale={locale}
+          subQueue={subQueueSheet.subQueue}
+          onClose={() => setSubQueueSheet(null)}
+        />
+      )}
+
+      {subQueueSheet?.kind === 'rename' && (
+        <SubQueueRenameSheet
+          locale={locale}
+          subQueue={subQueueSheet.subQueue}
+          busy={queueBusy}
+          onClose={() => setSubQueueSheet(null)}
+          onSave={(name) =>
+            handleUpdateSubQueue(subQueueSheet.queueId, subQueueSheet.subQueue.id, { name })
+          }
+        />
+      )}
+
+      {subQueueSheet?.kind === 'settings' && (
+        <SubQueueSettingsSheet
+          locale={locale}
+          subQueue={subQueueSheet.subQueue}
+          busy={queueBusy}
+          onClose={() => setSubQueueSheet(null)}
+          onSave={(patch) =>
+            handleUpdateSubQueue(subQueueSheet.queueId, subQueueSheet.subQueue.id, patch)
+          }
+        />
+      )}
+
+      {undoToast && (
+        <div className="q-toast" role="status" aria-live="polite" data-testid="undo-toast">
+          <span>{undoToast.message}</span>
+          <button
+            type="button"
+            className="q-toast-action"
+            disabled={queueBusy}
+            onClick={() => void handleUndoDeleteSubQueue()}
+          >
+            {t(locale, 'subq.undo')}
+          </button>
         </div>
       )}
     </div>

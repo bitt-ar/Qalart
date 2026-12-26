@@ -28,15 +28,20 @@ import {
   handleCallTicket,
   handleCompleteTicket,
   handleCreateQueue,
+  handleCreateSubQueue,
+  handleDeleteSubQueue,
   handleGetQueueState,
   handleGuestCancelTicket,
   handleGuestGetTicketState,
   handleGuestJoinQueue,
+  handleGuestSwitchSubQueue,
   handleListQueues,
   handleMoveTicketToBack,
   handlePublicQueueLookup,
+  handleRestoreSubQueue,
   handleRotateInvite,
   handleUpdateQueue,
+  handleUpdateSubQueue,
 } from './queues.js';
 import { createRateLimiter, getClientIp } from './rate-limit.js';
 import type { StoreRow, WorkerEnv } from './types.js';
@@ -321,6 +326,14 @@ export function createWorkerHandler(
         return handleGuestCancelTicket(request, env, ticketId);
       }
 
+      const guestSwitchMatch = /^\/api\/tickets\/([^/]+)\/switch-sub-queue$/.exec(pathname);
+      if (guestSwitchMatch?.[1]) {
+        if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+        const ticketId = safeDecodeSegment(guestSwitchMatch[1]);
+        if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
+        return handleGuestSwitchSubQueue(request, env, ticketId);
+      }
+
       // Operator Standard Queue endpoints (Firebase RS256 auth + operator_id ownership check)
       if (pathname === '/api/queues' || pathname.startsWith('/api/queues/')) {
         const authResult = await verifier.verifyIdToken(
@@ -375,6 +388,42 @@ export function createWorkerHandler(
             return handleMoveTicketToBack(request, env, authResult.user, queueId, ticketId);
           }
           return handleBanTicketDevice(request, env, authResult.user, queueId, ticketId);
+        }
+
+        const subQueueRestoreMatch =
+          /^\/api\/queues\/([^/]+)\/sub-queues\/([^/]+)\/restore$/.exec(pathname);
+        if (subQueueRestoreMatch?.[1] && subQueueRestoreMatch[2]) {
+          if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+          const queueId = safeDecodeSegment(subQueueRestoreMatch[1]);
+          const subQueueId = safeDecodeSegment(subQueueRestoreMatch[2]);
+          if (!queueId || !subQueueId) {
+            return errorResponse(400, 'Invalid queue or sub-queue identifier.', request, env);
+          }
+          return handleRestoreSubQueue(request, env, authResult.user, queueId, subQueueId);
+        }
+
+        const subQueueItemMatch = /^\/api\/queues\/([^/]+)\/sub-queues\/([^/]+)$/.exec(pathname);
+        if (subQueueItemMatch?.[1] && subQueueItemMatch[2]) {
+          const queueId = safeDecodeSegment(subQueueItemMatch[1]);
+          const subQueueId = safeDecodeSegment(subQueueItemMatch[2]);
+          if (!queueId || !subQueueId) {
+            return errorResponse(400, 'Invalid queue or sub-queue identifier.', request, env);
+          }
+          if (method === 'PATCH') {
+            return handleUpdateSubQueue(request, env, authResult.user, queueId, subQueueId);
+          }
+          if (method === 'DELETE') {
+            return handleDeleteSubQueue(request, env, authResult.user, queueId, subQueueId);
+          }
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+
+        const subQueuesMatch = /^\/api\/queues\/([^/]+)\/sub-queues$/.exec(pathname);
+        if (subQueuesMatch?.[1]) {
+          if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+          const queueId = safeDecodeSegment(subQueuesMatch[1]);
+          if (!queueId) return errorResponse(400, 'Invalid queue identifier.', request, env);
+          return handleCreateSubQueue(request, env, authResult.user, queueId);
         }
 
         const queueMatch = /^\/api\/queues\/([^/]+)$/.exec(pathname);

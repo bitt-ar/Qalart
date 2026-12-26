@@ -51,6 +51,35 @@ export interface PublicQueueRow {
   version: number;
   now_serving_seq: number;
   created_at: number;
+  sub_queue_picker_enabled?: number;
+}
+
+export interface SubQueueRow {
+  id: string;
+  queue_id: string;
+  operator_id: string;
+  name: string;
+  code: string;
+  capacity: number | null;
+  manual_release: number;
+  availability: string;
+  deleted_at: number | null;
+  created_at: number;
+  updated_at: number;
+  active_count?: number;
+  waiting_count?: number;
+}
+
+export interface PublicSubQueueRow {
+  id: string;
+  queue_id: string;
+  name: string;
+  code: string;
+  capacity: number | null;
+  manual_release: number;
+  availability: string;
+  created_at: number;
+  active_count?: number;
 }
 
 export interface TicketRow {

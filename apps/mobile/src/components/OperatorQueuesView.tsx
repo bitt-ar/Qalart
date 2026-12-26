@@ -6,9 +6,11 @@ import {
   type LocaleCode,
   type MainQueue,
   type QueueStateResponse,
+  type SubQueue,
   type Ticket,
 } from '@qalart/shared';
 import { useEffect, useRef, useState } from 'react';
+import { SubQueueListSection } from './SubQueueSheets';
 import {
   ArchiveIcon,
   BanIcon,
@@ -203,6 +205,9 @@ export interface ActiveQueueLivePanelProps {
   onCompleteTicket: (ticket: Ticket) => void;
   onMoveBackTicket: (ticket: Ticket) => void;
   onRequestBanTicket: (ticket: Ticket) => void;
+  onAddSubQueue?: () => void;
+  onOpenSubQueueOptions?: (subQueue: SubQueue) => void;
+  onOpenSubQueueQr?: (subQueue: SubQueue) => void;
 }
 
 export function ActiveQueueLivePanel({
@@ -218,6 +223,9 @@ export function ActiveQueueLivePanel({
   onCompleteTicket,
   onMoveBackTicket,
   onRequestBanTicket,
+  onAddSubQueue,
+  onOpenSubQueueOptions,
+  onOpenSubQueueQr,
 }: ActiveQueueLivePanelProps) {
   if (!activeQueue) {
     return (
@@ -251,6 +259,8 @@ export function ActiveQueueLivePanel({
   }
 
   const tickets = queueState?.tickets ?? [];
+  const subQueues = queueState?.subQueues ?? [];
+  const subQueueById = new Map(subQueues.map((sq) => [sq.id, sq]));
   const activeTickets = tickets.filter(
     (tk) => tk.status === 'waiting' || tk.status === 'called' || tk.status === 'en_route',
   );
@@ -308,6 +318,16 @@ export function ActiveQueueLivePanel({
         </div>
       </section>
 
+      {onAddSubQueue && onOpenSubQueueOptions && onOpenSubQueueQr && (
+        <SubQueueListSection
+          locale={locale}
+          subQueues={subQueues}
+          onAdd={onAddSubQueue}
+          onOpenOptions={onOpenSubQueueOptions}
+          onOpenQr={onOpenSubQueueQr}
+        />
+      )}
+
       <div className="section-head">
         <h2 className="section-title">{t(locale, 'queue.upNextTitle')}</h2>
         <span className="queue-code-pill num">
@@ -340,6 +360,9 @@ export function ActiveQueueLivePanel({
                   <div className="op-ticket-id">
                     <span className="op-ticket-num num">{tk.code}</span>
                     {tk.guestName && <span className="op-ticket-guest">{tk.guestName}</span>}
+                    {tk.subQueueId && subQueueById.get(tk.subQueueId) && (
+                      <span className="subq-badge">{subQueueById.get(tk.subQueueId)!.name}</span>
+                    )}
                   </div>
                   <span className={`status-pill ${tk.status}`}>{statusText}</span>
                 </div>
