@@ -6,15 +6,17 @@
   "workspaces": [
     "packages/shared",
     "apps/worker",
-    "apps/mobile"
+    "apps/mobile",
+    "apps/oracle-edge"
   ],
   "scripts": {
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "build": "npm run build --workspace=@qalart/shared && npm run build --workspace=@qalart/mobile",
+    "build": "npm run build --workspace=@qalart/shared && npm run build --workspace=@qalart/oracle-edge && npm run build --workspace=@qalart/mobile",
     "test:shared": "npm run test --workspace=@qalart/shared",
     "test:worker": "npm run test --workspace=@qalart/worker",
-    "test:mobile": "npm run test --workspace=@qalart/mobile"
+    "test:mobile": "npm run test --workspace=@qalart/mobile",
+    "test:oracle": "npm run test --workspace=@qalart/oracle-edge"
   },
   "devDependencies": {
     "typescript": "^5.7.3"

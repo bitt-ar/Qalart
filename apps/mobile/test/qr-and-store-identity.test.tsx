@@ -56,10 +56,16 @@ function makeQueueRepo(overrides: Partial<QueueRepository> = {}): QueueRepositor
     completeTicket: vi.fn(),
     moveTicketToBack: vi.fn(),
     banTicketDevice: vi.fn(),
+    createSubQueue: vi.fn(),
+    updateSubQueue: vi.fn(),
+    deleteSubQueue: vi.fn(),
+    restoreSubQueue: vi.fn(),
     lookupPublicQueue: vi.fn(),
+    lookupPublicQueueDetails: vi.fn().mockResolvedValue(null),
     joinQueueAsGuest: vi.fn(),
     getGuestTicketState: vi.fn(),
     cancelGuestTicket: vi.fn(),
+    switchTicketSubQueue: vi.fn(),
     ...overrides,
   };
 }
@@ -155,6 +161,9 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
         subQueuePickerEnabled: false,
         allowGuestOrders: false,
       },
+      matchedSubQueue: null,
+      subQueuePickerEnabled: false,
+      availableSubQueues: [],
     });
 
     const warmLinkHolder: { emit: ((p: ParsedJoinPayload) => void) | null } = { emit: null };

@@ -10,14 +10,19 @@ import {
   type LocaleCode,
   type MainQueue,
   type QueueRepository,
+  type CreateSubQueueInput,
   type QueueStateResponse,
   type Store,
   type StoreUpdateInput,
+  type SubQueue,
   type ThemeMode,
   type Ticket,
+  type UpdateSubQueueInput,
 } from '@qalart/shared';
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { getApiBaseUrl } from '@/lib/config';
 import type { QrScannerBridge } from '@/lib/qr-scanner';
+import { createSseClient, type SseClientHandle } from '@/lib/sse-client';
 import { GuestQueueView } from './GuestQueueView';
 import {
   ActiveQueueLivePanel,
@@ -32,6 +37,13 @@ import {
 import { getSpecialtyMeta } from '@/lib/specialty';
 import { QalartBrandLogo, QBizArt, QIcon, type QalartIconName } from './QalartArt';
 import { StoreIdentitySheet } from './StoreIdentitySheet';
+import {
+  CreateSubQueueSheet,
+  SubQueueOptionsSheet,
+  SubQueueQrSheet,
+  SubQueueRenameSheet,
+  SubQueueSettingsSheet,
+} from './SubQueueSheets';
 
 interface AppShellProps {
   role: 'operator' | 'guest';
@@ -62,6 +74,21 @@ type QueueSheetState =
   | { kind: 'confirm_ban'; queue: MainQueue; ticket: Ticket }
   | null;
 
+type SubQueueSheetState =
+  | { kind: 'create'; queueId: string }
+  | { kind: 'options'; queueId: string; subQueue: SubQueue }
+  | { kind: 'qr'; subQueue: SubQueue }
+  | { kind: 'rename'; queueId: string; subQueue: SubQueue }
+  | { kind: 'settings'; queueId: string; subQueue: SubQueue }
+  | null;
+
+type UndoToastState = {
+  message: string;
+  queueId: string;
+  subQueueId: string;
+  undoToken: string;
+} | null;
+
 export function AppShell({
   role,
   locale,
@@ -83,6 +110,8 @@ export function AppShell({
   const [arcOpen, setArcOpen] = useState(false);
   const [sheet, setSheet] = useState<ActiveSheet>(null);
   const [queueSheet, setQueueSheet] = useState<QueueSheetState>(null);
+  const [subQueueSheet, setSubQueueSheet] = useState<SubQueueSheetState>(null);
+  const [undoToast, setUndoToast] = useState<UndoToastState>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [guestJoinSeq, setGuestJoinSeq] = useState(0);
   const [guestPassSeq, setGuestPassSeq] = useState(0);
@@ -93,6 +122,15 @@ export function AppShell({
   const [queueState, setQueueState] = useState<QueueStateResponse | null>(null);
   const [queueBusy, setQueueBusy] = useState(false);
   const [queueError, setQueueError] = useState<string | null>(null);
+  const sseRef = useRef<SseClientHandle | null>(null);
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cancelScheduledRefresh = useCallback(() => {
+    if (refreshTimerRef.current !== null) {
+      clearTimeout(refreshTimerRef.current);
+      refreshTimerRef.current = null;
+    }
+  }, []);
 
   const isRtl = getLocaleDirection(locale) === 'rtl';
 
@@ -102,12 +140,40 @@ export function AppShell({
     queues[0] ??
     null;
 
+  const silentRefreshQueueState = useCallback(
+    async (queueId: string) => {
+      try {
+        const nextState = await queueRepository.getQueueState(queueId);
+        sseRef.current?.updateLastSeenVersion(nextState.queue.version);
+        setQueueState(nextState);
+        setQueues((prev) =>
+          prev.map((q) => (q.id === nextState.queue.id ? nextState.queue : q)),
+        );
+      } catch {
+        // Keep current rendered state; SSE reconnect will self-heal.
+      }
+    },
+    [queueRepository],
+  );
+
+  const scheduleSilentRefresh = useCallback(
+    (queueId: string) => {
+      cancelScheduledRefresh();
+      refreshTimerRef.current = setTimeout(() => {
+        refreshTimerRef.current = null;
+        void silentRefreshQueueState(queueId);
+      }, 300);
+    },
+    [cancelScheduledRefresh, silentRefreshQueueState],
+  );
+
   const refreshQueueState = useCallback(
     async (queueId: string) => {
       setQueueBusy(true);
       setQueueError(null);
       try {
         const nextState = await queueRepository.getQueueState(queueId);
+        sseRef.current?.updateLastSeenVersion(nextState.queue.version);
         setQueueState(nextState);
         setQueues((prev) =>
           prev.map((q) => (q.id === nextState.queue.id ? nextState.queue : q)),
@@ -132,6 +198,7 @@ export function AppShell({
       setActiveQueueId(targetId);
       if (targetId) {
         const st = await queueRepository.getQueueState(targetId);
+        sseRef.current?.updateLastSeenVersion(st.queue.version);
         setQueueState(st);
       } else {
         setQueueState(null);
@@ -147,6 +214,48 @@ export function AppShell({
     // Load once when entering Operator role (no polling).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role]);
+
+  // Self-healing Operator SSE stream (zero /api polling).
+  const activeQueueStreamId =
+    role === 'operator' && activeQueue && activeQueue.status !== 'closed'
+      ? activeQueue.id
+      : null;
+
+  useEffect(() => {
+    const baseUrl = getApiBaseUrl();
+    const mintStreamToken = queueRepository.mintStreamToken?.bind(queueRepository);
+    if (!activeQueueStreamId || !baseUrl || !mintStreamToken) {
+      return;
+    }
+
+    const handle = createSseClient({
+      url: `${baseUrl}/v2/stream/queues/${encodeURIComponent(activeQueueStreamId)}`,
+      initialVersion: queueState?.queue.id === activeQueueStreamId ? queueState.queue.version : null,
+      skipInitialSync: true,
+      getToken: async () => {
+        const res = await mintStreamToken(activeQueueStreamId);
+        return res.streamToken;
+      },
+      onEvent: () => {
+        scheduleSilentRefresh(activeQueueStreamId);
+      },
+      onSyncRequired: () => {
+        cancelScheduledRefresh();
+        void silentRefreshQueueState(activeQueueStreamId);
+      },
+    });
+    sseRef.current = handle;
+
+    return () => {
+      cancelScheduledRefresh();
+      handle.close();
+      if (sseRef.current === handle) {
+        sseRef.current = null;
+      }
+    };
+    // Reconnect strictly when the active queue ID changes (never on every version bump).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeQueueStreamId, cancelScheduledRefresh, queueRepository, scheduleSilentRefresh, silentRefreshQueueState]);
 
   const handleCreateQueue = async (input: { name: string; capacity: number | null }) => {
     setQueueBusy(true);
@@ -245,6 +354,82 @@ export function AppShell({
       const updated = await queueRepository.updateQueue(target.id, { status: 'closed' });
       applyQueueUpdate(updated);
       setQueueSheet(null);
+    } catch {
+      setQueueError(t(locale, 'queue.errorGeneric'));
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+
+  const handleCreateSubQueue = async (queueId: string, input: CreateSubQueueInput) => {
+    setQueueBusy(true);
+    setQueueError(null);
+    try {
+      await queueRepository.createSubQueue(queueId, input);
+      setSubQueueSheet(null);
+      await refreshQueueState(queueId);
+    } catch {
+      setQueueError(t(locale, 'queue.errorGeneric'));
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+
+  const handleUpdateSubQueue = async (
+    queueId: string,
+    subQueueId: string,
+    patch: UpdateSubQueueInput,
+  ) => {
+    setQueueBusy(true);
+    setQueueError(null);
+    try {
+      await queueRepository.updateSubQueue(queueId, subQueueId, patch);
+      setSubQueueSheet(null);
+      await refreshQueueState(queueId);
+    } catch {
+      setQueueError(t(locale, 'queue.errorGeneric'));
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!undoToast) return;
+    const timer = setTimeout(() => {
+      setUndoToast(null);
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [undoToast]);
+
+  const handleDeleteSubQueue = async (queueId: string, subQueue: SubQueue) => {
+    setQueueBusy(true);
+    setQueueError(null);
+    try {
+      const deleted = await queueRepository.deleteSubQueue(queueId, subQueue.id);
+      setSubQueueSheet(null);
+      setUndoToast({
+        message: `${t(locale, 'subq.deletedToast')}: ${subQueue.name}`,
+        queueId,
+        subQueueId: subQueue.id,
+        undoToken: deleted.undoToken,
+      });
+      await refreshQueueState(queueId);
+    } catch {
+      setQueueError(t(locale, 'queue.errorGeneric'));
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+
+  const handleUndoDeleteSubQueue = async () => {
+    if (!undoToast) return;
+    const { queueId, subQueueId, undoToken } = undoToast;
+    setQueueBusy(true);
+    setQueueError(null);
+    try {
+      await queueRepository.restoreSubQueue(queueId, subQueueId, undoToken);
+      setUndoToast(null);
+      await refreshQueueState(queueId);
     } catch {
       setQueueError(t(locale, 'queue.errorGeneric'));
     } finally {
@@ -417,6 +602,15 @@ export function AppShell({
                       if (!activeQueue) return;
                       setQueueSheet({ kind: 'confirm_ban', queue: activeQueue, ticket: tk });
                     }}
+                    onAddSubQueue={() => {
+                      if (!activeQueue) return;
+                      setSubQueueSheet({ kind: 'create', queueId: activeQueue.id });
+                    }}
+                    onOpenSubQueueOptions={(sq) => {
+                      if (!activeQueue) return;
+                      setSubQueueSheet({ kind: 'options', queueId: activeQueue.id, subQueue: sq });
+                    }}
+                    onOpenSubQueueQr={(sq) => setSubQueueSheet({ kind: 'qr', subQueue: sq })}
                   />
                 </div>
 
@@ -535,6 +729,14 @@ export function AppShell({
                     if (item.id === 'queue') {
                       if (role === 'operator') setSheet('create_queue');
                       else setGuestJoinSeq((n) => n + 1);
+                    } else if (item.id === 'subq') {
+                      if (role === 'operator' && activeQueue) {
+                        setSubQueueSheet({ kind: 'create', queueId: activeQueue.id });
+                      } else if (role === 'operator') {
+                        setSheet('create_queue');
+                      } else {
+                        setGuestJoinSeq((n) => n + 1);
+                      }
                     } else if (item.id === 'join') {
                       if (role === 'guest') setGuestJoinSeq((n) => n + 1);
                       else onSwitchRole('guest');
@@ -954,6 +1156,112 @@ export function AppShell({
           onClose={() => setSheet(null)}
           onSave={onUpdateStore}
         />
+      )}
+
+      {/* Sub-Queue Sheets */}
+      {subQueueSheet?.kind === 'create' && (
+        <CreateSubQueueSheet
+          locale={locale}
+          busy={queueBusy}
+          onClose={() => setSubQueueSheet(null)}
+          onCreate={(input) => handleCreateSubQueue(subQueueSheet.queueId, input)}
+        />
+      )}
+
+      {subQueueSheet?.kind === 'options' && (
+        <SubQueueOptionsSheet
+          locale={locale}
+          subQueue={subQueueSheet.subQueue}
+          busy={queueBusy}
+          onClose={() => setSubQueueSheet(null)}
+          onQr={() => setSubQueueSheet({ kind: 'qr', subQueue: subQueueSheet.subQueue })}
+          onRename={() =>
+            setSubQueueSheet({
+              kind: 'rename',
+              queueId: subQueueSheet.queueId,
+              subQueue: subQueueSheet.subQueue,
+            })
+          }
+          onToggleOccupied={() =>
+            void handleUpdateSubQueue(subQueueSheet.queueId, subQueueSheet.subQueue.id, {
+              availability:
+                subQueueSheet.subQueue.availability === 'occupied' ? 'open' : 'occupied',
+            })
+          }
+          onSettings={() =>
+            setSubQueueSheet({
+              kind: 'settings',
+              queueId: subQueueSheet.queueId,
+              subQueue: subQueueSheet.subQueue,
+            })
+          }
+          onDelete={() =>
+            void handleDeleteSubQueue(subQueueSheet.queueId, subQueueSheet.subQueue)
+          }
+        />
+      )}
+
+      {subQueueSheet?.kind === 'qr' && (
+        <SubQueueQrSheet
+          locale={locale}
+          subQueue={subQueueSheet.subQueue}
+          onClose={() => setSubQueueSheet(null)}
+        />
+      )}
+
+      {subQueueSheet?.kind === 'rename' && (
+        <SubQueueRenameSheet
+          locale={locale}
+          subQueue={subQueueSheet.subQueue}
+          busy={queueBusy}
+          onClose={() => setSubQueueSheet(null)}
+          onSave={(name) =>
+            handleUpdateSubQueue(subQueueSheet.queueId, subQueueSheet.subQueue.id, { name })
+          }
+        />
+      )}
+
+      {subQueueSheet?.kind === 'settings' && (
+        <SubQueueSettingsSheet
+          locale={locale}
+          subQueue={subQueueSheet.subQueue}
+          busy={queueBusy}
+          onClose={() => setSubQueueSheet(null)}
+          onSave={(patch) =>
+            handleUpdateSubQueue(subQueueSheet.queueId, subQueueSheet.subQueue.id, patch)
+          }
+        />
+      )}
+
+      {undoToast && (
+        <div className="toast-host" role="status" aria-live="polite" data-testid="undo-toast">
+          <div className="cozy-toast">
+            <span className="toast-badge" aria-hidden="true">
+              <QIcon name="trash" size={16} />
+            </span>
+            <span className="toast-txt">
+              <span className="toast-title">{undoToast.message}</span>
+            </span>
+            <button
+              type="button"
+              className="toast-act aui-ripple"
+              disabled={queueBusy}
+              onClick={() => void handleUndoDeleteSubQueue()}
+            >
+              {t(locale, 'subq.undo')}
+            </button>
+            <button
+              type="button"
+              className="icon-btn flat"
+              style={{ width: 28, height: 28, flex: '0 0 28px' }}
+              aria-label={t(locale, 'common.close')}
+              data-testid="undo-toast-dismiss"
+              onClick={() => setUndoToast(null)}
+            >
+              <QIcon name="close" size={15} />
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

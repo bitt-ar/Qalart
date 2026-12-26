@@ -156,3 +156,98 @@ export async function verifyToken<T extends TokenPayloadBase>(
 
   return { ok: true, payload, usedPreviousKey };
 }
+
+function bytesToHex(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    out += bytes[i]!.toString(16).padStart(2, '0');
+  }
+  return out;
+}
+
+function hexToBytes(hex: string): Uint8Array | null {
+  if (!/^[0-9a-fA-F]+$/.test(hex) || hex.length % 2 !== 0) return null;
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i += 1) {
+    bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
+
+export interface SignedDispatchHeaders {
+  timestamp: string;
+  nonce: string;
+  signature: string;
+}
+
+export type VerifyDispatchResult =
+  | { ok: true; usedPreviousKey: boolean; timestampMs: number }
+  | { ok: false; reason: 'not_configured' | 'missing_headers' | 'invalid_timestamp' | 'timestamp_out_of_window' | 'malformed_signature' | 'invalid_signature' };
+
+/** Sign an internal Worker -> Oracle dispatch payload with HMAC-SHA256 over `timestamp.nonce.rawBody`. */
+export async function signDispatchPayload(
+  rawBody: string,
+  secret: string,
+  timestampMs = Date.now(),
+  nonce = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(16))),
+): Promise<SignedDispatchHeaders> {
+  if (!secret || secret.length < 16) {
+    throw new Error('HMAC secret must be at least 16 characters.');
+  }
+  const timestamp = String(Math.trunc(timestampMs));
+  const message = `${timestamp}.${nonce}.${rawBody}`;
+  const sig = await hmacSha256(message, secret);
+  return {
+    timestamp,
+    nonce,
+    signature: bytesToHex(sig),
+  };
+}
+
+/** Verify an internal Worker -> Oracle dispatch request using dual-key HMAC-SHA256 and strict ±window clock check. */
+export async function verifyDispatchSignature(
+  rawBody: string,
+  headers: { timestamp: string | null; nonce: string | null; signature: string | null },
+  keys: VerifyKeyRing,
+  options: { nowMs?: number; maxSkewMs?: number } = {},
+): Promise<VerifyDispatchResult> {
+  if (!keys.primary) {
+    return { ok: false, reason: 'not_configured' };
+  }
+  const timestamp = headers.timestamp?.trim() ?? '';
+  const nonce = headers.nonce?.trim() ?? '';
+  const signature = headers.signature?.trim() ?? '';
+  if (!timestamp || !nonce || !signature) {
+    return { ok: false, reason: 'missing_headers' };
+  }
+  if (!/^\d{10,16}$/.test(timestamp)) {
+    return { ok: false, reason: 'invalid_timestamp' };
+  }
+  const timestampMs = Number.parseInt(timestamp, 10);
+  if (!Number.isSafeInteger(timestampMs)) {
+    return { ok: false, reason: 'invalid_timestamp' };
+  }
+  const nowMs = options.nowMs ?? Date.now();
+  const maxSkewMs = options.maxSkewMs ?? 60_000;
+  if (Math.abs(nowMs - timestampMs) > maxSkewMs) {
+    return { ok: false, reason: 'timestamp_out_of_window' };
+  }
+
+  const providedSig = hexToBytes(signature);
+  if (!providedSig) {
+    return { ok: false, reason: 'malformed_signature' };
+  }
+
+  const message = `${timestamp}.${nonce}.${rawBody}`;
+  const primarySig = await hmacSha256(message, keys.primary);
+  if (constantTimeEqual(providedSig, primarySig)) {
+    return { ok: true, usedPreviousKey: false, timestampMs };
+  }
+  if (keys.previous) {
+    const prevSig = await hmacSha256(message, keys.previous);
+    if (constantTimeEqual(providedSig, prevSig)) {
+      return { ok: true, usedPreviousKey: true, timestampMs };
+    }
+  }
+  return { ok: false, reason: 'invalid_signature' };
+}

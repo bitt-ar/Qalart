@@ -3,6 +3,8 @@ import type {
   CatalogItem,
   ChangeRequest,
   CreateQueueInput,
+  CreateSubQueueInput,
+  DeleteSubQueueResponse,
   GuestJoinInput,
   GuestTicketStateResponse,
   MainQueue,
@@ -15,12 +17,15 @@ import type {
   StockPurchase,
   Store,
   StoreUpdateInput,
+  StreamTokenResponse,
   SubQueue,
+  SwitchSubQueueInput,
   Team,
   TeamMember,
   Ticket,
   TicketMutationResponse,
   UpdateQueueInput,
+  UpdateSubQueueInput,
 } from './domain.js';
 
 /**
@@ -67,9 +72,23 @@ export interface QueueRepository {
     options?: { reason?: string },
   ): Promise<TicketMutationResponse>;
 
+  // Operator Sub-Queue lifecycle (atomic with queues.version bump)
+  createSubQueue(queueId: string, input: CreateSubQueueInput): Promise<SubQueue>;
+  updateSubQueue(
+    queueId: string,
+    subQueueId: string,
+    patch: UpdateSubQueueInput,
+  ): Promise<SubQueue>;
+  deleteSubQueue(queueId: string, subQueueId: string): Promise<DeleteSubQueueResponse>;
+  restoreSubQueue(
+    queueId: string,
+    subQueueId: string,
+    undoToken: string,
+  ): Promise<SubQueue>;
+
   // Guest zero-account actions
   lookupPublicQueue(code: string): Promise<PublicQueue | null>;
-  lookupPublicQueueDetails?(code: string): Promise<PublicQueueLookupResponse | null>;
+  lookupPublicQueueDetails(code: string): Promise<PublicQueueLookupResponse | null>;
   joinQueueAsGuest(input: GuestJoinInput): Promise<GuestTicketStateResponse>;
   getGuestTicketState(
     ticketId: string,
@@ -79,8 +98,14 @@ export interface QueueRepository {
     ticketId: string,
     ticketToken: string,
   ): Promise<GuestTicketStateResponse>;
+  switchTicketSubQueue(
+    ticketId: string,
+    ticketToken: string,
+    input: SwitchSubQueueInput,
+  ): Promise<GuestTicketStateResponse>;
 
   // Future ticket seams (optional until implemented in later slices)
+  mintStreamToken?(queueId: string): Promise<StreamTokenResponse>;
   listSubQueues?(mainQueueId: string): Promise<SubQueue[]>;
   acknowledgeEnRoute?(ticketId: string): Promise<Ticket>;
   submitChangeRequest?(orderId: string, items: Order['items']): Promise<ChangeRequest>;

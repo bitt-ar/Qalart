@@ -135,7 +135,7 @@ export function QalartApp({
             setDeepLinkError(t(localeRef.current, 'deeplink.invalid'));
           } else {
             setDeepLinkQueue(details.queue);
-            setDeepLinkStore(details.store);
+            setDeepLinkStore(details.store ?? null);
           }
         } else {
           const queue = await qRepo.lookupPublicQueue(verified.code);

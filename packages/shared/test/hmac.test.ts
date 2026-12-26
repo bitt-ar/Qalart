@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { signToken, verifyToken } from '../src/hmac.js';
+import {
+  signDispatchPayload,
+  signToken,
+  verifyDispatchSignature,
+  verifyToken,
+} from '../src/hmac.js';
 
 const PRIMARY_SECRET = 'primary-secret-key-for-hmac-testing-32bytes';
 const PREVIOUS_SECRET = 'previous-secret-key-for-rotation-32bytes';
@@ -95,5 +100,52 @@ describe('dual-key HMAC-SHA256 token primitive', () => {
       { nowMs: now - 10_000 },
     );
     expect(wrongKeyResult).toEqual({ ok: false, reason: 'invalid_signature' });
+  });
+
+  it('signs and verifies internal dispatch payloads with dual-key rotation and ±60s window', async () => {
+    const now = 1_766_000_000_000;
+    const rawBody = JSON.stringify({ type: 'ticket_called', queueId: 'q_1', version: 4 });
+
+    const signedPrimary = await signDispatchPayload(rawBody, PRIMARY_SECRET, now, 'nonce-abc');
+    const okPrimary = await verifyDispatchSignature(
+      rawBody,
+      signedPrimary,
+      { primary: PRIMARY_SECRET, previous: PREVIOUS_SECRET },
+      { nowMs: now + 59_000, maxSkewMs: 60_000 },
+    );
+    expect(okPrimary).toEqual({ ok: true, usedPreviousKey: false, timestampMs: now });
+
+    const signedPrev = await signDispatchPayload(rawBody, PREVIOUS_SECRET, now, 'nonce-prev');
+    const okPrev = await verifyDispatchSignature(
+      rawBody,
+      signedPrev,
+      { primary: PRIMARY_SECRET, previous: PREVIOUS_SECRET },
+      { nowMs: now - 59_000, maxSkewMs: 60_000 },
+    );
+    expect(okPrev).toEqual({ ok: true, usedPreviousKey: true, timestampMs: now });
+
+    const stale = await verifyDispatchSignature(
+      rawBody,
+      signedPrimary,
+      { primary: PRIMARY_SECRET },
+      { nowMs: now + 60_001, maxSkewMs: 60_000 },
+    );
+    expect(stale).toEqual({ ok: false, reason: 'timestamp_out_of_window' });
+
+    const future = await verifyDispatchSignature(
+      rawBody,
+      signedPrimary,
+      { primary: PRIMARY_SECRET },
+      { nowMs: now - 60_001, maxSkewMs: 60_000 },
+    );
+    expect(future).toEqual({ ok: false, reason: 'timestamp_out_of_window' });
+
+    const tamperedBody = await verifyDispatchSignature(
+      rawBody.replace('4', '5'),
+      signedPrimary,
+      { primary: PRIMARY_SECRET },
+      { nowMs: now, maxSkewMs: 60_000 },
+    );
+    expect(tamperedBody).toEqual({ ok: false, reason: 'invalid_signature' });
   });
 });

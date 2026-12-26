@@ -250,6 +250,27 @@ export function StoreIdentitySheet({
             </div>
           </div>
 
+          <div className="sw-row" style={{ marginBottom: 14 }}>
+            <span className="row-sq bg-mint">
+              <QIcon name="users" size={18} />
+            </span>
+            <span className="sw-txt">
+              <span className="row-title">{t(locale, 'subq.pickerSettingTitle')}</span>
+              <span className="row-sub">{t(locale, 'subq.pickerSettingHint')}</span>
+            </span>
+            <label className="q-sw">
+              <input
+                type="checkbox"
+                aria-label={t(locale, 'subq.pickerSettingTitle')}
+                checked={Boolean(store?.subQueuePickerEnabled)}
+                onChange={(e) => {
+                  void onSave({ subQueuePickerEnabled: e.target.checked });
+                }}
+              />
+              <span />
+            </label>
+          </div>
+
           <button
             type="submit"
             className="btn forest q-solid-forest sheet-full aui-ripple"
