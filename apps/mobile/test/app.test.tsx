@@ -226,6 +226,69 @@ describe('Qalart v2.0 mobile client seams', () => {
     );
   });
 
+  it('clears persisted operator session and returns to Sign In on HTTP 401 from getMyStore', async () => {
+    window.localStorage.setItem('qalart.v2.role', 'operator');
+    const signOutMock = vi.fn().mockResolvedValue(undefined);
+    const authBridge: AuthBridge = {
+      signInWithGoogle: vi.fn(),
+      getIdToken: vi.fn().mockResolvedValue('expired-token'),
+      signOut: signOutMock,
+    };
+    const storeRepository: StoreRepository = {
+      getMyStore: vi.fn().mockRejectedValue(new D1AdapterError(401, 'Token has expired.')),
+      updateMyStore: vi.fn(),
+    };
+
+    render(
+      <QalartApp
+        skipPreferencesLoad
+        initialOnboardingDone
+        initialRole="operator"
+        authBridge={authBridge}
+        storeRepository={storeRepository}
+      />,
+    );
+
+    expect(await screen.findByText('Welcome to Qalart')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Your session expired. Please sign in again to continue.',
+    );
+    expect(signOutMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(window.localStorage.getItem('qalart.v2.role')).toBe('signed_out');
+    });
+    expect(screen.queryByText('Working offline with saved store profile.')).not.toBeInTheDocument();
+  });
+
+  it('keeps operator offline state on non-401 network errors from getMyStore', async () => {
+    window.localStorage.setItem('qalart.v2.role', 'operator');
+    const signOutMock = vi.fn().mockResolvedValue(undefined);
+    const authBridge: AuthBridge = {
+      signInWithGoogle: vi.fn(),
+      getIdToken: vi.fn().mockResolvedValue('valid-token'),
+      signOut: signOutMock,
+    };
+    const storeRepository: StoreRepository = {
+      getMyStore: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
+      updateMyStore: vi.fn(),
+    };
+
+    render(
+      <QalartApp
+        skipPreferencesLoad
+        initialOnboardingDone
+        initialRole="operator"
+        authBridge={authBridge}
+        storeRepository={storeRepository}
+      />,
+    );
+
+    expect(await screen.findByText('Your counter is ready')).toBeInTheDocument();
+    expect(signOutMock).not.toHaveBeenCalled();
+    expect(screen.queryByText('Welcome to Qalart')).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('qalart.v2.role')).toBe('operator');
+  });
+
   it('enforces zero hardcoded public hostnames, zero /api polling, and zero dangerouslySetInnerHTML', () => {
     const dirs = [
       resolve(import.meta.dirname, '../src'),

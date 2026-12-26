@@ -96,42 +96,80 @@ export async function defaultGoogleJwksFetcher(): Promise<JwksFetchResult> {
   };
 }
 
+export interface FirebaseTokenVerifierOptions {
+  /** Minimum cooldown between forced JWKS refreshes on unknown `kid` (ms). Defaults to MIN_CACHE_SECONDS * 1000. */
+  refreshCooldownMs?: number;
+  /** Injectable clock for deterministic testing. Defaults to `Date.now`. */
+  now?: () => number;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 export class FirebaseTokenVerifier {
   private readonly fetchJwks: JwksFetcher;
+  private readonly refreshCooldownMs: number;
+  private readonly now: () => number;
   private cachedKeys: JwkKey[] = [];
   private cacheExpiresAtMs = 0;
+  private lastRefreshAtMs = 0;
+  private inFlightRefresh: Promise<void> | null = null;
 
-  constructor(fetchJwks: JwksFetcher = defaultGoogleJwksFetcher) {
+  constructor(
+    fetchJwks: JwksFetcher = defaultGoogleJwksFetcher,
+    options: FirebaseTokenVerifierOptions = {},
+  ) {
     this.fetchJwks = fetchJwks;
+    this.refreshCooldownMs =
+      options.refreshCooldownMs !== undefined
+        ? Math.max(0, options.refreshCooldownMs)
+        : MIN_CACHE_SECONDS * 1000;
+    this.now = options.now ?? Date.now;
   }
 
   private async getKeyByKid(kid: string): Promise<JwkKey | null> {
-    const nowMs = Date.now();
+    const nowMs = this.now();
     if (nowMs >= this.cacheExpiresAtMs || this.cachedKeys.length === 0) {
       await this.refreshCache();
     }
     const found = this.cachedKeys.find((k) => k.kid === kid);
     if (found) return found;
 
-    // Handle Google key rotation gracefully by forcing one refresh when kid is unknown.
-    await this.refreshCache();
+    // Handle Google key rotation gracefully while preventing unknown-kid fetch amplification.
+    const elapsedSinceRefresh = this.now() - this.lastRefreshAtMs;
+    if (this.inFlightRefresh !== null || elapsedSinceRefresh >= this.refreshCooldownMs) {
+      await this.refreshCache();
+    }
     return this.cachedKeys.find((k) => k.kid === kid) ?? null;
   }
 
-  private async refreshCache(): Promise<void> {
-    const result = await this.fetchJwks();
-    this.cachedKeys = result.jwks.keys;
-    const ttlSeconds = Math.min(
-      MAX_CACHE_SECONDS,
-      Math.max(MIN_CACHE_SECONDS, result.maxAgeSeconds),
-    );
-    this.cacheExpiresAtMs = Date.now() + ttlSeconds * 1000;
+  private refreshCache(): Promise<void> {
+    if (this.inFlightRefresh) {
+      return this.inFlightRefresh;
+    }
+
+    this.lastRefreshAtMs = this.now();
+    const promise = (async () => {
+      const result = await this.fetchJwks();
+      this.cachedKeys = result.jwks.keys;
+      const ttlSeconds = Math.min(
+        MAX_CACHE_SECONDS,
+        Math.max(MIN_CACHE_SECONDS, result.maxAgeSeconds),
+      );
+      this.cacheExpiresAtMs = this.now() + ttlSeconds * 1000;
+    })().finally(() => {
+      this.inFlightRefresh = null;
+    });
+
+    this.inFlightRefresh = promise;
+    return promise;
   }
 
   async verifyIdToken(
     authorizationHeader: string | null,
     projectId: string,
-    nowMs = Date.now(),
+    nowMs = this.now(),
   ): Promise<AuthVerifyResult> {
     if (!projectId) {
       return { ok: false, error: 'Server auth is not configured.' };
@@ -157,14 +195,21 @@ export class FirebaseTokenVerifier {
       return { ok: false, error: 'Invalid base64url encoding in ID token.' };
     }
 
-    let header: JwtHeader;
-    let payload: JwtPayload;
+    let parsedHeader: unknown;
+    let parsedPayload: unknown;
     try {
-      header = JSON.parse(textDecoder.decode(headerBytes)) as JwtHeader;
-      payload = JSON.parse(textDecoder.decode(payloadBytes)) as JwtPayload;
+      parsedHeader = JSON.parse(textDecoder.decode(headerBytes));
+      parsedPayload = JSON.parse(textDecoder.decode(payloadBytes));
     } catch {
       return { ok: false, error: 'Invalid JSON in ID token.' };
     }
+
+    if (!isPlainObject(parsedHeader) || !isPlainObject(parsedPayload)) {
+      return { ok: false, error: 'ID token header and payload must be JSON objects.' };
+    }
+
+    const header = parsedHeader as JwtHeader;
+    const payload = parsedPayload as JwtPayload;
 
     if (header.alg !== 'RS256' || typeof header.kid !== 'string' || header.kid.length === 0) {
       return { ok: false, error: 'Unsupported token algorithm or missing key ID.' };

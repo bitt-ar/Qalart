@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { signToken, verifyToken } from '@qalart/shared';
+import { FirebaseTokenVerifier } from '../src/auth.js';
 import { createWorkerHandler, type JwksDocument } from '../src/index.js';
 import type { WorkerEnv } from '../src/types.js';
 
@@ -294,5 +295,123 @@ describe('Cloudflare Worker HTTP + D1 seam', () => {
       previous: env.HMAC_SECRET_PREV,
     });
     expect(tampered.ok).toBe(false);
+  });
+
+  it('returns 401 (never 500) for forged JWTs with null or array JSON header/payload', async () => {
+    const nullB64 = toBase64Url(encoder.encode('null'));
+    const arrayB64 = toBase64Url(encoder.encode('[]'));
+    const validHeaderB64 = toBase64Url(
+      encoder.encode(JSON.stringify({ alg: 'RS256', kid: KID })),
+    );
+    const validPayloadB64 = toBase64Url(encoder.encode(JSON.stringify(validClaims())));
+    const fakeSig = toBase64Url(new Uint8Array([1, 2, 3, 4]));
+
+    const forgedTokens = [
+      `${nullB64}.${validPayloadB64}.${fakeSig}`,
+      `${validHeaderB64}.${nullB64}.${fakeSig}`,
+      `${nullB64}.${nullB64}.${fakeSig}`,
+      `${arrayB64}.${validPayloadB64}.${fakeSig}`,
+      `${validHeaderB64}.${arrayB64}.${fakeSig}`,
+    ];
+
+    for (const token of forgedTokens) {
+      const res = await call('/api/store/me', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(res.status).toBe(401);
+    }
+  });
+
+  it('coalesces concurrent JWKS refreshes and enforces cooldown on repeated unknown kids', async () => {
+    let nowMs = 1_766_000_000_000;
+    let fetchCount = 0;
+    let resolveFirstFetch: (() => void) | undefined;
+    const firstFetchStarted = new Promise<void>((resolve) => {
+      resolveFirstFetch = resolve;
+    });
+    let releaseFirstFetch: (() => void) | undefined;
+    const firstFetchGate = new Promise<void>((resolve) => {
+      releaseFirstFetch = resolve;
+    });
+
+    const rotatedKeyPair = await createRsaKeyMaterial();
+    const rotatedKid = 'rotated-rsa-key-2';
+    const rotatedJwks: JwksDocument = {
+      keys: [
+        ...rsaPrimary.jwks.keys,
+        { ...rotatedKeyPair.jwks.keys[0]!, kid: rotatedKid },
+      ],
+    };
+
+    const verifier = new FirebaseTokenVerifier(
+      async () => {
+        fetchCount += 1;
+        if (fetchCount === 1) {
+          resolveFirstFetch?.();
+          await firstFetchGate;
+          return { jwks: rsaPrimary.jwks, maxAgeSeconds: 300 };
+        }
+        return { jwks: rotatedJwks, maxAgeSeconds: 300 };
+      },
+      {
+        refreshCooldownMs: 60_000,
+        now: () => nowMs,
+      },
+    );
+
+    const unknownToken1 = await signJwt(
+      validClaims({ iat: Math.floor(nowMs / 1000) - 10, exp: Math.floor(nowMs / 1000) + 3600 }),
+      rsaPrimary.privateKey,
+      'unknown-kid-1',
+    );
+    const unknownToken2 = await signJwt(
+      validClaims({ iat: Math.floor(nowMs / 1000) - 10, exp: Math.floor(nowMs / 1000) + 3600 }),
+      rsaPrimary.privateKey,
+      'unknown-kid-2',
+    );
+    const unknownToken3 = await signJwt(
+      validClaims({ iat: Math.floor(nowMs / 1000) - 10, exp: Math.floor(nowMs / 1000) + 3600 }),
+      rsaPrimary.privateKey,
+      'unknown-kid-3',
+    );
+
+    // 3 concurrent requests coalesce onto a single JWKS fetch.
+    const pending = [
+      verifier.verifyIdToken(`Bearer ${unknownToken1}`, PROJECT_ID, nowMs),
+      verifier.verifyIdToken(`Bearer ${unknownToken2}`, PROJECT_ID, nowMs),
+      verifier.verifyIdToken(`Bearer ${unknownToken3}`, PROJECT_ID, nowMs),
+    ];
+    await firstFetchStarted;
+    releaseFirstFetch?.();
+    const results = await Promise.all(pending);
+    for (const r of results) {
+      expect(r.ok).toBe(false);
+    }
+    expect(fetchCount).toBe(1);
+
+    // Repeated unknown kid requests inside 60s cooldown must NOT trigger extra fetches.
+    nowMs += 15_000;
+    const withinCooldown = await verifier.verifyIdToken(
+      `Bearer ${unknownToken1}`,
+      PROJECT_ID,
+      nowMs,
+    );
+    expect(withinCooldown.ok).toBe(false);
+    expect(fetchCount).toBe(1);
+
+    // Once cooldown expires, a rotated kid triggers one refresh and succeeds.
+    nowMs += 45_000;
+    const rotatedToken = await signJwt(
+      validClaims({ iat: Math.floor(nowMs / 1000) - 10, exp: Math.floor(nowMs / 1000) + 3600 }),
+      rotatedKeyPair.privateKey,
+      rotatedKid,
+    );
+    const rotatedResult = await verifier.verifyIdToken(
+      `Bearer ${rotatedToken}`,
+      PROJECT_ID,
+      nowMs,
+    );
+    expect(rotatedResult.ok).toBe(true);
+    expect(fetchCount).toBe(2);
   });
 });

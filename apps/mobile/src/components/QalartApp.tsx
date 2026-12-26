@@ -11,7 +11,7 @@ import {
 } from '@qalart/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { capacitorAuthBridge, type AuthBridge } from '@/lib/auth';
-import { D1Adapter } from '@/lib/d1-adapter';
+import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
 import {
   DEFAULT_PREFERENCES,
   loadPreferences,
@@ -114,7 +114,16 @@ export function QalartApp({
       const loaded = await repo.getMyStore();
       setStore(loaded);
       setStoreStatus('synced');
-    } catch {
+    } catch (err) {
+      if (err instanceof D1AdapterError && err.status === 401) {
+        void authBridge.signOut();
+        setStore(null);
+        setStoreStatus('idle');
+        setRole('signed_out');
+        void savePreference('role', 'signed_out');
+        setAuthError(t(locale, 'auth.sessionExpired'));
+        return;
+      }
       setStoreStatus('offline');
     }
   };

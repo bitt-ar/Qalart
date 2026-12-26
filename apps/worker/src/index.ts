@@ -12,6 +12,7 @@ import {
 } from '@qalart/shared';
 import {
   FirebaseTokenVerifier,
+  type FirebaseTokenVerifierOptions,
   type JwksDocument,
   type JwksFetcher,
   type VerifiedFirebaseUser,
@@ -24,7 +25,7 @@ import {
 } from './http.js';
 import type { StoreRow, WorkerEnv } from './types.js';
 
-export type { JwksDocument, JwksFetcher, WorkerEnv };
+export type { FirebaseTokenVerifierOptions, JwksDocument, JwksFetcher, WorkerEnv };
 
 const API_VERSION = '2.0.0';
 const MAX_PATCH_BYTES = 8 * 1024;
@@ -179,8 +180,10 @@ async function handlePatchStoreMe(
   return jsonResponse(rowToStore(updated), 200, request, env);
 }
 
-export function createWorkerHandler(options: { fetchJwks?: JwksFetcher } = {}): ExportedHandler<WorkerEnv> {
-  const verifier = new FirebaseTokenVerifier(options.fetchJwks);
+export function createWorkerHandler(
+  options: { fetchJwks?: JwksFetcher; verifierOptions?: FirebaseTokenVerifierOptions } = {},
+): ExportedHandler<WorkerEnv> {
+  const verifier = new FirebaseTokenVerifier(options.fetchJwks, options.verifierOptions);
 
   return {
     async fetch(request: Request, env: WorkerEnv): Promise<Response> {
