@@ -21,6 +21,9 @@ const BASE_STORE: Store = {
   ownerUid: 'uid-op-1',
   displayName: 'Garden Bistro',
   specialty: 'cafe',
+  phone: '',
+  address: '',
+  openingHours: '08:00 - 22:00',
   locale: 'en',
   currency: 'USD',
   queueMode: 'standard',
@@ -267,8 +270,8 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
     expect(await screen.findByTestId('subq-row-TBL111')).toBeInTheDocument();
 
     // Store Identity Preferences exposes Sub-Queue Picker toggle
-    fireEvent.click(screen.getByRole('button', { name: /Store Name/i }));
-    const storeDlg = await screen.findByRole('dialog', { name: 'Store Profile' });
+    fireEvent.click(screen.getByRole('button', { name: /Store Identity/i }));
+    const storeDlg = await screen.findByRole('dialog', { name: 'Store Identity' });
     const pickerToggle = within(storeDlg).getByRole('checkbox', { name: 'Sub-Queue Picker' });
     expect(pickerToggle).not.toBeChecked();
     await act(async () => {

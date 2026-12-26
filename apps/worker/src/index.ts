@@ -81,6 +81,9 @@ function rowToStore(row: StoreRow): Store {
     ownerUid: row.owner_uid,
     displayName: row.display_name,
     specialty: row.specialty as StoreSpecialty,
+    phone: row.phone ?? '',
+    address: row.address ?? '',
+    openingHours: row.opening_hours ?? '08:00 - 22:00',
     locale: row.locale as LocaleCode,
     currency: row.currency as CurrencyCode,
     queueMode: row.queue_mode as QueueMode,
@@ -115,10 +118,10 @@ async function getOrBootstrapStore(
   await db
     .prepare(
       `INSERT OR IGNORE INTO stores (
-        id, owner_uid, display_name, specialty, locale, currency,
-        queue_mode, theme_mode, sub_queue_picker_enabled, allow_guest_orders,
+        id, owner_uid, display_name, specialty, phone, address, opening_hours,
+        locale, currency, queue_mode, theme_mode, sub_queue_picker_enabled, allow_guest_orders,
         printer_ip, printer_port, receipt_footer, created_at_ms, updated_at_ms
-      ) VALUES (?, ?, ?, 'general', 'en', 'USD', 'standard', 'light', 0, 0, NULL, 9100, '', ?, ?)`,
+      ) VALUES (?, ?, ?, 'retail_general', '', '', '08:00 - 22:00', 'en', 'USD', 'standard', 'light', 0, 0, NULL, 9100, '', ?, ?)`,
     )
     .bind(id, user.uid, defaultName, nowMs, nowMs)
     .run();
@@ -173,6 +176,18 @@ async function handlePatchStoreMe(
   if (patch.specialty !== undefined) {
     sets.push('specialty = ?');
     params.push(patch.specialty);
+  }
+  if (patch.phone !== undefined) {
+    sets.push('phone = ?');
+    params.push(patch.phone);
+  }
+  if (patch.address !== undefined) {
+    sets.push('address = ?');
+    params.push(patch.address);
+  }
+  if (patch.openingHours !== undefined) {
+    sets.push('opening_hours = ?');
+    params.push(patch.openingHours);
   }
   if (patch.locale !== undefined) {
     sets.push('locale = ?');

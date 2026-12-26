@@ -87,6 +87,10 @@ describe('Cloudflare Worker HTTP + D1 seam', () => {
     resolve(import.meta.dirname, '../migrations/0001_initial_stores.sql'),
     'utf8',
   );
+  const storeIdentityMigrationSql = readFileSync(
+    resolve(import.meta.dirname, '../migrations/0004_store_identity.sql'),
+    'utf8',
+  );
 
   beforeAll(async () => {
     rsaPrimary = await createRsaKeyMaterial();
@@ -116,16 +120,20 @@ describe('Cloudflare Worker HTTP + D1 seam', () => {
     await db.exec('DROP VIEW IF EXISTS v_public_stores;');
     await db.exec('DROP TABLE IF EXISTS operator_devices;');
     await db.exec('DROP TABLE IF EXISTS stores;');
-    const withoutComments = migrationSql
-      .split(/\r?\n/)
-      .filter((line) => !line.trim().startsWith('--'))
-      .join('\n');
-    for (const stmt of withoutComments
-      .split(';')
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0)) {
-      await db.prepare(stmt).run();
-    }
+    const execSql = async (sql: string) => {
+      const withoutComments = sql
+        .split(/\r?\n/)
+        .filter((line) => !line.trim().startsWith('--'))
+        .join('\n');
+      for (const stmt of withoutComments
+        .split(';')
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0)) {
+        await db.prepare(stmt).run();
+      }
+    };
+    await execSql(migrationSql);
+    await execSql(storeIdentityMigrationSql);
   });
 
   afterAll(async () => {

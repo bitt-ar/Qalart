@@ -263,6 +263,7 @@ export class D1Adapter implements StoreRepository, QueueRepository {
       );
       return {
         queue: res.queue,
+        store: res.store ?? null,
         matchedSubQueue: res.matchedSubQueue ?? null,
         subQueuePickerEnabled: res.subQueuePickerEnabled ?? res.queue.subQueuePickerEnabled ?? false,
         availableSubQueues: res.availableSubQueues ?? [],

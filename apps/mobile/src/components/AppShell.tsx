@@ -6,6 +6,7 @@ import {
   THEME_MODES,
   getLocaleDirection,
   t,
+  type GuestTicketStateResponse,
   type LocaleCode,
   type MainQueue,
   type QueueRepository,
@@ -20,6 +21,7 @@ import {
 } from '@qalart/shared';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { getApiBaseUrl } from '@/lib/config';
+import type { QrScannerBridge } from '@/lib/qr-scanner';
 import { createSseClient, type SseClientHandle } from '@/lib/sse-client';
 import { GuestQueueView } from './GuestQueueView';
 import {
@@ -32,7 +34,9 @@ import {
   QueueTvSheet,
   QueuesDirectory,
 } from './OperatorQueuesView';
-import { QalartBrandLogo, QIcon, type QalartIconName } from './QalartArt';
+import { getSpecialtyMeta } from '@/lib/specialty';
+import { QalartBrandLogo, QBizArt, QIcon, type QalartIconName } from './QalartArt';
+import { StoreIdentitySheet } from './StoreIdentitySheet';
 import {
   CreateSubQueueSheet,
   SubQueueOptionsSheet,
@@ -49,6 +53,8 @@ interface AppShellProps {
   store: Store | null;
   storeStatus: 'idle' | 'syncing' | 'synced' | 'offline';
   queueRepository: QueueRepository;
+  qrScannerBridge?: QrScannerBridge;
+  guestTicketSeed?: GuestTicketStateResponse | null;
   onChangeLocale: (locale: LocaleCode) => void;
   onChangeTheme: (mode: ThemeMode) => void;
   onToggleNotifications: (enabled: boolean) => void;
@@ -91,6 +97,8 @@ export function AppShell({
   store,
   storeStatus,
   queueRepository,
+  qrScannerBridge,
+  guestTicketSeed,
   onChangeLocale,
   onChangeTheme,
   onToggleNotifications,
@@ -105,7 +113,6 @@ export function AppShell({
   const [subQueueSheet, setSubQueueSheet] = useState<SubQueueSheetState>(null);
   const [undoToast, setUndoToast] = useState<UndoToastState>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [draftName, setDraftName] = useState(store?.displayName ?? 'My Qalart Store');
   const [guestJoinSeq, setGuestJoinSeq] = useState(0);
   const [guestPassSeq, setGuestPassSeq] = useState(0);
 
@@ -462,9 +469,10 @@ export function AppShell({
   ];
 
   const openStoreEditor = () => {
-    setDraftName(store?.displayName ?? 'My Qalart Store');
     setSheet('store');
   };
+
+  const specMeta = getSpecialtyMeta(store?.specialty);
 
   const activeQueueWaitingCount =
     queueState?.waitingCount ?? activeQueue?.waitingCount ?? 0;
@@ -559,7 +567,7 @@ export function AppShell({
                     queues={queues}
                     activeQueue={activeQueue}
                     queueState={queueState}
-                    specialty={store?.specialty ?? 'cafe'}
+                    specialty={store?.specialty ?? 'cafe_bakery'}
                     busy={queueBusy}
                     errorMessage={queueError}
                     onSelectQueue={(q) => {
@@ -620,13 +628,16 @@ export function AppShell({
                   </div>
                   <div className="card-group">
                     <button type="button" className="set-row" onClick={openStoreEditor}>
-                      <span className="row-sq bg-butter">
-                        <QIcon name="store" size={18} />
+                      <span
+                        className={`row-sq ${specMeta.bgClass}`}
+                        data-specialty-art={specMeta.bizKey}
+                      >
+                        <QBizArt name={specMeta.bizKey} size={22} />
                       </span>
                       <span className="row-txt">
-                        <span className="row-title">{t(locale, 'operator.storeNameLabel')}</span>
+                        <span className="row-title">{t(locale, 'storeIdentity.title')}</span>
                         <span className="row-sub">
-                          {store?.displayName ?? t(locale, 'app.name')}
+                          {store?.displayName ?? t(locale, 'app.name')} · {t(locale, specMeta.nameKey)}
                         </span>
                       </span>
                       <span className="chev">
@@ -677,9 +688,13 @@ export function AppShell({
             locale={locale}
             notificationsEnabled={notificationsEnabled}
             queueRepository={queueRepository}
+            qrScannerBridge={qrScannerBridge}
+            initialTicketState={guestTicketSeed}
             onToggleNotifications={onToggleNotifications}
             openJoinRequestSeq={guestJoinSeq}
             openPassRequestSeq={guestPassSeq}
+            onSwitchToOperator={() => onSwitchRole('signed_out')}
+            onOpenSettings={() => setSheet('settings')}
           />
         )}
       </main>
@@ -1133,79 +1148,14 @@ export function AppShell({
         </div>
       )}
 
-      {/* Store Profile Editor Sheet */}
+      {/* Store Identity Sheet */}
       {sheet === 'store' && (
-        <div
-          className="q-scrim open"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t(locale, 'settings.storeProfile')}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSheet(null);
-          }}
-        >
-          <div className="q-sheet open">
-            <div className="sheet-grip" />
-            <div className="sheet-head">
-              <h2 className="sheet-title">{t(locale, 'settings.storeProfile')}</h2>
-              <button
-                type="button"
-                className="icon-btn flat"
-                aria-label={t(locale, 'common.close')}
-                onClick={() => setSheet(null)}
-              >
-                <QIcon name="close" size={18} />
-              </button>
-            </div>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!draftName.trim()) return;
-                await onUpdateStore({ displayName: draftName.trim() });
-                setSheet(null);
-              }}
-            >
-              <div className="field">
-                <label className="label" htmlFor="storeNameInput">
-                  {t(locale, 'operator.storeNameLabel')}
-                </label>
-                <input
-                  id="storeNameInput"
-                  className="input"
-                  maxLength={80}
-                  value={draftName}
-                  onChange={(e) => setDraftName(e.target.value)}
-                />
-              </div>
-              <div className="sw-row" style={{ marginBottom: 14 }}>
-                <span className="row-sq bg-mint">
-                  <QIcon name="users" size={18} />
-                </span>
-                <span className="sw-txt">
-                  <span className="row-title">{t(locale, 'subq.pickerSettingTitle')}</span>
-                  <span className="row-sub">{t(locale, 'subq.pickerSettingHint')}</span>
-                </span>
-                <label className="q-sw">
-                  <input
-                    type="checkbox"
-                    aria-label={t(locale, 'subq.pickerSettingTitle')}
-                    checked={Boolean(store?.subQueuePickerEnabled)}
-                    onChange={(e) => {
-                      void onUpdateStore({ subQueuePickerEnabled: e.target.checked });
-                    }}
-                  />
-                  <span />
-                </label>
-              </div>
-              <button
-                type="submit"
-                className="btn forest q-solid-forest sheet-full aui-ripple"
-              >
-                {t(locale, 'operator.saveStore')}
-              </button>
-            </form>
-          </div>
-        </div>
+        <StoreIdentitySheet
+          locale={locale}
+          store={store}
+          onClose={() => setSheet(null)}
+          onSave={onUpdateStore}
+        />
       )}
 
       {/* Sub-Queue Sheets */}

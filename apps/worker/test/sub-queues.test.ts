@@ -107,6 +107,10 @@ describe('Sub-Queues, Sub-Queue Picker, Manual Release & Sub-Queue Switch (Ticke
     resolve(import.meta.dirname, '../migrations/0003_sub_queues.sql'),
     'utf8',
   );
+  const migration0004 = readFileSync(
+    resolve(import.meta.dirname, '../migrations/0004_store_identity.sql'),
+    'utf8',
+  );
 
   beforeAll(async () => {
     mf = new Miniflare({
@@ -152,6 +156,9 @@ describe('Sub-Queues, Sub-Queue Picker, Manual Release & Sub-Queue Switch (Ticke
       await db.prepare(stmt).run();
     }
     for (const stmt of runMigrationSql(migration0003)) {
+      await db.prepare(stmt).run();
+    }
+    for (const stmt of runMigrationSql(migration0004)) {
       await db.prepare(stmt).run();
     }
   });

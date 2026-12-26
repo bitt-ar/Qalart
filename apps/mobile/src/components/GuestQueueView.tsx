@@ -14,6 +14,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getApiBaseUrl } from '@/lib/config';
 import { D1AdapterError } from '@/lib/d1-adapter';
+import { capacitorQrScannerBridge, type QrScannerBridge } from '@/lib/qr-scanner';
 import { createSseClient, type SseClientHandle } from '@/lib/sse-client';
 import {
   clearGuestTicketSession,
@@ -21,12 +22,15 @@ import {
   loadGuestTicketSession,
   saveGuestTicketSession,
 } from '@/lib/storage';
+import { getSpecialtyMeta } from '@/lib/specialty';
 import { QFxCounter, QIcon, QScene, QTicketArt } from './QalartArt';
 
 export interface GuestQueueViewProps {
   locale: LocaleCode;
   notificationsEnabled: boolean;
   queueRepository: QueueRepository;
+  qrScannerBridge?: QrScannerBridge;
+  initialTicketState?: GuestTicketStateResponse | null;
   onToggleNotifications?: (enabled: boolean) => void;
   openJoinRequestSeq?: number;
   openPassRequestSeq?: number;
@@ -123,18 +127,24 @@ export function GuestQueueView({
   locale,
   notificationsEnabled,
   queueRepository,
+  qrScannerBridge = capacitorQrScannerBridge,
+  initialTicketState = null,
   onToggleNotifications,
   openJoinRequestSeq = 0,
   openPassRequestSeq = 0,
 }: GuestQueueViewProps) {
-  const [view, setView] = useState<'home' | 'pass'>('home');
+  const [view, setView] = useState<'home' | 'pass'>(initialTicketState ? 'pass' : 'home');
   const [joinSheetOpen, setJoinSheetOpen] = useState(false);
   const [code, setCode] = useState('');
   const [guestName, setGuestName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [ticketState, setTicketState] = useState<GuestTicketStateResponse | null>(null);
+  const [scanNotice, setScanNotice] = useState<string | null>(null);
+  const [ticketState, setTicketState] = useState<GuestTicketStateResponse | null>(
+    initialTicketState,
+  );
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const codeInputRef = useRef<HTMLInputElement | null>(null);
   const [pickerState, setPickerState] = useState<PublicQueueLookupResponse | null>(null);
   const [switchOpen, setSwitchOpen] = useState(false);
   const [switchCode, setSwitchCode] = useState('');
@@ -142,10 +152,18 @@ export function GuestQueueView({
     label: string;
     input: SwitchSubQueueInput;
   } | null>(null);
-  const ticketTokenRef = useRef<string | null>(null);
+  const ticketTokenRef = useRef<string | null>(initialTicketState?.ticketToken ?? null);
   const sseRef = useRef<SseClientHandle | null>(null);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const localeRef = useRef<LocaleCode>(locale);
+
+  useEffect(() => {
+    if (initialTicketState) {
+      ticketTokenRef.current = initialTicketState.ticketToken;
+      setTicketState(initialTicketState);
+      setView('pass');
+    }
+  }, [initialTicketState]);
 
   useEffect(() => {
     localeRef.current = locale;
@@ -204,6 +222,7 @@ export function GuestQueueView({
 
   // Restore saved Guest ticket once on mount (zero polling).
   useEffect(() => {
+    if (initialTicketState) return;
     let cancelled = false;
     void loadGuestTicketSession().then(async (session) => {
       if (!session || cancelled) return;
@@ -231,7 +250,52 @@ export function GuestQueueView({
     return () => {
       cancelled = true;
     };
-  }, [queueRepository]);
+  }, [initialTicketState, queueRepository]);
+
+  const handleScanQr = async () => {
+    setError(null);
+    setScanNotice(null);
+    const result = await qrScannerBridge.scanJoinCode({
+      promptText: t(locale, 'scanner.prompt'),
+      invalidQrText: t(locale, 'scanner.invalidQr'),
+      manualFallbackText: t(locale, 'scanner.manualFallback'),
+      torchText: t(locale, 'scanner.torch'),
+      closeText: t(locale, 'scanner.close'),
+    });
+    if (result.cancelled) return;
+    if (result.fallbackToManual) {
+      if ('unavailable' in result && result.unavailable) {
+        setScanNotice(t(locale, 'scanner.unavailable'));
+      }
+      codeInputRef.current?.focus();
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const guestDeviceId = await getOrCreateGuestDeviceId();
+      const joined = await queueRepository.joinQueueAsGuest({
+        code: result.code,
+        guestDeviceId,
+        ...(result.inviteToken ? { inviteToken: result.inviteToken } : {}),
+        ...(guestName.trim() ? { guestName: guestName.trim() } : {}),
+        locale,
+      });
+      ticketTokenRef.current = joined.ticketToken;
+      sseRef.current?.updateLastSeenVersion(joined.queue.version);
+      setTicketState(joined);
+      await saveGuestTicketSession({
+        ticketId: joined.ticket.id,
+        ticketToken: joined.ticketToken,
+      });
+      setJoinSheetOpen(false);
+      setView('pass');
+    } catch (err) {
+      setError(mapGuestError(locale, err));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (openJoinRequestSeq > 0) {
@@ -348,6 +412,7 @@ export function GuestQueueView({
       setSwitchOpen(false);
       setSwitchCode('');
       setCode('');
+      setJoinSheetOpen(false);
       setView('pass');
     } catch (err) {
       setPendingSwitch(null);
@@ -401,6 +466,8 @@ export function GuestQueueView({
 
   const activeTicket = ticketState?.ticket ?? null;
   const activeQueue = ticketState?.queue ?? null;
+  const activeStore = ticketState?.store ?? null;
+  const specMeta = getSpecialtyMeta(activeStore?.specialty);
   const activeSubQueue = ticketState?.subQueue ?? null;
   const isWaiting = activeTicket?.status === 'waiting';
   const pickerEnabled = Boolean(ticketState?.subQueuePickerEnabled);
@@ -499,6 +566,23 @@ export function GuestQueueView({
             </div>
             <p className="jn-sub">{t(locale, 'guest.noTicketBody')}</p>
 
+            <button
+              type="button"
+              className="btn soft sheet-full aui-ripple"
+              style={{ marginBottom: 12 }}
+              disabled={busy}
+              onClick={() => void handleScanQr()}
+            >
+              <QIcon name="qr" size={17} />
+              <span>{t(locale, 'guest.scanQrBtn')}</span>
+            </button>
+
+            {scanNotice && (
+              <div className="info-banner" role="status" style={{ width: '100%', textAlign: 'start' }}>
+                {scanNotice}
+              </div>
+            )}
+
             <label
               className="label"
               htmlFor="guestQueueCode"
@@ -508,6 +592,7 @@ export function GuestQueueView({
             </label>
             <div className="jn-code" style={{ marginBottom: 12 }}>
               <input
+                ref={codeInputRef}
                 id="guestQueueCode"
                 className="jn-input"
                 autoCapitalize="characters"
@@ -840,10 +925,21 @@ export function GuestQueueView({
               </div>
             )}
 
-            <div className="ticket-card pass-ticket" data-testid="guest-ticket-card">
-              <div className="pass-biz-art">
-                <QTicketArt bizType="cafe" />
-                <span className="pass-biz-lbl">{activeQueue.name}</span>
+            <div
+              className="ticket-card pass-ticket"
+              data-testid="guest-ticket-card"
+              data-specialty={specMeta.id}
+            >
+              <div className="pass-biz-art" data-specialty-art={specMeta.bizKey}>
+                <QTicketArt bizType={specMeta.bizKey} />
+                <div className="pass-biz-meta">
+                  <span className="pass-biz-lbl">
+                    {activeStore?.displayName ?? activeQueue.name}
+                  </span>
+                  {activeStore && (
+                    <span className="pass-biz-lbl">{t(locale, specMeta.nameKey)}</span>
+                  )}
+                </div>
               </div>
 
               <div className="tk-head">

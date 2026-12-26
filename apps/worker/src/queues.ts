@@ -17,16 +17,20 @@ import {
   validateSwitchSubQueueInput,
   validateUpdateSubQueueInput,
   verifyToken,
+  type CurrencyCode,
   type DeleteSubQueueResponse,
   type GuestTicketStateResponse,
   type LocaleCode,
   type MainQueue,
   type PublicQueue,
   type PublicQueueLookupResponse,
+  type PublicStore,
   type PublicSubQueue,
   type PublicTicket,
+  type QueueMode,
   type QueueStateResponse,
   type QueueStatus,
+  type StoreSpecialty,
   type StreamTokenPayload,
   type StreamTokenResponse,
   type SubQueue,
@@ -42,6 +46,7 @@ import { scheduleDispatch, type QueueDeltaDispatcher } from './dispatch.js';
 import { errorResponse, isJsonContentType, jsonResponse } from './http.js';
 import type {
   PublicQueueRow,
+  PublicStoreRow,
   PublicSubQueueRow,
   QueueRow,
   SubQueueRow,
@@ -489,14 +494,33 @@ async function loadPublicQueueById(
     .first<PublicQueueRow>();
 }
 
+async function loadPublicStoreByQueueId(
+  db: D1Database,
+  queueId: string,
+): Promise<PublicStore | null> {
+  const storeRow = await db
+    .prepare(
+      `SELECT ps.*
+       FROM v_public_stores ps
+       INNER JOIN stores s ON s.id = ps.id
+       INNER JOIN queues q ON q.operator_id = s.owner_uid
+       WHERE q.id = ?
+       LIMIT 1`,
+    )
+    .bind(queueId)
+    .first<PublicStoreRow>();
+  return storeRow ? rowToPublicStore(storeRow) : null;
+}
+
 async function buildGuestStateResponse(
   db: D1Database,
   env: WorkerEnv,
   ticketRow: TicketRow,
   reopened = false,
 ): Promise<GuestTicketStateResponse> {
-  const [publicQueue, aheadCount, ticketToken, subQueuesSupported] = await Promise.all([
+  const [publicQueue, publicStore, aheadCount, ticketToken, subQueuesSupported] = await Promise.all([
     loadPublicQueueById(db, ticketRow.queue_id),
+    loadPublicStoreByQueueId(db, ticketRow.queue_id),
     computeAheadCount(db, ticketRow.queue_id, ticketRow),
     mintTicketToken(env, ticketRow.id, ticketRow.queue_id, ticketRow.guest_device_id),
     hasSubQueuesTable(db),
@@ -508,6 +532,7 @@ async function buildGuestStateResponse(
   const resp: GuestTicketStateResponse = {
     ticket: rowToPublicTicket(ticketRow),
     queue: pubQueue,
+    store: publicStore,
     aheadCount,
     ticketToken,
     reopened,
@@ -1083,6 +1108,20 @@ export async function handleBanTicketDevice(
 // Public & Guest endpoints (zero account required)
 // ---------------------------------------------------------------------------
 
+function rowToPublicStore(row: PublicStoreRow): PublicStore {
+  return {
+    id: row.id,
+    displayName: row.display_name,
+    specialty: row.specialty as StoreSpecialty,
+    locale: row.locale as LocaleCode,
+    currency: row.currency as CurrencyCode,
+    openingHours: row.opening_hours ?? '08:00 - 22:00',
+    queueMode: row.queue_mode as QueueMode,
+    subQueuePickerEnabled: row.sub_queue_picker_enabled === 1,
+    allowGuestOrders: row.allow_guest_orders === 1,
+  };
+}
+
 export async function handlePublicQueueLookup(
   request: Request,
   env: WorkerEnv,
@@ -1120,9 +1159,25 @@ export async function handlePublicQueueLookup(
     return errorResponse(404, 'Queue not found.', request, env);
   }
 
+  // Expose only v_public_stores fields (never owner_uid, phone, address, printer config, or receipt_footer).
+  // Fail closed on D1 lookup errors so external deep-link confirmation never degrades silently.
+  let publicStore: PublicStore | null;
+  try {
+    publicStore = await loadPublicStoreByQueueId(env.DB, queueRow.id);
+  } catch {
+    return errorResponse(503, 'Store details are temporarily unavailable.', request, env);
+  }
+
   const pubQueue = rowToPublicQueue(queueRow);
   if (!subQueuesSupported) {
-    return jsonResponse({ queue: pubQueue }, 200, request, env);
+    const payload: PublicQueueLookupResponse = {
+      queue: pubQueue,
+      store: publicStore,
+      matchedSubQueue: null,
+      subQueuePickerEnabled: pubQueue.subQueuePickerEnabled ?? false,
+      availableSubQueues: [],
+    };
+    return jsonResponse(payload, 200, request, env);
   }
 
   const allPublicSubs = await loadPublicSubQueuesWithCounts(env.DB, queueRow.id);
@@ -1132,6 +1187,7 @@ export async function handlePublicQueueLookup(
   const availableSubQueues = allPublicSubs.filter((s) => s.effectiveAvailability === 'open');
   const payload: PublicQueueLookupResponse = {
     queue: pubQueue,
+    store: publicStore,
     matchedSubQueue,
     subQueuePickerEnabled: pubQueue.subQueuePickerEnabled ?? false,
     availableSubQueues,
