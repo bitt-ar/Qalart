@@ -4,33 +4,50 @@ import {
   QUEUE_CODE_LENGTH,
   STREAM_TOKEN_TTL_MS,
   TICKET_TOKEN_TTL_MS,
+  UNDO_SUB_QUEUE_TOKEN_TTL_MS,
   constantTimeEqual,
   formatTicketCode,
   normalizeQueueCode,
   sanitizeText,
   signToken,
   validateCreateQueueInput,
+  validateCreateSubQueueInput,
   validateGuestJoinInput,
   validateQueueUpdateInput,
+  validateSwitchSubQueueInput,
+  validateUpdateSubQueueInput,
   verifyToken,
+  type DeleteSubQueueResponse,
   type GuestTicketStateResponse,
   type LocaleCode,
   type MainQueue,
   type PublicQueue,
+  type PublicQueueLookupResponse,
+  type PublicSubQueue,
   type PublicTicket,
   type QueueStateResponse,
   type QueueStatus,
   type StreamTokenPayload,
   type StreamTokenResponse,
+  type SubQueue,
+  type SubQueueAvailability,
   type Ticket,
   type TicketMutationResponse,
   type TicketStatus,
   type TicketTokenPayload,
+  type UndoSubQueueTokenPayload,
 } from '@qalart/shared';
 import type { VerifiedFirebaseUser } from './auth.js';
 import { scheduleDispatch, type QueueDeltaDispatcher } from './dispatch.js';
 import { errorResponse, isJsonContentType, jsonResponse } from './http.js';
-import type { PublicQueueRow, QueueRow, TicketRow, WorkerEnv } from './types.js';
+import type {
+  PublicQueueRow,
+  PublicSubQueueRow,
+  QueueRow,
+  SubQueueRow,
+  TicketRow,
+  WorkerEnv,
+} from './types.js';
 
 export interface QueueHandlerContext {
   ctx?: Pick<ExecutionContext, 'waitUntil'>;
@@ -68,7 +85,7 @@ function rowToQueue(row: QueueRow): MainQueue {
 }
 
 function rowToPublicQueue(row: PublicQueueRow): PublicQueue {
-  return {
+  const pub: PublicQueue = {
     id: row.id,
     name: row.name,
     code: row.code,
@@ -78,6 +95,156 @@ function rowToPublicQueue(row: PublicQueueRow): PublicQueue {
     nowServingSeq: row.now_serving_seq,
     createdAtMs: row.created_at,
   };
+  if (typeof row.sub_queue_picker_enabled === 'number') {
+    pub.subQueuePickerEnabled = row.sub_queue_picker_enabled === 1;
+  }
+  return pub;
+}
+
+function computeEffectiveAvailability(
+  availability: string,
+  capacity: number | null,
+  activeCount: number,
+): SubQueueAvailability {
+  if (availability === 'hidden') return 'hidden';
+  if (availability === 'occupied') return 'occupied';
+  if (availability === 'full') return 'full';
+  if (capacity !== null && activeCount >= capacity) return 'full';
+  return 'open';
+}
+
+function rowToSubQueue(row: SubQueueRow): SubQueue {
+  const activeCount = Number(row.active_count ?? 0);
+  const waitingCount = Number(row.waiting_count ?? 0);
+  const availability = row.availability as SubQueueAvailability;
+  return {
+    id: row.id,
+    queueId: row.queue_id,
+    operatorId: row.operator_id,
+    name: row.name,
+    code: row.code,
+    capacity: row.capacity,
+    manualRelease: row.manual_release === 1,
+    availability,
+    effectiveAvailability: computeEffectiveAvailability(availability, row.capacity, activeCount),
+    activeCount,
+    waitingCount,
+    deletedAtMs: row.deleted_at,
+    createdAtMs: row.created_at,
+    updatedAtMs: row.updated_at,
+  };
+}
+
+function rowToPublicSubQueue(row: PublicSubQueueRow): PublicSubQueue {
+  const activeCount = Number(row.active_count ?? 0);
+  const availability = row.availability as SubQueueAvailability;
+  return {
+    id: row.id,
+    queueId: row.queue_id,
+    name: row.name,
+    code: row.code,
+    capacity: row.capacity,
+    manualRelease: row.manual_release === 1,
+    availability,
+    effectiveAvailability: computeEffectiveAvailability(availability, row.capacity, activeCount),
+    activeCount,
+    createdAtMs: row.created_at,
+  };
+}
+
+async function hasSubQueuesTable(db: D1Database): Promise<boolean> {
+  const row = await db
+    .prepare(
+      "SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'sub_queues' LIMIT 1",
+    )
+    .first<{ ok: number }>();
+  return Boolean(row);
+}
+
+async function isCodeTaken(db: D1Database, code: string, includeSubQueues: boolean): Promise<boolean> {
+  const qHit = await db
+    .prepare('SELECT 1 AS hit FROM queues WHERE code = ? LIMIT 1')
+    .bind(code)
+    .first<{ hit: number }>();
+  if (qHit) return true;
+  if (!includeSubQueues) return false;
+  const sqHit = await db
+    .prepare('SELECT 1 AS hit FROM sub_queues WHERE code = ? LIMIT 1')
+    .bind(code)
+    .first<{ hit: number }>();
+  return Boolean(sqHit);
+}
+
+async function loadSubQueuesWithCounts(db: D1Database, queueId: string): Promise<SubQueue[]> {
+  const res = await db
+    .prepare(
+      `SELECT sq.*,
+         (SELECT COUNT(*) FROM tickets t WHERE t.sub_queue_id = sq.id AND t.status IN ('waiting', 'called', 'en_route')) AS active_count,
+         (SELECT COUNT(*) FROM tickets t WHERE t.sub_queue_id = sq.id AND t.status = 'waiting') AS waiting_count
+       FROM sub_queues sq
+       WHERE sq.queue_id = ? AND sq.deleted_at IS NULL
+       ORDER BY sq.created_at ASC, sq.id ASC`,
+    )
+    .bind(queueId)
+    .all<SubQueueRow>();
+  return (res.results ?? []).map(rowToSubQueue);
+}
+
+async function loadPublicSubQueuesWithCounts(
+  db: D1Database,
+  queueId: string,
+): Promise<PublicSubQueue[]> {
+  const res = await db
+    .prepare(
+      `SELECT sq.*,
+         (SELECT COUNT(*) FROM tickets t WHERE t.sub_queue_id = sq.id AND t.status IN ('waiting', 'called', 'en_route')) AS active_count
+       FROM v_public_sub_queues sq
+       WHERE sq.queue_id = ?
+       ORDER BY sq.created_at ASC, sq.id ASC`,
+    )
+    .bind(queueId)
+    .all<PublicSubQueueRow>();
+  return (res.results ?? []).map(rowToPublicSubQueue);
+}
+
+async function loadSubQueueWithCounts(
+  db: D1Database,
+  subQueueId: string,
+  queueId: string,
+  includeDeleted = false,
+): Promise<SubQueueRow | null> {
+  const deletedClause = includeDeleted ? '' : 'AND sq.deleted_at IS NULL';
+  return db
+    .prepare(
+      `SELECT sq.*,
+         (SELECT COUNT(*) FROM tickets t WHERE t.sub_queue_id = sq.id AND t.status IN ('waiting', 'called', 'en_route')) AS active_count,
+         (SELECT COUNT(*) FROM tickets t WHERE t.sub_queue_id = sq.id AND t.status = 'waiting') AS waiting_count
+       FROM sub_queues sq
+       WHERE sq.id = ? AND sq.queue_id = ? ${deletedClause}
+       LIMIT 1`,
+    )
+    .bind(subQueueId, queueId)
+    .first<SubQueueRow>();
+}
+
+async function mintUndoSubQueueToken(
+  env: WorkerEnv,
+  queueId: string,
+  subQueueId: string,
+  operatorId: string,
+  nowMs = Date.now(),
+): Promise<string> {
+  if (!env.HMAC_SECRET || env.HMAC_SECRET.length < 16) {
+    throw new Error('HMAC_SECRET is not configured.');
+  }
+  const payload: UndoSubQueueTokenPayload = {
+    scope: 'undo_sub_queue',
+    queueId,
+    subQueueId,
+    operatorId,
+    exp: nowMs + UNDO_SUB_QUEUE_TOKEN_TTL_MS,
+  };
+  return signToken(payload, env.HMAC_SECRET);
 }
 
 function rowToTicket(row: TicketRow): Ticket {
@@ -328,21 +495,34 @@ async function buildGuestStateResponse(
   ticketRow: TicketRow,
   reopened = false,
 ): Promise<GuestTicketStateResponse> {
-  const [publicQueue, aheadCount, ticketToken] = await Promise.all([
+  const [publicQueue, aheadCount, ticketToken, subQueuesSupported] = await Promise.all([
     loadPublicQueueById(db, ticketRow.queue_id),
     computeAheadCount(db, ticketRow.queue_id, ticketRow),
     mintTicketToken(env, ticketRow.id, ticketRow.queue_id, ticketRow.guest_device_id),
+    hasSubQueuesTable(db),
   ]);
   if (!publicQueue) {
     throw new Error('Queue not found for ticket.');
   }
-  return {
+  const pubQueue = rowToPublicQueue(publicQueue);
+  const resp: GuestTicketStateResponse = {
     ticket: rowToPublicTicket(ticketRow),
-    queue: rowToPublicQueue(publicQueue),
+    queue: pubQueue,
     aheadCount,
     ticketToken,
     reopened,
   };
+  if (subQueuesSupported) {
+    const allPublicSubs = await loadPublicSubQueuesWithCounts(db, ticketRow.queue_id);
+    resp.subQueuePickerEnabled = pubQueue.subQueuePickerEnabled ?? false;
+    resp.subQueue = ticketRow.sub_queue_id
+      ? (allPublicSubs.find((s) => s.id === ticketRow.sub_queue_id) ?? null)
+      : null;
+    resp.availableSubQueues = allPublicSubs.filter(
+      (s) => s.effectiveAvailability === 'open' && s.id !== ticketRow.sub_queue_id,
+    );
+  }
+  return resp;
 }
 
 // ---------------------------------------------------------------------------
@@ -365,9 +545,13 @@ export async function handleCreateQueue(
   const nowMs = Date.now();
   const id = `q_${crypto.randomUUID().replace(/-/g, '')}`;
   const inviteToken = generateInviteToken();
+  const checkSubQueues = await hasSubQueuesTable(env.DB);
 
-  for (let attempt = 0; attempt < 6; attempt += 1) {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
     const code = generateQueueCode();
+    if (await isCodeTaken(env.DB, code, checkSubQueues)) {
+      continue;
+    }
     try {
       await env.DB.prepare(
         `INSERT INTO queues (
@@ -459,6 +643,9 @@ export async function handleGetQueueState(
     waitingCount,
     servingCount,
   };
+  if (await hasSubQueuesTable(env.DB)) {
+    response.subQueues = await loadSubQueuesWithCounts(env.DB, queueId);
+  }
   return jsonResponse(response, 200, request, env);
 }
 
@@ -715,7 +902,8 @@ export async function handleCompleteTicket(
   }
 
   const nowMs = Date.now();
-  const batchResults = await env.DB.batch([
+  const subQueuesSupported = await hasSubQueuesTable(env.DB);
+  const statements: D1PreparedStatement[] = [
     env.DB.prepare(
       `UPDATE tickets
        SET status = 'completed', event_seq = event_seq + 1, completed_at = ?
@@ -728,7 +916,22 @@ export async function handleCompleteTicket(
        SET version = version + 1
        WHERE id = ? AND operator_id = ? AND changes() > 0`,
     ).bind(queueId, user.uid),
-  ]);
+  ];
+  if (subQueuesSupported) {
+    statements.push(
+      env.DB.prepare(
+        `UPDATE sub_queues
+         SET availability = 'occupied', updated_at = ?
+         WHERE id = (SELECT sub_queue_id FROM tickets WHERE id = ? AND queue_id = ?)
+           AND queue_id = ?
+           AND manual_release = 1
+           AND deleted_at IS NULL
+           AND availability = 'open'
+           AND changes() > 0`,
+      ).bind(nowMs, ticketId, queueId, queueId),
+    );
+  }
+  const batchResults = await env.DB.batch(statements);
 
   if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
     return errorResponse(409, 'Ticket is no longer active.', request, env);
@@ -742,6 +945,10 @@ export async function handleCompleteTicket(
     ticket: rowToTicket(refreshed.ticket),
     queue: rowToQueue(refreshed.queue),
   };
+  if (subQueuesSupported && refreshed.ticket.sub_queue_id) {
+    const sqRow = await loadSubQueueWithCounts(env.DB, refreshed.ticket.sub_queue_id, queueId);
+    response.subQueue = sqRow ? rowToSubQueue(sqRow) : null;
+  }
   if (hooks) {
     scheduleDispatch(hooks.ctx, hooks.dispatch, {
       type: 'ticket_completed',
@@ -886,17 +1093,50 @@ export async function handlePublicQueueLookup(
     return errorResponse(400, 'code must be 6 alphanumeric characters.', request, env);
   }
 
-  const row = await env.DB.prepare(
+  const subQueuesSupported = await hasSubQueuesTable(env.DB);
+  let queueRow = await env.DB.prepare(
     'SELECT * FROM v_public_queues WHERE code = ? LIMIT 1',
   )
     .bind(code)
     .first<PublicQueueRow>();
 
-  if (!row) {
+  let matchedSubRow: PublicSubQueueRow | null = null;
+  if (!queueRow && subQueuesSupported) {
+    matchedSubRow = await env.DB.prepare(
+      'SELECT * FROM v_public_sub_queues WHERE code = ? LIMIT 1',
+    )
+      .bind(code)
+      .first<PublicSubQueueRow>();
+    if (matchedSubRow) {
+      queueRow = await env.DB.prepare(
+        'SELECT * FROM v_public_queues WHERE id = ? LIMIT 1',
+      )
+        .bind(matchedSubRow.queue_id)
+        .first<PublicQueueRow>();
+    }
+  }
+
+  if (!queueRow) {
     return errorResponse(404, 'Queue not found.', request, env);
   }
 
-  return jsonResponse({ queue: rowToPublicQueue(row) }, 200, request, env);
+  const pubQueue = rowToPublicQueue(queueRow);
+  if (!subQueuesSupported) {
+    return jsonResponse({ queue: pubQueue }, 200, request, env);
+  }
+
+  const allPublicSubs = await loadPublicSubQueuesWithCounts(env.DB, queueRow.id);
+  const matchedSubQueue = matchedSubRow
+    ? (allPublicSubs.find((s) => s.id === matchedSubRow!.id) ?? rowToPublicSubQueue(matchedSubRow))
+    : null;
+  const availableSubQueues = allPublicSubs.filter((s) => s.effectiveAvailability === 'open');
+  const payload: PublicQueueLookupResponse = {
+    queue: pubQueue,
+    matchedSubQueue,
+    subQueuePickerEnabled: pubQueue.subQueuePickerEnabled ?? false,
+    availableSubQueues,
+  };
+  return jsonResponse(payload, 200, request, env);
 }
 
 export async function handleGuestJoinQueue(
@@ -915,13 +1155,40 @@ export async function handleGuestJoinQueue(
   if (!validated.ok) {
     return errorResponse(400, validated.error, request, env);
   }
-  const { code, guestDeviceId, guestName, inviteToken, locale } = validated.value;
+  const { code, guestDeviceId, guestName, inviteToken, locale, subQueueId } = validated.value;
+  const subQueuesSupported = await hasSubQueuesTable(env.DB);
 
-  const queue = await env.DB.prepare('SELECT * FROM queues WHERE code = ? LIMIT 1')
+  let queue = await env.DB.prepare('SELECT * FROM queues WHERE code = ? LIMIT 1')
     .bind(code)
     .first<QueueRow>();
+
+  let resolvedSubQueue: SubQueueRow | null = null;
+  if (!queue && subQueuesSupported) {
+    resolvedSubQueue = await env.DB.prepare(
+      'SELECT * FROM sub_queues WHERE code = ? AND deleted_at IS NULL LIMIT 1',
+    )
+      .bind(code)
+      .first<SubQueueRow>();
+    if (resolvedSubQueue) {
+      queue = await env.DB.prepare('SELECT * FROM queues WHERE id = ? LIMIT 1')
+        .bind(resolvedSubQueue.queue_id)
+        .first<QueueRow>();
+    }
+  }
   if (!queue) {
     return errorResponse(404, 'Queue not found.', request, env);
+  }
+
+  if (subQueueId && !resolvedSubQueue) {
+    if (!subQueuesSupported) {
+      return errorResponse(404, 'Sub-Queue not found.', request, env);
+    }
+    resolvedSubQueue = await loadSubQueueWithCounts(env.DB, subQueueId, queue.id);
+    if (!resolvedSubQueue) {
+      return errorResponse(404, 'Sub-Queue not found.', request, env);
+    }
+  } else if (subQueueId && resolvedSubQueue && resolvedSubQueue.id !== subQueueId) {
+    return errorResponse(400, 'subQueueId does not match the provided Sub-Queue code.', request, env);
   }
 
   // Check ordering (F5): closed -> banned -> existingActive reopen -> paused -> inviteToken -> atomic insert.
@@ -961,78 +1228,135 @@ export async function handleGuestJoinQueue(
     }
   }
 
+  if (resolvedSubQueue) {
+    if (resolvedSubQueue.availability === 'occupied') {
+      return errorResponse(409, 'This sub-queue is currently occupied.', request, env);
+    }
+    if (resolvedSubQueue.availability === 'hidden') {
+      return errorResponse(409, 'This sub-queue is not accepting new tickets.', request, env);
+    }
+    if (resolvedSubQueue.availability === 'full') {
+      return errorResponse(409, 'This sub-queue has reached capacity.', request, env);
+    }
+  }
+
   const nowMs = Date.now();
   const ticketId = `tk_${crypto.randomUUID().replace(/-/g, '')}`;
   const safeName = guestName ?? '';
   const safeLocale: LocaleCode = locale ?? 'en';
+  const targetSubQueueId = resolvedSubQueue?.id ?? null;
 
   try {
-    // Atomically bump next_ticket_seq + version AND insert ticket guarded by open status, ban table, and capacity ceiling.
-    const batchResults = await env.DB.batch([
-      env.DB.prepare(
-        `UPDATE queues
-         SET next_ticket_seq = next_ticket_seq + 1,
-             version = version + 1
-         WHERE id = ?
-           AND status = 'open'
-           AND NOT EXISTS (
-             SELECT 1 FROM queue_bans b
-             WHERE b.queue_id = queues.id AND b.guest_device_id = ?
-           )
-           AND (
-             SELECT COUNT(*) FROM tickets
-             WHERE queue_id = queues.id AND status IN ('waiting', 'called', 'en_route')
-           ) < COALESCE(capacity, ?)`,
-      ).bind(queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE),
-      env.DB.prepare(
-        `INSERT INTO tickets (
-           id, queue_id, sub_queue_id, ticket_seq, event_seq, code, status,
-           guest_device_id, guest_name, locale, fcm_token, alarm_mode,
-           called_by_identity, order_json, pending_change_json, order_total,
-           created_at, called_at, en_route_at, completed_at, cancelled_at, sort_order
+    const subGuard = targetSubQueueId
+      ? ` AND EXISTS (
+             SELECT 1 FROM sub_queues sq
+             WHERE sq.id = ? AND sq.queue_id = queues.id AND sq.deleted_at IS NULL
+               AND sq.availability = 'open'
+               AND (
+                 SELECT COUNT(*) FROM tickets t2
+                 WHERE t2.sub_queue_id = sq.id AND t2.status IN ('waiting', 'called', 'en_route')
+               ) < COALESCE(sq.capacity, ?)
+           )`
+      : '';
+    const subGuardForInsert = targetSubQueueId
+      ? ` AND EXISTS (
+             SELECT 1 FROM sub_queues sq
+             WHERE sq.id = ? AND sq.queue_id = q.id AND sq.deleted_at IS NULL
+               AND sq.availability = 'open'
+               AND (
+                 SELECT COUNT(*) FROM tickets t2
+                 WHERE t2.sub_queue_id = sq.id AND t2.status IN ('waiting', 'called', 'en_route')
+               ) < COALESCE(sq.capacity, ?)
+           )`
+      : '';
+
+    const updateStmt = targetSubQueueId
+      ? env.DB.prepare(
+          `UPDATE queues
+           SET next_ticket_seq = next_ticket_seq + 1, version = version + 1
+           WHERE id = ? AND status = 'open'
+             AND NOT EXISTS (
+               SELECT 1 FROM queue_bans b
+               WHERE b.queue_id = queues.id AND b.guest_device_id = ?
+             )
+             AND (
+               SELECT COUNT(*) FROM tickets
+               WHERE queue_id = queues.id AND status IN ('waiting', 'called', 'en_route')
+             ) < COALESCE(capacity, ?)${subGuard}`,
+        ).bind(
+          queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE,
+          targetSubQueueId, MAX_ACTIVE_TICKETS_PER_QUEUE,
+        )
+      : env.DB.prepare(
+          `UPDATE queues
+           SET next_ticket_seq = next_ticket_seq + 1, version = version + 1
+           WHERE id = ? AND status = 'open'
+             AND NOT EXISTS (
+               SELECT 1 FROM queue_bans b
+               WHERE b.queue_id = queues.id AND b.guest_device_id = ?
+             )
+             AND (
+               SELECT COUNT(*) FROM tickets
+               WHERE queue_id = queues.id AND status IN ('waiting', 'called', 'en_route')
+             ) < COALESCE(capacity, ?)`,
+        ).bind(queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE);
+
+    const insertSql = `INSERT INTO tickets (
+         id, queue_id, sub_queue_id, ticket_seq, event_seq, code, status,
+         guest_device_id, guest_name, locale, fcm_token, alarm_mode,
+         called_by_identity, order_json, pending_change_json, order_total,
+         created_at, called_at, en_route_at, completed_at, cancelled_at, sort_order
+       )
+       SELECT
+         ?, q.id, ?, q.next_ticket_seq, 1,
+         '#' || CASE
+           WHEN q.next_ticket_seq < 10 THEN '00' || q.next_ticket_seq
+           WHEN q.next_ticket_seq < 100 THEN '0' || q.next_ticket_seq
+           ELSE CAST(q.next_ticket_seq AS TEXT)
+         END,
+         'waiting', ?, ?, ?, NULL, 0, NULL, NULL, NULL, 0,
+         ?, NULL, NULL, NULL, NULL,
+         COALESCE((SELECT MAX(sort_order) FROM tickets WHERE queue_id = q.id), 0) + 1
+       FROM queues q
+       WHERE q.id = ? AND q.status = 'open'
+         AND NOT EXISTS (
+           SELECT 1 FROM queue_bans b
+           WHERE b.queue_id = q.id AND b.guest_device_id = ?
          )
-         SELECT
-           ?, q.id, NULL, q.next_ticket_seq, 1,
-           '#' || CASE
-             WHEN q.next_ticket_seq < 10 THEN '00' || q.next_ticket_seq
-             WHEN q.next_ticket_seq < 100 THEN '0' || q.next_ticket_seq
-             ELSE CAST(q.next_ticket_seq AS TEXT)
-           END,
-           'waiting', ?, ?, ?, NULL, 0, NULL, NULL, NULL, 0,
-           ?, NULL, NULL, NULL, NULL,
-           COALESCE((SELECT MAX(sort_order) FROM tickets WHERE queue_id = q.id), 0) + 1
-         FROM queues q
-         WHERE q.id = ?
-           AND q.status = 'open'
-           AND NOT EXISTS (
-             SELECT 1 FROM queue_bans b
-             WHERE b.queue_id = q.id AND b.guest_device_id = ?
-           )
-           AND (
-             SELECT COUNT(*) FROM tickets
-             WHERE queue_id = q.id AND status IN ('waiting', 'called', 'en_route')
-           ) < COALESCE(q.capacity, ?)`,
-      ).bind(
-        ticketId,
-        guestDeviceId,
-        safeName,
-        safeLocale,
-        nowMs,
-        queue.id,
-        guestDeviceId,
-        MAX_ACTIVE_TICKETS_PER_QUEUE,
-      ),
-    ]);
+         AND (
+           SELECT COUNT(*) FROM tickets
+           WHERE queue_id = q.id AND status IN ('waiting', 'called', 'en_route')
+         ) < COALESCE(q.capacity, ?)${subGuardForInsert}`;
+
+    const insertStmt = targetSubQueueId
+      ? env.DB.prepare(insertSql).bind(
+          ticketId, targetSubQueueId, guestDeviceId, safeName, safeLocale, nowMs,
+          queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE,
+          targetSubQueueId, MAX_ACTIVE_TICKETS_PER_QUEUE,
+        )
+      : env.DB.prepare(insertSql).bind(
+          ticketId, targetSubQueueId, guestDeviceId, safeName, safeLocale, nowMs,
+          queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE,
+        );
+
+    const batchResults = await env.DB.batch([updateStmt, insertStmt]);
 
     const insertedChanges = batchResults[1]?.meta?.changes ?? 0;
     if (insertedChanges === 0) {
-      // Check ban first, then queue status, then capacity.
       if (await isDeviceBanned(env.DB, queue.id, guestDeviceId)) {
         return errorResponse(403, 'This device is banned from this queue.', request, env);
       }
       const current = await loadPublicQueueById(env.DB, queue.id);
       if (!current || current.status !== 'open') {
         return errorResponse(409, 'This queue is not accepting new tickets.', request, env);
+      }
+      if (targetSubQueueId) {
+        const sqNow = await loadSubQueueWithCounts(env.DB, targetSubQueueId, queue.id);
+        if (!sqNow) return errorResponse(404, 'Sub-Queue not found.', request, env);
+        const eff = computeEffectiveAvailability(sqNow.availability, sqNow.capacity, Number(sqNow.active_count ?? 0));
+        if (eff === 'occupied') return errorResponse(409, 'This sub-queue is currently occupied.', request, env);
+        if (eff === 'hidden') return errorResponse(409, 'This sub-queue is not accepting new tickets.', request, env);
+        if (eff === 'full') return errorResponse(409, 'This sub-queue has reached capacity.', request, env);
       }
       return errorResponse(409, 'This queue has reached capacity.', request, env);
     }
@@ -1160,6 +1484,362 @@ export async function handleGuestCancelTicket(
   if (hooks) {
     scheduleDispatch(hooks.ctx, hooks.dispatch, {
       type: 'ticket_cancelled',
+      queueId: updated.queue_id,
+      ticketId: updated.id,
+      version: response.queue.version,
+      eventSeq: updated.event_seq,
+    });
+  }
+  return jsonResponse(response, 200, request, env);
+}
+
+
+// ---------------------------------------------------------------------------
+// Operator Sub-Queue CRUD (atomic batch() with queues.version bump)
+// ---------------------------------------------------------------------------
+
+export async function handleCreateSubQueue(
+  request: Request,
+  env: WorkerEnv,
+  user: VerifiedFirebaseUser,
+  queueId: string,
+  hooks?: QueueHandlerContext,
+): Promise<Response> {
+  const queue = await loadOwnedQueue(env.DB, queueId, user.uid);
+  if (!queue) return errorResponse(404, 'Queue not found.', request, env);
+  if (queue.status === 'closed') {
+    return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
+  }
+
+  const body = await readJsonBody(request, env);
+  if (!body.ok) return body.response;
+  const validated = validateCreateSubQueueInput(body.value);
+  if (!validated.ok) return errorResponse(400, validated.error, request, env);
+
+  const nowMs = Date.now();
+  const id = `sq_${crypto.randomUUID().replace(/-/g, '')}`;
+  const capacity = validated.value.capacity ?? null;
+  const manualRelease = validated.value.manualRelease ? 1 : 0;
+  const availability = validated.value.availability ?? 'open';
+
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const code = generateQueueCode();
+    if (await isCodeTaken(env.DB, code, true)) continue;
+    try {
+      const results = await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO sub_queues (
+             id, queue_id, operator_id, name, code, capacity,
+             manual_release, availability, deleted_at, created_at, updated_at
+           )
+           SELECT ?, q.id, q.operator_id, ?, ?, ?, ?, ?, NULL, ?, ?
+           FROM queues q
+           WHERE q.id = ? AND q.operator_id = ? AND q.status != 'closed'`,
+        ).bind(id, validated.value.name, code, capacity, manualRelease, availability, nowMs, nowMs, queueId, user.uid),
+        env.DB.prepare(
+          `UPDATE queues SET version = version + 1 WHERE id = ? AND operator_id = ? AND changes() > 0`,
+        ).bind(queueId, user.uid),
+      ]);
+      if ((results[0]?.meta?.changes ?? 0) === 0) {
+        return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
+      }
+      const created = await loadSubQueueWithCounts(env.DB, id, queueId);
+      if (!created) return errorResponse(500, 'Failed to load created sub-queue.', request, env);
+      if (hooks) {
+        const updatedQueue = await loadOwnedQueue(env.DB, queueId, user.uid);
+        scheduleDispatch(hooks.ctx, hooks.dispatch, {
+          type: 'queue_updated',
+          queueId,
+          version: updatedQueue?.version ?? queue.version + 1,
+        });
+      }
+      return jsonResponse(rowToSubQueue(created), 201, request, env);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('UNIQUE') && msg.includes('code')) continue;
+      return errorResponse(500, 'Failed to create sub-queue.', request, env);
+    }
+  }
+  return errorResponse(500, 'Could not allocate unique sub-queue code.', request, env);
+}
+
+export async function handleUpdateSubQueue(
+  request: Request,
+  env: WorkerEnv,
+  user: VerifiedFirebaseUser,
+  queueId: string,
+  subQueueId: string,
+  hooks?: QueueHandlerContext,
+): Promise<Response> {
+  const queue = await loadOwnedQueue(env.DB, queueId, user.uid);
+  if (!queue) return errorResponse(404, 'Queue not found.', request, env);
+  if (queue.status === 'closed') {
+    return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
+  }
+  const existing = await loadSubQueueWithCounts(env.DB, subQueueId, queueId);
+  if (!existing) return errorResponse(404, 'Sub-Queue not found.', request, env);
+
+  const body = await readJsonBody(request, env);
+  if (!body.ok) return body.response;
+  const validated = validateUpdateSubQueueInput(body.value);
+  if (!validated.ok) return errorResponse(400, validated.error, request, env);
+
+  const patch = validated.value;
+  const sets: string[] = ['updated_at = ?'];
+  const params: Array<string | number | null> = [Date.now()];
+  if (patch.name !== undefined) { sets.push('name = ?'); params.push(patch.name); }
+  if (patch.capacity !== undefined) { sets.push('capacity = ?'); params.push(patch.capacity); }
+  if (patch.manualRelease !== undefined) { sets.push('manual_release = ?'); params.push(patch.manualRelease ? 1 : 0); }
+  if (patch.availability !== undefined) { sets.push('availability = ?'); params.push(patch.availability); }
+  params.push(subQueueId, queueId, user.uid);
+
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE sub_queues SET ${sets.join(', ')}
+       WHERE id = ? AND queue_id = ? AND operator_id = ? AND deleted_at IS NULL
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = sub_queues.queue_id AND q.status != 'closed')`,
+    ).bind(...params),
+    env.DB.prepare(
+      `UPDATE queues SET version = version + 1 WHERE id = ? AND operator_id = ? AND changes() > 0`,
+    ).bind(queueId, user.uid),
+  ]);
+  if ((results[0]?.meta?.changes ?? 0) === 0) {
+    return errorResponse(409, 'Sub-Queue cannot be modified.', request, env);
+  }
+  const updated = await loadSubQueueWithCounts(env.DB, subQueueId, queueId);
+  if (!updated) return errorResponse(500, 'Failed to read updated sub-queue.', request, env);
+  if (hooks) {
+    const updatedQueue = await loadOwnedQueue(env.DB, queueId, user.uid);
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'queue_updated',
+      queueId,
+      version: updatedQueue?.version ?? queue.version + 1,
+    });
+  }
+  return jsonResponse(rowToSubQueue(updated), 200, request, env);
+}
+
+export async function handleDeleteSubQueue(
+  request: Request,
+  env: WorkerEnv,
+  user: VerifiedFirebaseUser,
+  queueId: string,
+  subQueueId: string,
+  hooks?: QueueHandlerContext,
+): Promise<Response> {
+  if (!env.HMAC_SECRET || env.HMAC_SECRET.length < 16) {
+    return errorResponse(500, 'Server token signing is not configured.', request, env);
+  }
+  const queue = await loadOwnedQueue(env.DB, queueId, user.uid);
+  if (!queue) return errorResponse(404, 'Queue not found.', request, env);
+  if (queue.status === 'closed') {
+    return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
+  }
+  const existing = await loadSubQueueWithCounts(env.DB, subQueueId, queueId);
+  if (!existing) return errorResponse(404, 'Sub-Queue not found.', request, env);
+
+  const nowMs = Date.now();
+  const undoToken = await mintUndoSubQueueToken(env, queueId, subQueueId, user.uid, nowMs);
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE sub_queues SET deleted_at = ?, updated_at = ?
+       WHERE id = ? AND queue_id = ? AND operator_id = ? AND deleted_at IS NULL
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = sub_queues.queue_id AND q.status != 'closed')`,
+    ).bind(nowMs, nowMs, subQueueId, queueId, user.uid),
+    env.DB.prepare(
+      `UPDATE queues SET version = version + 1 WHERE id = ? AND operator_id = ? AND changes() > 0`,
+    ).bind(queueId, user.uid),
+  ]);
+  if ((results[0]?.meta?.changes ?? 0) === 0) {
+    return errorResponse(409, 'Sub-Queue could not be deleted.', request, env);
+  }
+  const updatedQueue = await loadOwnedQueue(env.DB, queueId, user.uid);
+  const payload: DeleteSubQueueResponse = {
+    subQueueId,
+    undoToken,
+    deletedAtMs: nowMs,
+    queueVersion: updatedQueue?.version ?? queue.version + 1,
+  };
+  if (hooks) {
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'queue_updated',
+      queueId,
+      version: payload.queueVersion,
+    });
+  }
+  return jsonResponse(payload, 200, request, env);
+}
+
+export async function handleRestoreSubQueue(
+  request: Request,
+  env: WorkerEnv,
+  user: VerifiedFirebaseUser,
+  queueId: string,
+  subQueueId: string,
+  hooks?: QueueHandlerContext,
+): Promise<Response> {
+  if (!env.HMAC_SECRET || env.HMAC_SECRET.length < 16) {
+    return errorResponse(500, 'Server token signing is not configured.', request, env);
+  }
+  const queue = await loadOwnedQueue(env.DB, queueId, user.uid);
+  if (!queue) return errorResponse(404, 'Queue not found.', request, env);
+  if (queue.status === 'closed') {
+    return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
+  }
+
+  const body = await readOptionalJsonObject(request);
+  const rawUndoToken = typeof body.undoToken === 'string' ? body.undoToken.trim() : '';
+  if (!rawUndoToken) {
+    return errorResponse(403, 'Missing undo token.', request, env);
+  }
+
+  const verified = await verifyToken<UndoSubQueueTokenPayload>(rawUndoToken, {
+    primary: env.HMAC_SECRET,
+    previous: env.HMAC_SECRET_PREV,
+  });
+  if (!verified.ok) {
+    const status = verified.reason === 'not_configured' ? 500 : 403;
+    return errorResponse(status, `Invalid undo token: ${verified.reason}.`, request, env);
+  }
+  if (
+    verified.payload.scope !== 'undo_sub_queue' ||
+    verified.payload.queueId !== queueId ||
+    verified.payload.subQueueId !== subQueueId ||
+    verified.payload.operatorId !== user.uid
+  ) {
+    return errorResponse(403, 'Undo token does not match this sub-queue.', request, env);
+  }
+
+  const existing = await loadSubQueueWithCounts(env.DB, subQueueId, queueId, true);
+  if (!existing) return errorResponse(404, 'Sub-Queue not found.', request, env);
+
+  const nowMs = Date.now();
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE sub_queues SET deleted_at = NULL, updated_at = ?
+       WHERE id = ? AND queue_id = ? AND operator_id = ? AND deleted_at IS NOT NULL
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = sub_queues.queue_id AND q.status != 'closed')`,
+    ).bind(nowMs, subQueueId, queueId, user.uid),
+    env.DB.prepare(
+      `UPDATE queues SET version = version + 1 WHERE id = ? AND operator_id = ? AND changes() > 0`,
+    ).bind(queueId, user.uid),
+  ]);
+  if ((results[0]?.meta?.changes ?? 0) === 0) {
+    return errorResponse(409, 'Sub-Queue is not deleted or cannot be restored.', request, env);
+  }
+  const restored = await loadSubQueueWithCounts(env.DB, subQueueId, queueId);
+  if (!restored) return errorResponse(500, 'Failed to read restored sub-queue.', request, env);
+  if (hooks) {
+    const updatedQueue = await loadOwnedQueue(env.DB, queueId, user.uid);
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'queue_updated',
+      queueId,
+      version: updatedQueue?.version ?? queue.version + 1,
+    });
+  }
+  return jsonResponse(rowToSubQueue(restored), 200, request, env);
+}
+
+export async function handleGuestSwitchSubQueue(
+  request: Request,
+  env: WorkerEnv,
+  ticketId: string,
+  hooks?: QueueHandlerContext,
+): Promise<Response> {
+  const verified = await verifyGuestTicketToken(request, env, ticketId);
+  if (!verified.ok) return verified.response;
+
+  if (await isDeviceBanned(env.DB, verified.payload.queueId, verified.payload.guestDeviceId)) {
+    return errorResponse(403, 'This device is banned from this queue.', request, env);
+  }
+
+  const body = await readJsonBody(request, env);
+  if (!body.ok) return body.response;
+  const validated = validateSwitchSubQueueInput(body.value);
+  if (!validated.ok) return errorResponse(400, validated.error, request, env);
+
+  const ticket = await env.DB.prepare(
+    'SELECT * FROM tickets WHERE id = ? AND queue_id = ? AND guest_device_id = ? LIMIT 1',
+  )
+    .bind(ticketId, verified.payload.queueId, verified.payload.guestDeviceId)
+    .first<TicketRow>();
+  if (!ticket) return errorResponse(404, 'Ticket not found.', request, env);
+  if (ticket.status !== 'waiting') {
+    return errorResponse(409, 'Cannot switch Sub-Queue after ticket has been called or closed.', request, env);
+  }
+  if (!(await hasSubQueuesTable(env.DB))) {
+    return errorResponse(404, 'Sub-Queues are not enabled.', request, env);
+  }
+
+  const lookupBy = validated.value.targetSubQueueId
+    ? { sql: 'sq.id = ?', val: validated.value.targetSubQueueId }
+    : { sql: 'sq.code = ?', val: validated.value.targetSubQueueCode! };
+
+  const target = await env.DB.prepare(
+    `SELECT sq.*,
+       (SELECT COUNT(*) FROM tickets t WHERE t.sub_queue_id = sq.id AND t.status IN ('waiting', 'called', 'en_route')) AS active_count
+     FROM sub_queues sq WHERE ${lookupBy.sql} AND sq.deleted_at IS NULL LIMIT 1`,
+  )
+    .bind(lookupBy.val)
+    .first<SubQueueRow>();
+
+  if (!target) return errorResponse(404, 'Target Sub-Queue not found.', request, env);
+  if (target.queue_id !== ticket.queue_id) {
+    return errorResponse(409, 'Target Sub-Queue belongs to a different Main Queue.', request, env);
+  }
+  if (ticket.sub_queue_id === target.id) {
+    return jsonResponse(await buildGuestStateResponse(env.DB, env, ticket, false), 200, request, env);
+  }
+
+  const eff = computeEffectiveAvailability(target.availability, target.capacity, Number(target.active_count ?? 0));
+  if (eff === 'occupied') return errorResponse(409, 'This sub-queue is currently occupied.', request, env);
+  if (eff === 'hidden') return errorResponse(409, 'This sub-queue is not accepting new tickets.', request, env);
+  if (eff === 'full') return errorResponse(409, 'This sub-queue has reached capacity.', request, env);
+
+  const batchResults = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE tickets
+       SET sub_queue_id = ?, event_seq = event_seq + 1,
+           sort_order = COALESCE((SELECT MAX(sort_order) FROM tickets WHERE queue_id = ?), 0) + 1
+       WHERE id = ? AND queue_id = ? AND guest_device_id = ? AND status = 'waiting'
+         AND NOT EXISTS (
+           SELECT 1 FROM queue_bans b
+           WHERE b.queue_id = tickets.queue_id AND b.guest_device_id = tickets.guest_device_id
+         )
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed')
+         AND EXISTS (
+           SELECT 1 FROM sub_queues sq
+           WHERE sq.id = ? AND sq.queue_id = tickets.queue_id AND sq.deleted_at IS NULL
+             AND sq.availability = 'open'
+             AND (
+               SELECT COUNT(*) FROM tickets t2
+               WHERE t2.sub_queue_id = sq.id AND t2.status IN ('waiting', 'called', 'en_route')
+             ) < COALESCE(sq.capacity, ?)
+         )`,
+    ).bind(
+      target.id, ticket.queue_id, ticket.id, ticket.queue_id,
+      verified.payload.guestDeviceId, target.id, MAX_ACTIVE_TICKETS_PER_QUEUE,
+    ),
+    env.DB.prepare(
+      `UPDATE queues SET version = version + 1 WHERE id = ? AND changes() > 0`,
+    ).bind(ticket.queue_id),
+  ]);
+
+  if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
+    if (await isDeviceBanned(env.DB, ticket.queue_id, verified.payload.guestDeviceId)) {
+      return errorResponse(403, 'This device is banned from this queue.', request, env);
+    }
+    return errorResponse(409, 'Could not switch Sub-Queue right now.', request, env);
+  }
+
+  const updated = await env.DB.prepare('SELECT * FROM tickets WHERE id = ? LIMIT 1')
+    .bind(ticket.id)
+    .first<TicketRow>();
+  if (!updated) return errorResponse(500, 'Failed to load switched ticket.', request, env);
+  const response = await buildGuestStateResponse(env.DB, env, updated, false);
+  if (hooks) {
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'ticket_moved_to_back',
       queueId: updated.queue_id,
       ticketId: updated.id,
       version: response.queue.version,

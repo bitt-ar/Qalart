@@ -38,6 +38,7 @@ export const TICKET_STATUSES = [
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
 export const TICKET_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+export const UNDO_SUB_QUEUE_TOKEN_TTL_MS = 5 * 60 * 1000;
 export const STREAM_TOKEN_TTL_MS = 15 * 60 * 1000;
 export const DISPATCH_CLOCK_SKEW_MS = 60 * 1000;
 export const QUEUE_CODE_LENGTH = 6;
@@ -144,6 +145,7 @@ export interface PublicQueue {
   version: number;
   nowServingSeq: number;
   createdAtMs: number;
+  subQueuePickerEnabled?: boolean;
 }
 
 export interface CreateQueueInput {
@@ -160,19 +162,83 @@ export interface UpdateQueueInput {
 export interface QueueStateResponse {
   queue: MainQueue;
   tickets: Ticket[];
+  subQueues?: SubQueue[];
   waitingCount: number;
   servingCount: number;
 }
 
+/** Private Operator-owned Sub-Queue stored in D1 `sub_queues`. */
 export interface SubQueue {
   id: string;
-  mainQueueId: string;
+  queueId: string;
+  operatorId: string;
   name: string;
-  joinCode: string;
+  code: string;
   capacity: number | null;
   manualRelease: boolean;
   availability: SubQueueAvailability;
+  effectiveAvailability: SubQueueAvailability;
+  activeCount: number;
+  waitingCount: number;
+  deletedAtMs: number | null;
   createdAtMs: number;
+  updatedAtMs: number;
+}
+
+/** Public-safe projection exposed via D1 `v_public_sub_queues` (no operatorId or deletedAtMs). */
+export interface PublicSubQueue {
+  id: string;
+  queueId: string;
+  name: string;
+  code: string;
+  capacity: number | null;
+  manualRelease: boolean;
+  availability: SubQueueAvailability;
+  effectiveAvailability: SubQueueAvailability;
+  activeCount: number;
+  createdAtMs: number;
+}
+
+export interface CreateSubQueueInput {
+  name: string;
+  capacity?: number | null;
+  manualRelease?: boolean;
+  availability?: SubQueueAvailability;
+}
+
+export interface UpdateSubQueueInput {
+  name?: string;
+  capacity?: number | null;
+  manualRelease?: boolean;
+  availability?: SubQueueAvailability;
+}
+
+export interface DeleteSubQueueResponse {
+  subQueueId: string;
+  undoToken: string;
+  deletedAtMs: number;
+  queueVersion: number;
+}
+
+export interface UndoSubQueueTokenPayload {
+  [key: string]: unknown;
+  scope: 'undo_sub_queue';
+  queueId: string;
+  subQueueId: string;
+  operatorId: string;
+  exp: number;
+}
+
+export interface PublicQueueLookupResponse {
+  queue: PublicQueue;
+  matchedSubQueue?: PublicSubQueue | null;
+  subQueuePickerEnabled: boolean;
+  availableSubQueues: PublicSubQueue[];
+}
+
+export interface SwitchSubQueueInput {
+  targetSubQueueId?: string;
+  targetSubQueueCode?: string;
 }
 
 /** Full Ticket record returned to authenticated Operators. */
@@ -224,11 +290,15 @@ export interface GuestJoinInput {
   guestName?: string;
   inviteToken?: string;
   locale?: LocaleCode;
+  subQueueId?: string;
 }
 
 export interface GuestTicketStateResponse {
   ticket: PublicTicket;
   queue: PublicQueue;
+  subQueue?: PublicSubQueue | null;
+  availableSubQueues?: PublicSubQueue[];
+  subQueuePickerEnabled?: boolean;
   aheadCount: number;
   ticketToken: string;
   reopened?: boolean;
@@ -237,6 +307,7 @@ export interface GuestTicketStateResponse {
 export interface TicketMutationResponse {
   ticket: Ticket;
   queue: MainQueue;
+  subQueue?: SubQueue | null;
 }
 
 export interface TicketTokenPayload {

@@ -7,10 +7,12 @@ import {
   type LocaleCode,
   type MainQueue,
   type QueueStateResponse,
+  type SubQueue,
   type Ticket,
 } from '@qalart/shared';
 import { useEffect, useRef, useState } from 'react';
 import { QIcon, QQrArt, QScene, QTicketArt } from './QalartArt';
+import { SubQueueListSection } from './SubQueueSheets';
 
 const LONG_PRESS_MS = 480;
 
@@ -391,6 +393,9 @@ export interface ActiveQueueLivePanelProps {
   onCompleteTicket: (ticket: Ticket) => void;
   onMoveBackTicket: (ticket: Ticket) => void;
   onRequestBanTicket: (ticket: Ticket) => void;
+  onAddSubQueue?: () => void;
+  onOpenSubQueueOptions?: (subQueue: SubQueue) => void;
+  onOpenSubQueueQr?: (subQueue: SubQueue) => void;
 }
 
 export function ActiveQueueLivePanel({
@@ -409,6 +414,9 @@ export function ActiveQueueLivePanel({
   onCompleteTicket,
   onMoveBackTicket,
   onRequestBanTicket,
+  onAddSubQueue,
+  onOpenSubQueueOptions,
+  onOpenSubQueueQr,
 }: ActiveQueueLivePanelProps) {
   if (!activeQueue) {
     return (
@@ -432,6 +440,8 @@ export function ActiveQueueLivePanel({
 
   const chipQueues = queues && queues.length > 0 ? queues : [activeQueue];
   const tickets = queueState?.tickets ?? [];
+  const subQueues = queueState?.subQueues ?? [];
+  const subQueueById = new Map(subQueues.map((sq) => [sq.id, sq]));
   const activeTickets = tickets.filter(
     (tk) => tk.status === 'waiting' || tk.status === 'called' || tk.status === 'en_route',
   );
@@ -627,6 +637,16 @@ export function ActiveQueueLivePanel({
         </div>
       )}
 
+      {onAddSubQueue && onOpenSubQueueOptions && onOpenSubQueueQr && (
+        <SubQueueListSection
+          locale={locale}
+          subQueues={subQueues}
+          onAdd={onAddSubQueue}
+          onOpenOptions={onOpenSubQueueOptions}
+          onOpenQr={onOpenSubQueueQr}
+        />
+      )}
+
       {/* Up Next Section (1:1 renderHome .q-line-list) */}
       <div className="section-head up-head">
         <h3 className="section-title">
@@ -667,7 +687,17 @@ export function ActiveQueueLivePanel({
                       <span className="row-title">
                         {tk.guestName || tk.code}
                       </span>
-                      <span className="q-order num">{tk.code}</span>
+                      <span
+                        className="q-order num"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}
+                      >
+                        <span>{tk.code}</span>
+                        {tk.subQueueId && subQueueById.get(tk.subQueueId) && (
+                          <span className="chip mint" style={{ padding: '2px 7px', fontSize: 10.5 }}>
+                            {subQueueById.get(tk.subQueueId)!.name}
+                          </span>
+                        )}
+                      </span>
                     </span>
                     <span className={`chip${tone ? ` ${tone}` : ''}`}>
                       {statusText}
