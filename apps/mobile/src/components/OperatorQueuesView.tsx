@@ -25,6 +25,7 @@ import {
   SettingsIcon,
   TvIcon,
 } from './Icons';
+import { SpecialtyArtwork, getSpecialtyMeta } from './SpecialtyArtwork';
 
 export interface QueueCardItemProps {
   queue: MainQueue;
@@ -192,6 +193,7 @@ export function QueuesDirectory({
 
 export interface ActiveQueueLivePanelProps {
   locale: LocaleCode;
+  specialty?: string | null;
   activeQueue: MainQueue | null;
   queueState: QueueStateResponse | null;
   busy: boolean;
@@ -207,6 +209,7 @@ export interface ActiveQueueLivePanelProps {
 
 export function ActiveQueueLivePanel({
   locale,
+  specialty,
   activeQueue,
   queueState,
   busy,
@@ -219,13 +222,25 @@ export function ActiveQueueLivePanel({
   onMoveBackTicket,
   onRequestBanTicket,
 }: ActiveQueueLivePanelProps) {
+  const specMeta = getSpecialtyMeta(specialty);
+
   if (!activeQueue) {
     return (
       <>
-        <section className="hero-card" aria-label={t(locale, 'operator.mainQueueTitle')}>
-          <div>
-            <div className="hero-label">{t(locale, 'operator.servingLabel')}</div>
-            <div className="hero-metric num">—</div>
+        <section
+          className={`hero-card ${specMeta.toneClass}`}
+          aria-label={t(locale, 'operator.mainQueueTitle')}
+          data-specialty={specMeta.id}
+          data-testid="operator-hero-card"
+        >
+          <div className="hero-lead">
+            <span className="hero-art-badge">
+              <SpecialtyArtwork specialty={specMeta.id} size={32} />
+            </span>
+            <div>
+              <div className="hero-label">{t(locale, 'operator.servingLabel')}</div>
+              <div className="hero-metric num">—</div>
+            </div>
           </div>
           <div className="hero-waiting num">
             <span>0</span>
@@ -297,10 +312,20 @@ export function ActiveQueueLivePanel({
         </div>
       )}
 
-      <section className="hero-card" aria-label={t(locale, 'operator.mainQueueTitle')}>
-        <div>
-          <div className="hero-label">{t(locale, 'operator.servingLabel')}</div>
-          <div className="hero-metric num">{nowServingText}</div>
+      <section
+        className={`hero-card ${specMeta.toneClass}`}
+        aria-label={t(locale, 'operator.mainQueueTitle')}
+        data-specialty={specMeta.id}
+        data-testid="operator-hero-card"
+      >
+        <div className="hero-lead">
+          <span className="hero-art-badge">
+            <SpecialtyArtwork specialty={specMeta.id} size={32} />
+          </span>
+          <div>
+            <div className="hero-label">{t(locale, 'operator.servingLabel')}</div>
+            <div className="hero-metric num">{nowServingText}</div>
+          </div>
         </div>
         <div className="hero-waiting num">
           <span>{waitingCount}</span>
@@ -335,9 +360,13 @@ export function ActiveQueueLivePanel({
                 key={tk.id}
                 className={`op-ticket-row${isCalled ? ' is-called' : ''}`}
                 data-testid={`ticket-row-${tk.code}`}
+                data-specialty={specMeta.id}
               >
                 <div className="op-ticket-top">
                   <div className="op-ticket-id">
+                    <span className={`op-ticket-spec ${specMeta.toneClass}`}>
+                      <SpecialtyArtwork specialty={specMeta.id} size={20} />
+                    </span>
                     <span className="op-ticket-num num">{tk.code}</span>
                     {tk.guestName && <span className="op-ticket-guest">{tk.guestName}</span>}
                   </div>

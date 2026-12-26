@@ -8,7 +8,18 @@ export type ThemeMode = (typeof THEME_MODES)[number];
 export const QUEUE_MODES = ['standard', 'product_menu'] as const;
 export type QueueMode = (typeof QUEUE_MODES)[number];
 
+export const CANONICAL_SPECIALTIES = [
+  'cafe_bakery',
+  'restaurant_dining',
+  'clinic_pharmacy',
+  'barber_salon',
+  'bank_service',
+  'retail_general',
+] as const;
+export type CanonicalSpecialty = (typeof CANONICAL_SPECIALTIES)[number];
+
 export const STORE_SPECIALTIES = [
+  ...CANONICAL_SPECIALTIES,
   'cafe',
   'bakery',
   'restaurant',
@@ -21,6 +32,35 @@ export const STORE_SPECIALTIES = [
   'general',
 ] as const;
 export type StoreSpecialty = (typeof STORE_SPECIALTIES)[number];
+
+/** Normalize canonical or legacy specialty IDs to one of the 6 bespoke visual specialties. */
+export function normalizeStoreSpecialty(value: string | null | undefined): CanonicalSpecialty {
+  switch (value) {
+    case 'cafe_bakery':
+    case 'cafe':
+    case 'bakery':
+      return 'cafe_bakery';
+    case 'restaurant_dining':
+    case 'restaurant':
+      return 'restaurant_dining';
+    case 'clinic_pharmacy':
+    case 'clinic':
+    case 'pharmacy':
+      return 'clinic_pharmacy';
+    case 'barber_salon':
+    case 'salon':
+    case 'barbershop':
+      return 'barber_salon';
+    case 'bank_service':
+    case 'service_desk':
+      return 'bank_service';
+    case 'retail_general':
+    case 'retail':
+    case 'general':
+    default:
+      return 'retail_general';
+  }
+}
 
 export const SUB_QUEUE_AVAILABILITIES = ['open', 'full', 'occupied', 'hidden'] as const;
 export type SubQueueAvailability = (typeof SUB_QUEUE_AVAILABILITIES)[number];
@@ -64,6 +104,9 @@ export interface Store {
   ownerUid: string;
   displayName: string;
   specialty: StoreSpecialty;
+  phone: string;
+  address: string;
+  openingHours: string;
   locale: LocaleCode;
   currency: CurrencyCode;
   queueMode: QueueMode;
@@ -77,13 +120,14 @@ export interface Store {
   updatedAtMs: number;
 }
 
-/** Public-safe projection exposed via D1 `v_public_stores` (no ownerUid or printer config). */
+/** Public-safe projection exposed via D1 `v_public_stores` (no ownerUid, phone, address, or printer config). */
 export interface PublicStore {
   id: string;
   displayName: string;
   specialty: StoreSpecialty;
   locale: LocaleCode;
   currency: CurrencyCode;
+  openingHours: string;
   queueMode: QueueMode;
   subQueuePickerEnabled: boolean;
   allowGuestOrders: boolean;
@@ -92,6 +136,9 @@ export interface PublicStore {
 export interface StoreUpdateInput {
   displayName?: string;
   specialty?: StoreSpecialty;
+  phone?: string;
+  address?: string;
+  openingHours?: string;
   locale?: LocaleCode;
   currency?: CurrencyCode;
   queueMode?: QueueMode;
@@ -142,6 +189,17 @@ export interface PublicQueue {
   version: number;
   nowServingSeq: number;
   createdAtMs: number;
+}
+
+export interface PublicQueueLookupResponse {
+  queue: PublicQueue;
+  store: PublicStore | null;
+}
+
+export interface ParsedJoinPayload {
+  code: string;
+  inviteToken?: string;
+  rawPayload: string;
 }
 
 export interface CreateQueueInput {
@@ -227,6 +285,7 @@ export interface GuestJoinInput {
 export interface GuestTicketStateResponse {
   ticket: PublicTicket;
   queue: PublicQueue;
+  store?: PublicStore | null;
   aheadCount: number;
   ticketToken: string;
   reopened?: boolean;

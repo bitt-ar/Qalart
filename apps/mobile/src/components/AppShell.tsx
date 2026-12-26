@@ -6,6 +6,7 @@ import {
   THEME_MODES,
   getLocaleDirection,
   t,
+  type GuestTicketStateResponse,
   type LocaleCode,
   type MainQueue,
   type QueueRepository,
@@ -16,6 +17,7 @@ import {
   type Ticket,
 } from '@qalart/shared';
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import type { QrScannerBridge } from '@/lib/qr-scanner';
 import { GuestQueueView } from './GuestQueueView';
 import {
   BellIcon,
@@ -42,6 +44,8 @@ import {
   QueuesDirectory,
 } from './OperatorQueuesView';
 import { QalartLogo } from './QalartLogo';
+import { SpecialtyArtwork, getSpecialtyMeta } from './SpecialtyArtwork';
+import { StoreIdentitySheet } from './StoreIdentitySheet';
 
 interface AppShellProps {
   role: 'operator' | 'guest';
@@ -51,6 +55,8 @@ interface AppShellProps {
   store: Store | null;
   storeStatus: 'idle' | 'syncing' | 'synced' | 'offline';
   queueRepository: QueueRepository;
+  qrScannerBridge?: QrScannerBridge;
+  guestTicketSeed?: GuestTicketStateResponse | null;
   onChangeLocale: (locale: LocaleCode) => void;
   onChangeTheme: (mode: ThemeMode) => void;
   onToggleNotifications: (enabled: boolean) => void;
@@ -78,6 +84,8 @@ export function AppShell({
   store,
   storeStatus,
   queueRepository,
+  qrScannerBridge,
+  guestTicketSeed,
   onChangeLocale,
   onChangeTheme,
   onToggleNotifications,
@@ -90,7 +98,6 @@ export function AppShell({
   const [sheet, setSheet] = useState<ActiveSheet>(null);
   const [queueSheet, setQueueSheet] = useState<QueueSheetState>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [draftName, setDraftName] = useState(store?.displayName ?? 'My Qalart Store');
 
   // Operator queue state (strictly event-driven, zero polling timers)
   const [queues, setQueues] = useState<MainQueue[]>([]);
@@ -282,9 +289,10 @@ export function AppShell({
   ];
 
   const openStoreEditor = () => {
-    setDraftName(store?.displayName ?? 'My Qalart Store');
     setSheet('store');
   };
+
+  const specMeta = getSpecialtyMeta(store?.specialty);
 
   const activeQueueWaitingCount =
     queueState?.waitingCount ?? activeQueue?.waitingCount ?? 0;
@@ -364,6 +372,7 @@ export function AppShell({
                 <>
                   <ActiveQueueLivePanel
                     locale={locale}
+                    specialty={store?.specialty}
                     activeQueue={activeQueue}
                     queueState={queueState}
                     busy={queueBusy}
@@ -449,9 +458,18 @@ export function AppShell({
 
             <aside className="split-pane-right q-card" aria-label={t(locale, 'settings.title')}>
               <div className="section-head">
-                <h2 className="section-title">{t(locale, 'settings.storeProfile')}</h2>
+                <h2 className="section-title">{t(locale, 'storeIdentity.title')}</h2>
               </div>
               <div className="q-card-group">
+                <button type="button" className="q-list-row" onClick={openStoreEditor}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                    <span className={`biz-art-sm ${specMeta.toneClass}`}>
+                      <SpecialtyArtwork specialty={specMeta.id} size={22} />
+                    </span>
+                    <span>{t(locale, 'storeIdentity.businessTypeTitle')}</span>
+                  </span>
+                  <strong>{t(locale, specMeta.nameKey)}</strong>
+                </button>
                 <button type="button" className="q-list-row" onClick={openStoreEditor}>
                   <span>{t(locale, 'operator.storeNameLabel')}</span>
                   <strong>{store?.displayName ?? t(locale, 'app.name')}</strong>
@@ -472,6 +490,8 @@ export function AppShell({
             locale={locale}
             notificationsEnabled={notificationsEnabled}
             queueRepository={queueRepository}
+            qrScannerBridge={qrScannerBridge}
+            initialTicketState={guestTicketSeed}
             onSwitchToOperator={() => onSwitchRole('signed_out')}
             onOpenSettings={() => setSheet('settings')}
           />
@@ -837,56 +857,14 @@ export function AppShell({
         </div>
       )}
 
-      {/* Store Profile Editor Sheet */}
+      {/* Store Identity Sheet */}
       {sheet === 'store' && (
-        <div
-          className="q-scrim"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t(locale, 'settings.storeProfile')}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSheet(null);
-          }}
-        >
-          <div className="q-sheet">
-            <div className="sheet-grip" />
-            <div className="sheet-head">
-              <h2 className="sheet-title">{t(locale, 'settings.storeProfile')}</h2>
-              <button
-                type="button"
-                className="q-icon-btn"
-                aria-label={t(locale, 'common.close')}
-                onClick={() => setSheet(null)}
-              >
-                <CloseIcon size={18} />
-              </button>
-            </div>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!draftName.trim()) return;
-                await onUpdateStore({ displayName: draftName.trim() });
-                setSheet(null);
-              }}
-            >
-              <div className="q-field">
-                <label className="q-label" htmlFor="storeNameInput">
-                  {t(locale, 'operator.storeNameLabel')}
-                </label>
-                <input
-                  id="storeNameInput"
-                  className="q-input"
-                  maxLength={80}
-                  value={draftName}
-                  onChange={(e) => setDraftName(e.target.value)}
-                />
-              </div>
-              <button type="submit" className="q-btn q-btn-forest q-btn-block">
-                {t(locale, 'operator.saveStore')}
-              </button>
-            </form>
-          </div>
-        </div>
+        <StoreIdentitySheet
+          locale={locale}
+          store={store}
+          onClose={() => setSheet(null)}
+          onSave={onUpdateStore}
+        />
       )}
     </div>
   );

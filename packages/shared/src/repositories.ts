@@ -9,6 +9,7 @@ import type {
   OperationalBurden,
   Order,
   PublicQueue,
+  PublicQueueLookupResponse,
   PublicStore,
   QueueStateResponse,
   StockPurchase,
@@ -68,6 +69,7 @@ export interface QueueRepository {
 
   // Guest zero-account actions
   lookupPublicQueue(code: string): Promise<PublicQueue | null>;
+  lookupPublicQueueDetails?(code: string): Promise<PublicQueueLookupResponse | null>;
   joinQueueAsGuest(input: GuestJoinInput): Promise<GuestTicketStateResponse>;
   getGuestTicketState(
     ticketId: string,

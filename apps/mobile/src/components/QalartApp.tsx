@@ -2,23 +2,32 @@
 
 import {
   getLocaleDirection,
+  parseJoinPayload,
   t,
+  type GuestTicketStateResponse,
   type LocaleCode,
+  type ParsedJoinPayload,
+  type PublicQueue,
+  type PublicStore,
   type QueueRepository,
   type Store,
   type StoreRepository,
   type StoreUpdateInput,
   type ThemeMode,
 } from '@qalart/shared';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { capacitorAuthBridge, type AuthBridge } from '@/lib/auth';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
+import { capacitorQrScannerBridge, type QrScannerBridge } from '@/lib/qr-scanner';
 import {
   DEFAULT_PREFERENCES,
+  getOrCreateGuestDeviceId,
   loadPreferences,
+  saveGuestTicketSession,
   savePreference,
 } from '@/lib/storage';
 import { AppShell } from './AppShell';
+import { DeepLinkConfirmModal } from './DeepLinkConfirmModal';
 import { OnboardingFlow } from './OnboardingFlow';
 import { SignInScreen } from './SignInScreen';
 
@@ -26,6 +35,7 @@ export interface QalartAppProps {
   authBridge?: AuthBridge;
   storeRepository?: StoreRepository;
   queueRepository?: QueueRepository;
+  qrScannerBridge?: QrScannerBridge;
   initialOnboardingDone?: boolean;
   initialRole?: 'signed_out' | 'operator' | 'guest';
   initialLocale?: LocaleCode;
@@ -46,6 +56,7 @@ export function QalartApp({
   authBridge = capacitorAuthBridge,
   storeRepository,
   queueRepository,
+  qrScannerBridge = capacitorQrScannerBridge,
   initialOnboardingDone,
   initialRole,
   initialLocale,
@@ -74,6 +85,17 @@ export function QalartApp({
   const [storeStatus, setStoreStatus] = useState<'idle' | 'syncing' | 'synced' | 'offline'>(
     'idle',
   );
+  const [guestTicketSeed, setGuestTicketSeed] = useState<GuestTicketStateResponse | null>(
+    null,
+  );
+
+  // External `qalart://join` deep-link state (always requires store-name confirmation).
+  const [deepLinkPayload, setDeepLinkPayload] = useState<ParsedJoinPayload | null>(null);
+  const [deepLinkLoading, setDeepLinkLoading] = useState(false);
+  const [deepLinkJoining, setDeepLinkJoining] = useState(false);
+  const [deepLinkError, setDeepLinkError] = useState<string | null>(null);
+  const [deepLinkQueue, setDeepLinkQueue] = useState<PublicQueue | null>(null);
+  const [deepLinkStore, setDeepLinkStore] = useState<PublicStore | null>(null);
 
   const defaultAdapter = useMemo(
     () =>
@@ -85,6 +107,100 @@ export function QalartApp({
 
   const repo = storeRepository ?? defaultAdapter;
   const qRepo = queueRepository ?? defaultAdapter;
+
+  const openExternalDeepLink = useCallback(
+    async (incoming: ParsedJoinPayload) => {
+      const verified = parseJoinPayload(incoming.rawPayload);
+      if (!verified) return;
+
+      setDeepLinkPayload(verified);
+      setDeepLinkLoading(true);
+      setDeepLinkJoining(false);
+      setDeepLinkError(null);
+      setDeepLinkQueue(null);
+      setDeepLinkStore(null);
+
+      try {
+        if (qRepo.lookupPublicQueueDetails) {
+          const details = await qRepo.lookupPublicQueueDetails(verified.code);
+          if (!details) {
+            setDeepLinkError(t(locale, 'deeplink.invalid'));
+          } else {
+            setDeepLinkQueue(details.queue);
+            setDeepLinkStore(details.store);
+          }
+        } else {
+          const queue = await qRepo.lookupPublicQueue(verified.code);
+          if (!queue) {
+            setDeepLinkError(t(locale, 'deeplink.invalid'));
+          } else {
+            setDeepLinkQueue(queue);
+          }
+        }
+      } catch {
+        setDeepLinkError(t(locale, 'deeplink.invalid'));
+      } finally {
+        setDeepLinkLoading(false);
+      }
+    },
+    [locale, qRepo],
+  );
+
+  useEffect(() => {
+    let active = true;
+    void qrScannerBridge.getPendingDeepLink().then((pending) => {
+      if (active && pending) {
+        void openExternalDeepLink(pending);
+      }
+    });
+    const unsubscribe = qrScannerBridge.onPendingExternalJoin((pending) => {
+      if (active) {
+        void openExternalDeepLink(pending);
+      }
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [openExternalDeepLink, qrScannerBridge]);
+
+  const handleConfirmDeepLink = async () => {
+    if (!deepLinkPayload || !deepLinkQueue) return;
+    setDeepLinkJoining(true);
+    setDeepLinkError(null);
+    try {
+      const guestDeviceId = await getOrCreateGuestDeviceId();
+      const joined = await qRepo.joinQueueAsGuest({
+        code: deepLinkPayload.code,
+        guestDeviceId,
+        ...(deepLinkPayload.inviteToken ? { inviteToken: deepLinkPayload.inviteToken } : {}),
+        locale,
+      });
+      await saveGuestTicketSession({
+        ticketId: joined.ticket.id,
+        ticketToken: joined.ticketToken,
+      });
+      setGuestTicketSeed(joined);
+      setOnboardingDone(true);
+      setRole('guest');
+      void savePreference('onboardingDone', true);
+      void savePreference('role', 'guest');
+      setDeepLinkPayload(null);
+    } catch {
+      setDeepLinkError(t(locale, 'queue.errorGeneric'));
+    } finally {
+      setDeepLinkJoining(false);
+    }
+  };
+
+  const handleCancelDeepLink = () => {
+    setDeepLinkPayload(null);
+    setDeepLinkQueue(null);
+    setDeepLinkStore(null);
+    setDeepLinkError(null);
+    setDeepLinkLoading(false);
+    setDeepLinkJoining(false);
+  };
 
   useEffect(() => {
     if (skipPreferencesLoad) return;
@@ -203,8 +319,9 @@ export function QalartApp({
       const updated = await repo.updateMyStore(patch);
       setStore(updated);
       setStoreStatus('synced');
-    } catch {
+    } catch (err) {
       setStoreStatus('offline');
+      throw err;
     }
   };
 
@@ -239,6 +356,8 @@ export function QalartApp({
           store={store}
           storeStatus={storeStatus}
           queueRepository={qRepo}
+          qrScannerBridge={qrScannerBridge}
+          guestTicketSeed={guestTicketSeed}
           onChangeLocale={handleChangeLocale}
           onChangeTheme={handleChangeTheme}
           onToggleNotifications={handleToggleNotifications}
@@ -248,6 +367,20 @@ export function QalartApp({
             setOnboardingDone(false);
             void savePreference('onboardingDone', false);
           }}
+        />
+      )}
+
+      {deepLinkPayload && (
+        <DeepLinkConfirmModal
+          locale={locale}
+          payload={deepLinkPayload}
+          loading={deepLinkLoading}
+          joining={deepLinkJoining}
+          lookupError={deepLinkError}
+          queue={deepLinkQueue}
+          store={deepLinkStore}
+          onConfirm={() => void handleConfirmDeepLink()}
+          onCancel={handleCancelDeepLink}
         />
       )}
     </div>

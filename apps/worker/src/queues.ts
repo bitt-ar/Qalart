@@ -12,13 +12,17 @@ import {
   validateGuestJoinInput,
   validateQueueUpdateInput,
   verifyToken,
+  type CurrencyCode,
   type GuestTicketStateResponse,
   type LocaleCode,
   type MainQueue,
   type PublicQueue,
+  type PublicStore,
   type PublicTicket,
+  type QueueMode,
   type QueueStateResponse,
   type QueueStatus,
+  type StoreSpecialty,
   type Ticket,
   type TicketMutationResponse,
   type TicketStatus,
@@ -26,7 +30,7 @@ import {
 } from '@qalart/shared';
 import type { VerifiedFirebaseUser } from './auth.js';
 import { errorResponse, isJsonContentType, jsonResponse } from './http.js';
-import type { PublicQueueRow, QueueRow, TicketRow, WorkerEnv } from './types.js';
+import type { PublicQueueRow, PublicStoreRow, QueueRow, TicketRow, WorkerEnv } from './types.js';
 
 const MAX_BODY_BYTES = 16 * 1024;
 export const MAX_ACTIVE_TICKETS_PER_QUEUE = 1000;
@@ -313,14 +317,34 @@ async function loadPublicQueueById(
     .first<PublicQueueRow>();
 }
 
+async function loadPublicStoreByQueueId(
+  db: D1Database,
+  queueId: string,
+): Promise<PublicStore | null> {
+  const storeRow = await db
+    .prepare(
+      `SELECT ps.*
+       FROM v_public_stores ps
+       INNER JOIN stores s ON s.id = ps.id
+       INNER JOIN queues q ON q.operator_id = s.owner_uid
+       WHERE q.id = ?
+       LIMIT 1`,
+    )
+    .bind(queueId)
+    .first<PublicStoreRow>()
+    .catch(() => null);
+  return storeRow ? rowToPublicStore(storeRow) : null;
+}
+
 async function buildGuestStateResponse(
   db: D1Database,
   env: WorkerEnv,
   ticketRow: TicketRow,
   reopened = false,
 ): Promise<GuestTicketStateResponse> {
-  const [publicQueue, aheadCount, ticketToken] = await Promise.all([
+  const [publicQueue, publicStore, aheadCount, ticketToken] = await Promise.all([
     loadPublicQueueById(db, ticketRow.queue_id),
+    loadPublicStoreByQueueId(db, ticketRow.queue_id),
     computeAheadCount(db, ticketRow.queue_id, ticketRow),
     mintTicketToken(env, ticketRow.id, ticketRow.queue_id, ticketRow.guest_device_id),
   ]);
@@ -330,6 +354,7 @@ async function buildGuestStateResponse(
   return {
     ticket: rowToPublicTicket(ticketRow),
     queue: rowToPublicQueue(publicQueue),
+    store: publicStore,
     aheadCount,
     ticketToken,
     reopened,
@@ -779,6 +804,20 @@ export async function handleBanTicketDevice(
 // Public & Guest endpoints (zero account required)
 // ---------------------------------------------------------------------------
 
+function rowToPublicStore(row: PublicStoreRow): PublicStore {
+  return {
+    id: row.id,
+    displayName: row.display_name,
+    specialty: row.specialty as StoreSpecialty,
+    locale: row.locale as LocaleCode,
+    currency: row.currency as CurrencyCode,
+    openingHours: row.opening_hours ?? '08:00 - 22:00',
+    queueMode: row.queue_mode as QueueMode,
+    subQueuePickerEnabled: row.sub_queue_picker_enabled === 1,
+    allowGuestOrders: row.allow_guest_orders === 1,
+  };
+}
+
 export async function handlePublicQueueLookup(
   request: Request,
   env: WorkerEnv,
@@ -799,7 +838,18 @@ export async function handlePublicQueueLookup(
     return errorResponse(404, 'Queue not found.', request, env);
   }
 
-  return jsonResponse({ queue: rowToPublicQueue(row) }, 200, request, env);
+  // Expose only v_public_stores fields (never owner_uid, phone, address, printer config, or receipt_footer).
+  const publicStore = await loadPublicStoreByQueueId(env.DB, row.id);
+
+  return jsonResponse(
+    {
+      queue: rowToPublicQueue(row),
+      store: publicStore,
+    },
+    200,
+    request,
+    env,
+  );
 }
 
 export async function handleGuestJoinQueue(

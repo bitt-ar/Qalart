@@ -4,6 +4,7 @@ import type {
   GuestTicketStateResponse,
   MainQueue,
   PublicQueue,
+  PublicQueueLookupResponse,
   QueueRepository,
   QueueStateResponse,
   Store,
@@ -186,13 +187,18 @@ export class D1Adapter implements StoreRepository, QueueRepository {
   // ---- QueueRepository (Guest zero-account) ----
 
   async lookupPublicQueue(code: string): Promise<PublicQueue | null> {
+    const details = await this.lookupPublicQueueDetails(code);
+    return details?.queue ?? null;
+  }
+
+  async lookupPublicQueueDetails(code: string): Promise<PublicQueueLookupResponse | null> {
     try {
-      const res = await this.request<{ queue: PublicQueue }>(
+      const res = await this.request<PublicQueueLookupResponse>(
         `/api/public/queues/lookup?code=${encodeURIComponent(code.trim().toUpperCase())}`,
         { method: 'GET' },
         { mode: 'none' },
       );
-      return res.queue;
+      return { queue: res.queue, store: res.store ?? null };
     } catch (err) {
       if (err instanceof D1AdapterError && err.status === 404) return null;
       throw err;

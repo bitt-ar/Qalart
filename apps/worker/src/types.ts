@@ -11,6 +11,9 @@ export interface StoreRow {
   owner_uid: string;
   display_name: string;
   specialty: string;
+  phone: string;
+  address: string;
+  opening_hours: string;
   locale: string;
   currency: string;
   queue_mode: string;
@@ -22,6 +25,18 @@ export interface StoreRow {
   receipt_footer: string;
   created_at_ms: number;
   updated_at_ms: number;
+}
+
+export interface PublicStoreRow {
+  id: string;
+  display_name: string;
+  specialty: string;
+  locale: string;
+  currency: string;
+  opening_hours: string;
+  queue_mode: string;
+  sub_queue_picker_enabled: number;
+  allow_guest_orders: number;
 }
 
 export interface QueueRow {

@@ -10,6 +10,7 @@ import {
   type CurrencyCode,
   type GuestJoinInput,
   type LocaleCode,
+  type ParsedJoinPayload,
   type QueueMode,
   type QueueStatus,
   type StoreSpecialty,
@@ -25,6 +26,9 @@ export const INPUT_LIMITS = {
   storeName: 80,
   queueName: 80,
   callerIdentity: 48,
+  phone: 40,
+  address: 160,
+  openingHours: 80,
   receiptFooter: 200,
   teamName: 60,
   teamDescription: 120,
@@ -54,6 +58,9 @@ export type ValidationResult<T> =
 const ALLOWED_STORE_PATCH_KEYS = new Set<string>([
   'displayName',
   'specialty',
+  'phone',
+  'address',
+  'openingHours',
   'locale',
   'currency',
   'queueMode',
@@ -109,6 +116,42 @@ export function validateStorePatch(raw: unknown): ValidationResult<StoreUpdateIn
       return { ok: false, error: 'Unsupported store specialty.' };
     }
     value.specialty = record.specialty;
+  }
+
+  if ('phone' in record) {
+    if (typeof record.phone !== 'string') {
+      return { ok: false, error: 'phone must be a string.' };
+    }
+    const stripped = cleanSingleLine(record.phone);
+    if (stripped.length > INPUT_LIMITS.phone) {
+      return { ok: false, error: `phone must be at most ${INPUT_LIMITS.phone} characters.` };
+    }
+    value.phone = stripped;
+  }
+
+  if ('address' in record) {
+    if (typeof record.address !== 'string') {
+      return { ok: false, error: 'address must be a string.' };
+    }
+    const stripped = cleanSingleLine(record.address);
+    if (stripped.length > INPUT_LIMITS.address) {
+      return { ok: false, error: `address must be at most ${INPUT_LIMITS.address} characters.` };
+    }
+    value.address = stripped;
+  }
+
+  if ('openingHours' in record) {
+    if (typeof record.openingHours !== 'string') {
+      return { ok: false, error: 'openingHours must be a string.' };
+    }
+    const stripped = cleanSingleLine(record.openingHours);
+    if (stripped.length > INPUT_LIMITS.openingHours) {
+      return {
+        ok: false,
+        error: `openingHours must be at most ${INPUT_LIMITS.openingHours} characters.`,
+      };
+    }
+    value.openingHours = stripped;
   }
 
   if ('locale' in record) {
@@ -186,6 +229,35 @@ const ALLOWED_GUEST_JOIN_KEYS = new Set<string>([
 ]);
 const DEVICE_ID_RE = /^[A-Za-z0-9._:-]+$/;
 const MAX_QUEUE_CAPACITY = 100_000;
+
+const MAX_JOIN_PAYLOAD_BYTES = 256;
+const STRICT_JOIN_URI_RE =
+  /^qalart:\/\/join\?code=([A-Z0-9]{6,16})(?:&t=([A-Za-z0-9_-]{8,64}))?$/;
+const utf8Encoder = new TextEncoder();
+
+/**
+ * TypeScript mirror of Kotlin `JoinPayloadParser.parseJoinPayload()`.
+ * Enforces raw UTF-8 length <= 256 bytes, zero URL pre-decoding (rejects `%`),
+ * rejects control characters / whitespace, and never accepts bare codes.
+ */
+export function parseJoinPayload(raw: string | null | undefined): ParsedJoinPayload | null {
+  if (typeof raw !== 'string' || raw.length === 0) return null;
+  if (utf8Encoder.encode(raw).byteLength > MAX_JOIN_PAYLOAD_BYTES) return null;
+
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f || code === 0x25 /* '%' */) return null;
+  }
+
+  const match = STRICT_JOIN_URI_RE.exec(raw);
+  if (!match || !match[1]) return null;
+
+  return {
+    code: match[1],
+    ...(match[2] ? { inviteToken: match[2] } : {}),
+    rawPayload: raw,
+  };
+}
 
 /** Trim, uppercase, and validate a 6-character alphanumeric Main Queue join code. */
 export function normalizeQueueCode(raw: unknown): string | null {
