@@ -35,3 +35,4 @@ apps/mobile/android/app/build/
 apps/mobile/android/local.properties
 *.apk
 *.aab
+*.tsbuildinfo
