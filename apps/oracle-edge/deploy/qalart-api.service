@@ -1,0 +1,60 @@
+[Unit]
+Description=Qalart v2.0 Stateless Oracle Edge API (qalart-api)
+Documentation=https://github.com/bitt-ar/Qalart
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=foodq
+Group=foodq
+WorkingDirectory=/opt/qalart-api
+EnvironmentFile=/etc/qalart-api/env
+Environment=NODE_ENV=production
+Environment=UV_THREADPOOL_SIZE=2
+Environment=LD_PRELOAD=/usr/lib64/libjemalloc.so.2
+Environment=HOST=127.0.0.1
+Environment=PORT=3001
+Environment=TRUST_CF_HEADER=true
+Environment=SSE_MAX_GUEST=420
+Environment=SSE_MAX_OPERATOR=80
+Environment=SSE_MAX_PER_IP=50
+Environment=SSE_HEARTBEAT_MS=25000
+Environment=UPLOAD_DIR=/var/lib/qalart-api/uploads
+ExecStart=/usr/bin/node --max-old-space-size=256 /opt/qalart-api/dist/index.js
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+
+# Memory guardrails for 1 GB RAM Oracle Cloud VM
+MemoryHigh=420M
+MemoryMax=520M
+OOMScoreAdjust=200
+
+# Security hardening (100% stateless: zero DB, zero Google credentials, zero FCM tokens)
+NoNewPrivileges=true
+ProtectSystem=strict
+StateDirectory=qalart-api
+ReadWritePaths=/var/lib/qalart-api/uploads /opt/foodq-uploads
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictRealtime=true
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+# File descriptors for up to 500 concurrent SSE streams + headroom
+LimitNOFILE=8192
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=qalart-api
+
+[Install]
+WantedBy=multi-user.target

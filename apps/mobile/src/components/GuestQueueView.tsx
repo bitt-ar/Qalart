@@ -1,0 +1,1409 @@
+'use client';
+
+import {
+  formatTicketCode,
+  normalizeQueueCode,
+  t,
+  type GuestTicketStateResponse,
+  type LocaleCode,
+  type PublicQueueLookupResponse,
+  type PublicSubQueue,
+  type QueueRepository,
+  type SwitchSubQueueInput,
+} from '@qalart/shared';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
+import { getApiBaseUrl } from '@/lib/config';
+import { D1AdapterError } from '@/lib/d1-adapter';
+import { capacitorQrScannerBridge, type QrScannerBridge } from '@/lib/qr-scanner';
+import { createSseClient, type SseClientHandle } from '@/lib/sse-client';
+import {
+  clearGuestTicketSession,
+  getOrCreateGuestDeviceId,
+  loadGuestTicketSession,
+  saveGuestTicketSession,
+} from '@/lib/storage';
+import { getSpecialtyMeta } from '@/lib/specialty';
+import { QFxCounter, QIcon, QScene, QTicketArt } from './QalartArt';
+import { TurnAlertOverlay } from './TurnAlertOverlay';
+
+export interface GuestQueueViewProps {
+  locale: LocaleCode;
+  notificationsEnabled: boolean;
+  notifSound?: boolean;
+  notifVib?: boolean;
+  alarmMode?: boolean;
+  queueRepository: QueueRepository;
+  qrScannerBridge?: QrScannerBridge;
+  alertsBridge?: QalartAlertsBridge;
+  initialTicketState?: GuestTicketStateResponse | null;
+  onToggleNotifications?: (enabled: boolean) => void;
+  openJoinRequestSeq?: number;
+  openPassRequestSeq?: number;
+  onSwitchToOperator?: () => void;
+  onOpenSettings?: () => void;
+}
+
+function mapGuestError(locale: LocaleCode, err: unknown): string {
+  if (err instanceof D1AdapterError) {
+    if (err.status === 401) return t(locale, 'auth.sessionExpired');
+    if (err.status === 404) return t(locale, 'guest.errorNotFound');
+    if (err.status === 403) return t(locale, 'guest.errorBanned');
+    if (err.status === 409) {
+      const msg = err.message.toLowerCase();
+      if (msg.includes('different main queue')) return t(locale, 'subq.errorWrongQueue');
+      if (msg.includes('occupied')) return t(locale, 'subq.errorOccupied');
+      if (msg.includes('hidden')) return t(locale, 'subq.errorHidden');
+      if (msg.includes('sub-queue') && (msg.includes('capacity') || msg.includes('full'))) {
+        return t(locale, 'subq.errorFull');
+      }
+      if (msg.includes('called or closed')) return t(locale, 'subq.switchLocked');
+      if (msg.includes('paused')) return t(locale, 'guest.errorPaused');
+      if (msg.includes('closed')) return t(locale, 'guest.errorClosed');
+      if (msg.includes('capacity')) return t(locale, 'guest.errorFull');
+      return err.message;
+    }
+    if (err.status === 400) return t(locale, 'guest.errorInvalidCode');
+  }
+  return t(locale, 'queue.errorGeneric');
+}
+
+function statusChipTone(status: string): string {
+  if (status === 'called' || status === 'en_route') return 'mint';
+  if (status === 'completed') return 'sky';
+  if (status === 'cancelled') return 'danger';
+  return 'butter';
+}
+
+export function GuestQueueView({
+  locale,
+  notificationsEnabled,
+  notifSound = true,
+  notifVib = true,
+  alarmMode = false,
+  queueRepository,
+  qrScannerBridge = capacitorQrScannerBridge,
+  alertsBridge = capacitorAlertsBridge,
+  initialTicketState = null,
+  onToggleNotifications,
+  openJoinRequestSeq = 0,
+  openPassRequestSeq = 0,
+}: GuestQueueViewProps) {
+  const [view, setView] = useState<'home' | 'pass'>(initialTicketState ? 'pass' : 'home');
+  const [joinSheetOpen, setJoinSheetOpen] = useState(false);
+  const [code, setCode] = useState('');
+  const [guestName, setGuestName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [enRouteBusy, setEnRouteBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [scanNotice, setScanNotice] = useState<string | null>(null);
+  const [ticketState, setTicketState] = useState<GuestTicketStateResponse | null>(
+    initialTicketState,
+  );
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [turnOverlayOpen, setTurnOverlayOpen] = useState(false);
+  const seenCallKeysRef = useRef<Set<string>>(new Set());
+  const codeInputRef = useRef<HTMLInputElement | null>(null);
+  const [pickerState, setPickerState] = useState<PublicQueueLookupResponse | null>(null);
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const [switchCode, setSwitchCode] = useState('');
+  const [pendingSwitch, setPendingSwitch] = useState<{
+    label: string;
+    input: SwitchSubQueueInput;
+  } | null>(null);
+  const ticketTokenRef = useRef<string | null>(initialTicketState?.ticketToken ?? null);
+  const sseRef = useRef<SseClientHandle | null>(null);
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const localeRef = useRef<LocaleCode>(locale);
+  const alarmModeRef = useRef<boolean>(alarmMode);
+  const fcmTokenRef = useRef<string | null>(null);
+  const lastRegisteredAlertKeyRef = useRef<string | null>(null);
+  const [fcmToken, setFcmToken] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialTicketState) {
+      ticketTokenRef.current = initialTicketState.ticketToken;
+      setTicketState(initialTicketState);
+      setView('pass');
+    }
+  }, [initialTicketState]);
+
+  useEffect(() => {
+    localeRef.current = locale;
+  }, [locale]);
+
+  useEffect(() => {
+    alarmModeRef.current = alarmMode;
+  }, [alarmMode]);
+
+  useEffect(() => {
+    fcmTokenRef.current = fcmToken;
+  }, [fcmToken]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void alertsBridge.getFcmToken().then((token) => {
+      if (!cancelled && token) {
+        fcmTokenRef.current = token;
+        setFcmToken(token);
+      }
+    });
+    const unsubscribe = alertsBridge.onFcmTokenRefreshed(({ token }) => {
+      if (!cancelled && token) {
+        fcmTokenRef.current = token;
+        setFcmToken(token);
+      }
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [alertsBridge]);
+
+  useEffect(() => {
+    ticketTokenRef.current = ticketState?.ticketToken ?? null;
+  }, [ticketState?.ticketToken]);
+
+  const cancelScheduledRefresh = useCallback(() => {
+    if (refreshTimerRef.current !== null) {
+      clearTimeout(refreshTimerRef.current);
+      refreshTimerRef.current = null;
+    }
+  }, []);
+
+  const silentRefreshGuestTicket = useCallback(
+    async (ticketId: string) => {
+      const token = ticketTokenRef.current;
+      if (!token) return;
+      try {
+        const refreshed = fcmTokenRef.current
+          ? await queueRepository.getGuestTicketState(ticketId, token, {
+              fcmToken: fcmTokenRef.current,
+              alarmMode: alarmModeRef.current,
+              locale: localeRef.current,
+            })
+          : await queueRepository.getGuestTicketState(ticketId, token);
+        sseRef.current?.updateLastSeenVersion(refreshed.queue.version);
+        ticketTokenRef.current = refreshed.ticketToken;
+        setTicketState(refreshed);
+        void saveGuestTicketSession({
+          ticketId: refreshed.ticket.id,
+          ticketToken: refreshed.ticketToken,
+        });
+      } catch (err) {
+        if (err instanceof D1AdapterError && (err.status === 401 || err.status === 403 || err.status === 404)) {
+          cancelScheduledRefresh();
+          sseRef.current?.close();
+          sseRef.current = null;
+          ticketTokenRef.current = null;
+          setTicketState(null);
+          setView('home');
+          setError(mapGuestError(localeRef.current, err));
+          void clearGuestTicketSession();
+        }
+      }
+    },
+    [cancelScheduledRefresh, queueRepository],
+  );
+
+  const scheduleSilentRefresh = useCallback(
+    (ticketId: string) => {
+      cancelScheduledRefresh();
+      refreshTimerRef.current = setTimeout(() => {
+        refreshTimerRef.current = null;
+        void silentRefreshGuestTicket(ticketId);
+      }, 300);
+    },
+    [cancelScheduledRefresh, silentRefreshGuestTicket],
+  );
+
+  // Restore saved Guest ticket once on mount (zero polling).
+  useEffect(() => {
+    if (initialTicketState) return;
+    let cancelled = false;
+    void loadGuestTicketSession().then(async (session) => {
+      if (!session || cancelled) return;
+      try {
+        const refreshed = await queueRepository.getGuestTicketState(
+          session.ticketId,
+          session.ticketToken,
+        );
+        if (cancelled) return;
+        setTicketState(refreshed);
+        void saveGuestTicketSession({
+          ticketId: refreshed.ticket.id,
+          ticketToken: refreshed.ticketToken,
+        });
+      } catch (err) {
+        if (cancelled) return;
+        if (
+          err instanceof D1AdapterError &&
+          (err.status === 401 || err.status === 403 || err.status === 404)
+        ) {
+          void clearGuestTicketSession();
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialTicketState, queueRepository]);
+
+  const handleScanQr = async () => {
+    setError(null);
+    setScanNotice(null);
+    const result = await qrScannerBridge.scanJoinCode({
+      promptText: t(locale, 'scanner.prompt'),
+      invalidQrText: t(locale, 'scanner.invalidQr'),
+      manualFallbackText: t(locale, 'scanner.manualFallback'),
+      torchText: t(locale, 'scanner.torch'),
+      closeText: t(locale, 'scanner.close'),
+    });
+    if (result.cancelled) return;
+    if (result.fallbackToManual) {
+      if ('unavailable' in result && result.unavailable) {
+        setScanNotice(t(locale, 'scanner.unavailable'));
+      }
+      codeInputRef.current?.focus();
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const guestDeviceId = await getOrCreateGuestDeviceId();
+      const joined = await queueRepository.joinQueueAsGuest({
+        code: result.code,
+        guestDeviceId,
+        ...(result.inviteToken ? { inviteToken: result.inviteToken } : {}),
+        ...(guestName.trim() ? { guestName: guestName.trim() } : {}),
+        locale,
+      });
+      ticketTokenRef.current = joined.ticketToken;
+      sseRef.current?.updateLastSeenVersion(joined.queue.version);
+      setTicketState(joined);
+      await saveGuestTicketSession({
+        ticketId: joined.ticket.id,
+        ticketToken: joined.ticketToken,
+      });
+      setJoinSheetOpen(false);
+      setView('pass');
+    } catch (err) {
+      setError(mapGuestError(locale, err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (openJoinRequestSeq > 0) {
+      setError(null);
+      setJoinSheetOpen(true);
+    }
+  }, [openJoinRequestSeq]);
+
+  useEffect(() => {
+    if (openPassRequestSeq > 0 && ticketState) {
+      setView('pass');
+    }
+  }, [openPassRequestSeq, ticketState]);
+
+  const completeJoin = async (targetCode: string, subQueueId?: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const guestDeviceId = await getOrCreateGuestDeviceId();
+      const joined = await queueRepository.joinQueueAsGuest({
+        code: targetCode,
+        guestDeviceId,
+        ...(guestName.trim() ? { guestName: guestName.trim() } : {}),
+        ...(subQueueId ? { subQueueId } : {}),
+        locale,
+      });
+      setPickerState(null);
+      ticketTokenRef.current = joined.ticketToken;
+      sseRef.current?.updateLastSeenVersion(joined.queue.version);
+      setTicketState(joined);
+      await saveGuestTicketSession({
+        ticketId: joined.ticket.id,
+        ticketToken: joined.ticketToken,
+      });
+      setJoinSheetOpen(false);
+      setView('pass');
+    } catch (err) {
+      setPickerState(null);
+      setError(mapGuestError(locale, err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleJoin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const normalized = normalizeQueueCode(code);
+    if (!normalized) {
+      setError(t(locale, 'guest.errorInvalidCode'));
+      return;
+    }
+    setBusy(true);
+    try {
+      const details =
+        typeof queueRepository.lookupPublicQueueDetails === 'function'
+          ? await queueRepository.lookupPublicQueueDetails(normalized)
+          : null;
+
+      // If waiting Guest enters another Sub-Queue code of the same Main Queue,
+      // route through the fair move-to-back switch confirmation instead of reopening silently.
+      if (
+        ticketState?.ticket.status === 'waiting' &&
+        details?.matchedSubQueue &&
+        details.queue.id === ticketState.queue.id &&
+        details.matchedSubQueue.id !== ticketState.ticket.subQueueId
+      ) {
+        setJoinSheetOpen(false);
+        setView('pass');
+        setPendingSwitch({
+          label: details.matchedSubQueue.name,
+          input: { targetSubQueueCode: details.matchedSubQueue.code },
+        });
+        return;
+      }
+
+      if (
+        details &&
+        !details.matchedSubQueue &&
+        details.subQueuePickerEnabled &&
+        details.availableSubQueues.length > 0
+      ) {
+        setJoinSheetOpen(false);
+        setPickerState(details);
+        return;
+      }
+
+      await completeJoin(normalized);
+    } catch (err) {
+      setError(mapGuestError(locale, err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConfirmSwitch = async () => {
+    if (!ticketState || !pendingSwitch) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const switched = await queueRepository.switchTicketSubQueue(
+        ticketState.ticket.id,
+        ticketState.ticketToken,
+        pendingSwitch.input,
+      );
+      ticketTokenRef.current = switched.ticketToken;
+      sseRef.current?.updateLastSeenVersion(switched.queue.version);
+      setTicketState(switched);
+      await saveGuestTicketSession({
+        ticketId: switched.ticket.id,
+        ticketToken: switched.ticketToken,
+      });
+      setPendingSwitch(null);
+      setSwitchOpen(false);
+      setSwitchCode('');
+      setCode('');
+      setJoinSheetOpen(false);
+      setView('pass');
+    } catch (err) {
+      setPendingSwitch(null);
+      setError(mapGuestError(locale, err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRefresh = async () => {
+    if (!ticketState) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const refreshed = await queueRepository.getGuestTicketState(
+        ticketState.ticket.id,
+        ticketState.ticketToken,
+      );
+      ticketTokenRef.current = refreshed.ticketToken;
+      sseRef.current?.updateLastSeenVersion(refreshed.queue.version);
+      setTicketState(refreshed);
+      await saveGuestTicketSession({
+        ticketId: refreshed.ticket.id,
+        ticketToken: refreshed.ticketToken,
+      });
+    } catch (err) {
+      setError(mapGuestError(locale, err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConfirmCancel = async () => {
+    if (!ticketState) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const cancelled = await queueRepository.cancelGuestTicket(
+        ticketState.ticket.id,
+        ticketState.ticketToken,
+      );
+      setTicketState(cancelled);
+      await clearGuestTicketSession();
+      setConfirmCancel(false);
+    } catch (err) {
+      setError(mapGuestError(locale, err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const activeTicket = ticketState?.ticket ?? null;
+  const activeQueue = ticketState?.queue ?? null;
+  const activeStore = ticketState?.store ?? null;
+  const specMeta = getSpecialtyMeta(activeStore?.specialty);
+  const activeSubQueue = ticketState?.subQueue ?? null;
+  const isWaiting = activeTicket?.status === 'waiting';
+  const pickerEnabled = Boolean(ticketState?.subQueuePickerEnabled);
+  const canSwitchSubQueue = isWaiting;
+  const switchOptions: PublicSubQueue[] = pickerEnabled
+    ? (ticketState?.availableSubQueues ?? [])
+    : [];
+  const isTerminal =
+    activeTicket?.status === 'completed' || activeTicket?.status === 'cancelled';
+
+  // Sync native Kotlin specialUse Foreground Service strictly while Guest holds an active Ticket.
+  const activeTrackingId = activeTicket && !isTerminal ? activeTicket.id : null;
+  const activeTrackingCode = activeTicket?.code ?? '';
+  const activeTrackingAhead = ticketState?.aheadCount ?? 0;
+  useEffect(() => {
+    if (!activeTrackingId || !ticketTokenRef.current) {
+      void alertsBridge.stopTicketTracking();
+      return;
+    }
+    void alertsBridge.startTicketTracking({
+      ticketId: activeTrackingId,
+      ticketToken: ticketTokenRef.current,
+      ticketCode: activeTrackingCode,
+      aheadCount: activeTrackingAhead,
+      alarmMode,
+    });
+  }, [activeTrackingAhead, activeTrackingCode, activeTrackingId, alarmMode, alertsBridge]);
+
+  // Register FCM token, alarmMode, and locale on active Ticket (and on token refresh / toggle change).
+  useEffect(() => {
+    if (
+      !activeTrackingId ||
+      !ticketTokenRef.current ||
+      typeof queueRepository.updateGuestAlertPrefs !== 'function'
+    ) {
+      return;
+    }
+    const key = `${activeTrackingId}|${fcmToken ?? ''}|${alarmMode ? '1' : '0'}|${locale}`;
+    if (lastRegisteredAlertKeyRef.current === key) return;
+    if (!fcmToken && lastRegisteredAlertKeyRef.current === null) {
+      // Nothing to register yet until either FCM token arrives or user changes alert prefs.
+      lastRegisteredAlertKeyRef.current = key;
+      return;
+    }
+    lastRegisteredAlertKeyRef.current = key;
+    void queueRepository
+      .updateGuestAlertPrefs(activeTrackingId, ticketTokenRef.current, {
+        ...(fcmToken ? { fcmToken } : {}),
+        alarmMode,
+        locale,
+      })
+      .then((updated) => {
+        ticketTokenRef.current = updated.ticketToken;
+        setTicketState(updated);
+        void saveGuestTicketSession({
+          ticketId: updated.ticket.id,
+          ticketToken: updated.ticketToken,
+        });
+      })
+      .catch(() => {
+        if (lastRegisteredAlertKeyRef.current === key) {
+          lastRegisteredAlertKeyRef.current = null;
+        }
+      });
+  }, [activeTrackingId, alarmMode, fcmToken, locale, queueRepository]);
+
+  // Listen for lock-screen "I'm on my way" broadcast events emitted by QalartAlertsPlugin.
+  useEffect(() => {
+    return alertsBridge.onEnRouteFromNotification((ev) => {
+      setTurnOverlayOpen(false);
+      alertsBridge.stopAlertFeedback();
+      if (ev.ticketId) {
+        void silentRefreshGuestTicket(ev.ticketId);
+      }
+    });
+  }, [alertsBridge, silentRefreshGuestTicket]);
+
+  // Trigger fullscreen Cozy Turn Alert overlay once per (ticket.id, ticket.eventSeq) when called.
+  useEffect(() => {
+    if (!activeTicket || activeTicket.status !== 'called') {
+      if (activeTicket?.status !== 'called') {
+        setTurnOverlayOpen(false);
+      }
+      return;
+    }
+    const callKey = `${activeTicket.id}|${activeTicket.eventSeq}`;
+    if (seenCallKeysRef.current.has(callKey)) return;
+    seenCallKeysRef.current.add(callKey);
+    setTurnOverlayOpen(true);
+    if (notificationsEnabled) {
+      alertsBridge.playChimePreview({ sound: notifSound, vibration: notifVib });
+    }
+  }, [activeTicket, alertsBridge, notifSound, notifVib, notificationsEnabled]);
+
+  const handleOnMyWay = async () => {
+    if (!ticketState || !activeTicket) {
+      setTurnOverlayOpen(false);
+      return;
+    }
+    alertsBridge.stopAlertFeedback();
+    setEnRouteBusy(true);
+    setError(null);
+    try {
+      void alertsBridge.markEnRoute(activeTicket.id);
+      if (typeof queueRepository.markTicketEnRoute === 'function') {
+        const updated = await queueRepository.markTicketEnRoute(
+          activeTicket.id,
+          ticketState.ticketToken,
+        );
+        ticketTokenRef.current = updated.ticketToken;
+        sseRef.current?.updateLastSeenVersion(updated.queue.version);
+        setTicketState(updated);
+        await saveGuestTicketSession({
+          ticketId: updated.ticket.id,
+          ticketToken: updated.ticketToken,
+        });
+      }
+      setTurnOverlayOpen(false);
+      setView('pass');
+    } catch (err) {
+      setError(mapGuestError(locale, err));
+      setTurnOverlayOpen(false);
+    } finally {
+      setEnRouteBusy(false);
+    }
+  };
+
+  const renderTurnOverlay = () => {
+    if (!turnOverlayOpen || !activeTicket || !activeQueue || activeTicket.status !== 'called') {
+      return null;
+    }
+    return (
+      <TurnAlertOverlay
+        locale={locale}
+        ticketCode={activeTicket.code}
+        callerIdentity={activeTicket.calledByIdentity}
+        queueName={activeQueue.name}
+        storeName={activeStore?.displayName ?? null}
+        busy={enRouteBusy}
+        onOnMyWay={() => void handleOnMyWay()}
+        onDismiss={() => {
+          alertsBridge.stopAlertFeedback();
+          setTurnOverlayOpen(false);
+        }}
+      />
+    );
+  };
+
+  // Self-healing Guest SSE stream while Ticket is active (zero /api polling).
+  const activeStreamTicketId = activeTicket && !isTerminal ? activeTicket.id : null;
+  useEffect(() => {
+    const baseUrl = getApiBaseUrl();
+    if (!activeStreamTicketId || !baseUrl) {
+      return;
+    }
+
+    const handle = createSseClient({
+      url: `${baseUrl}/v2/stream/tickets/${encodeURIComponent(activeStreamTicketId)}`,
+      initialVersion: activeQueue?.version ?? null,
+      skipInitialSync: true,
+      getToken: async () => ticketTokenRef.current,
+      onEvent: () => {
+        scheduleSilentRefresh(activeStreamTicketId);
+      },
+      onSyncRequired: () => {
+        cancelScheduledRefresh();
+        void silentRefreshGuestTicket(activeStreamTicketId);
+      },
+    });
+    sseRef.current = handle;
+
+    return () => {
+      cancelScheduledRefresh();
+      handle.close();
+      if (sseRef.current === handle) {
+        sseRef.current = null;
+      }
+    };
+    // Keep stream open across sliding token refreshes & state updates for the same active ticket.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeStreamTicketId, cancelScheduledRefresh, scheduleSilentRefresh, silentRefreshGuestTicket]);
+
+  const statusText = activeTicket
+    ? activeTicket.status === 'called'
+      ? t(locale, 'guest.statusCalled')
+      : activeTicket.status === 'en_route'
+        ? t(locale, 'guest.statusEnRoute')
+        : activeTicket.status === 'completed'
+          ? t(locale, 'guest.statusCompleted')
+          : activeTicket.status === 'cancelled'
+            ? t(locale, 'guest.statusCancelled')
+            : t(locale, 'guest.statusWaiting')
+    : '';
+
+  const stepIndex =
+    activeTicket?.status === 'called' ||
+    activeTicket?.status === 'en_route' ||
+    activeTicket?.status === 'completed'
+      ? 2
+      : 1;
+
+  const aheadCount = ticketState?.aheadCount ?? 0;
+  const shownPeople = Math.min(aheadCount, 5);
+
+  const renderJoinSheet = () => {
+    if (!joinSheetOpen) return null;
+    return (
+      <div
+        className="q-scrim open"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t(locale, 'guest.joinTitle')}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setJoinSheetOpen(false);
+        }}
+      >
+        <div className="q-sheet open">
+          <div className="sheet-grip" />
+          <div className="sheet-head">
+            <h2 className="sheet-title">{t(locale, 'guest.joinTitle')}</h2>
+            <button
+              type="button"
+              className="icon-btn flat"
+              aria-label={t(locale, 'common.close')}
+              onClick={() => setJoinSheetOpen(false)}
+            >
+              <QIcon name="close" size={18} />
+            </button>
+          </div>
+
+          <form className="jn" onSubmit={(e) => void handleJoin(e)}>
+            <div className="empty-art" style={{ width: 132, marginBottom: 4 }}>
+              <QScene name="tour_queue" />
+            </div>
+            <p className="jn-sub">{t(locale, 'guest.noTicketBody')}</p>
+
+            <button
+              type="button"
+              className="btn soft sheet-full aui-ripple"
+              style={{ marginBottom: 12 }}
+              disabled={busy}
+              onClick={() => void handleScanQr()}
+            >
+              <QIcon name="qr" size={17} />
+              <span>{t(locale, 'guest.scanQrBtn')}</span>
+            </button>
+
+            {scanNotice && (
+              <div className="info-banner" role="status" style={{ width: '100%', textAlign: 'start' }}>
+                {scanNotice}
+              </div>
+            )}
+
+            <label
+              className="label"
+              htmlFor="guestQueueCode"
+              style={{ alignSelf: 'flex-start' }}
+            >
+              {t(locale, 'guest.codeLabel')}
+            </label>
+            <div className="jn-code" style={{ marginBottom: 12 }}>
+              <input
+                ref={codeInputRef}
+                id="guestQueueCode"
+                className="jn-input"
+                autoCapitalize="characters"
+                autoComplete="off"
+                maxLength={6}
+                placeholder={t(locale, 'guest.codePlaceholder')}
+                value={code}
+                onChange={(e) =>
+                  setCode(
+                    e.target.value
+                      .toUpperCase()
+                      .replace(/[^A-Z0-9]/g, '')
+                      .slice(0, 6),
+                  )
+                }
+              />
+              <div className="jn-boxes" aria-hidden="true">
+                {Array.from({ length: 6 }).map((_, idx) => {
+                  const ch = code[idx] ?? '';
+                  const isNext = idx === code.length && code.length < 6;
+                  return (
+                    <span
+                      key={idx}
+                      className={`jn-box num${ch ? ' on' : ''}${isNext ? ' next' : ''}${idx === 3 ? ' split' : ''}`}
+                    >
+                      {ch}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="field" style={{ width: '100%', textAlign: 'start' }}>
+              <label className="label" htmlFor="guestNameInput">
+                {t(locale, 'guest.nameLabel')}
+              </label>
+              <input
+                id="guestNameInput"
+                className="input"
+                maxLength={60}
+                placeholder={t(locale, 'guest.namePlaceholder')}
+                value={guestName}
+                onChange={(e) => setGuestName(e.target.value)}
+              />
+            </div>
+
+            {error && (
+              <div
+                className="form-err jn-err"
+                role="alert"
+                style={{ width: '100%', textAlign: 'start' }}
+              >
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="btn forest q-solid-forest sheet-full jn-go aui-ripple"
+              disabled={busy || code.length !== 6}
+            >
+              <QIcon name="ticket" size={17} />
+              <span>{busy ? t(locale, 'guest.joining') : t(locale, 'guest.joinBtn')}</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  };
+
+  const renderSubQueueSheets = () => (
+    <>
+      {pickerState && (
+        <div
+          className="q-scrim open"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(locale, 'subq.pickerTitle')}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPickerState(null);
+          }}
+        >
+          <div className="q-sheet open">
+            <div className="sheet-grip" />
+            <div className="sheet-head">
+              <h2 className="sheet-title">{t(locale, 'subq.pickerTitle')}</h2>
+              <button
+                type="button"
+                className="icon-btn flat"
+                aria-label={t(locale, 'common.close')}
+                onClick={() => setPickerState(null)}
+              >
+                <QIcon name="close" size={18} />
+              </button>
+            </div>
+            <p className="dlg-text" style={{ marginBottom: 12 }}>
+              {t(locale, 'subq.pickerBody')}
+            </p>
+            <div className="card-group" data-testid="subqueue-picker-list">
+              {pickerState.availableSubQueues.map((sq) => (
+                <button
+                  key={sq.id}
+                  type="button"
+                  className="set-row"
+                  disabled={busy}
+                  onClick={() => void completeJoin(pickerState.queue.code, sq.id)}
+                >
+                  <span className="row-sq bg-mint">
+                    <QIcon name="ticket" size={18} />
+                  </span>
+                  <span className="row-txt">
+                    <span className="row-title">{sq.name}</span>
+                  </span>
+                  <span className="code-chip num">{sq.code}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {canSwitchSubQueue && switchOpen && !pendingSwitch && (
+        <div
+          className="q-scrim open"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(locale, 'subq.switchTitle')}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSwitchOpen(false);
+          }}
+        >
+          <div className="q-sheet open">
+            <div className="sheet-grip" />
+            <div className="sheet-head">
+              <h2 className="sheet-title">{t(locale, 'subq.switchTitle')}</h2>
+              <button
+                type="button"
+                className="icon-btn flat"
+                aria-label={t(locale, 'common.close')}
+                onClick={() => setSwitchOpen(false)}
+              >
+                <QIcon name="close" size={18} />
+              </button>
+            </div>
+            {pickerEnabled && switchOptions.length > 0 && (
+              <div
+                className="card-group"
+                data-testid="switch-subqueue-list"
+                style={{ marginBottom: 14 }}
+              >
+                {switchOptions.map((sq) => (
+                  <button
+                    key={sq.id}
+                    type="button"
+                    className="set-row"
+                    disabled={busy}
+                    onClick={() =>
+                      setPendingSwitch({
+                        label: sq.name,
+                        input: { targetSubQueueId: sq.id },
+                      })
+                    }
+                  >
+                    <span className="row-sq bg-mint">
+                      <QIcon name="ticket" size={18} />
+                    </span>
+                    <span className="row-txt">
+                      <span className="row-title">{sq.name}</span>
+                    </span>
+                    <span className="code-chip num">{sq.code}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const normalized = normalizeQueueCode(switchCode);
+                if (!normalized) {
+                  setError(t(locale, 'guest.errorInvalidCode'));
+                  return;
+                }
+                setPendingSwitch({
+                  label: normalized,
+                  input: { targetSubQueueCode: normalized },
+                });
+              }}
+            >
+              <div className="field">
+                <label className="label" htmlFor="switchSubQueueCode">
+                  {t(locale, 'subq.switchCodeLabel')}
+                </label>
+                <input
+                  id="switchSubQueueCode"
+                  className="input num"
+                  autoCapitalize="characters"
+                  maxLength={6}
+                  placeholder={t(locale, 'guest.codePlaceholder')}
+                  value={switchCode}
+                  onChange={(e) =>
+                    setSwitchCode(
+                      e.target.value
+                        .toUpperCase()
+                        .replace(/[^A-Z0-9]/g, '')
+                        .slice(0, 6),
+                    )
+                  }
+                />
+              </div>
+              <button
+                type="submit"
+                className="btn forest q-solid-forest sheet-full aui-ripple"
+                disabled={busy || switchCode.length !== 6}
+              >
+                {pickerEnabled ? t(locale, 'subq.changeBtn') : t(locale, 'subq.switchByCodeBtn')}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {canSwitchSubQueue && pendingSwitch && (
+        <div
+          className="q-scrim open"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(locale, 'subq.switchConfirmTitle')}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPendingSwitch(null);
+          }}
+        >
+          <div className="q-sheet open">
+            <div className="sheet-grip" />
+            <div className="sheet-head">
+              <h2 className="sheet-title">{t(locale, 'subq.switchConfirmTitle')}</h2>
+              <button
+                type="button"
+                className="icon-btn flat"
+                aria-label={t(locale, 'common.close')}
+                onClick={() => setPendingSwitch(null)}
+              >
+                <QIcon name="close" size={18} />
+              </button>
+            </div>
+            <p className="dlg-text" style={{ marginBottom: 14 }}>
+              {pendingSwitch.label} — {t(locale, 'subq.switchConfirmBody')}
+            </p>
+            <div className="btn-row">
+              <button
+                type="button"
+                className="btn well"
+                disabled={busy}
+                onClick={() => setPendingSwitch(null)}
+              >
+                {t(locale, 'common.cancel')}
+              </button>
+              <button
+                type="button"
+                className="btn forest q-solid-forest aui-ripple"
+                disabled={busy}
+                onClick={() => void handleConfirmSwitch()}
+              >
+                {t(locale, 'subq.switchConfirmBtn')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
+  // ---------- GUEST PASS SUB-VIEW (1:1 renderGuestPass) ----------
+  if (view === 'pass' && ticketState && activeTicket && activeQueue) {
+    const isCalled =
+      activeTicket.status === 'called' || activeTicket.status === 'en_route';
+    const isCompleted = activeTicket.status === 'completed';
+    const isCancelled = activeTicket.status === 'cancelled';
+
+    return (
+      <div className="guest-sub">
+        <div className="sub-top">
+          <button
+            type="button"
+            className="icon-btn flat"
+            aria-label={t(locale, 'common.back')}
+            onClick={() => setView('home')}
+          >
+            <QIcon name="back" size={18} className="q-flip-rtl" />
+          </button>
+          <div className="sub-title">{t(locale, 'guest.yourPass')}</div>
+          <div className="sub-act">
+            <span className="sub-spacer" />
+          </div>
+        </div>
+
+        <div className="screen guest-pass-body">
+          <div className="aui-stagger">
+            {/* 3-Step Animated Stepper */}
+            {!isCancelled && (
+              <div className="step-bar" aria-label={t(locale, 'guest.progressAria')}>
+                {[
+                  t(locale, 'guest.stepJoined'),
+                  t(locale, 'guest.stepWaiting'),
+                  t(locale, 'guest.stepReady'),
+                ].map((label, idx) => (
+                  <div
+                    key={label}
+                    className={`step${idx === stepIndex ? ' active' : idx < stepIndex ? ' done' : ''}`}
+                  >
+                    <span className="step-dot num">
+                      {idx < stepIndex ? <QIcon name="check" size={15} /> : idx + 1}
+                    </span>
+                    <span>{label}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {error && (
+              <div className="info-banner danger" role="alert">
+                {error}
+              </div>
+            )}
+            {ticketState.reopened && !isTerminal && (
+              <div className="info-banner">{t(locale, 'guest.reopenedBanner')}</div>
+            )}
+            {activeTicket.status === 'called' && (
+              <div className="info-banner mint" role="status">
+                {t(locale, 'guest.calledBanner')}
+              </div>
+            )}
+            {activeTicket.status === 'en_route' && (
+              <div className="info-banner mint" role="status" data-testid="guest-en-route-banner">
+                {t(locale, 'turn.onTheWayBanner')}
+              </div>
+            )}
+
+            <div
+              className="ticket-card pass-ticket"
+              data-testid="guest-ticket-card"
+              data-specialty={specMeta.id}
+            >
+              <div className="pass-biz-art" data-specialty-art={specMeta.bizKey}>
+                <QTicketArt bizType={specMeta.bizKey} />
+                <div className="pass-biz-meta">
+                  <span className="pass-biz-lbl">
+                    {activeStore?.displayName ?? activeQueue.name}
+                  </span>
+                  {activeStore && (
+                    <span className="pass-biz-lbl">{t(locale, specMeta.nameKey)}</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="tk-head">
+                <div>
+                  <div
+                    className="tk-label"
+                    style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}
+                  >
+                    <span>
+                      {t(locale, 'guest.ticketLabel')} · {activeQueue.code}
+                    </span>
+                    {activeSubQueue && (
+                      <span
+                        className="chip mint"
+                        style={{ padding: '2px 8px', fontSize: 10.5 }}
+                        data-testid="guest-subqueue-badge"
+                      >
+                        {activeSubQueue.name}
+                      </span>
+                    )}
+                  </div>
+                  <div className="tk-code num">{activeTicket.code}</div>
+                  <div className="tk-name">
+                    {activeTicket.guestName
+                      ? `${activeTicket.guestName} · ${activeQueue.name}`
+                      : activeQueue.name}
+                  </div>
+                </div>
+                <span className={`chip ${statusChipTone(activeTicket.status)}`}>
+                  {statusText}
+                </span>
+              </div>
+
+              <div className="tk-dash" />
+
+              {isCalled ? (
+                <div className="pass-note mint" style={{ marginBottom: 12 }}>
+                  <QIcon name="bell" size={20} />
+                  <span>
+                    {activeTicket.status === 'en_route'
+                      ? t(locale, 'guest.statusEnRoute')
+                      : t(locale, 'guest.statusCalled')}
+                  </span>
+                </div>
+              ) : isCompleted ? (
+                <div className="pass-note sky" style={{ marginBottom: 12 }}>
+                  <QIcon name="check" size={20} />
+                  <span>{t(locale, 'guest.statusCompleted')}</span>
+                </div>
+              ) : isCancelled ? (
+                <div className="pass-note" style={{ marginBottom: 12 }}>
+                  <QIcon name="archive" size={20} />
+                  <span>{t(locale, 'guest.statusCancelled')}</span>
+                </div>
+              ) : (
+                <div
+                  className="fx-queue"
+                  role="img"
+                  aria-label={t(locale, 'guest.peopleAheadAria').replace('{count}', String(aheadCount))}
+                >
+                  <span className="fx-path" />
+                  <span className="fx-you">{t(locale, 'guest.you')}</span>
+                  {aheadCount > shownPeople && (
+                    <b className="num">+{aheadCount - shownPeople}</b>
+                  )}
+                  {Array.from({ length: shownPeople }).map((_, i) => (
+                    <i key={i} style={{ ['--n' as string]: shownPeople - i }} />
+                  ))}
+                  <span className="fx-counter">
+                    <QFxCounter size={26} />
+                  </span>
+                </div>
+              )}
+
+              <div className="pass-nums">
+                <div>
+                  <div className="v num">{aheadCount}</div>
+                  <div className="k">{t(locale, 'guest.aheadLabel')}</div>
+                </div>
+                <div>
+                  <div className="v num">
+                    {activeQueue.nowServingSeq > 0
+                      ? formatTicketCode(activeQueue.nowServingSeq)
+                      : '—'}
+                  </div>
+                  <div className="k">{t(locale, 'guest.nowServingLabel')}</div>
+                </div>
+              </div>
+
+              {onToggleNotifications && (
+                <div className="pass-line pass-chime">
+                  <span className="pass-chime-t">
+                    <QIcon name="volume" size={17} /> {t(locale, 'settings.turnAlerts')}
+                  </span>
+                  <label className="q-sw">
+                    <input
+                      type="checkbox"
+                      checked={notificationsEnabled}
+                      aria-label={t(locale, 'settings.turnAlerts')}
+                      onChange={(e) => onToggleNotifications(e.target.checked)}
+                    />
+                    <span />
+                  </label>
+                </div>
+              )}
+
+              {canSwitchSubQueue && (
+                <div style={{ marginTop: 12 }}>
+                  <button
+                    type="button"
+                    className="btn soft sheet-full aui-ripple"
+                    data-testid="guest-change-subq-btn"
+                    disabled={busy}
+                    onClick={() => {
+                      setError(null);
+                      setSwitchOpen(true);
+                    }}
+                  >
+                    <QIcon name={pickerEnabled ? 'users' : 'qr'} size={16} />
+                    <span>
+                      {pickerEnabled
+                        ? t(locale, 'subq.changeBtn')
+                        : t(locale, 'subq.switchByCodeBtn')}
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              <div className="btn-row" style={{ marginTop: 12 }}>
+                {!isTerminal ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn soft aui-ripple"
+                      disabled={busy}
+                      onClick={() => void handleRefresh()}
+                    >
+                      <QIcon name="refresh" size={16} />
+                      <span>{t(locale, 'queue.refreshBtn')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="q-quiet-danger"
+                      disabled={busy}
+                      onClick={() => setConfirmCancel(true)}
+                    >
+                      {t(locale, 'guest.cancelTicketBtn')}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn forest q-solid-forest sheet-full aui-ripple"
+                    onClick={() => {
+                      setTicketState(null);
+                      setCode('');
+                      setView('home');
+                      void clearGuestTicketSession();
+                    }}
+                  >
+                    {t(locale, 'guest.newJoinBtn')}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {confirmCancel && (
+          <div
+            className="q-scrim open"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t(locale, 'guest.cancelConfirmTitle')}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setConfirmCancel(false);
+            }}
+          >
+            <div className="q-sheet open">
+              <div className="sheet-grip" />
+              <div className="sheet-head">
+                <h2 className="sheet-title">{t(locale, 'guest.cancelConfirmTitle')}</h2>
+                <button
+                  type="button"
+                  className="icon-btn flat"
+                  aria-label={t(locale, 'common.close')}
+                  onClick={() => setConfirmCancel(false)}
+                >
+                  <QIcon name="close" size={18} />
+                </button>
+              </div>
+              <p className="dlg-text" style={{ marginBottom: 14 }}>
+                {t(locale, 'guest.cancelConfirmBody')}
+              </p>
+              <div className="btn-row">
+                <button
+                  type="button"
+                  className="btn well"
+                  disabled={busy}
+                  onClick={() => setConfirmCancel(false)}
+                >
+                  {t(locale, 'guest.keepTicketBtn')}
+                </button>
+                <button
+                  type="button"
+                  className="btn danger aui-ripple"
+                  disabled={busy}
+                  onClick={() => void handleConfirmCancel()}
+                >
+                  {t(locale, 'guest.cancelTicketBtn')}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {renderSubQueueSheets()}
+        {renderJoinSheet()}
+        {renderTurnOverlay()}
+      </div>
+    );
+  }
+
+  // ---------- GUEST HOME (1:1 renderGuestHome) ----------
+  return (
+    <div className="screen guest-home" id="screen-guest-home">
+      {error && !joinSheetOpen && (
+        <div className="info-banner danger" role="alert">
+          {error}
+        </div>
+      )}
+
+      {ticketState && activeTicket && activeQueue ? (
+        <>
+          <div className="section-head">
+            <h2 className="section-title">{t(locale, 'guest.activePasses')}</h2>
+            <span className="count-pill num">1</span>
+          </div>
+
+          <div className="aui-stagger">
+            <article
+              className={`ticket-card guest-ticket-btn${activeTicket.status === 'completed' ? ' is-done' : ''}`}
+              role="button"
+              tabIndex={0}
+              data-testid="guest-ticket-card"
+              onClick={() => setView('pass')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setView('pass');
+                }
+              }}
+            >
+              <div className="tk-head">
+                <div className="tk-code num">{activeTicket.code}</div>
+                <div className="guest-tk-side">
+                  {activeTicket.status === 'completed' ? (
+                    <span className="pass-done">
+                      <QIcon name="check" size={15} /> {statusText}
+                    </span>
+                  ) : (
+                    <span className={`chip ${statusChipTone(activeTicket.status)}`}>
+                      {statusText}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="tk-name" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span>
+                  {activeQueue.name} · {activeQueue.code}
+                </span>
+                {activeSubQueue && (
+                  <span
+                    className="chip mint"
+                    style={{ padding: '2px 8px', fontSize: 10.5 }}
+                    data-testid="guest-subqueue-badge"
+                  >
+                    {activeSubQueue.name}
+                  </span>
+                )}
+              </div>
+              <div className="tk-dash" />
+              <div className="guest-tk-foot">
+                <div className="guest-tk-meta">
+                  <span className="tk-ico">
+                    <QIcon
+                      name={activeTicket.status === 'completed' ? 'check' : 'clock'}
+                      size={14}
+                    />
+                    <span className="num">
+                      {aheadCount} {t(locale, 'guest.aheadLabel')}
+                    </span>
+                  </span>
+                </div>
+                <span className="guest-tk-chev">
+                  <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
+                </span>
+              </div>
+            </article>
+          </div>
+        </>
+      ) : (
+        <div className="empty-state aui-stagger">
+          <div className="empty-art">
+            <QScene name="empty_tickets" />
+          </div>
+          <div className="empty-title">{t(locale, 'guest.noActivePasses')}</div>
+          <button
+            type="button"
+            className="btn forest q-solid-forest aui-ripple"
+            onClick={() => {
+              setError(null);
+              setJoinSheetOpen(true);
+            }}
+          >
+            <QIcon name="plus" size={17} />
+            <span>{t(locale, 'guest.joinBtn')}</span>
+          </button>
+        </div>
+      )}
+
+      {renderSubQueueSheets()}
+      {renderJoinSheet()}
+      {renderTurnOverlay()}
+    </div>
+  );
+}

@@ -1,0 +1,183 @@
+export interface WorkerEnv {
+  DB: D1Database;
+  PUBLIC_BASE_URL: string;
+  ORACLE_DISPATCH_URL?: string;
+  FIREBASE_PROJECT_ID: string;
+  HMAC_SECRET?: string;
+  HMAC_SECRET_PREV?: string;
+  FCM_SERVICE_ACCOUNT_JSON?: string;
+}
+
+export interface OperatorDeviceRow {
+  id: string;
+  store_id: string;
+  operator_uid: string;
+  caller_identity: string;
+  fcm_token: string | null;
+  platform: string;
+  locale: string;
+  alarm_mode?: number;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface StoreRow {
+  id: string;
+  owner_uid: string;
+  display_name: string;
+  specialty: string;
+  phone: string;
+  address: string;
+  opening_hours: string;
+  locale: string;
+  currency: string;
+  queue_mode: string;
+  theme_mode: string;
+  sub_queue_picker_enabled: number;
+  allow_guest_orders: number;
+  printer_ip: string | null;
+  printer_port: number;
+  receipt_footer: string;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
+export interface PublicStoreRow {
+  id: string;
+  display_name: string;
+  specialty: string;
+  locale: string;
+  currency: string;
+  opening_hours: string;
+  queue_mode: string;
+  sub_queue_picker_enabled: number;
+  allow_guest_orders: number;
+}
+
+export interface QueueRow {
+  id: string;
+  operator_id: string;
+  team_id: string | null;
+  name: string;
+  code: string;
+  invite_token: string;
+  status: string;
+  capacity: number | null;
+  version: number;
+  next_ticket_seq: number;
+  now_serving_seq: number;
+  created_at: number;
+  closed_at: number | null;
+  waiting_count?: number;
+  serving_count?: number;
+}
+
+export interface PublicQueueRow {
+  id: string;
+  name: string;
+  code: string;
+  status: string;
+  capacity: number | null;
+  version: number;
+  now_serving_seq: number;
+  created_at: number;
+  sub_queue_picker_enabled?: number;
+}
+
+export interface SubQueueRow {
+  id: string;
+  queue_id: string;
+  operator_id: string;
+  name: string;
+  code: string;
+  capacity: number | null;
+  manual_release: number;
+  availability: string;
+  deleted_at: number | null;
+  created_at: number;
+  updated_at: number;
+  active_count?: number;
+  waiting_count?: number;
+}
+
+export interface PublicSubQueueRow {
+  id: string;
+  queue_id: string;
+  name: string;
+  code: string;
+  capacity: number | null;
+  manual_release: number;
+  availability: string;
+  created_at: number;
+  active_count?: number;
+}
+
+export interface TicketRow {
+  id: string;
+  queue_id: string;
+  sub_queue_id: string | null;
+  ticket_seq: number;
+  event_seq: number;
+  code: string;
+  status: string;
+  guest_device_id: string;
+  guest_name: string;
+  locale: string;
+  fcm_token: string | null;
+  alarm_mode: number;
+  called_by_identity: string | null;
+  order_json: string | null;
+  pending_change_json: string | null;
+  order_total: number;
+  created_at: number;
+  called_at: number | null;
+  en_route_at: number | null;
+  completed_at: number | null;
+  cancelled_at: number | null;
+  sort_order: number;
+}
+
+export interface CatalogCategoryRow {
+  id: string;
+  operator_id: string;
+  name: string;
+  sort_order: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface CatalogItemRow {
+  id: string;
+  operator_id: string;
+  category_id: string;
+  name: string;
+  description: string;
+  price: number;
+  cost_price: number | null;
+  track_stock: number;
+  stock: number | null;
+  low_stock_threshold: number | null;
+  is_available: number;
+  variants_json: string;
+  image_path: string | null;
+  food_art: string | null;
+  sort_order: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface PublicCatalogItemRow {
+  id: string;
+  operator_id: string;
+  category_id: string;
+  name: string;
+  description: string;
+  price: number;
+  track_stock: number;
+  stock: number | null;
+  is_available: number;
+  variants_json: string;
+  image_path: string | null;
+  food_art: string | null;
+  sort_order: number;
+}

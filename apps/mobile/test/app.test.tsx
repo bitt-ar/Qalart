@@ -1,0 +1,318 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { Store, StoreRepository } from '@qalart/shared';
+import { QalartApp } from '@/components/QalartApp';
+import type { AuthBridge } from '@/lib/auth';
+import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
+
+const SAMPLE_STORE: Store = {
+  id: 'store_abc',
+  ownerUid: 'uid-1',
+  displayName: 'Garden Bistro',
+  specialty: 'cafe',
+  phone: '',
+  address: '',
+  openingHours: '08:00 - 22:00',
+  locale: 'en',
+  currency: 'USD',
+  queueMode: 'standard',
+  themeMode: 'light',
+  subQueuePickerEnabled: false,
+  allowGuestOrders: false,
+  printerIp: null,
+  printerPort: 9100,
+  receiptFooter: '',
+  createdAtMs: 1_766_000_000_000,
+  updatedAtMs: 1_766_000_000_000,
+};
+
+function collectFiles(dir: string): string[] {
+  const entries = readdirSync(dir);
+  const files: string[] = [];
+  for (const entry of entries) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) {
+      files.push(...collectFiles(full));
+    } else if (/\.(ts|tsx|css|mjs)$/.test(entry)) {
+      files.push(full);
+    }
+  }
+  return files;
+}
+
+describe('Qalart v2.0 mobile client seams', () => {
+  it('walks through all 4 onboarding slides with Help, no battery prompt, and reaches Sign In', async () => {
+    const { container } = render(
+      <QalartApp skipPreferencesLoad initialOnboardingDone={false} initialRole="signed_out" />,
+    );
+
+    expect(screen.getByText('Smart Queue Management')).toBeInTheDocument();
+    expect(container.textContent?.toLowerCase()).not.toContain('battery optimization');
+    // No goofy "Step 1/4" pill in top bar — matches qalart-app.html 1:1.
+    expect(screen.queryByText('Step 1/4')).not.toBeInTheDocument();
+
+    // Open and close Help sheet.
+    fireEvent.click(screen.getByRole('button', { name: 'Help' }));
+    expect(screen.getByRole('dialog', { name: 'About Onboarding & Alerts' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+
+    // Swipe horizontally from Slide 1 -> Slide 2 -> Slide 3 -> Slide 4.
+    const viewport = screen.getByTestId('onboarding-viewport');
+    for (const [stepIdx, expectedTitle] of [
+      [1, 'Order with Ease'],
+      [2, 'Fast Pickup'],
+      [3, 'Turn Alerts'],
+    ] as const) {
+      fireEvent.touchStart(viewport, { touches: [{ clientX: 280 }] });
+      fireEvent.touchMove(viewport, { touches: [{ clientX: 120 }] });
+      fireEvent.touchEnd(viewport);
+      expect(viewport).toHaveAttribute('data-step', String(stepIdx));
+      expect(screen.getByText(expectedTitle)).toBeInTheDocument();
+    }
+
+    // Toggle Turn Alerts setup pill on Slide 4 and tap Get Started.
+    const notifPill = screen.getByRole('button', { name: 'Enable notifications' });
+    fireEvent.click(notifPill);
+    expect(screen.getByRole('button', { name: 'Notifications on' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Get Started' }));
+    await waitFor(() => {
+      expect(screen.getByText('Welcome to Qalart')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('img', { name: 'Qalart' })).toBeInTheDocument();
+  });
+
+  it('supports Skip on Onboarding, Terms/Privacy modals, and Guest entry with zero account creation', () => {
+    render(
+      <QalartApp skipPreferencesLoad initialOnboardingDone={false} initialRole="signed_out" />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(screen.getByText('Welcome to Qalart')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Terms' }));
+    expect(screen.getByRole('dialog', { name: 'Terms of Use' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Privacy Policy' }));
+    expect(screen.getByRole('dialog', { name: 'Privacy Policy' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue as Guest' }));
+    expect(screen.getByText('No active passes')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Join Queue' })).toBeInTheDocument();
+  });
+
+  it('handles Google Sign-In failure fallback, retry, and Operator Home with Search + Bell only', async () => {
+    const signInMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        code: 'failed',
+        message: 'Network error',
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        session: {
+          idToken: 'fake-id-token',
+          uid: 'uid-1',
+          email: 'owner@example.test',
+          displayName: 'Garden Bistro',
+        },
+      });
+
+    const authBridge: AuthBridge = {
+      signInWithGoogle: signInMock,
+      getIdToken: vi.fn().mockResolvedValue('fake-id-token'),
+      signOut: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const storeRepository: StoreRepository = {
+      getMyStore: vi.fn().mockResolvedValue(SAMPLE_STORE),
+      updateMyStore: vi.fn().mockImplementation(async (patch) => ({
+        ...SAMPLE_STORE,
+        ...patch,
+      })),
+    };
+
+    render(
+      <QalartApp
+        skipPreferencesLoad
+        initialOnboardingDone
+        initialRole="signed_out"
+        authBridge={authBridge}
+        storeRepository={storeRepository}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect((await screen.findAllByText('Garden Bistro')).length).toBeGreaterThanOrEqual(1);
+
+    // Operator top bar strictly contains Search and Notifications only (no QR button).
+    const header = screen.getByRole('banner');
+    const headerButtons = header.querySelectorAll('button');
+    expect(headerButtons).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
+
+    // Open curved radial + arc menu.
+    fireEvent.click(screen.getByRole('button', { name: 'Quick actions' }));
+    expect(screen.getByRole('menu', { name: 'Quick actions' })).toBeInTheDocument();
+    expect(screen.getAllByRole('menuitem')).toHaveLength(4);
+  });
+
+  it('switches to Arabic RTL and Dark Mode cleanly via Settings', () => {
+    const storeRepository: StoreRepository = {
+      getMyStore: vi.fn().mockResolvedValue(SAMPLE_STORE),
+      updateMyStore: vi.fn().mockResolvedValue(SAMPLE_STORE),
+    };
+
+    render(
+      <QalartApp
+        skipPreferencesLoad
+        initialOnboardingDone
+        initialRole="guest"
+        storeRepository={storeRepository}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hub' }));
+    fireEvent.click(screen.getByRole('button', { name: 'العربية' }));
+    fireEvent.click(screen.getByRole('button', { name: 'داكن' }));
+
+    const root = screen.getByTestId('qalart-root');
+    expect(root).toHaveAttribute('dir', 'rtl');
+    expect(root).toHaveAttribute('lang', 'ar');
+    expect(root.className).toContain('q-dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+  });
+
+  it('sends authenticated GET and PATCH requests through D1Adapter without hardcoded hosts', async () => {
+    const fetchMock = vi.fn().mockImplementation(
+      async () =>
+        new Response(JSON.stringify(SAMPLE_STORE), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    );
+
+    const missingUrlAdapter = new D1Adapter({
+      baseUrl: '',
+      getIdToken: async () => 'tok',
+      fetchImpl: fetchMock,
+    });
+    await expect(missingUrlAdapter.getMyStore()).rejects.toBeInstanceOf(D1AdapterError);
+
+    const adapter = new D1Adapter({
+      baseUrl: 'https://api.example.test/',
+      getIdToken: async () => 'tok-123',
+      fetchImpl: fetchMock,
+    });
+
+    await adapter.getMyStore();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'https://api.example.test/api/store/me',
+      expect.objectContaining({ method: 'GET', cache: 'no-store' }),
+    );
+    const getHeaders = new Headers(fetchMock.mock.calls[0]?.[1]?.headers);
+    expect(getHeaders.get('Authorization')).toBe('Bearer tok-123');
+
+    await adapter.updateMyStore({ displayName: 'Cedar Bakery' });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'https://api.example.test/api/store/me',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({ displayName: 'Cedar Bakery' }),
+      }),
+    );
+  });
+
+  it('clears persisted operator session and returns to Sign In on HTTP 401 from getMyStore', async () => {
+    window.localStorage.setItem('qalart.v2.role', 'operator');
+    const signOutMock = vi.fn().mockResolvedValue(undefined);
+    const authBridge: AuthBridge = {
+      signInWithGoogle: vi.fn(),
+      getIdToken: vi.fn().mockResolvedValue('expired-token'),
+      signOut: signOutMock,
+    };
+    const storeRepository: StoreRepository = {
+      getMyStore: vi.fn().mockRejectedValue(new D1AdapterError(401, 'Token has expired.')),
+      updateMyStore: vi.fn(),
+    };
+
+    render(
+      <QalartApp
+        skipPreferencesLoad
+        initialOnboardingDone
+        initialRole="operator"
+        authBridge={authBridge}
+        storeRepository={storeRepository}
+      />,
+    );
+
+    expect(await screen.findByText('Welcome to Qalart')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Your session expired. Please sign in again to continue.',
+    );
+    expect(signOutMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(window.localStorage.getItem('qalart.v2.role')).toBe('signed_out');
+    });
+    expect(screen.queryByText('Working offline with saved store profile.')).not.toBeInTheDocument();
+  });
+
+  it('keeps operator offline state on non-401 network errors from getMyStore', async () => {
+    window.localStorage.setItem('qalart.v2.role', 'operator');
+    const signOutMock = vi.fn().mockResolvedValue(undefined);
+    const authBridge: AuthBridge = {
+      signInWithGoogle: vi.fn(),
+      getIdToken: vi.fn().mockResolvedValue('valid-token'),
+      signOut: signOutMock,
+    };
+    const storeRepository: StoreRepository = {
+      getMyStore: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
+      updateMyStore: vi.fn(),
+    };
+
+    render(
+      <QalartApp
+        skipPreferencesLoad
+        initialOnboardingDone
+        initialRole="operator"
+        authBridge={authBridge}
+        storeRepository={storeRepository}
+      />,
+    );
+
+    expect(await screen.findByText('Your counter is ready')).toBeInTheDocument();
+    expect(signOutMock).not.toHaveBeenCalled();
+    expect(screen.queryByText('Welcome to Qalart')).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('qalart.v2.role')).toBe('operator');
+  });
+
+  it('enforces zero hardcoded public hostnames, zero /api polling, and zero dangerouslySetInnerHTML', () => {
+    const dirs = [
+      resolve(import.meta.dirname, '../src'),
+      resolve(import.meta.dirname, '../../worker/src'),
+    ];
+    for (const dir of dirs) {
+      for (const file of collectFiles(dir)) {
+        const content = readFileSync(file, 'utf8');
+        expect(content, file).not.toContain('qalart-22edwadwq134r.quantomatter.uk');
+        expect(content, file).not.toContain('qalart.quantomatter.uk');
+        expect(content, file).not.toContain('dangerouslySetInnerHTML');
+        expect(content, file).not.toMatch(/setInterval\s*\(/);
+        expect(content, file).not.toContain('USE_FULL_SCREEN_INTENT');
+        expect(content, file).not.toContain('REQUEST_IGNORE_BATTERY_OPTIMIZATIONS');
+      }
+    }
+  });
+});
