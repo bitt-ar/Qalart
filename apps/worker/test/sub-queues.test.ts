@@ -4,6 +4,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   TICKET_TOKEN_TTL_MS,
+  signToken,
   verifyToken,
   type DeleteSubQueueResponse,
   type GuestTicketStateResponse,
@@ -14,6 +15,7 @@ import {
   type SubQueue,
   type TicketMutationResponse,
   type TicketTokenPayload,
+  type UndoSubQueueTokenPayload,
 } from '@qalart/shared';
 import { createWorkerHandler, type JwksDocument } from '../src/index.js';
 import type { WorkerEnv } from '../src/types.js';
@@ -312,16 +314,25 @@ describe('Sub-Queues, Sub-Queue Picker, Manual Release & Sub-Queue Switch (Ticke
       .first();
     expect(hiddenAfterDelete).toBeNull();
 
-    // Restore cleanly (Undo)
+    // Restore cleanly (Undo) with real HMAC-signed undoToken
     const restoreRes = await call(`/api/queues/${queue.id}/sub-queues/${created.id}/restore`, {
       method: 'POST',
       headers: opHeaders(),
+      body: JSON.stringify({ undoToken: delBody.undoToken }),
     });
     expect(restoreRes.status).toBe(200);
     const restored = (await restoreRes.json()) as SubQueue;
     expect(restored.id).toBe(created.id);
     expect(restored.name).toBe('Booth A');
     expect(restored.deletedAtMs).toBeNull();
+
+    // Replaying restore on an already-restored Sub-Queue fails 409 (changes() > 0 check)
+    const replayRestore = await call(`/api/queues/${queue.id}/sub-queues/${created.id}/restore`, {
+      method: 'POST',
+      headers: opHeaders(),
+      body: JSON.stringify({ undoToken: delBody.undoToken }),
+    });
+    expect(replayRestore.status).toBe(409);
 
     // Closed-queue immutability (409)
     await call(`/api/queues/${queue.id}`, {
@@ -390,6 +401,181 @@ describe('Sub-Queues, Sub-Queue Picker, Manual Release & Sub-Queue Switch (Ticke
 
     const retryJoin = await joinGuest(room.code, 'guest_room_2', { guestName: 'Karim' });
     expect(retryJoin.status).toBe(201);
+  });
+
+  it('does not clobber hidden or full availability when completing a ticket in a manual_release Sub-Queue (F1/F2)', async () => {
+    const queue = await createQueue('Studio');
+    const hiddenRoom = await createSubQueue(queue.id, {
+      name: 'Hidden Room',
+      manualRelease: true,
+    });
+    const fullRoom = await createSubQueue(queue.id, {
+      name: 'Full Room',
+      manualRelease: true,
+    });
+
+    const jHidden = (await (
+      await joinGuest(hiddenRoom.code, 'guest_hidden_mr', { guestName: 'Lina' })
+    ).json()) as GuestTicketStateResponse;
+    const jFull = (await (
+      await joinGuest(fullRoom.code, 'guest_full_mr', { guestName: 'Omar' })
+    ).json()) as GuestTicketStateResponse;
+
+    // Operator marks rooms hidden and full while guests hold tickets
+    expect(
+      (await call(`/api/queues/${queue.id}/sub-queues/${hiddenRoom.id}`, {
+        method: 'PATCH',
+        headers: opHeaders(),
+        body: JSON.stringify({ availability: 'hidden' }),
+      })).status,
+    ).toBe(200);
+    expect(
+      (await call(`/api/queues/${queue.id}/sub-queues/${fullRoom.id}`, {
+        method: 'PATCH',
+        headers: opHeaders(),
+        body: JSON.stringify({ availability: 'full' }),
+      })).status,
+    ).toBe(200);
+
+    // Completing ticket in hidden + manual_release MUST leave availability = 'hidden'
+    const cHiddenRes = await call(
+      `/api/queues/${queue.id}/tickets/${jHidden.ticket.id}/complete`,
+      { method: 'POST', headers: opHeaders() },
+    );
+    expect(cHiddenRes.status).toBe(200);
+    const cHidden = (await cHiddenRes.json()) as TicketMutationResponse;
+    expect(cHidden.subQueue?.id).toBe(hiddenRoom.id);
+    expect(cHidden.subQueue?.availability).toBe('hidden');
+
+    // Completing ticket in full + manual_release MUST NOT overwrite 'full'
+    const cFullRes = await call(
+      `/api/queues/${queue.id}/tickets/${jFull.ticket.id}/complete`,
+      { method: 'POST', headers: opHeaders() },
+    );
+    expect(cFullRes.status).toBe(200);
+    const cFull = (await cFullRes.json()) as TicketMutationResponse;
+    expect(cFull.subQueue?.id).toBe(fullRoom.id);
+    expect(cFull.subQueue?.availability).toBe('full');
+  });
+
+  it('enforces HMAC-signed short-TTL undoToken on sub-queue restore (F3)', async () => {
+    const queue = await createQueue('Roastery');
+    const otherQueue = await createQueue('Bakery');
+    const sq1 = await createSubQueue(queue.id, { name: 'Bar A' });
+    const sq2 = await createSubQueue(queue.id, { name: 'Bar B' });
+
+    const delRes = await call(`/api/queues/${queue.id}/sub-queues/${sq1.id}`, {
+      method: 'DELETE',
+      headers: opHeaders(),
+    });
+    expect(delRes.status).toBe(200);
+    const delBody = (await delRes.json()) as DeleteSubQueueResponse;
+
+    // Missing token -> 403
+    expect(
+      (await call(`/api/queues/${queue.id}/sub-queues/${sq1.id}/restore`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${opToken}` },
+      })).status,
+    ).toBe(403);
+
+    // Invalid token -> 403
+    expect(
+      (await call(`/api/queues/${queue.id}/sub-queues/${sq1.id}/restore`, {
+        method: 'POST',
+        headers: opHeaders(),
+        body: JSON.stringify({ undoToken: 'undo_forged_token' }),
+      })).status,
+    ).toBe(403);
+
+    // Wrong subQueueId token -> 403
+    const wrongSubToken = await signToken<UndoSubQueueTokenPayload>(
+      {
+        scope: 'undo_sub_queue',
+        queueId: queue.id,
+        subQueueId: sq2.id,
+        operatorId: 'op-owner-1',
+        exp: Date.now() + 60_000,
+      },
+      HMAC_PRIMARY,
+    );
+    expect(
+      (await call(`/api/queues/${queue.id}/sub-queues/${sq1.id}/restore`, {
+        method: 'POST',
+        headers: opHeaders(),
+        body: JSON.stringify({ undoToken: wrongSubToken }),
+      })).status,
+    ).toBe(403);
+
+    // Wrong queueId token -> 403
+    const wrongQueueToken = await signToken<UndoSubQueueTokenPayload>(
+      {
+        scope: 'undo_sub_queue',
+        queueId: otherQueue.id,
+        subQueueId: sq1.id,
+        operatorId: 'op-owner-1',
+        exp: Date.now() + 60_000,
+      },
+      HMAC_PRIMARY,
+    );
+    expect(
+      (await call(`/api/queues/${queue.id}/sub-queues/${sq1.id}/restore`, {
+        method: 'POST',
+        headers: opHeaders(),
+        body: JSON.stringify({ undoToken: wrongQueueToken }),
+      })).status,
+    ).toBe(403);
+
+    // Expired token -> 403
+    const expiredToken = await signToken<UndoSubQueueTokenPayload>(
+      {
+        scope: 'undo_sub_queue',
+        queueId: queue.id,
+        subQueueId: sq1.id,
+        operatorId: 'op-owner-1',
+        exp: Date.now() - 1000,
+      },
+      HMAC_PRIMARY,
+    );
+    expect(
+      (await call(`/api/queues/${queue.id}/sub-queues/${sq1.id}/restore`, {
+        method: 'POST',
+        headers: opHeaders(),
+        body: JSON.stringify({ undoToken: expiredToken }),
+      })).status,
+    ).toBe(403);
+
+    // Valid token signed with HMAC_SECRET_PREV (key rotation) -> 200
+    const prevKeyToken = await signToken<UndoSubQueueTokenPayload>(
+      {
+        scope: 'undo_sub_queue',
+        queueId: queue.id,
+        subQueueId: sq1.id,
+        operatorId: 'op-owner-1',
+        exp: Date.now() + 60_000,
+      },
+      HMAC_PREV,
+    );
+    const verifiedDel = await verifyToken<UndoSubQueueTokenPayload>(delBody.undoToken, {
+      primary: HMAC_PRIMARY,
+      previous: HMAC_PREV,
+    });
+    expect(verifiedDel.ok).toBe(true);
+    if (verifiedDel.ok) {
+      expect(verifiedDel.payload.scope).toBe('undo_sub_queue');
+      expect(verifiedDel.payload.queueId).toBe(queue.id);
+      expect(verifiedDel.payload.subQueueId).toBe(sq1.id);
+      expect(verifiedDel.payload.operatorId).toBe('op-owner-1');
+    }
+
+    const prevRestoreRes = await call(`/api/queues/${queue.id}/sub-queues/${sq1.id}/restore`, {
+      method: 'POST',
+      headers: opHeaders(),
+      body: JSON.stringify({ undoToken: prevKeyToken }),
+    });
+    expect(prevRestoreRes.status).toBe(200);
+    const restored = (await prevRestoreRes.json()) as SubQueue;
+    expect(restored.deletedAtMs).toBeNull();
   });
 
   it('enforces Sub-Queue capacity (Full) and filters full, occupied, and hidden from Sub-Queue Picker lookup', async () => {

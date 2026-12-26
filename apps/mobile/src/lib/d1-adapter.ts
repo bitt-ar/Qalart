@@ -225,10 +225,17 @@ export class D1Adapter implements StoreRepository, QueueRepository {
     );
   }
 
-  async restoreSubQueue(queueId: string, subQueueId: string): Promise<SubQueue> {
+  async restoreSubQueue(
+    queueId: string,
+    subQueueId: string,
+    undoToken: string,
+  ): Promise<SubQueue> {
     return this.request<SubQueue>(
       `/api/queues/${encodeURIComponent(queueId)}/sub-queues/${encodeURIComponent(subQueueId)}/restore`,
-      { method: 'POST' },
+      {
+        method: 'POST',
+        body: JSON.stringify({ undoToken }),
+      },
     );
   }
 

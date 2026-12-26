@@ -3,6 +3,7 @@ import {
   QUEUE_CODE_ALPHABET,
   QUEUE_CODE_LENGTH,
   TICKET_TOKEN_TTL_MS,
+  UNDO_SUB_QUEUE_TOKEN_TTL_MS,
   constantTimeEqual,
   formatTicketCode,
   normalizeQueueCode,
@@ -31,6 +32,7 @@ import {
   type TicketMutationResponse,
   type TicketStatus,
   type TicketTokenPayload,
+  type UndoSubQueueTokenPayload,
 } from '@qalart/shared';
 import type { VerifiedFirebaseUser } from './auth.js';
 import { errorResponse, isJsonContentType, jsonResponse } from './http.js';
@@ -216,14 +218,24 @@ async function loadSubQueueWithCounts(
     .first<SubQueueRow>();
 }
 
-function generateUndoToken(): string {
-  const bytes = new Uint8Array(12);
-  crypto.getRandomValues(bytes);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]!);
+async function mintUndoSubQueueToken(
+  env: WorkerEnv,
+  queueId: string,
+  subQueueId: string,
+  operatorId: string,
+  nowMs = Date.now(),
+): Promise<string> {
+  if (!env.HMAC_SECRET || env.HMAC_SECRET.length < 16) {
+    throw new Error('HMAC_SECRET is not configured.');
   }
-  return `undo_${btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+  const payload: UndoSubQueueTokenPayload = {
+    scope: 'undo_sub_queue',
+    queueId,
+    subQueueId,
+    operatorId,
+    exp: nowMs + UNDO_SUB_QUEUE_TOKEN_TTL_MS,
+  };
+  return signToken(payload, env.HMAC_SECRET);
 }
 
 function rowToTicket(row: TicketRow): Ticket {
@@ -822,7 +834,7 @@ export async function handleCompleteTicket(
   }
 
   const nowMs = Date.now();
-  const subQueuesSupported = found.ticket.sub_queue_id ? await hasSubQueuesTable(env.DB) : false;
+  const subQueuesSupported = await hasSubQueuesTable(env.DB);
   const statements: D1PreparedStatement[] = [
     env.DB.prepare(
       `UPDATE tickets
@@ -837,14 +849,18 @@ export async function handleCompleteTicket(
        WHERE id = ? AND operator_id = ? AND changes() > 0`,
     ).bind(queueId, user.uid),
   ];
-  if (subQueuesSupported && found.ticket.sub_queue_id) {
+  if (subQueuesSupported) {
     statements.push(
       env.DB.prepare(
         `UPDATE sub_queues
          SET availability = 'occupied', updated_at = ?
-         WHERE id = ? AND queue_id = ? AND manual_release = 1 AND deleted_at IS NULL
+         WHERE id = (SELECT sub_queue_id FROM tickets WHERE id = ? AND queue_id = ?)
+           AND queue_id = ?
+           AND manual_release = 1
+           AND deleted_at IS NULL
+           AND availability = 'open'
            AND changes() > 0`,
-      ).bind(nowMs, found.ticket.sub_queue_id, queueId),
+      ).bind(nowMs, ticketId, queueId, queueId),
     );
   }
   const batchResults = await env.DB.batch(statements);
@@ -861,8 +877,8 @@ export async function handleCompleteTicket(
     ticket: rowToTicket(refreshed.ticket),
     queue: rowToQueue(refreshed.queue),
   };
-  if (subQueuesSupported && found.ticket.sub_queue_id) {
-    const sqRow = await loadSubQueueWithCounts(env.DB, found.ticket.sub_queue_id, queueId);
+  if (subQueuesSupported && refreshed.ticket.sub_queue_id) {
+    const sqRow = await loadSubQueueWithCounts(env.DB, refreshed.ticket.sub_queue_id, queueId);
     response.subQueue = sqRow ? rowToSubQueue(sqRow) : null;
   }
   return jsonResponse(response, 200, request, env);
@@ -1475,6 +1491,9 @@ export async function handleDeleteSubQueue(
   queueId: string,
   subQueueId: string,
 ): Promise<Response> {
+  if (!env.HMAC_SECRET || env.HMAC_SECRET.length < 16) {
+    return errorResponse(500, 'Server token signing is not configured.', request, env);
+  }
   const queue = await loadOwnedQueue(env.DB, queueId, user.uid);
   if (!queue) return errorResponse(404, 'Queue not found.', request, env);
   if (queue.status === 'closed') {
@@ -1484,6 +1503,7 @@ export async function handleDeleteSubQueue(
   if (!existing) return errorResponse(404, 'Sub-Queue not found.', request, env);
 
   const nowMs = Date.now();
+  const undoToken = await mintUndoSubQueueToken(env, queueId, subQueueId, user.uid, nowMs);
   const results = await env.DB.batch([
     env.DB.prepare(
       `UPDATE sub_queues SET deleted_at = ?, updated_at = ?
@@ -1500,7 +1520,7 @@ export async function handleDeleteSubQueue(
   const updatedQueue = await loadOwnedQueue(env.DB, queueId, user.uid);
   const payload: DeleteSubQueueResponse = {
     subQueueId,
-    undoToken: generateUndoToken(),
+    undoToken,
     deletedAtMs: nowMs,
     queueVersion: updatedQueue?.version ?? queue.version + 1,
   };
@@ -1514,25 +1534,55 @@ export async function handleRestoreSubQueue(
   queueId: string,
   subQueueId: string,
 ): Promise<Response> {
+  if (!env.HMAC_SECRET || env.HMAC_SECRET.length < 16) {
+    return errorResponse(500, 'Server token signing is not configured.', request, env);
+  }
   const queue = await loadOwnedQueue(env.DB, queueId, user.uid);
   if (!queue) return errorResponse(404, 'Queue not found.', request, env);
   if (queue.status === 'closed') {
     return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
   }
+
+  const body = await readOptionalJsonObject(request);
+  const rawUndoToken = typeof body.undoToken === 'string' ? body.undoToken.trim() : '';
+  if (!rawUndoToken) {
+    return errorResponse(403, 'Missing undo token.', request, env);
+  }
+
+  const verified = await verifyToken<UndoSubQueueTokenPayload>(rawUndoToken, {
+    primary: env.HMAC_SECRET,
+    previous: env.HMAC_SECRET_PREV,
+  });
+  if (!verified.ok) {
+    const status = verified.reason === 'not_configured' ? 500 : 403;
+    return errorResponse(status, `Invalid undo token: ${verified.reason}.`, request, env);
+  }
+  if (
+    verified.payload.scope !== 'undo_sub_queue' ||
+    verified.payload.queueId !== queueId ||
+    verified.payload.subQueueId !== subQueueId ||
+    verified.payload.operatorId !== user.uid
+  ) {
+    return errorResponse(403, 'Undo token does not match this sub-queue.', request, env);
+  }
+
   const existing = await loadSubQueueWithCounts(env.DB, subQueueId, queueId, true);
   if (!existing) return errorResponse(404, 'Sub-Queue not found.', request, env);
 
   const nowMs = Date.now();
-  await env.DB.batch([
+  const results = await env.DB.batch([
     env.DB.prepare(
       `UPDATE sub_queues SET deleted_at = NULL, updated_at = ?
-       WHERE id = ? AND queue_id = ? AND operator_id = ?
+       WHERE id = ? AND queue_id = ? AND operator_id = ? AND deleted_at IS NOT NULL
          AND EXISTS (SELECT 1 FROM queues q WHERE q.id = sub_queues.queue_id AND q.status != 'closed')`,
     ).bind(nowMs, subQueueId, queueId, user.uid),
     env.DB.prepare(
       `UPDATE queues SET version = version + 1 WHERE id = ? AND operator_id = ? AND changes() > 0`,
     ).bind(queueId, user.uid),
   ]);
+  if ((results[0]?.meta?.changes ?? 0) === 0) {
+    return errorResponse(409, 'Sub-Queue is not deleted or cannot be restored.', request, env);
+  }
   const restored = await loadSubQueueWithCounts(env.DB, subQueueId, queueId);
   if (!restored) return errorResponse(500, 'Failed to read restored sub-queue.', request, env);
   return jsonResponse(rowToSubQueue(restored), 200, request, env);

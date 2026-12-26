@@ -79,7 +79,11 @@ export interface QueueRepository {
     patch: UpdateSubQueueInput,
   ): Promise<SubQueue>;
   deleteSubQueue(queueId: string, subQueueId: string): Promise<DeleteSubQueueResponse>;
-  restoreSubQueue(queueId: string, subQueueId: string): Promise<SubQueue>;
+  restoreSubQueue(
+    queueId: string,
+    subQueueId: string,
+    undoToken: string,
+  ): Promise<SubQueue>;
 
   // Guest zero-account actions
   lookupPublicQueue(code: string): Promise<PublicQueue | null>;

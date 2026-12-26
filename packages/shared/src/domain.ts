@@ -38,6 +38,7 @@ export const TICKET_STATUSES = [
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
 export const TICKET_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+export const UNDO_SUB_QUEUE_TOKEN_TTL_MS = 5 * 60 * 1000;
 export const QUEUE_CODE_LENGTH = 6;
 export const QUEUE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -215,6 +216,15 @@ export interface DeleteSubQueueResponse {
   undoToken: string;
   deletedAtMs: number;
   queueVersion: number;
+}
+
+export interface UndoSubQueueTokenPayload {
+  [key: string]: unknown;
+  scope: 'undo_sub_queue';
+  queueId: string;
+  subQueueId: string;
+  operatorId: string;
+  exp: number;
 }
 
 export interface PublicQueueLookupResponse {

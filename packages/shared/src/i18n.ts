@@ -188,6 +188,8 @@ export const EN_MESSAGES = {
   'guest.joinBtn': 'Join Queue',
   'guest.joining': 'Joining...',
   'guest.aheadLabel': 'Ahead of you',
+  'guest.you': 'You',
+  'guest.peopleAheadAria': '{count} people ahead of you',
   'guest.nowServingLabel': 'Now serving',
   'guest.statusWaiting': 'Waiting',
   'guest.statusCalled': 'Called',
@@ -248,6 +250,8 @@ export const EN_MESSAGES = {
   'subq.errorHidden': 'This Sub-Queue is currently hidden.',
   'subq.errorFull': 'This Sub-Queue has reached capacity.',
   'subq.errorWrongQueue': 'That Sub-Queue belongs to a different Main Queue.',
+  'subq.errorCapacity': 'Capacity must be a whole number from 1 to 100,000.',
+  'subq.switchByCodeBtn': 'Switch by Sub-Queue code',
   'guest.ticketLabel': 'Ticket',
 } as const;
 
@@ -416,6 +420,8 @@ const AR_MESSAGES: MessageBundle = {
   'guest.joinBtn': 'انضمام للطابور',
   'guest.joining': 'جارٍ الانضمام...',
   'guest.aheadLabel': 'أمامك',
+  'guest.you': 'أنت',
+  'guest.peopleAheadAria': '{count} أشخاص أمامك',
   'guest.nowServingLabel': 'يتم خدمته',
   'guest.statusWaiting': 'في الانتظار',
   'guest.statusCalled': 'تم النداء',
@@ -476,6 +482,8 @@ const AR_MESSAGES: MessageBundle = {
   'subq.errorHidden': 'هذا الطابور الفرعي مخفي حالياً.',
   'subq.errorFull': 'وصل هذا الطابور الفرعي إلى السعة القصوى.',
   'subq.errorWrongQueue': 'هذا الطابور الفرعي يتبع طابوراً رئيسياً آخر.',
+  'subq.errorCapacity': 'يجب أن تكون السعة رقماً صحيحاً بين 1 و100,000.',
+  'subq.switchByCodeBtn': 'التبديل برمز الطابور الفرعي',
   'guest.ticketLabel': 'تذكرة',
 };
 
@@ -641,6 +649,8 @@ const FR_MESSAGES: MessageBundle = {
   'guest.joinBtn': 'Rejoindre',
   'guest.joining': 'Connexion...',
   'guest.aheadLabel': 'Devant vous',
+  'guest.you': 'Vous',
+  'guest.peopleAheadAria': '{count} personnes devant vous',
   'guest.nowServingLabel': 'En cours',
   'guest.statusWaiting': 'En attente',
   'guest.statusCalled': 'Appelé',
@@ -701,6 +711,8 @@ const FR_MESSAGES: MessageBundle = {
   'subq.errorHidden': 'Cette sous-file est actuellement masquée.',
   'subq.errorFull': 'Cette sous-file est complète.',
   'subq.errorWrongQueue': 'Cette sous-file appartient à une autre file principale.',
+  'subq.errorCapacity': 'La capacité doit être un nombre entier entre 1 et 100 000.',
+  'subq.switchByCodeBtn': 'Changer via le code sous-file',
   'guest.ticketLabel': 'Ticket',
 };
 
@@ -866,6 +878,8 @@ const ES_MESSAGES: MessageBundle = {
   'guest.joinBtn': 'Unirse',
   'guest.joining': 'Uniéndose...',
   'guest.aheadLabel': 'Delante de ti',
+  'guest.you': 'Tú',
+  'guest.peopleAheadAria': '{count} personas delante de ti',
   'guest.nowServingLabel': 'Atendiendo',
   'guest.statusWaiting': 'En espera',
   'guest.statusCalled': 'Llamado',
@@ -926,6 +940,8 @@ const ES_MESSAGES: MessageBundle = {
   'subq.errorHidden': 'Esta subfila está oculta.',
   'subq.errorFull': 'Esta subfila alcanzó su capacidad.',
   'subq.errorWrongQueue': 'Esa subfila pertenece a otra fila principal.',
+  'subq.errorCapacity': 'La capacidad debe ser un número entero entre 1 y 100.000.',
+  'subq.switchByCodeBtn': 'Cambiar por código de subfila',
   'guest.ticketLabel': 'Ticket',
 };
 
@@ -1091,6 +1107,8 @@ const DE_MESSAGES: MessageBundle = {
   'guest.joinBtn': 'Beitreten',
   'guest.joining': 'Beitritt...',
   'guest.aheadLabel': 'Vor dir',
+  'guest.you': 'Du',
+  'guest.peopleAheadAria': '{count} Personen vor dir',
   'guest.nowServingLabel': 'Jetzt dran',
   'guest.statusWaiting': 'Wartend',
   'guest.statusCalled': 'Aufgerufen',
@@ -1151,6 +1169,8 @@ const DE_MESSAGES: MessageBundle = {
   'subq.errorHidden': 'Dieser Unterbereich ist verborgen.',
   'subq.errorFull': 'Dieser Unterbereich ist voll.',
   'subq.errorWrongQueue': 'Dieser Unterbereich gehört zu einer anderen Hauptschlange.',
+  'subq.errorCapacity': 'Die Kapazität muss eine ganze Zahl zwischen 1 und 100.000 sein.',
+  'subq.switchByCodeBtn': 'Per Unterbereichscode wechseln',
   'guest.ticketLabel': 'Ticket',
 };
 
@@ -1316,6 +1336,8 @@ const TR_MESSAGES: MessageBundle = {
   'guest.joinBtn': 'Sıraya Katıl',
   'guest.joining': 'Katılıyor...',
   'guest.aheadLabel': 'Önünüzde',
+  'guest.you': 'Sen',
+  'guest.peopleAheadAria': 'Önünüzde {count} kişi',
   'guest.nowServingLabel': 'Çağrılan',
   'guest.statusWaiting': 'Bekliyor',
   'guest.statusCalled': 'Çağrıldı',
@@ -1376,6 +1398,8 @@ const TR_MESSAGES: MessageBundle = {
   'subq.errorHidden': 'Bu alt sıra şu anda gizli.',
   'subq.errorFull': 'Bu alt sıra kapasiteye ulaştı.',
   'subq.errorWrongQueue': 'Bu alt sıra başka bir ana sıraya ait.',
+  'subq.errorCapacity': 'Kapasite 1 ile 100.000 arasında tam sayı olmalıdır.',
+  'subq.switchByCodeBtn': 'Alt sıra kodu ile değiştir',
   'guest.ticketLabel': 'Bilet',
 };
 

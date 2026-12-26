@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   GuestTicketStateResponse,
   MainQueue,
@@ -13,6 +13,7 @@ import type {
   Ticket,
 } from '@qalart/shared';
 import { QalartApp } from '@/components/QalartApp';
+import { CreateSubQueueSheet, SubQueueSettingsSheet } from '@/components/SubQueueSheets';
 import type { AuthBridge } from '@/lib/auth';
 
 const BASE_STORE: Store = {
@@ -162,10 +163,21 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
     window.localStorage.clear();
   });
 
-  it('shows Sub-Queues without 3-dots clutter, opens options on right-click, toggles occupied, deletes with Undo restore, and toggles Store Identity Sub-Queue Picker', async () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows Sub-Queues without 3-dots clutter, opens options on right-click, toggles occupied, deletes with HMAC Undo token restore, and toggles Store Identity Sub-Queue Picker', async () => {
     let subQueues: SubQueue[] = [
       makeSubQueue(),
-      makeSubQueue({ id: 'sq_2', name: 'Patio', code: 'PAT222', manualRelease: false, availability: 'occupied', effectiveAvailability: 'occupied' }),
+      makeSubQueue({
+        id: 'sq_2',
+        name: 'Patio',
+        code: 'PAT222',
+        manualRelease: false,
+        availability: 'occupied',
+        effectiveAvailability: 'occupied',
+      }),
     ];
     let store: Store = { ...BASE_STORE };
 
@@ -199,9 +211,14 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
       }),
       deleteSubQueue: vi.fn().mockImplementation(async (_qId, sqId) => {
         subQueues = subQueues.filter((s) => s.id !== sqId);
-        return { subQueueId: sqId, undoToken: 'undo_abc', deletedAtMs: Date.now(), queueVersion: 3 };
+        return {
+          subQueueId: sqId,
+          undoToken: 'signed.undo_abc',
+          deletedAtMs: Date.now(),
+          queueVersion: 3,
+        };
       }),
-      restoreSubQueue: vi.fn().mockImplementation(async (_qId, sqId) => {
+      restoreSubQueue: vi.fn().mockImplementation(async (_qId, sqId, _undoToken) => {
         const restored = makeSubQueue({ id: sqId });
         subQueues = [restored, ...subQueues];
         return restored;
@@ -235,21 +252,22 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
     expect(within(dlg).getByRole('button', { name: 'Mark occupied' })).toBeInTheDocument();
     expect(within(dlg).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
 
-    // Delete triggers cozy Undo toast
+    // Delete triggers cozy Undo toast with close button
     fireEvent.click(within(dlg).getByRole('button', { name: 'Delete sub-queue' }));
     const toast = await screen.findByTestId('undo-toast');
     expect(toast).toHaveTextContent('Sub-Queue deleted');
+    expect(within(toast).getByTestId('undo-toast-dismiss')).toBeInTheDocument();
     expect(queueRepo.deleteSubQueue).toHaveBeenCalledWith('q_1', 'sq_1');
 
-    // Undo restores the Sub-Queue cleanly
+    // Undo passes the HMAC undoToken to restoreSubQueue
     fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }));
     await waitFor(() => {
-      expect(queueRepo.restoreSubQueue).toHaveBeenCalledWith('q_1', 'sq_1');
+      expect(queueRepo.restoreSubQueue).toHaveBeenCalledWith('q_1', 'sq_1', 'signed.undo_abc');
     });
     expect(await screen.findByTestId('subq-row-TBL111')).toBeInTheDocument();
 
     // Store Identity Preferences exposes Sub-Queue Picker toggle
-    fireEvent.click(screen.getByRole('button', { name: 'Store Profile' }));
+    fireEvent.click(screen.getByRole('button', { name: /Store Name/i }));
     const storeDlg = await screen.findByRole('dialog', { name: 'Store Profile' });
     const pickerToggle = within(storeDlg).getByRole('checkbox', { name: 'Sub-Queue Picker' });
     expect(pickerToggle).not.toBeChecked();
@@ -261,7 +279,112 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
     });
   });
 
-  it('shows available-only Sub-Queue Picker on Main Queue join and bypasses automatically on direct Sub-Queue code', async () => {
+  it('auto-dismisses undo toast after 6 seconds and supports manual dismiss button (F6)', async () => {
+    let subQueues: SubQueue[] = [makeSubQueue()];
+    const queueRepo = makeBaseQueueRepo({
+      getQueueState: vi.fn().mockImplementation(async () => ({
+        queue: makeQueue(),
+        tickets: [makeTicket()],
+        subQueues: [...subQueues],
+        waitingCount: 1,
+        servingCount: 0,
+      })),
+      deleteSubQueue: vi.fn().mockImplementation(async (_qId, sqId) => {
+        subQueues = subQueues.filter((s) => s.id !== sqId);
+        return {
+          subQueueId: sqId,
+          undoToken: 'signed.undo_timer',
+          deletedAtMs: Date.now(),
+          queueVersion: 3,
+        };
+      }),
+    });
+
+    render(
+      <QalartApp
+        skipPreferencesLoad
+        initialOnboardingDone
+        initialRole="operator"
+        initialLocale="en"
+        authBridge={makeAuthBridge()}
+        storeRepository={{
+          getMyStore: vi.fn().mockResolvedValue(BASE_STORE),
+          updateMyStore: vi.fn().mockResolvedValue(BASE_STORE),
+        }}
+        queueRepository={queueRepo}
+      />,
+    );
+
+    const row = await screen.findByTestId('subq-row-TBL111');
+    vi.useFakeTimers();
+
+    fireEvent.contextMenu(row);
+    const dlg = screen.getByRole('dialog', { name: 'Sub-Queue Options' });
+    await act(async () => {
+      fireEvent.click(within(dlg).getByRole('button', { name: 'Delete sub-queue' }));
+    });
+    expect(screen.getByTestId('undo-toast')).toBeInTheDocument();
+
+    // Still visible at 5.9s
+    await act(async () => {
+      vi.advanceTimersByTime(5900);
+    });
+    expect(screen.getByTestId('undo-toast')).toBeInTheDocument();
+
+    // Auto-dismissed at 6.0s
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(screen.queryByTestId('undo-toast')).not.toBeInTheDocument();
+  });
+
+  it('allows manual dismiss of undo toast via close button (F6)', async () => {
+    let subQueues: SubQueue[] = [makeSubQueue()];
+    const queueRepo = makeBaseQueueRepo({
+      getQueueState: vi.fn().mockImplementation(async () => ({
+        queue: makeQueue(),
+        tickets: [makeTicket()],
+        subQueues: [...subQueues],
+        waitingCount: 1,
+        servingCount: 0,
+      })),
+      deleteSubQueue: vi.fn().mockImplementation(async (_qId, sqId) => {
+        subQueues = subQueues.filter((s) => s.id !== sqId);
+        return {
+          subQueueId: sqId,
+          undoToken: 'signed.undo_x',
+          deletedAtMs: Date.now(),
+          queueVersion: 3,
+        };
+      }),
+    });
+
+    render(
+      <QalartApp
+        skipPreferencesLoad
+        initialOnboardingDone
+        initialRole="operator"
+        initialLocale="en"
+        authBridge={makeAuthBridge()}
+        storeRepository={{
+          getMyStore: vi.fn().mockResolvedValue(BASE_STORE),
+          updateMyStore: vi.fn().mockResolvedValue(BASE_STORE),
+        }}
+        queueRepository={queueRepo}
+      />,
+    );
+
+    const row = await screen.findByTestId('subq-row-TBL111');
+    fireEvent.contextMenu(row);
+    const dlg = await screen.findByRole('dialog', { name: 'Sub-Queue Options' });
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Delete sub-queue' }));
+    const toast = await screen.findByTestId('undo-toast');
+
+    fireEvent.click(within(toast).getByTestId('undo-toast-dismiss'));
+    expect(screen.queryByTestId('undo-toast')).not.toBeInTheDocument();
+  });
+
+  it('shows available-only Sub-Queue Picker on Main Queue join and supports switching with move-to-back confirm', async () => {
     const pubSub1 = makePublicSubQueue({ id: 'sq_open', name: 'Table 1', code: 'TBL111' });
     const pubSub2 = makePublicSubQueue({ id: 'sq_patio', name: 'Patio', code: 'PAT222' });
 
@@ -340,9 +463,12 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
       />,
     );
 
-    const codeInput = screen.getByLabelText('6-Character Code');
-    fireEvent.change(codeInput, { target: { value: 'MAIN22' } });
     fireEvent.click(screen.getByRole('button', { name: 'Join Queue' }));
+    const joinDlg = await screen.findByRole('dialog', { name: 'Join a Queue' });
+    fireEvent.change(within(joinDlg).getByLabelText('6-Character Code'), {
+      target: { value: 'MAIN22' },
+    });
+    fireEvent.click(within(joinDlg).getByRole('button', { name: 'Join Queue' }));
 
     // Sub-Queue Picker pop-up opens with ONLY available options
     const picker = await screen.findByRole('dialog', { name: 'Choose a Sub-Queue' });
@@ -374,6 +500,111 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
         targetSubQueueId: 'sq_patio',
       });
     });
+    expect(await screen.findByTestId('guest-subqueue-badge')).toHaveTextContent('Patio');
+  });
+
+  it('allows waiting Guest to switch by Sub-Queue code even when Sub-Queue Picker is OFF, including via Join sheet (F4)', async () => {
+    const pubSub1 = makePublicSubQueue({ id: 'sq_a', name: 'Table 1', code: 'TBL111' });
+    const pubSub2 = makePublicSubQueue({ id: 'sq_b', name: 'Patio', code: 'PAT222' });
+
+    const waitingResp: GuestTicketStateResponse = {
+      ticket: {
+        id: 'tk_33',
+        queueId: 'q_1',
+        subQueueId: 'sq_a',
+        ticketSeq: 33,
+        eventSeq: 1,
+        code: '#033',
+        status: 'waiting',
+        guestName: 'Amine',
+        locale: 'en',
+        calledByIdentity: null,
+        sortOrder: 33,
+        createdAtMs: 1_766_000_000_000,
+        calledAtMs: null,
+        enRouteAtMs: null,
+        completedAtMs: null,
+        cancelledAtMs: null,
+      },
+      queue: {
+        id: 'q_1',
+        name: 'Main Dining',
+        code: 'MAIN22',
+        status: 'open',
+        capacity: 30,
+        version: 4,
+        nowServingSeq: 0,
+        createdAtMs: 1_766_000_000_000,
+        subQueuePickerEnabled: false,
+      },
+      subQueue: pubSub1,
+      availableSubQueues: [pubSub2],
+      subQueuePickerEnabled: false,
+      aheadCount: 1,
+      ticketToken: 'tok_guest_33',
+    };
+
+    const queueRepo = makeBaseQueueRepo({
+      lookupPublicQueueDetails: vi.fn().mockImplementation(async (code: string): Promise<PublicQueueLookupResponse> => ({
+        queue: waitingResp.queue,
+        matchedSubQueue: code === 'PAT222' ? pubSub2 : pubSub1,
+        subQueuePickerEnabled: false,
+        availableSubQueues: [pubSub1, pubSub2],
+      })),
+      joinQueueAsGuest: vi.fn().mockResolvedValue(waitingResp),
+      switchTicketSubQueue: vi.fn().mockResolvedValue({
+        ...waitingResp,
+        ticket: { ...waitingResp.ticket, subQueueId: 'sq_b', eventSeq: 2, sortOrder: 40 },
+        subQueue: pubSub2,
+      }),
+    });
+
+    render(
+      <QalartApp
+        skipPreferencesLoad
+        initialOnboardingDone
+        initialRole="guest"
+        initialLocale="en"
+        authBridge={makeAuthBridge()}
+        queueRepository={queueRepo}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Join Queue' }));
+    const joinDlg = await screen.findByRole('dialog', { name: 'Join a Queue' });
+    fireEvent.change(within(joinDlg).getByLabelText('6-Character Code'), {
+      target: { value: 'TBL111' },
+    });
+    fireEvent.click(within(joinDlg).getByRole('button', { name: 'Join Queue' }));
+
+    // Picker OFF: secondary "Switch by Sub-Queue code" button is STILL available on waiting ticket
+    const switchBtn = await screen.findByTestId('guest-change-subq-btn');
+    expect(switchBtn).toHaveTextContent('Switch by Sub-Queue code');
+    fireEvent.click(switchBtn);
+
+    const switchDlg = await screen.findByRole('dialog', { name: 'Switch Sub-Queue' });
+    // Picker list is NOT rendered when Picker is OFF
+    expect(within(switchDlg).queryByTestId('switch-subqueue-list')).not.toBeInTheDocument();
+    fireEvent.click(within(switchDlg).getByRole('button', { name: 'Close' }));
+
+    // Entering another Sub-Queue code of the same Main Queue in Join sheet routes through move-to-back confirm
+    fireEvent.click(screen.getByRole('button', { name: 'Join' }));
+    const joinDlg2 = await screen.findByRole('dialog', { name: 'Join a Queue' });
+    fireEvent.change(within(joinDlg2).getByLabelText('6-Character Code'), {
+      target: { value: 'PAT222' },
+    });
+    fireEvent.click(within(joinDlg2).getByRole('button', { name: 'Join Queue' }));
+
+    const confirmDlg = await screen.findByRole('dialog', { name: 'Move to back of queue?' });
+    expect(confirmDlg).toHaveTextContent('Patio');
+    fireEvent.click(within(confirmDlg).getByRole('button', { name: 'Switch & Move to Back' }));
+
+    await waitFor(() => {
+      expect(queueRepo.switchTicketSubQueue).toHaveBeenCalledWith('tk_33', 'tok_guest_33', {
+        targetSubQueueCode: 'PAT222',
+      });
+    });
+    expect(queueRepo.joinQueueAsGuest).toHaveBeenCalledTimes(1);
     expect(await screen.findByTestId('guest-subqueue-badge')).toHaveTextContent('Patio');
   });
 
@@ -437,8 +668,12 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
       />,
     );
 
-    fireEvent.change(screen.getByLabelText('6-Character Code'), { target: { value: 'EXP999' } });
     fireEvent.click(screen.getByRole('button', { name: 'Join Queue' }));
+    const joinDlg = await screen.findByRole('dialog', { name: 'Join a Queue' });
+    fireEvent.change(within(joinDlg).getByLabelText('6-Character Code'), {
+      target: { value: 'EXP999' },
+    });
+    fireEvent.click(within(joinDlg).getByRole('button', { name: 'Join Queue' }));
 
     await waitFor(() => {
       expect(queueRepo.joinQueueAsGuest).toHaveBeenCalledWith(
@@ -449,5 +684,57 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
     expect(await screen.findByTestId('guest-ticket-card')).toBeInTheDocument();
     // Switch button hidden once ticket is called!
     expect(screen.queryByTestId('guest-change-subq-btn')).not.toBeInTheDocument();
+  });
+
+  it('rejects invalid non-positive-integer capacity in CreateSubQueueSheet and SubQueueSettingsSheet instead of coercing to null (F5)', async () => {
+    const onCreate = vi.fn().mockResolvedValue(undefined);
+    const { unmount } = render(
+      <CreateSubQueueSheet locale="en" busy={false} onClose={vi.fn()} onCreate={onCreate} />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Sub-Queue Name'), { target: { value: 'Booth 1' } });
+    for (const bad of ['0', '-5', '3.5', '100001', 'abc']) {
+      fireEvent.change(screen.getByLabelText('Capacity (optional)'), { target: { value: bad } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add Sub-Queue' }));
+      expect(screen.getByTestId('subq-capacity-error')).toBeInTheDocument();
+      expect(onCreate).not.toHaveBeenCalled();
+    }
+
+    fireEvent.change(screen.getByLabelText('Capacity (optional)'), { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add Sub-Queue' }));
+    await waitFor(() => {
+      expect(onCreate).toHaveBeenCalledWith({
+        name: 'Booth 1',
+        capacity: 12,
+        manualRelease: false,
+      });
+    });
+    unmount();
+
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(
+      <SubQueueSettingsSheet
+        locale="en"
+        subQueue={makeSubQueue({ capacity: 4 })}
+        busy={false}
+        onClose={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Capacity (optional)'), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(screen.getByTestId('subq-capacity-error')).toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Capacity (optional)'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith({
+        name: 'Table 1',
+        capacity: null,
+        manualRelease: true,
+        availability: 'open',
+      });
+    });
   });
 });

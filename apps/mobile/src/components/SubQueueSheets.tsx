@@ -10,22 +10,37 @@ import {
   type UpdateSubQueueInput,
 } from '@qalart/shared';
 import { useEffect, useRef, useState } from 'react';
-import {
-  CheckIcon,
-  CloseIcon,
-  PauseIcon,
-  PlusIcon,
-  QrIcon,
-  SettingsIcon,
-} from './Icons';
+import { QIcon, QQrArt } from './QalartArt';
 
 const LONG_PRESS_MS = 480;
+const POSITIVE_INT_RE = /^[1-9]\d*$/;
+const MAX_CAPACITY = 100_000;
+
+export function parseStrictCapacity(
+  raw: string,
+): { ok: true; value: number | null } | { ok: false } {
+  const trimmed = raw.trim();
+  if (trimmed === '') return { ok: true, value: null };
+  if (!POSITIVE_INT_RE.test(trimmed)) return { ok: false };
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > MAX_CAPACITY) {
+    return { ok: false };
+  }
+  return { ok: true, value: parsed };
+}
 
 export function availabilityLabel(locale: LocaleCode, avail: SubQueueAvailability): string {
   if (avail === 'occupied') return t(locale, 'subq.availabilityOccupied');
   if (avail === 'full') return t(locale, 'subq.availabilityFull');
   if (avail === 'hidden') return t(locale, 'subq.availabilityHidden');
   return t(locale, 'subq.availabilityOpen');
+}
+
+export function availabilityChipClass(avail: SubQueueAvailability): string {
+  if (avail === 'open') return 'chip mint';
+  if (avail === 'full') return 'chip danger';
+  if (avail === 'occupied') return 'chip warn';
+  return 'chip';
 }
 
 export function SubQueueListSection({
@@ -42,28 +57,26 @@ export function SubQueueListSection({
   onOpenQr: (subQueue: SubQueue) => void;
 }) {
   return (
-    <section className="subq-section" aria-label={t(locale, 'subq.sectionTitle')}>
+    <section aria-label={t(locale, 'subq.sectionTitle')} style={{ marginTop: 14 }}>
       <div className="section-head">
-        <h3 className="section-title" style={{ fontSize: 15.5 }}>
-          {t(locale, 'subq.sectionTitle')}
-        </h3>
+        <h3 className="section-title">{t(locale, 'subq.sectionTitle')}</h3>
         <button
           type="button"
-          className="q-btn q-btn-well q-btn-sm"
+          className="mini-pill aui-ripple"
           onClick={onAdd}
         >
-          <PlusIcon size={15} />
+          <QIcon name="plus" size={14} />
           <span>{t(locale, 'subq.addBtn')}</span>
         </button>
       </div>
 
       {subQueues.length === 0 ? (
-        <p className="queue-hint" style={{ marginBottom: 4 }}>
-          {t(locale, 'subq.emptyBody')}
-        </p>
+        <div className="card empty-mini">
+          <div style={{ marginBottom: 4 }}>{t(locale, 'subq.emptyBody')}</div>
+        </div>
       ) : (
         <>
-          <div className="subq-list">
+          <div className="qp-card">
             {subQueues.map((sq) => (
               <SubQueueRowCard
                 key={sq.id}
@@ -74,7 +87,7 @@ export function SubQueueListSection({
               />
             ))}
           </div>
-          <p className="queue-hint" style={{ marginTop: 8, marginBottom: 0 }}>
+          <p className="q-hint" style={{ marginTop: 2, marginBottom: 0 }}>
             {t(locale, 'subq.emptyHint')}
           </p>
         </>
@@ -84,8 +97,9 @@ export function SubQueueListSection({
 }
 
 /**
- * Cozy Sub-Queue row intentionally with NO 3-dots menu button.
- * Aligned QR icon button sits on the trailing column; long-press or right-click opens options.
+ * 1:1 Forest Garden Sub-Queue row using .qp-line.sub / .qp-main / .qp-btn.
+ * Intentionally has ZERO 3-dots menu button: long-press or right-click opens options,
+ * and the aligned trailing QR button opens the QR sheet directly.
  */
 function SubQueueRowCard({
   locale,
@@ -137,13 +151,13 @@ function SubQueueRowCard({
   const eff = subQueue.effectiveAvailability;
   return (
     <div
-      className="subq-row"
+      className={`qp-line sub${eff === 'open' ? ' on' : ''}`}
       data-testid={`subq-row-${subQueue.code}`}
       onContextMenu={handleContextMenu}
     >
       <button
         type="button"
-        className="subq-main"
+        className="qp-main"
         data-testid={`subq-main-${subQueue.code}`}
         onPointerDown={handlePointerDown}
         onPointerUp={clearTimer}
@@ -151,26 +165,28 @@ function SubQueueRowCard({
         onPointerLeave={clearTimer}
         onClick={handleClick}
       >
-        <div className="subq-meta">
-          <span className="subq-name">{subQueue.name}</span>
-          <span className="subq-sub num">
-            <span className="queue-code-pill num">{subQueue.code}</span>
+        <span className="qp-txt">
+          <b>{subQueue.name}</b>
+          <small className="num" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span className="code-chip num" style={{ height: 22, padding: '0 7px', fontSize: 10.5 }}>
+              {subQueue.code}
+            </span>
             <span>
               {subQueue.activeCount}
               {subQueue.capacity !== null ? `/${subQueue.capacity}` : ''}
             </span>
-          </span>
-        </div>
-        <span className={`status-pill ${eff}`}>{availabilityLabel(locale, eff)}</span>
+          </small>
+        </span>
+        <span className={availabilityChipClass(eff)}>{availabilityLabel(locale, eff)}</span>
       </button>
       <button
         type="button"
-        className="subq-qr-btn"
+        className="qp-btn aui-ripple"
         aria-label={`${t(locale, 'subq.qrCode')} ${subQueue.name}`}
         data-testid={`subq-qr-${subQueue.code}`}
         onClick={() => onOpenQr(subQueue)}
       >
-        <QrIcon size={18} />
+        <QIcon name="qr" size={18} />
       </button>
     </div>
   );
@@ -189,20 +205,25 @@ export function CreateSubQueueSheet({
 }) {
   const [name, setName] = useState('');
   const [capText, setCapText] = useState('');
+  const [capError, setCapError] = useState<string | null>(null);
   const [manualRelease, setManualRelease] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
-    const parsedCap = capText.trim() ? Number.parseInt(capText.trim(), 10) : null;
-    const capacity = parsedCap && Number.isInteger(parsedCap) && parsedCap > 0 ? parsedCap : null;
-    await onCreate({ name: trimmed, capacity, manualRelease });
+    const capCheck = parseStrictCapacity(capText);
+    if (!capCheck.ok) {
+      setCapError(t(locale, 'subq.errorCapacity'));
+      return;
+    }
+    setCapError(null);
+    await onCreate({ name: trimmed, capacity: capCheck.value, manualRelease });
   };
 
   return (
     <div
-      className="q-scrim"
+      className="q-scrim open"
       role="dialog"
       aria-modal="true"
       aria-label={t(locale, 'subq.createTitle')}
@@ -210,27 +231,27 @@ export function CreateSubQueueSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="q-sheet">
+      <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
           <h2 className="sheet-title">{t(locale, 'subq.createTitle')}</h2>
           <button
             type="button"
-            className="q-icon-btn"
+            className="icon-btn flat"
             aria-label={t(locale, 'common.close')}
             onClick={onClose}
           >
-            <CloseIcon size={18} />
+            <QIcon name="close" size={18} />
           </button>
         </div>
-        <form onSubmit={(e) => void handleSubmit(e)}>
-          <div className="q-field">
-            <label className="q-label" htmlFor="newSubQueueName">
+        <form noValidate onSubmit={(e) => void handleSubmit(e)}>
+          <div className="field">
+            <label className="label" htmlFor="newSubQueueName">
               {t(locale, 'subq.nameLabel')}
             </label>
             <input
               id="newSubQueueName"
-              className="q-input"
+              className="input"
               maxLength={80}
               required
               placeholder={t(locale, 'subq.namePlaceholder')}
@@ -238,37 +259,51 @@ export function CreateSubQueueSheet({
               onChange={(e) => setName(e.target.value)}
             />
           </div>
-          <div className="q-field">
-            <label className="q-label" htmlFor="newSubQueueCap">
+          <div className="field">
+            <label className="label" htmlFor="newSubQueueCap">
               {t(locale, 'subq.capacityLabel')}
             </label>
             <input
               id="newSubQueueCap"
-              type="number"
-              min={1}
-              max={100000}
+              type="text"
               inputMode="numeric"
-              className="q-input num"
+              className="input num"
               placeholder={t(locale, 'queue.capacityPlaceholder')}
+              aria-invalid={capError ? 'true' : undefined}
               value={capText}
-              onChange={(e) => setCapText(e.target.value)}
+              onChange={(e) => {
+                setCapText(e.target.value);
+                if (capError) setCapError(null);
+              }}
             />
+            {capError && (
+              <div className="form-err" role="alert" data-testid="subq-capacity-error">
+                {capError}
+              </div>
+            )}
           </div>
-          <div className="q-switch-row">
-            <div className="q-switch-copy">
-              <span className="q-switch-title">{t(locale, 'subq.manualReleaseLabel')}</span>
-              <span className="q-switch-hint">{t(locale, 'subq.manualReleaseHint')}</span>
-            </div>
-            <label className="q-switch">
+          <div className="sw-row" style={{ marginBottom: 14 }}>
+            <span className="row-sq bg-butter">
+              <QIcon name="pause" size={18} />
+            </span>
+            <span className="sw-txt">
+              <span className="row-title">{t(locale, 'subq.manualReleaseLabel')}</span>
+              <span className="row-sub">{t(locale, 'subq.manualReleaseHint')}</span>
+            </span>
+            <label className="q-sw">
               <input
                 type="checkbox"
                 checked={manualRelease}
                 onChange={(e) => setManualRelease(e.target.checked)}
               />
-              <span className="q-switch-track" />
+              <span />
             </label>
           </div>
-          <button type="submit" className="q-btn q-btn-forest q-btn-block" disabled={busy || !name.trim()}>
+          <button
+            type="submit"
+            className="btn forest q-solid-forest sheet-full aui-ripple"
+            disabled={busy || !name.trim()}
+          >
             {t(locale, 'subq.addBtn')}
           </button>
         </form>
@@ -301,7 +336,7 @@ export function SubQueueOptionsSheet({
   const isOccupied = subQueue.availability === 'occupied';
   return (
     <div
-      className="q-scrim"
+      className="q-scrim open"
       role="dialog"
       aria-modal="true"
       aria-label={t(locale, 'subq.optionsTitle')}
@@ -309,52 +344,71 @@ export function SubQueueOptionsSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="q-sheet">
+      <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
           <div>
             <h2 className="sheet-title">{subQueue.name}</h2>
-            <span className="queue-code-pill num">{subQueue.code}</span>
+            <span className="code-chip num" style={{ marginTop: 4 }}>
+              {subQueue.code}
+            </span>
           </div>
           <button
             type="button"
-            className="q-icon-btn"
+            className="icon-btn flat"
             aria-label={t(locale, 'common.close')}
             onClick={onClose}
           >
-            <CloseIcon size={18} />
+            <QIcon name="close" size={18} />
           </button>
         </div>
-        <div className="q-card-group">
-          <button type="button" className="q-list-row" disabled={busy} onClick={onQr}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-              <QrIcon size={18} />
-              {t(locale, 'subq.qrCode')}
+        <div className="card-group">
+          <button type="button" className="set-row" disabled={busy} onClick={onQr}>
+            <span className="row-sq bg-mint">
+              <QIcon name="qr" size={18} />
+            </span>
+            <span className="row-txt">
+              <span className="row-title">{t(locale, 'subq.qrCode')}</span>
             </span>
           </button>
-          <button type="button" className="q-list-row" disabled={busy} onClick={onRename}>
-            <span>{t(locale, 'subq.rename')}</span>
-          </button>
-          <button type="button" className="q-list-row" disabled={busy} onClick={onToggleOccupied}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-              {isOccupied ? <CheckIcon size={18} /> : <PauseIcon size={18} />}
-              {isOccupied ? t(locale, 'subq.markAvailable') : t(locale, 'subq.markOccupied')}
+          <button type="button" className="set-row" disabled={busy} onClick={onRename}>
+            <span className="row-sq bg-sky">
+              <QIcon name="edit" size={18} />
+            </span>
+            <span className="row-txt">
+              <span className="row-title">{t(locale, 'subq.rename')}</span>
             </span>
           </button>
-          <button type="button" className="q-list-row" disabled={busy} onClick={onSettings}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-              <SettingsIcon size={18} />
-              {t(locale, 'subq.settings')}
+          <button type="button" className="set-row" disabled={busy} onClick={onToggleOccupied}>
+            <span className="row-sq bg-butter">
+              <QIcon name={isOccupied ? 'check' : 'pause'} size={18} />
+            </span>
+            <span className="row-txt">
+              <span className="row-title">
+                {isOccupied ? t(locale, 'subq.markAvailable') : t(locale, 'subq.markOccupied')}
+              </span>
             </span>
           </button>
-          <button
-            type="button"
-            className="q-list-row"
-            disabled={busy}
-            style={{ color: 'var(--danger)' }}
-            onClick={onDelete}
-          >
-            <span>{t(locale, 'subq.delete')}</span>
+          <button type="button" className="set-row" disabled={busy} onClick={onSettings}>
+            <span className="row-sq bg-lav">
+              <QIcon name="settings" size={18} />
+            </span>
+            <span className="row-txt">
+              <span className="row-title">{t(locale, 'subq.settings')}</span>
+            </span>
+          </button>
+          <button type="button" className="set-row" disabled={busy} onClick={onDelete}>
+            <span
+              className="row-sq"
+              style={{ background: 'var(--danger-bg)', color: 'var(--danger)' }}
+            >
+              <QIcon name="trash" size={18} />
+            </span>
+            <span className="row-txt">
+              <span className="row-title" style={{ color: 'var(--danger)' }}>
+                {t(locale, 'subq.delete')}
+              </span>
+            </span>
           </button>
         </div>
       </div>
@@ -373,7 +427,7 @@ export function SubQueueQrSheet({
 }) {
   return (
     <div
-      className="q-scrim"
+      className="q-scrim open"
       role="dialog"
       aria-modal="true"
       aria-label={t(locale, 'subq.qrCode')}
@@ -381,23 +435,23 @@ export function SubQueueQrSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="q-sheet">
+      <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
           <h2 className="sheet-title">{subQueue.name}</h2>
           <button
             type="button"
-            className="q-icon-btn"
+            className="icon-btn flat"
             aria-label={t(locale, 'common.close')}
             onClick={onClose}
           >
-            <CloseIcon size={18} />
+            <QIcon name="close" size={18} />
           </button>
         </div>
         <div className="qr-preview-box">
-          <QrIcon size={72} />
+          <QQrArt name="qr_badge" size={126} />
           <div className="qr-big-code num">{subQueue.code}</div>
-          <span className={`status-pill ${subQueue.effectiveAvailability}`}>
+          <span className={availabilityChipClass(subQueue.effectiveAvailability)}>
             {availabilityLabel(locale, subQueue.effectiveAvailability)}
           </span>
         </div>
@@ -422,7 +476,7 @@ export function SubQueueRenameSheet({
   const [name, setName] = useState(subQueue.name);
   return (
     <div
-      className="q-scrim"
+      className="q-scrim open"
       role="dialog"
       aria-modal="true"
       aria-label={t(locale, 'subq.rename')}
@@ -430,17 +484,17 @@ export function SubQueueRenameSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="q-sheet">
+      <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
           <h2 className="sheet-title">{t(locale, 'subq.rename')}</h2>
           <button
             type="button"
-            className="q-icon-btn"
+            className="icon-btn flat"
             aria-label={t(locale, 'common.close')}
             onClick={onClose}
           >
-            <CloseIcon size={18} />
+            <QIcon name="close" size={18} />
           </button>
         </div>
         <form
@@ -450,20 +504,24 @@ export function SubQueueRenameSheet({
             void onSave(name.trim());
           }}
         >
-          <div className="q-field">
-            <label className="q-label" htmlFor="renameSubQueueInput">
+          <div className="field">
+            <label className="label" htmlFor="renameSubQueueInput">
               {t(locale, 'subq.nameLabel')}
             </label>
             <input
               id="renameSubQueueInput"
-              className="q-input"
+              className="input"
               maxLength={80}
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
           </div>
-          <button type="submit" className="q-btn q-btn-forest q-btn-block" disabled={busy || !name.trim()}>
+          <button
+            type="submit"
+            className="btn forest q-solid-forest sheet-full aui-ripple"
+            disabled={busy || !name.trim()}
+          >
             {t(locale, 'queue.saveChanges')}
           </button>
         </form>
@@ -486,7 +544,10 @@ export function SubQueueSettingsSheet({
   onSave: (patch: UpdateSubQueueInput) => Promise<void>;
 }) {
   const [name, setName] = useState(subQueue.name);
-  const [capText, setCapText] = useState(subQueue.capacity !== null ? String(subQueue.capacity) : '');
+  const [capText, setCapText] = useState(
+    subQueue.capacity !== null ? String(subQueue.capacity) : '',
+  );
+  const [capError, setCapError] = useState<string | null>(null);
   const [manualRelease, setManualRelease] = useState(subQueue.manualRelease);
   const [availability, setAvailability] = useState<SubQueueAvailability>(subQueue.availability);
 
@@ -494,14 +555,18 @@ export function SubQueueSettingsSheet({
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
-    const parsedCap = capText.trim() ? Number.parseInt(capText.trim(), 10) : null;
-    const capacity = parsedCap && Number.isInteger(parsedCap) && parsedCap > 0 ? parsedCap : null;
-    await onSave({ name: trimmed, capacity, manualRelease, availability });
+    const capCheck = parseStrictCapacity(capText);
+    if (!capCheck.ok) {
+      setCapError(t(locale, 'subq.errorCapacity'));
+      return;
+    }
+    setCapError(null);
+    await onSave({ name: trimmed, capacity: capCheck.value, manualRelease, availability });
   };
 
   return (
     <div
-      className="q-scrim"
+      className="q-scrim open"
       role="dialog"
       aria-modal="true"
       aria-label={t(locale, 'subq.settings')}
@@ -509,71 +574,81 @@ export function SubQueueSettingsSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="q-sheet">
+      <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
           <h2 className="sheet-title">{subQueue.name}</h2>
           <button
             type="button"
-            className="q-icon-btn"
+            className="icon-btn flat"
             aria-label={t(locale, 'common.close')}
             onClick={onClose}
           >
-            <CloseIcon size={18} />
+            <QIcon name="close" size={18} />
           </button>
         </div>
-        <form onSubmit={(e) => void handleSubmit(e)}>
-          <div className="q-field">
-            <label className="q-label" htmlFor="editSubQueueName">
+        <form noValidate onSubmit={(e) => void handleSubmit(e)}>
+          <div className="field">
+            <label className="label" htmlFor="editSubQueueName">
               {t(locale, 'subq.nameLabel')}
             </label>
             <input
               id="editSubQueueName"
-              className="q-input"
+              className="input"
               maxLength={80}
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
           </div>
-          <div className="q-field">
-            <label className="q-label" htmlFor="editSubQueueCap">
+          <div className="field">
+            <label className="label" htmlFor="editSubQueueCap">
               {t(locale, 'subq.capacityLabel')}
             </label>
             <input
               id="editSubQueueCap"
-              type="number"
-              min={1}
-              max={100000}
+              type="text"
               inputMode="numeric"
-              className="q-input num"
+              className="input num"
               placeholder={t(locale, 'queue.capacityPlaceholder')}
+              aria-invalid={capError ? 'true' : undefined}
               value={capText}
-              onChange={(e) => setCapText(e.target.value)}
+              onChange={(e) => {
+                setCapText(e.target.value);
+                if (capError) setCapError(null);
+              }}
             />
+            {capError && (
+              <div className="form-err" role="alert" data-testid="subq-capacity-error">
+                {capError}
+              </div>
+            )}
           </div>
-          <div className="q-switch-row">
-            <div className="q-switch-copy">
-              <span className="q-switch-title">{t(locale, 'subq.manualReleaseLabel')}</span>
-              <span className="q-switch-hint">{t(locale, 'subq.manualReleaseHint')}</span>
-            </div>
-            <label className="q-switch">
+          <div className="sw-row" style={{ marginBottom: 14 }}>
+            <span className="row-sq bg-butter">
+              <QIcon name="pause" size={18} />
+            </span>
+            <span className="sw-txt">
+              <span className="row-title">{t(locale, 'subq.manualReleaseLabel')}</span>
+              <span className="row-sub">{t(locale, 'subq.manualReleaseHint')}</span>
+            </span>
+            <label className="q-sw">
               <input
                 type="checkbox"
                 checked={manualRelease}
                 onChange={(e) => setManualRelease(e.target.checked)}
               />
-              <span className="q-switch-track" />
+              <span />
             </label>
           </div>
-          <div className="q-field">
-            <span className="q-label">{t(locale, 'subq.availabilityLabel')}</span>
-            <div className="chip-grid">
+          <div className="field">
+            <span className="label">{t(locale, 'subq.availabilityLabel')}</span>
+            <div className="q-settings-chips">
               {SUB_QUEUE_AVAILABILITIES.filter((a) => a !== 'full').map((a) => (
                 <button
                   key={a}
                   type="button"
-                  className={`q-chip${availability === a ? ' active' : ''}`}
+                  className={`q-settings-chip${availability === a ? ' on' : ''}`}
                   onClick={() => setAvailability(a)}
                 >
                   {availabilityLabel(locale, a)}
@@ -581,7 +656,11 @@ export function SubQueueSettingsSheet({
               ))}
             </div>
           </div>
-          <button type="submit" className="q-btn q-btn-forest q-btn-block" disabled={busy || !name.trim()}>
+          <button
+            type="submit"
+            className="btn forest q-solid-forest sheet-full aui-ripple"
+            disabled={busy || !name.trim()}
+          >
             {t(locale, 'queue.saveChanges')}
           </button>
         </form>

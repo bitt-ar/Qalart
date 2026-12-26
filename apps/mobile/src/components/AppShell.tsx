@@ -21,20 +21,6 @@ import {
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { GuestQueueView } from './GuestQueueView';
 import {
-  BellIcon,
-  CatalogIcon,
-  CloseIcon,
-  HomeIcon,
-  PlusIcon,
-  QrIcon,
-  ReceiptIcon,
-  SearchIcon,
-  SettingsIcon,
-  StoreIcon,
-  TicketIcon,
-  UsersIcon,
-} from './Icons';
-import {
   ActiveQueueLivePanel,
   ConfirmActionSheet,
   CreateQueueSheet,
@@ -44,7 +30,7 @@ import {
   QueueTvSheet,
   QueuesDirectory,
 } from './OperatorQueuesView';
-import { QalartLogo } from './QalartLogo';
+import { QalartBrandLogo, QIcon, type QalartIconName } from './QalartArt';
 import {
   CreateSubQueueSheet,
   SubQueueOptionsSheet,
@@ -92,6 +78,7 @@ type UndoToastState = {
   message: string;
   queueId: string;
   subQueueId: string;
+  undoToken: string;
 } | null;
 
 export function AppShell({
@@ -117,6 +104,8 @@ export function AppShell({
   const [undoToast, setUndoToast] = useState<UndoToastState>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [draftName, setDraftName] = useState(store?.displayName ?? 'My Qalart Store');
+  const [guestJoinSeq, setGuestJoinSeq] = useState(0);
+  const [guestPassSeq, setGuestPassSeq] = useState(0);
 
   // Operator queue state (strictly event-driven, zero polling timers)
   const [queues, setQueues] = useState<MainQueue[]>([]);
@@ -217,7 +206,9 @@ export function AppShell({
       return;
     }
     setQueues((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
-    setQueueState((prev) => (prev && prev.queue.id === updated.id ? { ...prev, queue: updated } : prev));
+    setQueueState((prev) =>
+      prev && prev.queue.id === updated.id ? { ...prev, queue: updated } : prev,
+    );
   };
 
   const handleTogglePause = async (target: MainQueue) => {
@@ -313,16 +304,25 @@ export function AppShell({
     }
   };
 
+  useEffect(() => {
+    if (!undoToast) return;
+    const timer = setTimeout(() => {
+      setUndoToast(null);
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [undoToast]);
+
   const handleDeleteSubQueue = async (queueId: string, subQueue: SubQueue) => {
     setQueueBusy(true);
     setQueueError(null);
     try {
-      await queueRepository.deleteSubQueue(queueId, subQueue.id);
+      const deleted = await queueRepository.deleteSubQueue(queueId, subQueue.id);
       setSubQueueSheet(null);
       setUndoToast({
         message: `${t(locale, 'subq.deletedToast')}: ${subQueue.name}`,
         queueId,
         subQueueId: subQueue.id,
+        undoToken: deleted.undoToken,
       });
       await refreshQueueState(queueId);
     } catch {
@@ -334,11 +334,11 @@ export function AppShell({
 
   const handleUndoDeleteSubQueue = async () => {
     if (!undoToast) return;
-    const { queueId, subQueueId } = undoToast;
+    const { queueId, subQueueId, undoToken } = undoToast;
     setQueueBusy(true);
     setQueueError(null);
     try {
-      await queueRepository.restoreSubQueue(queueId, subQueueId);
+      await queueRepository.restoreSubQueue(queueId, subQueueId, undoToken);
       setUndoToast(null);
       await refreshQueueState(queueId);
     } catch {
@@ -366,12 +366,17 @@ export function AppShell({
     }
   };
 
-  const arcRadius = 92;
-  const arcItems = [
-    { id: 'queue', label: t(locale, 'arc.newQueue'), deg: -62, icon: <StoreIcon size={18} /> },
-    { id: 'subq', label: t(locale, 'arc.newSubQueue'), deg: -21, icon: <UsersIcon size={18} /> },
-    { id: 'burden', label: t(locale, 'arc.recordBurden'), deg: 21, icon: <ReceiptIcon size={18} /> },
-    { id: 'join', label: t(locale, 'arc.joinTicket'), deg: 62, icon: <QrIcon size={18} /> },
+  const arcRadius = 96;
+  const arcItems: ReadonlyArray<{
+    id: string;
+    label: string;
+    deg: number;
+    icon: QalartIconName;
+  }> = [
+    { id: 'queue', label: t(locale, 'arc.newQueue'), deg: -64, icon: 'store' },
+    { id: 'subq', label: t(locale, 'arc.newSubQueue'), deg: -22, icon: 'users' },
+    { id: 'burden', label: t(locale, 'arc.recordBurden'), deg: 22, icon: 'receipt' },
+    { id: 'join', label: t(locale, 'arc.joinTicket'), deg: 64, icon: 'qr' },
   ];
 
   const openStoreEditor = () => {
@@ -383,48 +388,73 @@ export function AppShell({
     queueState?.waitingCount ?? activeQueue?.waitingCount ?? 0;
 
   return (
-    <div className="shell-wrap">
-      {/* Top bar: Operator Home strictly has ONLY Search and Bell (no QR button). */}
+    <div className="q-app-shell has-nav">
+      {/* Top Bar: Operator strictly has ONLY Search and Bell icons (no QR button!) */}
       <header className="top-bar">
-        <div className="brand-row">
-          <QalartLogo size={34} />
-          <span className="brand-title">
-            {role === 'operator' && store?.displayName
-              ? store.displayName
-              : t(locale, 'app.name')}
-          </span>
-          <span className="role-chip">
-            {t(locale, role === 'operator' ? 'operator.badge' : 'guest.badge')}
+        <span className="brand-mark" aria-hidden="true">
+          <QalartBrandLogo size={34} />
+        </span>
+
+        <div className="q-store">
+          <div className="q-store-title">
+            <strong>
+              {role === 'operator' && store?.displayName
+                ? store.displayName
+                : t(locale, 'app.name')}
+            </strong>
+          </div>
+          <span className="q-store-sub num">
+            <i className={activeQueue?.status === 'paused' ? 'off' : ''} />
+            {role === 'operator'
+              ? activeQueue
+                ? `${activeQueue.status === 'paused' ? t(locale, 'queue.statusPaused') : t(locale, 'queue.statusOpen')} · ${activeQueue.code}`
+                : t(locale, 'operator.badge')
+              : t(locale, 'guest.badge')}
           </span>
         </div>
 
-        <div className="top-actions">
-          <button
-            type="button"
-            className="q-icon-btn"
-            aria-label={t(locale, 'common.search')}
-            onClick={() => setSheet('search')}
-          >
-            <SearchIcon size={18} />
-          </button>
-          <button
-            type="button"
-            className="q-icon-btn"
-            aria-label={t(locale, 'common.notifications')}
-            onClick={() => setSheet('bell')}
-          >
-            <BellIcon size={18} />
-          </button>
-        </div>
+        <button
+          type="button"
+          className="icon-btn aui-ripple"
+          aria-label={t(locale, 'common.search')}
+          onClick={() => setSheet('search')}
+        >
+          <QIcon name="search" size={19} />
+        </button>
+        <button
+          type="button"
+          className="icon-btn aui-ripple"
+          aria-label={t(locale, 'common.notifications')}
+          onClick={() => setSheet('bell')}
+        >
+          <QIcon name="bell" size={19} />
+        </button>
       </header>
 
-      <main className="shell-main">
+      <main className="q-scroll">
         {role === 'operator' ? (
-          <div className="split-layout is-operator">
-            <div className="split-pane-left">
+          tab === 'tickets' ? (
+            <QueuesDirectory
+              locale={locale}
+              queues={queues}
+              activeQueueId={activeQueue?.id ?? null}
+              onSelectQueue={(q) => {
+                setActiveQueueId(q.id);
+                setTab('home');
+                void refreshQueueState(q.id);
+              }}
+              onOpenOptions={(q) => setQueueSheet({ kind: 'options', queue: q })}
+              onOpenQr={(q) =>
+                setQueueSheet({ kind: 'qr', queue: q, rotatedNotice: false })
+              }
+              onOpenCreate={() => setSheet('create_queue')}
+              onBack={() => setTab('home')}
+            />
+          ) : (
+            <div className="screen">
               {storeStatus !== 'idle' && (
                 <div
-                  className={`sync-banner ${
+                  className={`q-sync-pill ${
                     storeStatus === 'synced'
                       ? 'ok'
                       : storeStatus === 'offline'
@@ -440,27 +470,20 @@ export function AppShell({
                 </div>
               )}
 
-              {tab === 'tickets' ? (
-                <QueuesDirectory
-                  locale={locale}
-                  queues={queues}
-                  activeQueueId={activeQueue?.id ?? null}
-                  onSelectQueue={(q) => {
-                    setActiveQueueId(q.id);
-                    setTab('home');
-                    void refreshQueueState(q.id);
-                  }}
-                  onOpenOptions={(q) => setQueueSheet({ kind: 'options', queue: q })}
-                  onOpenCreate={() => setSheet('create_queue')}
-                />
-              ) : (
-                <>
+              <div className="q-split-pane">
+                <div>
                   <ActiveQueueLivePanel
                     locale={locale}
+                    queues={queues}
                     activeQueue={activeQueue}
                     queueState={queueState}
+                    specialty={store?.specialty ?? 'cafe'}
                     busy={queueBusy}
                     errorMessage={queueError}
+                    onSelectQueue={(q) => {
+                      setActiveQueueId(q.id);
+                      void refreshQueueState(q.id);
+                    }}
                     onOpenQueueMenu={(q) => setQueueSheet({ kind: 'options', queue: q })}
                     onOpenCreate={() => setSheet('create_queue')}
                     onRefresh={() => {
@@ -499,97 +522,100 @@ export function AppShell({
                     }}
                     onOpenSubQueueQr={(sq) => setSubQueueSheet({ kind: 'qr', subQueue: sq })}
                   />
+                </div>
 
-                  <div className="tile-grid">
-                    <button
-                      type="button"
-                      className="pastel-tile tile-butter"
-                      onClick={() => setTab('catalog')}
-                    >
-                      <CatalogIcon size={20} />
-                      <span>{t(locale, 'nav.catalog')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="pastel-tile tile-peach"
-                      onClick={() => setTab('tickets')}
-                    >
-                      <TicketIcon size={20} />
-                      <span>{t(locale, 'nav.queues')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="pastel-tile tile-sky"
-                      onClick={openStoreEditor}
-                    >
-                      <StoreIcon size={20} />
-                      <span>{t(locale, 'settings.storeProfile')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="pastel-tile tile-lav"
-                      onClick={() => setSheet('settings')}
-                    >
-                      <SettingsIcon size={20} />
-                      <span>{t(locale, 'common.settings')}</span>
-                    </button>
-                  </div>
-
+                {/* Day Summary & Quick Store Actions */}
+                <div>
                   <div className="section-head">
-                    <h2 className="section-title">{t(locale, 'operator.mainQueueTitle')}</h2>
+                    <h2 className="section-title">{t(locale, 'settings.storeProfile')}</h2>
                     <button
                       type="button"
-                      className="q-btn q-btn-well q-btn-sm"
+                      className="link-btn"
                       onClick={() => onSwitchRole('guest')}
                     >
                       {t(locale, 'operator.quickGuest')}
                     </button>
                   </div>
-                </>
-              )}
+                  <div className="card-group">
+                    <button type="button" className="set-row" onClick={openStoreEditor}>
+                      <span className="row-sq bg-butter">
+                        <QIcon name="store" size={18} />
+                      </span>
+                      <span className="row-txt">
+                        <span className="row-title">{t(locale, 'operator.storeNameLabel')}</span>
+                        <span className="row-sub">
+                          {store?.displayName ?? t(locale, 'app.name')}
+                        </span>
+                      </span>
+                      <span className="chev">
+                        <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="set-row"
+                      onClick={() => setTab('tickets')}
+                    >
+                      <span className="row-sq bg-mint">
+                        <QIcon name="users" size={18} />
+                      </span>
+                      <span className="row-txt">
+                        <span className="row-title">{t(locale, 'nav.queues')}</span>
+                        <span className="row-sub num">{queues.length}</span>
+                      </span>
+                      <span className="chev">
+                        <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="set-row"
+                      onClick={() => setSheet('settings')}
+                    >
+                      <span className="row-sq bg-lav">
+                        <QIcon name="settings" size={18} />
+                      </span>
+                      <span className="row-txt">
+                        <span className="row-title">{t(locale, 'common.settings')}</span>
+                        <span className="row-sub">
+                          {LOCALE_META[locale].nativeName} · {themeMode}
+                        </span>
+                      </span>
+                      <span className="chev">
+                        <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
-
-            <aside className="split-pane-right q-card" aria-label={t(locale, 'settings.title')}>
-              <div className="section-head">
-                <h2 className="section-title">{t(locale, 'settings.storeProfile')}</h2>
-              </div>
-              <div className="q-card-group">
-                <button type="button" className="q-list-row" onClick={openStoreEditor}>
-                  <span>{t(locale, 'operator.storeNameLabel')}</span>
-                  <strong>{store?.displayName ?? t(locale, 'app.name')}</strong>
-                </button>
-                <button type="button" className="q-list-row" onClick={() => setSheet('settings')}>
-                  <span>{t(locale, 'settings.language')}</span>
-                  <strong>{LOCALE_META[locale].nativeName}</strong>
-                </button>
-                <button type="button" className="q-list-row" onClick={() => setSheet('settings')}>
-                  <span>{t(locale, 'settings.appearance')}</span>
-                  <strong>{themeMode}</strong>
-                </button>
-              </div>
-            </aside>
-          </div>
+          )
         ) : (
           <GuestQueueView
             locale={locale}
             notificationsEnabled={notificationsEnabled}
             queueRepository={queueRepository}
-            onSwitchToOperator={() => onSwitchRole('signed_out')}
-            onOpenSettings={() => setSheet('settings')}
+            onToggleNotifications={onToggleNotifications}
+            openJoinRequestSeq={guestJoinSeq}
+            openPassRequestSeq={guestPassSeq}
           />
         )}
       </main>
 
-      {/* Curved radial arc menu triggered by center + FAB */}
+      {/* Curved Radial + Arc Menu (1:1 arc-fab) */}
       {arcOpen && (
         <>
-          <div className="arc-scrim" onClick={() => setArcOpen(false)} />
-          <div className="arc-menu" role="menu" aria-label={t(locale, 'nav.quickActions')}>
+          <div className="arc-scrim open" onClick={() => setArcOpen(false)} />
+          <div
+            className="arc-menu open"
+            role="menu"
+            aria-label={t(locale, 'nav.quickActions')}
+          >
             {arcItems.map((item) => {
               const deg = isRtl ? -item.deg : item.deg;
               const rad = (deg * Math.PI) / 180;
               const ax = Math.round(Math.sin(rad) * arcRadius);
-              const ay = Math.round(-Math.cos(rad) * arcRadius) - 8;
+              const ay = Math.round(-Math.cos(rad) * arcRadius) - 10;
               const style = {
                 '--ax': `${ax}px`,
                 '--ay': `${ay}px`,
@@ -605,24 +631,27 @@ export function AppShell({
                     setArcOpen(false);
                     if (item.id === 'queue') {
                       if (role === 'operator') setSheet('create_queue');
-                      else setSheet('search');
+                      else setGuestJoinSeq((n) => n + 1);
                     } else if (item.id === 'subq') {
                       if (role === 'operator' && activeQueue) {
                         setSubQueueSheet({ kind: 'create', queueId: activeQueue.id });
                       } else if (role === 'operator') {
                         setSheet('create_queue');
                       } else {
-                        setSheet('search');
+                        setGuestJoinSeq((n) => n + 1);
                       }
                     } else if (item.id === 'join') {
-                      onSwitchRole('guest');
+                      if (role === 'guest') setGuestJoinSeq((n) => n + 1);
+                      else onSwitchRole('guest');
                     } else {
                       setSheet('settings');
                     }
                   }}
                 >
-                  <span className="arc-bubble">{item.icon}</span>
-                  <span className="arc-label">{item.label}</span>
+                  <span className="arc-bubble">
+                    <QIcon name={item.icon} size={20} />
+                  </span>
+                  <span className="arc-lbl">{item.label}</span>
                 </button>
               );
             })}
@@ -630,56 +659,83 @@ export function AppShell({
         </>
       )}
 
-      {/* Floating pill bottom dock (440px centered on tablet) */}
-      <nav className="bottom-dock" aria-label="Primary navigation">
+      {/* Floating Bottom Navigation with Raised Center + FAB (1:1 renderBottomNav) */}
+      <nav className="bottom-nav" aria-label="Primary navigation">
         <button
           type="button"
-          className={`dock-item${tab === 'home' ? ' active' : ''}`}
+          className={`bn-item${tab === 'home' ? ' on' : ''}`}
           onClick={() => setTab('home')}
         >
-          <HomeIcon size={20} />
+          <QIcon name="home" size={22} />
           <span>{t(locale, 'nav.home')}</span>
         </button>
 
-        <button
-          type="button"
-          className={`dock-item${tab === 'catalog' ? ' active' : ''}`}
-          onClick={() => setTab('catalog')}
-        >
-          <CatalogIcon size={20} />
-          <span>{t(locale, 'nav.catalog')}</span>
-        </button>
-
-        <div className="dock-fab-wrap">
+        {role === 'operator' ? (
           <button
             type="button"
-            className={`dock-fab${arcOpen ? ' open' : ''}`}
-            aria-label={t(locale, 'nav.quickActions')}
-            aria-expanded={arcOpen}
-            onClick={() => setArcOpen((prev) => !prev)}
+            className={`bn-item${tab === 'catalog' ? ' on' : ''}`}
+            onClick={() => setTab('catalog')}
           >
-            <PlusIcon size={24} />
+            <QIcon name="store" size={22} />
+            <span>{t(locale, 'nav.catalog')}</span>
           </button>
+        ) : (
+          <button
+            type="button"
+            className={`bn-item${tab === 'tickets' ? ' on' : ''}`}
+            onClick={() => {
+              setTab('tickets');
+              setGuestPassSeq((n) => n + 1);
+            }}
+          >
+            <QIcon name="ticket" size={22} />
+            <span>{t(locale, 'nav.tickets')}</span>
+          </button>
+        )}
+
+        <div className="bn-center">
+          <div className="fab-wrap">
+            <button
+              type="button"
+              className={`bn-fab aui-ripple${arcOpen ? ' arc-open' : ''}`}
+              aria-label={t(locale, 'nav.quickActions')}
+              aria-expanded={arcOpen}
+              onClick={() => setArcOpen((prev) => !prev)}
+            >
+              <QIcon name="plus" size={24} />
+            </button>
+          </div>
         </div>
 
-        <button
-          type="button"
-          className={`dock-item${tab === 'tickets' ? ' active' : ''}`}
-          onClick={() => setTab('tickets')}
-        >
-          <TicketIcon size={20} />
-          <span>{role === 'operator' ? t(locale, 'nav.queues') : t(locale, 'nav.tickets')}</span>
-        </button>
+        {role === 'operator' ? (
+          <button
+            type="button"
+            className={`bn-item${tab === 'tickets' ? ' on' : ''}`}
+            onClick={() => setTab('tickets')}
+          >
+            <QIcon name="users" size={22} />
+            <span>{t(locale, 'nav.queues')}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="bn-item"
+            onClick={() => setGuestJoinSeq((n) => n + 1)}
+          >
+            <QIcon name="qr" size={22} />
+            <span>{t(locale, 'nav.join')}</span>
+          </button>
+        )}
 
         <button
           type="button"
-          className={`dock-item${tab === 'hub' ? ' active' : ''}`}
+          className={`bn-item${tab === 'hub' ? ' on' : ''}`}
           onClick={() => {
             setTab('hub');
             setSheet('settings');
           }}
         >
-          <SettingsIcon size={20} />
+          <QIcon name="user" size={22} />
           <span>{t(locale, 'nav.hub')}</span>
         </button>
       </nav>
@@ -784,7 +840,7 @@ export function AppShell({
       {/* Search Sheet */}
       {sheet === 'search' && (
         <div
-          className="q-scrim"
+          className="q-scrim open"
           role="dialog"
           aria-modal="true"
           aria-label={t(locale, 'common.search')}
@@ -792,26 +848,28 @@ export function AppShell({
             if (e.target === e.currentTarget) setSheet(null);
           }}
         >
-          <div className="q-sheet">
+          <div className="q-sheet open">
             <div className="sheet-grip" />
             <div className="sheet-head">
               <h2 className="sheet-title">{t(locale, 'common.search')}</h2>
               <button
                 type="button"
-                className="q-icon-btn"
+                className="icon-btn flat"
                 aria-label={t(locale, 'common.close')}
                 onClick={() => setSheet(null)}
               >
-                <CloseIcon size={18} />
+                <QIcon name="close" size={18} />
               </button>
             </div>
-            <input
-              type="search"
-              className="q-input"
-              placeholder={t(locale, 'operator.searchPlaceholder')}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
+            <div className="search-pill sheet-search" style={{ width: '100%' }}>
+              <QIcon name="search" size={18} />
+              <input
+                type="search"
+                placeholder={t(locale, 'operator.searchPlaceholder')}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
           </div>
         </div>
       )}
@@ -819,7 +877,7 @@ export function AppShell({
       {/* Bell Notifications Sheet */}
       {sheet === 'bell' && (
         <div
-          className="q-scrim"
+          className="q-scrim open"
           role="dialog"
           aria-modal="true"
           aria-label={t(locale, 'common.notifications')}
@@ -827,42 +885,47 @@ export function AppShell({
             if (e.target === e.currentTarget) setSheet(null);
           }}
         >
-          <div className="q-sheet">
+          <div className="q-sheet open">
             <div className="sheet-grip" />
             <div className="sheet-head">
               <h2 className="sheet-title">{t(locale, 'common.notifications')}</h2>
               <button
                 type="button"
-                className="q-icon-btn"
+                className="icon-btn flat"
                 aria-label={t(locale, 'common.close')}
                 onClick={() => setSheet(null)}
               >
-                <CloseIcon size={18} />
+                <QIcon name="close" size={18} />
               </button>
             </div>
-            <p className="empty-body" style={{ maxWidth: 'none', marginBottom: 14 }}>
+            <p className="dlg-text" style={{ marginBottom: 14 }}>
               {t(locale, 'operator.bellEmpty')}
             </p>
-            <div className="onb-perm-pill" style={{ maxWidth: 'none', marginTop: 0 }}>
-              <span className="onb-perm-title">{t(locale, 'settings.turnAlerts')}</span>
-              <label className="q-switch">
+            <div className="sw-row">
+              <span className="row-sq bg-mint">
+                <QIcon name="bell" size={18} />
+              </span>
+              <span className="sw-txt">
+                <span className="row-title">{t(locale, 'settings.turnAlerts')}</span>
+              </span>
+              <label className="q-sw">
                 <input
                   type="checkbox"
                   checked={notificationsEnabled}
                   aria-label={t(locale, 'settings.turnAlerts')}
                   onChange={(e) => onToggleNotifications(e.target.checked)}
                 />
-                <span className="q-switch-track" />
+                <span />
               </label>
             </div>
           </div>
         </div>
       )}
 
-      {/* Settings / Locale / Theme Sheet */}
+      {/* Settings / Hub Sheet (6 Locales + Arabic RTL, Theme, Role Switcher) */}
       {sheet === 'settings' && (
         <div
-          className="q-scrim"
+          className="q-scrim open"
           role="dialog"
           aria-modal="true"
           aria-label={t(locale, 'settings.title')}
@@ -870,28 +933,28 @@ export function AppShell({
             if (e.target === e.currentTarget) setSheet(null);
           }}
         >
-          <div className="q-sheet">
+          <div className="q-sheet open">
             <div className="sheet-grip" />
             <div className="sheet-head">
               <h2 className="sheet-title">{t(locale, 'settings.title')}</h2>
               <button
                 type="button"
-                className="q-icon-btn"
+                className="icon-btn flat"
                 aria-label={t(locale, 'common.close')}
                 onClick={() => setSheet(null)}
               >
-                <CloseIcon size={18} />
+                <QIcon name="close" size={18} />
               </button>
             </div>
 
-            <div className="q-field">
-              <span className="q-label">{t(locale, 'settings.language')}</span>
-              <div className="chip-grid">
+            <div className="field">
+              <span className="label">{t(locale, 'settings.language')}</span>
+              <div className="q-settings-chips">
                 {SUPPORTED_LOCALES.map((code) => (
                   <button
                     key={code}
                     type="button"
-                    className={`q-chip${locale === code ? ' active' : ''}`}
+                    className={`q-settings-chip${locale === code ? ' on' : ''}`}
                     onClick={() => onChangeLocale(code)}
                   >
                     {LOCALE_META[code].nativeName}
@@ -900,14 +963,14 @@ export function AppShell({
               </div>
             </div>
 
-            <div className="q-field">
-              <span className="q-label">{t(locale, 'settings.appearance')}</span>
-              <div className="chip-grid">
+            <div className="field">
+              <span className="label">{t(locale, 'settings.appearance')}</span>
+              <div className="q-settings-chips">
                 {THEME_MODES.map((mode) => (
                   <button
                     key={mode}
                     type="button"
-                    className={`q-chip${themeMode === mode ? ' active' : ''}`}
+                    className={`q-settings-chip${themeMode === mode ? ' on' : ''}`}
                     onClick={() => onChangeTheme(mode)}
                   >
                     {mode === 'light'
@@ -920,29 +983,70 @@ export function AppShell({
               </div>
             </div>
 
-            <div className="q-field">
+            <div className="card-group" style={{ marginBottom: 12 }}>
+              <div className="set-row">
+                <span className="row-sq bg-mint">
+                  <QIcon name="bell" size={18} />
+                </span>
+                <span className="row-txt">
+                  <span className="row-title">{t(locale, 'settings.turnAlerts')}</span>
+                </span>
+                <label className="q-sw">
+                  <input
+                    type="checkbox"
+                    checked={notificationsEnabled}
+                    aria-label={t(locale, 'settings.turnAlerts')}
+                    onChange={(e) => onToggleNotifications(e.target.checked)}
+                  />
+                  <span />
+                </label>
+              </div>
+              {role === 'guest' && (
+                <button
+                  type="button"
+                  className="set-row"
+                  onClick={() => {
+                    setSheet(null);
+                    onSwitchRole('signed_out');
+                  }}
+                >
+                  <span className="row-sq bg-butter">
+                    <QIcon name="login" size={18} />
+                  </span>
+                  <span className="row-txt">
+                    <span className="row-title">{t(locale, 'guest.signInOperator')}</span>
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
-                className="q-btn q-btn-well q-btn-block"
+                className="set-row"
                 onClick={() => {
                   setSheet(null);
                   onReplayOnboarding();
                 }}
               >
-                {t(locale, 'settings.replayOnboarding')}
+                <span className="row-sq bg-sky">
+                  <QIcon name="refresh" size={18} />
+                </span>
+                <span className="row-txt">
+                  <span className="row-title">{t(locale, 'settings.replayOnboarding')}</span>
+                </span>
               </button>
             </div>
 
-            <button
-              type="button"
-              className="q-btn q-btn-danger-soft q-btn-block"
-              onClick={() => {
-                setSheet(null);
-                onSwitchRole('signed_out');
-              }}
-            >
-              {t(locale, 'auth.signOut')}
-            </button>
+            {role === 'operator' && (
+              <button
+                type="button"
+                className="btn danger sheet-full aui-ripple"
+                onClick={() => {
+                  setSheet(null);
+                  onSwitchRole('signed_out');
+                }}
+              >
+                {t(locale, 'auth.signOut')}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -950,7 +1054,7 @@ export function AppShell({
       {/* Store Profile Editor Sheet */}
       {sheet === 'store' && (
         <div
-          className="q-scrim"
+          className="q-scrim open"
           role="dialog"
           aria-modal="true"
           aria-label={t(locale, 'settings.storeProfile')}
@@ -958,17 +1062,17 @@ export function AppShell({
             if (e.target === e.currentTarget) setSheet(null);
           }}
         >
-          <div className="q-sheet">
+          <div className="q-sheet open">
             <div className="sheet-grip" />
             <div className="sheet-head">
               <h2 className="sheet-title">{t(locale, 'settings.storeProfile')}</h2>
               <button
                 type="button"
-                className="q-icon-btn"
+                className="icon-btn flat"
                 aria-label={t(locale, 'common.close')}
                 onClick={() => setSheet(null)}
               >
-                <CloseIcon size={18} />
+                <QIcon name="close" size={18} />
               </button>
             </div>
             <form
@@ -979,24 +1083,27 @@ export function AppShell({
                 setSheet(null);
               }}
             >
-              <div className="q-field">
-                <label className="q-label" htmlFor="storeNameInput">
+              <div className="field">
+                <label className="label" htmlFor="storeNameInput">
                   {t(locale, 'operator.storeNameLabel')}
                 </label>
                 <input
                   id="storeNameInput"
-                  className="q-input"
+                  className="input"
                   maxLength={80}
                   value={draftName}
                   onChange={(e) => setDraftName(e.target.value)}
                 />
               </div>
-              <div className="q-switch-row">
-                <div className="q-switch-copy">
-                  <span className="q-switch-title">{t(locale, 'subq.pickerSettingTitle')}</span>
-                  <span className="q-switch-hint">{t(locale, 'subq.pickerSettingHint')}</span>
-                </div>
-                <label className="q-switch">
+              <div className="sw-row" style={{ marginBottom: 14 }}>
+                <span className="row-sq bg-mint">
+                  <QIcon name="users" size={18} />
+                </span>
+                <span className="sw-txt">
+                  <span className="row-title">{t(locale, 'subq.pickerSettingTitle')}</span>
+                  <span className="row-sub">{t(locale, 'subq.pickerSettingHint')}</span>
+                </span>
+                <label className="q-sw">
                   <input
                     type="checkbox"
                     aria-label={t(locale, 'subq.pickerSettingTitle')}
@@ -1005,10 +1112,13 @@ export function AppShell({
                       void onUpdateStore({ subQueuePickerEnabled: e.target.checked });
                     }}
                   />
-                  <span className="q-switch-track" />
+                  <span />
                 </label>
               </div>
-              <button type="submit" className="q-btn q-btn-forest q-btn-block">
+              <button
+                type="submit"
+                className="btn forest q-solid-forest sheet-full aui-ripple"
+              >
                 {t(locale, 'operator.saveStore')}
               </button>
             </form>
@@ -1092,16 +1202,33 @@ export function AppShell({
       )}
 
       {undoToast && (
-        <div className="q-toast" role="status" aria-live="polite" data-testid="undo-toast">
-          <span>{undoToast.message}</span>
-          <button
-            type="button"
-            className="q-toast-action"
-            disabled={queueBusy}
-            onClick={() => void handleUndoDeleteSubQueue()}
-          >
-            {t(locale, 'subq.undo')}
-          </button>
+        <div className="toast-host" role="status" aria-live="polite" data-testid="undo-toast">
+          <div className="cozy-toast">
+            <span className="toast-badge" aria-hidden="true">
+              <QIcon name="trash" size={16} />
+            </span>
+            <span className="toast-txt">
+              <span className="toast-title">{undoToast.message}</span>
+            </span>
+            <button
+              type="button"
+              className="toast-act aui-ripple"
+              disabled={queueBusy}
+              onClick={() => void handleUndoDeleteSubQueue()}
+            >
+              {t(locale, 'subq.undo')}
+            </button>
+            <button
+              type="button"
+              className="icon-btn flat"
+              style={{ width: 28, height: 28, flex: '0 0 28px' }}
+              aria-label={t(locale, 'common.close')}
+              data-testid="undo-toast-dismiss"
+              onClick={() => setUndoToast(null)}
+            >
+              <QIcon name="close" size={15} />
+            </button>
+          </div>
         </div>
       )}
     </div>
