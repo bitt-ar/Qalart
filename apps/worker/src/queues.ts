@@ -29,6 +29,8 @@ import { errorResponse, isJsonContentType, jsonResponse } from './http.js';
 import type { PublicQueueRow, QueueRow, TicketRow, WorkerEnv } from './types.js';
 
 const MAX_BODY_BYTES = 16 * 1024;
+export const MAX_ACTIVE_TICKETS_PER_QUEUE = 1000;
+const TERMINAL_HISTORY_LIMIT = 50;
 const textEncoder = new TextEncoder();
 
 function rowToQueue(row: QueueRow): MainQueue {
@@ -145,7 +147,7 @@ async function readJsonBody(
     };
   }
   const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) {
+  if (textEncoder.encode(text).byteLength > MAX_BODY_BYTES) {
     return {
       ok: false,
       response: errorResponse(413, 'Request body is too large.', request, env),
@@ -168,7 +170,9 @@ async function readOptionalJsonObject(
   request: Request,
 ): Promise<Record<string, unknown>> {
   const text = await request.text();
-  if (!text || text.trim().length === 0 || text.length > MAX_BODY_BYTES) return {};
+  if (!text || text.trim().length === 0 || textEncoder.encode(text).byteLength > MAX_BODY_BYTES) {
+    return {};
+  }
   try {
     const parsed = JSON.parse(text);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -247,6 +251,20 @@ async function verifyGuestTicketToken(
     };
   }
   return { ok: true, payload: result.payload };
+}
+
+async function isDeviceBanned(
+  db: D1Database,
+  queueId: string,
+  guestDeviceId: string,
+): Promise<boolean> {
+  const ban = await db
+    .prepare(
+      'SELECT 1 AS banned FROM queue_bans WHERE queue_id = ? AND guest_device_id = ? LIMIT 1',
+    )
+    .bind(queueId, guestDeviceId)
+    .first<{ banned: number }>();
+  return Boolean(ban);
 }
 
 async function computeAheadCount(
@@ -399,20 +417,30 @@ export async function handleGetQueueState(
     return errorResponse(404, 'Queue not found.', request, env);
   }
 
-  const ticketsRes = await env.DB.prepare(
-    `SELECT * FROM tickets
-     WHERE queue_id = ?
-     ORDER BY
-       CASE status WHEN 'called' THEN 0 WHEN 'en_route' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END ASC,
-       sort_order ASC,
-       created_at ASC`,
-  )
-    .bind(queueId)
-    .all<TicketRow>();
+  const [activeRes, recentTerminalRes] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT * FROM tickets
+       WHERE queue_id = ?
+         AND status IN ('waiting', 'called', 'en_route')
+       ORDER BY
+         CASE status WHEN 'called' THEN 0 WHEN 'en_route' THEN 0 ELSE 1 END ASC,
+         sort_order ASC,
+         created_at ASC`,
+    ).bind(queueId),
+    env.DB.prepare(
+      `SELECT * FROM tickets
+       WHERE queue_id = ?
+         AND status IN ('completed', 'cancelled')
+       ORDER BY COALESCE(completed_at, cancelled_at, created_at) DESC, sort_order DESC
+       LIMIT ?`,
+    ).bind(queueId, TERMINAL_HISTORY_LIMIT),
+  ]);
 
-  const tickets = (ticketsRes.results ?? []).map(rowToTicket);
-  const waitingCount = tickets.filter((t) => t.status === 'waiting').length;
-  const servingCount = tickets.filter(
+  const activeTickets = ((activeRes?.results ?? []) as TicketRow[]).map(rowToTicket);
+  const terminalTickets = ((recentTerminalRes?.results ?? []) as TicketRow[]).map(rowToTicket);
+  const tickets = [...activeTickets, ...terminalTickets];
+  const waitingCount = activeTickets.filter((t) => t.status === 'waiting').length;
+  const servingCount = activeTickets.filter(
     (t) => t.status === 'called' || t.status === 'en_route',
   ).length;
 
@@ -442,6 +470,9 @@ export async function handleUpdateQueue(
   const existing = await loadOwnedQueue(env.DB, queueId, user.uid);
   if (!existing) {
     return errorResponse(404, 'Queue not found.', request, env);
+  }
+  if (existing.status === 'closed') {
+    return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
   }
 
   const patch = validated.value;
@@ -476,17 +507,22 @@ export async function handleUpdateQueue(
       env.DB.prepare(
         `UPDATE tickets
          SET status = 'cancelled', event_seq = event_seq + 1, cancelled_at = ?
-         WHERE queue_id = ? AND status IN ('waiting', 'called', 'en_route')`,
+         WHERE queue_id = ?
+           AND status IN ('waiting', 'called', 'en_route')
+           AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed')`,
       ).bind(nowMs, queueId),
     );
   }
   statements.push(
     env.DB.prepare(
-      `UPDATE queues SET ${sets.join(', ')} WHERE id = ? AND operator_id = ?`,
+      `UPDATE queues SET ${sets.join(', ')} WHERE id = ? AND operator_id = ? AND status != 'closed'`,
     ).bind(...params),
   );
 
-  await env.DB.batch(statements);
+  const batchResults = await env.DB.batch(statements);
+  if ((batchResults[statements.length - 1]?.meta?.changes ?? 0) === 0) {
+    return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
+  }
 
   const updated = await loadOwnedQueue(env.DB, queueId, user.uid);
   if (!updated) {
@@ -565,18 +601,24 @@ export async function handleCallTicket(
   const callerIdentity = callerIdentityRaw.length > 0 ? callerIdentityRaw : null;
   const nowMs = Date.now();
 
-  await env.DB.batch([
+  const batchResults = await env.DB.batch([
     env.DB.prepare(
       `UPDATE tickets
        SET status = 'called', event_seq = event_seq + 1, called_at = ?, called_by_identity = ?
-       WHERE id = ? AND queue_id = ?`,
+       WHERE id = ? AND queue_id = ?
+         AND status IN ('waiting', 'called', 'en_route')
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed')`,
     ).bind(nowMs, callerIdentity, ticketId, queueId),
     env.DB.prepare(
       `UPDATE queues
        SET now_serving_seq = ?, version = version + 1
-       WHERE id = ? AND operator_id = ?`,
+       WHERE id = ? AND operator_id = ? AND changes() > 0`,
     ).bind(found.ticket.ticket_seq, queueId, user.uid),
   ]);
+
+  if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
+    return errorResponse(409, 'Ticket is no longer active.', request, env);
+  }
 
   const refreshed = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
   if (!refreshed) {
@@ -605,18 +647,24 @@ export async function handleCompleteTicket(
   }
 
   const nowMs = Date.now();
-  await env.DB.batch([
+  const batchResults = await env.DB.batch([
     env.DB.prepare(
       `UPDATE tickets
        SET status = 'completed', event_seq = event_seq + 1, completed_at = ?
-       WHERE id = ? AND queue_id = ?`,
+       WHERE id = ? AND queue_id = ?
+         AND status IN ('waiting', 'called', 'en_route')
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed')`,
     ).bind(nowMs, ticketId, queueId),
     env.DB.prepare(
       `UPDATE queues
        SET version = version + 1
-       WHERE id = ? AND operator_id = ?`,
+       WHERE id = ? AND operator_id = ? AND changes() > 0`,
     ).bind(queueId, user.uid),
   ]);
+
+  if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
+    return errorResponse(409, 'Ticket is no longer active.', request, env);
+  }
 
   const refreshed = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
   if (!refreshed) {
@@ -644,7 +692,7 @@ export async function handleMoveTicketToBack(
     return errorResponse(409, 'Cannot move a closed ticket to back.', request, env);
   }
 
-  await env.DB.batch([
+  const batchResults = await env.DB.batch([
     env.DB.prepare(
       `UPDATE tickets
        SET status = 'waiting',
@@ -653,14 +701,20 @@ export async function handleMoveTicketToBack(
            called_by_identity = NULL,
            event_seq = event_seq + 1,
            sort_order = COALESCE((SELECT MAX(sort_order) FROM tickets WHERE queue_id = ?), 0) + 1
-       WHERE id = ? AND queue_id = ?`,
+       WHERE id = ? AND queue_id = ?
+         AND status IN ('waiting', 'called', 'en_route')
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed')`,
     ).bind(queueId, ticketId, queueId),
     env.DB.prepare(
       `UPDATE queues
        SET version = version + 1
-       WHERE id = ? AND operator_id = ?`,
+       WHERE id = ? AND operator_id = ? AND changes() > 0`,
     ).bind(queueId, user.uid),
   ]);
+
+  if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
+    return errorResponse(409, 'Ticket is no longer active.', request, env);
+  }
 
   const refreshed = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
   if (!refreshed) {
@@ -696,7 +750,8 @@ export async function handleBanTicketDevice(
     env.DB.prepare(
       `UPDATE tickets
        SET status = 'cancelled', event_seq = event_seq + 1, cancelled_at = ?
-       WHERE id = ? AND queue_id = ?`,
+       WHERE id = ? AND queue_id = ?
+         AND status IN ('waiting', 'called', 'en_route')`,
     ).bind(nowMs, ticketId, queueId),
     env.DB.prepare(
       `INSERT OR REPLACE INTO queue_bans (queue_id, guest_device_id, reason, created_at)
@@ -771,32 +826,16 @@ export async function handleGuestJoinQueue(
     return errorResponse(404, 'Queue not found.', request, env);
   }
 
-  // Check ban table first
-  const ban = await env.DB.prepare(
-    'SELECT 1 AS banned FROM queue_bans WHERE queue_id = ? AND guest_device_id = ? LIMIT 1',
-  )
-    .bind(queue.id, guestDeviceId)
-    .first<{ banned: number }>();
-  if (ban) {
-    return errorResponse(403, 'This device is banned from this queue.', request, env);
-  }
-
-  if (queue.status === 'paused') {
-    return errorResponse(409, 'This queue is currently paused.', request, env);
-  }
+  // Check ordering (F5): closed -> banned -> existingActive reopen -> paused -> inviteToken -> atomic insert.
   if (queue.status === 'closed') {
     return errorResponse(409, 'This queue is closed.', request, env);
   }
 
-  if (inviteToken !== undefined) {
-    const provided = textEncoder.encode(inviteToken);
-    const expected = textEncoder.encode(queue.invite_token);
-    if (!constantTimeEqual(provided, expected)) {
-      return errorResponse(403, 'Invalid or rotated invite token.', request, env);
-    }
+  if (await isDeviceBanned(env.DB, queue.id, guestDeviceId)) {
+    return errorResponse(403, 'This device is banned from this queue.', request, env);
   }
 
-  // Idempotent reopen of existing active ticket (no duplicate)
+  // Idempotent reopen of existing active ticket (works even if queue is paused or invite_token was rotated).
   const existingActive = await env.DB.prepare(
     `SELECT * FROM tickets
      WHERE queue_id = ?
@@ -812,13 +851,25 @@ export async function handleGuestJoinQueue(
     return jsonResponse(payload, 200, request, env);
   }
 
+  if (queue.status === 'paused') {
+    return errorResponse(409, 'This queue is currently paused.', request, env);
+  }
+
+  if (inviteToken !== undefined) {
+    const provided = textEncoder.encode(inviteToken);
+    const expected = textEncoder.encode(queue.invite_token);
+    if (!constantTimeEqual(provided, expected)) {
+      return errorResponse(403, 'Invalid or rotated invite token.', request, env);
+    }
+  }
+
   const nowMs = Date.now();
   const ticketId = `tk_${crypto.randomUUID().replace(/-/g, '')}`;
   const safeName = guestName ?? '';
   const safeLocale: LocaleCode = locale ?? 'en';
 
   try {
-    // Atomically bump next_ticket_seq + version AND insert ticket guarded by capacity & open status.
+    // Atomically bump next_ticket_seq + version AND insert ticket guarded by open status, ban table, and capacity ceiling.
     const batchResults = await env.DB.batch([
       env.DB.prepare(
         `UPDATE queues
@@ -826,11 +877,15 @@ export async function handleGuestJoinQueue(
              version = version + 1
          WHERE id = ?
            AND status = 'open'
+           AND NOT EXISTS (
+             SELECT 1 FROM queue_bans b
+             WHERE b.queue_id = queues.id AND b.guest_device_id = ?
+           )
            AND (
-             capacity IS NULL OR
-             (SELECT COUNT(*) FROM tickets WHERE queue_id = queues.id AND status IN ('waiting', 'called', 'en_route')) < capacity
-           )`,
-      ).bind(queue.id),
+             SELECT COUNT(*) FROM tickets
+             WHERE queue_id = queues.id AND status IN ('waiting', 'called', 'en_route')
+           ) < COALESCE(capacity, ?)`,
+      ).bind(queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE),
       env.DB.prepare(
         `INSERT INTO tickets (
            id, queue_id, sub_queue_id, ticket_seq, event_seq, code, status,
@@ -851,16 +906,32 @@ export async function handleGuestJoinQueue(
          FROM queues q
          WHERE q.id = ?
            AND q.status = 'open'
+           AND NOT EXISTS (
+             SELECT 1 FROM queue_bans b
+             WHERE b.queue_id = q.id AND b.guest_device_id = ?
+           )
            AND (
-             q.capacity IS NULL OR
-             (SELECT COUNT(*) FROM tickets WHERE queue_id = q.id AND status IN ('waiting', 'called', 'en_route')) < q.capacity
-           )`,
-      ).bind(ticketId, guestDeviceId, safeName, safeLocale, nowMs, queue.id),
+             SELECT COUNT(*) FROM tickets
+             WHERE queue_id = q.id AND status IN ('waiting', 'called', 'en_route')
+           ) < COALESCE(q.capacity, ?)`,
+      ).bind(
+        ticketId,
+        guestDeviceId,
+        safeName,
+        safeLocale,
+        nowMs,
+        queue.id,
+        guestDeviceId,
+        MAX_ACTIVE_TICKETS_PER_QUEUE,
+      ),
     ]);
 
     const insertedChanges = batchResults[1]?.meta?.changes ?? 0;
     if (insertedChanges === 0) {
-      // Queue became paused/closed or hit capacity concurrently.
+      // Check ban first, then queue status, then capacity.
+      if (await isDeviceBanned(env.DB, queue.id, guestDeviceId)) {
+        return errorResponse(403, 'This device is banned from this queue.', request, env);
+      }
       const current = await loadPublicQueueById(env.DB, queue.id);
       if (!current || current.status !== 'open') {
         return errorResponse(409, 'This queue is not accepting new tickets.', request, env);
@@ -911,6 +982,10 @@ export async function handleGuestGetTicketState(
   const verified = await verifyGuestTicketToken(request, env, ticketId);
   if (!verified.ok) return verified.response;
 
+  if (await isDeviceBanned(env.DB, verified.payload.queueId, verified.payload.guestDeviceId)) {
+    return errorResponse(403, 'This device is banned from this queue.', request, env);
+  }
+
   const ticket = await env.DB.prepare(
     'SELECT * FROM tickets WHERE id = ? AND queue_id = ? AND guest_device_id = ? LIMIT 1',
   )
@@ -933,6 +1008,10 @@ export async function handleGuestCancelTicket(
   const verified = await verifyGuestTicketToken(request, env, ticketId);
   if (!verified.ok) return verified.response;
 
+  if (await isDeviceBanned(env.DB, verified.payload.queueId, verified.payload.guestDeviceId)) {
+    return errorResponse(403, 'This device is banned from this queue.', request, env);
+  }
+
   const ticket = await env.DB.prepare(
     'SELECT * FROM tickets WHERE id = ? AND queue_id = ? AND guest_device_id = ? LIMIT 1',
   )
@@ -943,20 +1022,23 @@ export async function handleGuestCancelTicket(
     return errorResponse(404, 'Ticket not found.', request, env);
   }
 
-  if (ticket.status !== 'completed' && ticket.status !== 'cancelled') {
-    const nowMs = Date.now();
-    await env.DB.batch([
-      env.DB.prepare(
-        `UPDATE tickets
-         SET status = 'cancelled', event_seq = event_seq + 1, cancelled_at = ?
-         WHERE id = ? AND queue_id = ?`,
-      ).bind(nowMs, ticket.id, ticket.queue_id),
-      env.DB.prepare(
-        `UPDATE queues
-         SET version = version + 1
-         WHERE id = ?`,
-      ).bind(ticket.queue_id),
-    ]);
+  const nowMs = Date.now();
+  const batchResults = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE tickets
+       SET status = 'cancelled', event_seq = event_seq + 1, cancelled_at = ?
+       WHERE id = ? AND queue_id = ? AND guest_device_id = ?
+         AND status IN ('waiting', 'called', 'en_route')`,
+    ).bind(nowMs, ticket.id, ticket.queue_id, verified.payload.guestDeviceId),
+    env.DB.prepare(
+      `UPDATE queues
+       SET version = version + 1
+       WHERE id = ? AND changes() > 0`,
+    ).bind(ticket.queue_id),
+  ]);
+
+  if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
+    return errorResponse(409, 'Ticket is no longer active.', request, env);
   }
 
   const updated = await env.DB.prepare('SELECT * FROM tickets WHERE id = ? LIMIT 1')

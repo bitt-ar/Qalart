@@ -56,6 +56,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_tickets_active_guest_per_queue
 CREATE INDEX IF NOT EXISTS idx_tickets_queue_status_sort
   ON tickets (queue_id, status, sort_order);
 
+-- Fast queue-wide sort_order lookups (e.g. MAX(sort_order) on join/move-to-back).
+CREATE INDEX IF NOT EXISTS idx_tickets_queue_sort
+  ON tickets (queue_id, sort_order);
+
 CREATE TABLE IF NOT EXISTS queue_bans (
   queue_id TEXT NOT NULL,
   guest_device_id TEXT NOT NULL CHECK (length(guest_device_id) BETWEEN 4 AND 128),

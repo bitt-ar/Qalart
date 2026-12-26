@@ -177,19 +177,17 @@ export function AppShell({
 
   const applyQueueUpdate = (updated: MainQueue) => {
     if (updated.status === 'closed') {
-      setQueues((prev) => {
-        const next = prev.filter((q) => q.id !== updated.id);
-        if (activeQueueId === updated.id) {
-          const fallback = next[0]?.id ?? null;
-          setActiveQueueId(fallback);
-          if (fallback) {
-            void refreshQueueState(fallback);
-          } else {
-            setQueueState(null);
-          }
+      const next = queues.filter((q) => q.id !== updated.id);
+      setQueues(next);
+      if (activeQueueId === updated.id) {
+        const fallback = next[0]?.id ?? null;
+        setActiveQueueId(fallback);
+        if (fallback) {
+          void refreshQueueState(fallback);
+        } else {
+          setQueueState(null);
         }
-        return next;
-      });
+      }
       return;
     }
     setQueues((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));

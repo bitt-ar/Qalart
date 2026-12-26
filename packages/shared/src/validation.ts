@@ -344,15 +344,18 @@ export function validateGuestJoinInput(raw: unknown): ValidationResult<GuestJoin
     if (cleaned.length > 0) value.guestName = cleaned;
   }
 
-  if ('inviteToken' in record && record.inviteToken !== undefined && record.inviteToken !== null) {
+  if (record.inviteToken !== undefined) {
     if (typeof record.inviteToken !== 'string') {
       return { ok: false, error: 'inviteToken must be a string.' };
     }
     const token = record.inviteToken.trim();
+    if (token.length === 0) {
+      return { ok: false, error: 'inviteToken must not be empty.' };
+    }
     if (token.length > INPUT_LIMITS.inviteToken) {
       return { ok: false, error: 'inviteToken is too long.' };
     }
-    if (token.length > 0) value.inviteToken = token;
+    value.inviteToken = token;
   }
 
   if ('locale' in record && record.locale !== undefined && record.locale !== null) {

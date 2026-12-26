@@ -115,5 +115,9 @@ describe('validation & sanitization', () => {
     expect(validateGuestJoinInput({ code: '12345', guestDeviceId: 'dev_abc12345' }).ok).toBe(false);
     expect(validateGuestJoinInput({ code: 'ABC123', guestDeviceId: '   ' }).ok).toBe(false);
     expect(validateGuestJoinInput({ code: 'ABC123', guestDeviceId: 'dev_abc12345', locale: 'xx' }).ok).toBe(false);
+    expect(validateGuestJoinInput({ code: 'ABC123', guestDeviceId: 'dev_abc12345', inviteToken: '' }).ok).toBe(false);
+    expect(validateGuestJoinInput({ code: 'ABC123', guestDeviceId: 'dev_abc12345', inviteToken: '   ' }).ok).toBe(false);
+    expect(validateGuestJoinInput({ code: 'ABC123', guestDeviceId: 'dev_abc12345', inviteToken: null }).ok).toBe(false);
+    expect(validateGuestJoinInput({ code: 'ABC123', guestDeviceId: 'dev_abc12345', inviteToken: undefined }).ok).toBe(true);
   });
 });

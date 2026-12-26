@@ -542,4 +542,393 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
     expect(g3.ticket.code).toBe('#003');
     expect(g4.ticket.code).toBe('#004');
   });
+
+  it('guards concurrent/stale ticket mutations without bumping queues.version (F1/D1/D3)', async () => {
+    const created = await createQueue('Atomic Guard Desk');
+    const g1 = (await (await joinGuest(created.code, 'dev_atomic_1', 'A')).json()) as GuestTicketStateResponse;
+    const g2 = (await (await joinGuest(created.code, 'dev_atomic_2', 'B')).json()) as GuestTicketStateResponse;
+    const g3 = (await (await joinGuest(created.code, 'dev_atomic_3', 'C')).json()) as GuestTicketStateResponse;
+    const g4 = (await (await joinGuest(created.code, 'dev_atomic_4', 'D')).json()) as GuestTicketStateResponse;
+
+    // Directly test D1 batch() changes() guard: if ticket is already cancelled/completed, version MUST NOT bump.
+    await db
+      .prepare(`UPDATE tickets SET status = 'cancelled', cancelled_at = ? WHERE id IN (?, ?, ?)`)
+      .bind(Date.now(), g1.ticket.id, g2.ticket.id, g3.ticket.id)
+      .run();
+    await db
+      .prepare(`UPDATE tickets SET status = 'completed', completed_at = ? WHERE id = ?`)
+      .bind(Date.now(), g4.ticket.id)
+      .run();
+
+    const versionBefore = (
+      await db.prepare('SELECT version, now_serving_seq FROM queues WHERE id = ?').bind(created.id).first<{
+        version: number;
+        now_serving_seq: number;
+      }>()
+    )!;
+
+    // call on cancelled ticket -> 409, no version/now_serving_seq bump
+    const callRes = await call(`/api/queues/${created.id}/tickets/${g1.ticket.id}/call`, {
+      method: 'POST',
+      ...authJson(opToken),
+    });
+    expect(callRes.status).toBe(409);
+
+    // complete on cancelled ticket -> 409, no version bump
+    const completeRes = await call(`/api/queues/${created.id}/tickets/${g2.ticket.id}/complete`, {
+      method: 'POST',
+      ...authJson(opToken),
+    });
+    expect(completeRes.status).toBe(409);
+
+    // move-to-back on cancelled ticket -> 409, no version bump
+    const moveRes = await call(`/api/queues/${created.id}/tickets/${g3.ticket.id}/move-to-back`, {
+      method: 'POST',
+      ...authJson(opToken),
+    });
+    expect(moveRes.status).toBe(409);
+
+    // guest cancel on completed ticket -> 409, no version bump
+    const guestCancelRes = await call(`/api/tickets/${g4.ticket.id}/cancel`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${g4.ticketToken}` },
+    });
+    expect(guestCancelRes.status).toBe(409);
+
+    // Verify SQLite changes() inside batch() directly leaves queue version untouched when 0 ticket rows match.
+    const batchCheck = await db.batch([
+      db
+        .prepare(
+          `UPDATE tickets SET status = 'called', event_seq = event_seq + 1
+           WHERE id = ? AND queue_id = ? AND status IN ('waiting', 'called', 'en_route')`,
+        )
+        .bind(g1.ticket.id, created.id),
+      db
+        .prepare(
+          `UPDATE queues SET now_serving_seq = 99, version = version + 1
+           WHERE id = ? AND changes() > 0`,
+        )
+        .bind(created.id),
+    ]);
+    expect(batchCheck[0]?.meta?.changes).toBe(0);
+    expect(batchCheck[1]?.meta?.changes).toBe(0);
+
+    const versionAfter = (
+      await db.prepare('SELECT version, now_serving_seq FROM queues WHERE id = ?').bind(created.id).first<{
+        version: number;
+        now_serving_seq: number;
+      }>()
+    )!;
+    expect(versionAfter.version).toBe(versionBefore.version);
+    expect(versionAfter.now_serving_seq).toBe(versionBefore.now_serving_seq);
+
+    // Closed queue with a waiting ticket still blocks call/complete/move-to-back via EXISTS guard
+    const g5 = (await (await joinGuest(created.code, 'dev_atomic_5', 'E')).json()) as GuestTicketStateResponse;
+    await db.prepare(`UPDATE queues SET status = 'closed', closed_at = ? WHERE id = ?`).bind(Date.now(), created.id).run();
+    const versionClosed = (
+      await db.prepare('SELECT version FROM queues WHERE id = ?').bind(created.id).first<{ version: number }>()
+    )!.version;
+
+    expect(
+      (await call(`/api/queues/${created.id}/tickets/${g5.ticket.id}/call`, { method: 'POST', ...authJson(opToken) })).status,
+    ).toBe(409);
+    expect(
+      (await call(`/api/queues/${created.id}/tickets/${g5.ticket.id}/complete`, { method: 'POST', ...authJson(opToken) })).status,
+    ).toBe(409);
+    expect(
+      (await call(`/api/queues/${created.id}/tickets/${g5.ticket.id}/move-to-back`, { method: 'POST', ...authJson(opToken) })).status,
+    ).toBe(409);
+
+    const versionClosedAfter = (
+      await db.prepare('SELECT version FROM queues WHERE id = ?').bind(created.id).first<{ version: number }>()
+    )!.version;
+    expect(versionClosedAfter).toBe(versionClosed);
+  });
+
+  it('preserves completed ticket status when banning its device and blocks banned guests on state/cancel (D1/D2)', async () => {
+    const created = await createQueue('Ban Guard Desk');
+    const g1 = (await (await joinGuest(created.code, 'dev_ban_completed', 'Done Guest')).json()) as GuestTicketStateResponse;
+    const g2 = (await (await joinGuest(created.code, 'dev_ban_active', 'Active Guest')).json()) as GuestTicketStateResponse;
+
+    // Complete g1 first
+    const compRes = await call(`/api/queues/${created.id}/tickets/${g1.ticket.id}/complete`, {
+      method: 'POST',
+      ...authJson(opToken),
+    });
+    expect(compRes.status).toBe(200);
+    const versionBeforeBan = ((await compRes.json()) as TicketMutationResponse).queue.version;
+
+    // Ban g1's device -> status stays 'completed', queue_bans entry created, version bumps
+    const banCompletedRes = await call(`/api/queues/${created.id}/tickets/${g1.ticket.id}/ban`, {
+      method: 'POST',
+      ...authJson(opToken, { reason: 'Post-service abuse' }),
+    });
+    expect(banCompletedRes.status).toBe(200);
+    const banCompleted = (await banCompletedRes.json()) as TicketMutationResponse;
+    expect(banCompleted.ticket.status).toBe('completed');
+    expect(banCompleted.queue.version).toBe(versionBeforeBan + 1);
+
+    const banRow = await db
+      .prepare('SELECT reason FROM queue_bans WHERE queue_id = ? AND guest_device_id = ?')
+      .bind(created.id, 'dev_ban_completed')
+      .first<{ reason: string }>();
+    expect(banRow?.reason).toBe('Post-service abuse');
+
+    // Ban g2's device while active -> ticket cancelled + state/cancel rejected with 403 and no refreshed ticketToken
+    const banActiveRes = await call(`/api/queues/${created.id}/tickets/${g2.ticket.id}/ban`, {
+      method: 'POST',
+      ...authJson(opToken, { reason: 'Spam' }),
+    });
+    expect(banActiveRes.status).toBe(200);
+
+    const stateRes = await call(`/api/tickets/${g2.ticket.id}/state`, {
+      headers: { Authorization: `Bearer ${g2.ticketToken}` },
+    });
+    expect(stateRes.status).toBe(403);
+    const stateBody = (await stateRes.json()) as Record<string, unknown>;
+    expect('ticketToken' in stateBody).toBe(false);
+
+    const cancelRes = await call(`/api/tickets/${g2.ticket.id}/cancel`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${g2.ticketToken}` },
+    });
+    expect(cancelRes.status).toBe(403);
+    const cancelBody = (await cancelRes.json()) as Record<string, unknown>;
+    expect('ticketToken' in cancelBody).toBe(false);
+
+    // Join is also blocked with 403
+    expect((await joinGuest(created.code, 'dev_ban_active', 'Retry')).status).toBe(403);
+  });
+
+  it('reopens existing active tickets even when queue is paused or invite token rotated (F5)', async () => {
+    const created = await createQueue('Reopen Desk');
+    const joined = (await (
+      await joinGuest(created.code, 'dev_reopen_1', 'Maya', created.inviteToken)
+    ).json()) as GuestTicketStateResponse;
+
+    // Rotate invite token AND pause queue
+    const rotated = (await (
+      await call(`/api/queues/${created.id}/rotate-invite`, { method: 'POST', ...authJson(opToken) })
+    ).json()) as MainQueue;
+    expect(rotated.inviteToken).not.toBe(created.inviteToken);
+
+    const pauseRes = await call(`/api/queues/${created.id}`, {
+      method: 'PATCH',
+      ...authJson(opToken, { status: 'paused' }),
+    });
+    expect(pauseRes.status).toBe(200);
+
+    // Existing active ticket STILL reopens with old invite token while paused!
+    const reopenRes = await joinGuest(created.code, 'dev_reopen_1', 'Maya', created.inviteToken);
+    expect(reopenRes.status).toBe(200);
+    const reopened = (await reopenRes.json()) as GuestTicketStateResponse;
+    expect(reopened.reopened).toBe(true);
+    expect(reopened.ticket.id).toBe(joined.ticket.id);
+    expect(reopened.ticketToken).toBeTruthy();
+
+    // A brand-new device is rejected while paused (409)
+    expect((await joinGuest(created.code, 'dev_new_while_paused', 'New', rotated.inviteToken)).status).toBe(409);
+
+    // If device is banned, reopen is blocked with 403 even while paused
+    await call(`/api/queues/${created.id}/tickets/${joined.ticket.id}/ban`, {
+      method: 'POST',
+      ...authJson(opToken),
+    });
+    expect((await joinGuest(created.code, 'dev_reopen_1', 'Maya', rotated.inviteToken)).status).toBe(403);
+  });
+
+  it('treats closed queues as immutable/read-only (F4) and rejects explicit empty inviteToken (F2)', async () => {
+    const created = await createQueue('Archive Desk');
+    const closeRes = await call(`/api/queues/${created.id}`, {
+      method: 'PATCH',
+      ...authJson(opToken, { status: 'closed' }),
+    });
+    expect(closeRes.status).toBe(200);
+
+    const reopenRes = await call(`/api/queues/${created.id}`, {
+      method: 'PATCH',
+      ...authJson(opToken, { status: 'open' }),
+    });
+    expect(reopenRes.status).toBe(409);
+
+    const renameRes = await call(`/api/queues/${created.id}`, {
+      method: 'PATCH',
+      ...authJson(opToken, { name: 'Renamed' }),
+    });
+    expect(renameRes.status).toBe(409);
+
+    // Explicit empty inviteToken rejected with 400
+    const emptyInvRes = await call('/api/public/queues/join', {
+      method: 'POST',
+      ...jsonBody({ code: created.code, guestDeviceId: 'dev_empty_inv', inviteToken: '' }),
+    });
+    expect(emptyInvRes.status).toBe(400);
+  });
+
+  it('enforces per-IP sliding-window rate limits on public join/lookup endpoints (F3)', async () => {
+    let nowMs = 1_766_000_000_000;
+    const rlWorker = createWorkerHandler({
+      fetchJwks: async () => ({ jwks: rsa.jwks, maxAgeSeconds: 300 }),
+      rateLimit: { now: () => nowMs },
+    });
+    const rlCall = (path: string, ip: string, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      headers.set('CF-Connecting-IP', ip);
+      return rlWorker.fetch!(
+        new Request(`${PUBLIC_BASE_URL}${path}`, { ...init, headers }) as unknown as Request<
+          unknown,
+          IncomingRequestCfProperties
+        >,
+        env,
+        {} as ExecutionContext,
+      );
+    };
+
+    // 30 join requests allowed, 31st rejected with 429 + Retry-After
+    for (let i = 0; i < 30; i += 1) {
+      const res = await rlCall('/api/public/queues/join', '203.0.113.10', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: 'ZZZZZZ', guestDeviceId: `dev_rl_${i}` }),
+      });
+      expect(res.status).toBe(404);
+    }
+    const limitedJoin = await rlCall('/api/public/queues/join', '203.0.113.10', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'ZZZZZZ', guestDeviceId: 'dev_rl_over' }),
+    });
+    expect(limitedJoin.status).toBe(429);
+    expect(Number(limitedJoin.headers.get('Retry-After'))).toBeGreaterThanOrEqual(1);
+
+    // Different IP is unaffected
+    const otherIpJoin = await rlCall('/api/public/queues/join', '203.0.113.11', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'ZZZZZZ', guestDeviceId: 'dev_rl_other' }),
+    });
+    expect(otherIpJoin.status).toBe(404);
+
+    // Advancing clock past 60s clears the window
+    nowMs += 60_001;
+    const recoveredJoin = await rlCall('/api/public/queues/join', '203.0.113.10', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'ZZZZZZ', guestDeviceId: 'dev_rl_recovered' }),
+    });
+    expect(recoveredJoin.status).toBe(404);
+
+    // 60 lookup requests allowed, 61st rejected with 429 + Retry-After
+    for (let i = 0; i < 60; i += 1) {
+      const res = await rlCall('/api/public/queues/lookup?code=ZZZZZZ', '203.0.113.20');
+      expect(res.status).toBe(404);
+    }
+    const limitedLookup = await rlCall('/api/public/queues/lookup?code=ZZZZZZ', '203.0.113.20');
+    expect(limitedLookup.status).toBe(429);
+    expect(Number(limitedLookup.headers.get('Retry-After'))).toBeGreaterThanOrEqual(1);
+  });
+
+  it('rejects multibyte UTF-8 bodies exceeding MAX_BODY_BYTES (F7)', async () => {
+    // 6000 3-byte UTF-8 chars = 6000 JS length (< 16384), 18000 bytes (> 16384)
+    const multibytePayload = JSON.stringify({ name: 'é'.repeat(9000) });
+    expect(multibytePayload.length).toBeLessThan(16 * 1024);
+    expect(encoder.encode(multibytePayload).byteLength).toBeGreaterThan(16 * 1024);
+
+    const res = await call('/api/queues', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${opToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: multibytePayload,
+    });
+    expect(res.status).toBe(413);
+  });
+
+  it('bounds handleGetQueueState terminal ticket history to 50 most recent while keeping all active tickets', async () => {
+    const created = await createQueue('History Bound Desk');
+    const nowMs = Date.now();
+    const inserts: D1PreparedStatement[] = [];
+    for (let i = 1; i <= 55; i += 1) {
+      inserts.push(
+        db
+          .prepare(
+            `INSERT INTO tickets (
+              id, queue_id, sub_queue_id, ticket_seq, event_seq, code, status,
+              guest_device_id, guest_name, locale, alarm_mode, order_total,
+              created_at, completed_at, sort_order
+            ) VALUES (?, ?, NULL, ?, 2, ?, 'completed', ?, '', 'en', 0, 0, ?, ?, ?)`,
+          )
+          .bind(
+            `tk_done_${i}`,
+            created.id,
+            i,
+            `#${String(i).padStart(3, '0')}`,
+            `dev_done_${i}`,
+            nowMs + i,
+            nowMs + i,
+            i,
+          ),
+      );
+    }
+    inserts.push(
+      db
+        .prepare(
+          `INSERT INTO tickets (
+            id, queue_id, sub_queue_id, ticket_seq, event_seq, code, status,
+            guest_device_id, guest_name, locale, alarm_mode, order_total,
+            created_at, sort_order
+          ) VALUES ('tk_active_tail', ?, NULL, 56, 1, '#056', 'waiting', 'dev_active_tail', '', 'en', 0, 0, ?, 56)`,
+        )
+        .bind(created.id, nowMs + 100),
+    );
+    await db.batch(inserts);
+
+    const stateRes = await call(`/api/queues/${created.id}/state`, authJson(opToken));
+    expect(stateRes.status).toBe(200);
+    const state = (await stateRes.json()) as QueueStateResponse;
+    expect(state.waitingCount).toBe(1);
+    const terminal = state.tickets.filter((t) => t.status === 'completed');
+    expect(terminal).toHaveLength(50);
+    // Most recent terminal tickets (#055 down to #006) are kept
+    expect(terminal.some((t) => t.id === 'tk_done_55')).toBe(true);
+    expect(terminal.some((t) => t.id === 'tk_done_1')).toBe(false);
+    expect(state.tickets[0]?.id).toBe('tk_active_tail');
+  });
+
+  it('caps unlimited queues at MAX_ACTIVE_TICKETS_PER_QUEUE (1000) on guest join (F3)', async () => {
+    const created = await createQueue('Unlimited Desk', null);
+    const nowMs = Date.now();
+    await db
+      .prepare(
+        `WITH RECURSIVE cnt(x) AS (
+           SELECT 1
+           UNION ALL
+           SELECT x + 1 FROM cnt WHERE x < 1000
+         )
+         INSERT INTO tickets (
+           id, queue_id, sub_queue_id, ticket_seq, event_seq, code, status,
+           guest_device_id, guest_name, locale, alarm_mode, order_total,
+           created_at, sort_order
+         )
+         SELECT
+           'tk_cap_' || x, ?, NULL, x, 1, '#' || printf('%03d', x), 'waiting',
+           'dev_cap_' || x, '', 'en', 0, 0, ? + x, x
+         FROM cnt`,
+      )
+      .bind(created.id, nowMs)
+      .run();
+
+    const versionBefore = (
+      await db.prepare('SELECT version FROM queues WHERE id = ?').bind(created.id).first<{ version: number }>()
+    )!.version;
+
+    const blockedRes = await joinGuest(created.code, 'dev_cap_1001', 'Overflow');
+    expect(blockedRes.status).toBe(409);
+
+    const versionAfter = (
+      await db.prepare('SELECT version FROM queues WHERE id = ?').bind(created.id).first<{ version: number }>()
+    )!.version;
+    expect(versionAfter).toBe(versionBefore);
+  });
 });

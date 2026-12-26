@@ -38,12 +38,16 @@ import {
   handleRotateInvite,
   handleUpdateQueue,
 } from './queues.js';
+import { createRateLimiter, getClientIp } from './rate-limit.js';
 import type { StoreRow, WorkerEnv } from './types.js';
 
 export type { FirebaseTokenVerifierOptions, JwksDocument, JwksFetcher, WorkerEnv };
 
 const API_VERSION = '2.0.0';
 const MAX_PATCH_BYTES = 8 * 1024;
+const PUBLIC_RATE_LIMIT_WINDOW_MS = 60_000;
+const PUBLIC_JOIN_MAX_REQUESTS = 30;
+const PUBLIC_LOOKUP_MAX_REQUESTS = 60;
 
 function safeDecodeSegment(segment: string): string | null {
   try {
@@ -203,10 +207,36 @@ async function handlePatchStoreMe(
   return jsonResponse(rowToStore(updated), 200, request, env);
 }
 
+export interface WorkerRateLimitOptions {
+  now?: () => number;
+  windowMs?: number;
+  joinMaxRequests?: number;
+  lookupMaxRequests?: number;
+  joinStore?: Map<string, number[]>;
+  lookupStore?: Map<string, number[]>;
+}
+
 export function createWorkerHandler(
-  options: { fetchJwks?: JwksFetcher; verifierOptions?: FirebaseTokenVerifierOptions } = {},
+  options: {
+    fetchJwks?: JwksFetcher;
+    verifierOptions?: FirebaseTokenVerifierOptions;
+    rateLimit?: WorkerRateLimitOptions;
+  } = {},
 ): ExportedHandler<WorkerEnv> {
   const verifier = new FirebaseTokenVerifier(options.fetchJwks, options.verifierOptions);
+  const windowMs = options.rateLimit?.windowMs ?? PUBLIC_RATE_LIMIT_WINDOW_MS;
+  const joinLimiter = createRateLimiter({
+    maxRequests: options.rateLimit?.joinMaxRequests ?? PUBLIC_JOIN_MAX_REQUESTS,
+    windowMs,
+    now: options.rateLimit?.now,
+    store: options.rateLimit?.joinStore,
+  });
+  const lookupLimiter = createRateLimiter({
+    maxRequests: options.rateLimit?.lookupMaxRequests ?? PUBLIC_LOOKUP_MAX_REQUESTS,
+    windowMs,
+    now: options.rateLimit?.now,
+    store: options.rateLimit?.lookupStore,
+  });
 
   return {
     async fetch(request: Request, env: WorkerEnv): Promise<Response> {
@@ -255,11 +285,23 @@ export function createWorkerHandler(
       // Public & Guest Standard Queue endpoints (zero account required)
       if (pathname === '/api/public/queues/lookup') {
         if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
+        const limit = lookupLimiter.check(getClientIp(request));
+        if (!limit.allowed) {
+          return errorResponse(429, 'Too many requests.', request, env, {
+            'Retry-After': String(limit.retryAfterSeconds),
+          });
+        }
         return handlePublicQueueLookup(request, env, url);
       }
 
       if (pathname === '/api/public/queues/join') {
         if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+        const limit = joinLimiter.check(getClientIp(request));
+        if (!limit.allowed) {
+          return errorResponse(429, 'Too many requests.', request, env, {
+            'Retry-After': String(limit.retryAfterSeconds),
+          });
+        }
         return handleGuestJoinQueue(request, env);
       }
 

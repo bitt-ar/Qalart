@@ -489,4 +489,54 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
       'Bearer guest-hmac-tok',
     );
   });
+
+  it('closes the active queue cleanly and falls back to the next open queue (F6)', async () => {
+    const q1 = makeQueue({ id: 'q_1', name: 'First Queue', code: 'FST111', waitingCount: 1 });
+    const q2 = makeQueue({ id: 'q_2', name: 'Second Queue', code: 'SND222', waitingCount: 2 });
+    const getQueueState = vi.fn().mockImplementation(async (id: string) => ({
+      queue: id === 'q_1' ? q1 : q2,
+      tickets: [],
+      waitingCount: id === 'q_1' ? 1 : 2,
+      servingCount: 0,
+    }));
+    const queueRepo: QueueRepository = {
+      createQueue: vi.fn(),
+      listQueues: vi.fn().mockResolvedValue([q1, q2]),
+      getQueueState,
+      updateQueue: vi.fn().mockResolvedValue({ ...q1, status: 'closed', version: 2 }),
+      rotateInviteToken: vi.fn(),
+      callTicket: vi.fn(),
+      completeTicket: vi.fn(),
+      moveTicketToBack: vi.fn(),
+      banTicketDevice: vi.fn(),
+      lookupPublicQueue: vi.fn(),
+      joinQueueAsGuest: vi.fn(),
+      getGuestTicketState: vi.fn(),
+      cancelGuestTicket: vi.fn(),
+    };
+
+    render(
+      <QalartApp
+        skipPreferencesLoad
+        initialOnboardingDone
+        initialRole="operator"
+        authBridge={makeAuthBridge()}
+        storeRepository={makeStoreRepo()}
+        queueRepository={queueRepo}
+      />,
+    );
+
+    expect(await screen.findByTestId('active-queue-chip')).toHaveTextContent('First Queue');
+
+    fireEvent.click(screen.getByTestId('active-queue-chip'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Close queue' }));
+    const confirmDialog = await screen.findByRole('dialog', { name: 'Close this queue?' });
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Close queue' }));
+
+    await waitFor(() => {
+      expect(queueRepo.updateQueue).toHaveBeenCalledWith('q_1', { status: 'closed' });
+      expect(getQueueState).toHaveBeenCalledWith('q_2');
+      expect(screen.getByTestId('active-queue-chip')).toHaveTextContent('Second Queue');
+    });
+  });
 });

@@ -57,12 +57,18 @@ export function jsonResponse(
   status: number,
   request: Request,
   env: WorkerEnv,
+  extraHeaders?: Record<string, string>,
 ): Response {
   const headers = applySecurityHeaders(
     new Headers({ 'Content-Type': 'application/json; charset=utf-8' }),
     request,
     env,
   );
+  if (extraHeaders) {
+    for (const [key, value] of Object.entries(extraHeaders)) {
+      headers.set(key, value);
+    }
+  }
   return new Response(JSON.stringify(body), { status, headers });
 }
 
@@ -71,8 +77,9 @@ export function errorResponse(
   message: string,
   request: Request,
   env: WorkerEnv,
+  extraHeaders?: Record<string, string>,
 ): Response {
-  return jsonResponse({ error: message }, status, request, env);
+  return jsonResponse({ error: message }, status, request, env, extraHeaders);
 }
 
 export function isJsonContentType(request: Request): boolean {
