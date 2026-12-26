@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { QueueDeltaEvent } from '@qalart/shared';
 import { D1Adapter } from '@/lib/d1-adapter';
-import { createSseClient, type SseSyncReason, type SseTokenReason } from '@/lib/sse-client';
+import {
+  MAX_SSE_BUFFER_BYTES,
+  createSseClient,
+  type SseSyncReason,
+  type SseTokenReason,
+} from '@/lib/sse-client';
 
 const encoder = new TextEncoder();
 
@@ -182,5 +187,62 @@ describe('Self-healing SSE client (Ticket #18)', () => {
     expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get('Authorization')).toBe(
       'Bearer op-firebase-jwt',
     );
+  });
+
+  it('cancels the reader and reconnects when the SSE frame buffer exceeds MAX_SSE_BUFFER_BYTES (F1)', async () => {
+    vi.useFakeTimers();
+    const cancelSpy = vi.fn().mockResolvedValue(undefined);
+    let ctrl!: ReadableStreamDefaultController<Uint8Array>;
+    const oversizedStream = new ReadableStream<Uint8Array>({
+      start(c) {
+        ctrl = c;
+      },
+      cancel: cancelSpy,
+    });
+    const recovery = makeControlledSseResponse();
+
+    const syncs: SseSyncReason[] = [];
+    const events: QueueDeltaEvent[] = [];
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(oversizedStream, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        }),
+      )
+      .mockResolvedValueOnce(recovery.response);
+
+    const client = createSseClient({
+      url: 'https://api.example.test/v2/stream/queues/q_buf',
+      initialVersion: 1,
+      skipInitialSync: true,
+      baseDelayMs: 100,
+      maxDelayMs: 1000,
+      random: () => 0,
+      getToken: async () => 'tok-buf',
+      fetchImpl: fetchMock,
+      onSyncRequired: (reason) => {
+        syncs.push(reason);
+      },
+      onEvent: (ev) => {
+        events.push(ev);
+      },
+    });
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Enqueue a single incomplete frame larger than MAX_SSE_BUFFER_BYTES (no \n\n delimiter).
+    ctrl.enqueue(encoder.encode('data: ' + 'x'.repeat(MAX_SSE_BUFFER_BYTES + 1)));
+
+    await vi.advanceTimersByTimeAsync(150);
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+    expect(events).toHaveLength(0);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(syncs).toEqual(['reconnect']);
+
+    client.close();
+    recovery.close();
   });
 });

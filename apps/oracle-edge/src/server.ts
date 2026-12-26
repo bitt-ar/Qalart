@@ -13,6 +13,7 @@ import { NonceCache } from './nonce-cache.js';
 import { SseHub } from './sse-hub.js';
 
 const MAX_DISPATCH_BYTES = 64 * 1024;
+const DEFAULT_DISPATCH_BODY_TIMEOUT_MS = 10_000;
 const FORBIDDEN_QUERY_TOKEN_KEYS = ['token', 'access_token', 'streamToken', 'ticketToken'];
 const VALID_EVENT_TYPES = new Set<string>(QUEUE_DELTA_EVENT_TYPES);
 
@@ -75,30 +76,69 @@ function safeDecode(segment: string): string | null {
   }
 }
 
-function readRawBody(req: IncomingMessage, maxBytes: number): Promise<{ ok: true; body: string } | { ok: false; status: 413 }> {
+function readRawBody(
+  req: IncomingMessage,
+  maxBytes: number,
+  timeoutMs: number,
+): Promise<{ ok: true; body: string } | { ok: false; status: 408 | 413 }> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let total = 0;
-    let aborted = false;
+    let settled = false;
 
-    req.on('data', (chunk: Buffer) => {
-      if (aborted) return;
+    const cleanup = () => {
+      clearTimeout(timer);
+      req.off('data', onData);
+      req.off('end', onEnd);
+      req.off('error', onError);
+      req.off('close', onClose);
+    };
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve({ ok: false, status: 408 });
+    }, timeoutMs);
+    timer.unref?.();
+
+    const onData = (chunk: Buffer) => {
+      if (settled) return;
       total += chunk.byteLength;
       if (total > maxBytes) {
-        aborted = true;
+        settled = true;
+        cleanup();
         resolve({ ok: false, status: 413 });
         return;
       }
       chunks.push(chunk);
-    });
-    req.on('end', () => {
-      if (!aborted) {
-        resolve({ ok: true, body: Buffer.concat(chunks).toString('utf8') });
-      }
-    });
-    req.on('error', (err) => {
-      if (!aborted) reject(err);
-    });
+    };
+
+    const onEnd = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve({ ok: true, body: Buffer.concat(chunks).toString('utf8') });
+    };
+
+    const onError = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+
+    const onClose = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve({ ok: false, status: 408 });
+    };
+
+    req.on('data', onData);
+    req.on('end', onEnd);
+    req.on('error', onError);
+    req.on('close', onClose);
   });
 }
 
@@ -148,9 +188,11 @@ function getHeaderString(req: IncomingMessage, name: string): string | null {
 
 export function createOracleServer(
   config: OracleEdgeConfig,
-  options: { nowMs?: () => number } = {},
+  options: { nowMs?: () => number; dispatchBodyTimeoutMs?: number } = {},
 ): OracleEdgeServer {
   const nowMs = options.nowMs ?? (() => Date.now());
+  const dispatchBodyTimeoutMs =
+    options.dispatchBodyTimeoutMs ?? DEFAULT_DISPATCH_BODY_TIMEOUT_MS;
 
   const hub = new SseHub({
     maxGuest: config.sseMaxGuest,
@@ -304,7 +346,6 @@ export function createOracleServer(
           res,
           queueId: verified.payload.queueId,
           ticketId,
-          ticketToken: bearer,
           clientIp: getClientIp(req, config.trustCfHeader),
         });
         if (!result.ok) {
@@ -321,8 +362,17 @@ export function createOracleServer(
           sendJson(res, 405, { error: 'Method not allowed.' });
           return;
         }
-        const bodyResult = await readRawBody(req, MAX_DISPATCH_BYTES);
+        const bodyResult = await readRawBody(req, MAX_DISPATCH_BYTES, dispatchBodyTimeoutMs);
         if (!bodyResult.ok) {
+          if (bodyResult.status === 408) {
+            if (!res.writableEnded && !res.destroyed) {
+              sendJson(res, 408, { error: 'Request timeout.' }, { Connection: 'close' });
+              res.once('finish', () => req.destroy());
+            } else {
+              req.destroy();
+            }
+            return;
+          }
           sendJson(res, 413, { error: 'Dispatch payload too large.' });
           return;
         }

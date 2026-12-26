@@ -33,9 +33,12 @@ export interface SseClientHandle {
   updateLastSeenVersion: (version: number) => void;
 }
 
+export const MAX_SSE_BUFFER_BYTES = 256 * 1024;
+
 const DEFAULT_BASE_DELAY_MS = 1000;
 const DEFAULT_MAX_DELAY_MS = 30_000;
 const DEFAULT_JITTER_RATIO = 0.3;
+const BUFFER_ENCODER = new TextEncoder();
 
 function stripQueryTokenParams(rawUrl: string): string {
   try {
@@ -157,6 +160,14 @@ export function createSseClient(options: SseClientOptions): SseClientHandle {
         if (!value) continue;
 
         buffer += decoder.decode(value, { stream: true });
+        if (
+          buffer.length > MAX_SSE_BUFFER_BYTES ||
+          (buffer.length * 4 > MAX_SSE_BUFFER_BYTES &&
+            BUFFER_ENCODER.encode(buffer).byteLength > MAX_SSE_BUFFER_BYTES)
+        ) {
+          buffer = '';
+          break;
+        }
         const frames = buffer.split(/\r?\n\r?\n/);
         buffer = frames.pop() ?? '';
 

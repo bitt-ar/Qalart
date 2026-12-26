@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
 import type { QueueDeltaEvent } from '@qalart/shared';
 
@@ -16,7 +15,6 @@ interface StreamClient {
   role: 'guest' | 'operator';
   queueId: string;
   ticketId?: string;
-  tokenHash?: string;
   clientIp: string;
   res: ServerResponse;
   closed: boolean;
@@ -29,10 +27,6 @@ export type RegisterStreamResult =
 const KEEPALIVE_FRAME = ': keepalive\n\n';
 const CONNECTED_FRAME = ': connected\n\n';
 
-function hashToken(rawToken: string): string {
-  return createHash('sha256').update(rawToken).digest('hex');
-}
-
 function getBufferedBytes(res: ServerResponse): number {
   const socketBytes = res.socket?.writableLength ?? 0;
   return Math.max(res.writableLength, socketBytes);
@@ -40,12 +34,12 @@ function getBufferedBytes(res: ServerResponse): number {
 
 /**
  * In-memory, 100% stateless SSE connection registry with a single shared heartbeat timer,
- * per-role & per-IP caps, 1-connection-per-ticketToken eviction, and slow-consumer eviction.
+ * per-role & per-IP caps, 1-connection-per-ticketId eviction, and slow-consumer eviction.
  */
 export class SseHub {
   private readonly options: SseHubOptions;
   private readonly clientsById = new Map<number, StreamClient>();
-  private readonly guestByTokenHash = new Map<string, StreamClient>();
+  private readonly guestByTicketId = new Map<string, StreamClient>();
   private readonly guestsByQueue = new Map<string, Set<StreamClient>>();
   private readonly operatorsByQueue = new Map<string, Set<StreamClient>>();
   private readonly countByIp = new Map<string, number>();
@@ -137,8 +131,8 @@ export class SseHub {
     this.clientsById.delete(client.id);
     if (client.role === 'guest') {
       this.guestCount = Math.max(0, this.guestCount - 1);
-      if (client.tokenHash && this.guestByTokenHash.get(client.tokenHash) === client) {
-        this.guestByTokenHash.delete(client.tokenHash);
+      if (client.ticketId && this.guestByTicketId.get(client.ticketId) === client) {
+        this.guestByTicketId.delete(client.ticketId);
       }
       this.removeFromQueueMap(this.guestsByQueue, client.queueId, client);
     } else {
@@ -182,11 +176,9 @@ export class SseHub {
     res: ServerResponse;
     queueId: string;
     ticketId: string;
-    ticketToken: string;
     clientIp: string;
   }): RegisterStreamResult {
-    const tokenHash = hashToken(params.ticketToken);
-    const existing = this.guestByTokenHash.get(tokenHash);
+    const existing = this.guestByTicketId.get(params.ticketId);
 
     // Account for self-eviction when checking caps so a reconnecting Guest never hits a false 503.
     const replacingSameGuest = existing !== undefined;
@@ -223,14 +215,13 @@ export class SseHub {
       role: 'guest',
       queueId: params.queueId,
       ticketId: params.ticketId,
-      tokenHash,
       clientIp: params.clientIp,
       res: params.res,
       closed: false,
     };
 
     this.clientsById.set(client.id, client);
-    this.guestByTokenHash.set(tokenHash, client);
+    this.guestByTicketId.set(params.ticketId, client);
     this.addToQueueMap(this.guestsByQueue, params.queueId, client);
     this.guestCount += 1;
     this.countByIp.set(params.clientIp, (this.countByIp.get(params.clientIp) ?? 0) + 1);

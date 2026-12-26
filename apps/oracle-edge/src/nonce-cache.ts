@@ -1,6 +1,7 @@
 /**
  * Bounded replay nonce cache for `/internal/dispatch`.
- * Rejects duplicate nonces seen within the active timestamp window while capping memory.
+ * Rejects duplicate nonces across the full ±windowMs clock-skew window (2 * windowMs TTL)
+ * while capping memory.
  */
 export class NonceCache {
   private readonly maxEntries: number;
@@ -41,7 +42,8 @@ export class NonceCache {
       this.entries.delete(oldestKey);
     }
 
-    this.entries.set(trimmed, nowMs + this.windowMs);
+    // Retain nonces for 2 * windowMs to cover the full ±windowMs clock-skew replay window.
+    this.entries.set(trimmed, nowMs + 2 * this.windowMs);
     return true;
   }
 

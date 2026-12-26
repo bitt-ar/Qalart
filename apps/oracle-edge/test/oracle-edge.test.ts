@@ -146,7 +146,7 @@ async function openRawSse(
 
 async function startServer(
   overrides: Partial<OracleEdgeConfig> = {},
-  options: { nowMs?: () => number } = {},
+  options: { nowMs?: () => number; dispatchBodyTimeoutMs?: number } = {},
 ): Promise<{ instance: OracleEdgeServer; port: number; baseUrl: string }> {
   const instance = createOracleServer(makeConfig(overrides), options);
   await new Promise<void>((resolve) => instance.server.listen(0, '127.0.0.1', resolve));
@@ -381,6 +381,106 @@ describe('Oracle Edge (qalart-api) HTTP/SSE seam', () => {
     });
 
     replacement.close();
+  });
+
+  it('evicts previous stream for the same ticketId even when a freshly rotated ticketToken is used (D1)', async () => {
+    const { instance, port, baseUrl } = await startServer({ sseMaxGuest: 1 });
+    servers.push(instance);
+
+    const now = Date.now();
+    const tok1 = await makeTicketToken('tk_rotate', 'q_1', PRIMARY_SECRET, now);
+    const tok2 = await makeTicketToken('tk_rotate', 'q_1', PRIMARY_SECRET, now + 1000);
+    expect(tok2).not.toBe(tok1);
+
+    const first = await openRawSse(port, '/v2/stream/tickets/tk_rotate', {
+      Authorization: `Bearer ${tok1}`,
+      'CF-Connecting-IP': '198.51.100.30',
+    });
+    expect(first.status).toBe(200);
+    await first.waitForText(': connected\n\n');
+
+    // Freshly minted second ticketToken for the SAME ticketId must evict the first connection.
+    const second = await openRawSse(port, '/v2/stream/tickets/tk_rotate', {
+      Authorization: `Bearer ${tok2}`,
+      'CF-Connecting-IP': '198.51.100.30',
+    });
+    expect(second.status).toBe(200);
+    await first.waitForClose();
+
+    const health = await (await fetch(`${baseUrl}/health`)).json();
+    expect(health).toEqual({
+      status: 'ok',
+      activeGuestStreams: 1,
+      activeOperatorStreams: 0,
+    });
+
+    second.close();
+  });
+
+  it('returns 408 Request Timeout when /internal/dispatch body stalls past the read deadline (F3)', async () => {
+    const { instance, port } = await startServer({}, { dispatchBodyTimeoutMs: 120 });
+    servers.push(instance);
+
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = http.request(
+        {
+          host: '127.0.0.1',
+          port,
+          path: '/internal/dispatch',
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Transfer-Encoding': 'chunked',
+          },
+        },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        },
+      );
+      req.on('error', reject);
+      // Send partial chunk and deliberately never call req.end().
+      req.write('{"type":"queue_updated"');
+    });
+
+    expect(status).toBe(408);
+  });
+
+  it('retains replay nonces for the full 2 * windowMs clock-skew window (sweep)', async () => {
+    let now = 1_766_000_000_000;
+    const { instance, baseUrl } = await startServer(
+      { dispatchWindowMs: 60_000 },
+      { nowMs: () => now },
+    );
+    servers.push(instance);
+
+    const event: QueueDeltaEvent = {
+      type: 'queue_updated',
+      queueId: 'q_nonce',
+      version: 1,
+    };
+
+    const first = await sendDispatch(baseUrl, event, {
+      timestampMs: now,
+      nonce: 'n-two-window',
+    });
+    expect(first.status).toBe(200);
+
+    // At +119s with a valid fresh timestamp (+119s), the nonce must still be rejected.
+    now += 119_000;
+    const stillReplayed = await sendDispatch(baseUrl, event, {
+      timestampMs: now,
+      nonce: 'n-two-window',
+    });
+    expect(stillReplayed.status).toBe(403);
+
+    // Once >= 2 * windowMs (120s) has elapsed, the nonce expires and is accepted again.
+    now += 1_000;
+    const afterExpiry = await sendDispatch(baseUrl, event, {
+      timestampMs: now,
+      nonce: 'n-two-window',
+    });
+    expect(afterExpiry.status).toBe(200);
   });
 
   it('enforces global operator cap and per-CF-Connecting-IP flood backstop with 503', async () => {
