@@ -6,6 +6,7 @@ import {
   THEME_MODES,
   getLocaleDirection,
   t,
+  type CatalogRepository,
   type GuestTicketStateResponse,
   type LocaleCode,
   type MainQueue,
@@ -23,6 +24,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import { getApiBaseUrl } from '@/lib/config';
 import type { QrScannerBridge } from '@/lib/qr-scanner';
 import { createSseClient, type SseClientHandle } from '@/lib/sse-client';
+import { CatalogView } from './CatalogView';
 import { GuestQueueView } from './GuestQueueView';
 import {
   ActiveQueueLivePanel,
@@ -53,6 +55,7 @@ interface AppShellProps {
   store: Store | null;
   storeStatus: 'idle' | 'syncing' | 'synced' | 'offline';
   queueRepository: QueueRepository;
+  catalogRepository: CatalogRepository;
   qrScannerBridge?: QrScannerBridge;
   guestTicketSeed?: GuestTicketStateResponse | null;
   onChangeLocale: (locale: LocaleCode) => void;
@@ -97,6 +100,7 @@ export function AppShell({
   store,
   storeStatus,
   queueRepository,
+  catalogRepository,
   qrScannerBridge,
   guestTicketSeed,
   onChangeLocale,
@@ -523,7 +527,14 @@ export function AppShell({
 
       <main className="q-scroll">
         {role === 'operator' ? (
-          tab === 'tickets' ? (
+          tab === 'catalog' ? (
+            <CatalogView
+              locale={locale}
+              currency={store?.currency ?? 'USD'}
+              searchQuery={searchQuery}
+              catalogRepository={catalogRepository}
+            />
+          ) : tab === 'tickets' ? (
             <QueuesDirectory
               locale={locale}
               queues={queues}

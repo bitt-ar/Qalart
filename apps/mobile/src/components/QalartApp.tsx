@@ -4,6 +4,7 @@ import {
   getLocaleDirection,
   parseJoinPayload,
   t,
+  type CatalogRepository,
   type GuestTicketStateResponse,
   type LocaleCode,
   type ParsedJoinPayload,
@@ -35,6 +36,7 @@ export interface QalartAppProps {
   authBridge?: AuthBridge;
   storeRepository?: StoreRepository;
   queueRepository?: QueueRepository;
+  catalogRepository?: CatalogRepository;
   qrScannerBridge?: QrScannerBridge;
   initialOnboardingDone?: boolean;
   initialRole?: 'signed_out' | 'operator' | 'guest';
@@ -56,6 +58,7 @@ export function QalartApp({
   authBridge = capacitorAuthBridge,
   storeRepository,
   queueRepository,
+  catalogRepository,
   qrScannerBridge = capacitorQrScannerBridge,
   initialOnboardingDone,
   initialRole,
@@ -110,6 +113,7 @@ export function QalartApp({
 
   const repo = storeRepository ?? defaultAdapter;
   const qRepo = queueRepository ?? defaultAdapter;
+  const cRepo = catalogRepository ?? defaultAdapter;
 
   const openExternalDeepLink = useCallback(
     async (incoming: ParsedJoinPayload) => {
@@ -389,6 +393,7 @@ export function QalartApp({
           store={store}
           storeStatus={storeStatus}
           queueRepository={qRepo}
+          catalogRepository={cRepo}
           qrScannerBridge={qrScannerBridge}
           guestTicketSeed={guestTicketSeed}
           onChangeLocale={handleChangeLocale}

@@ -122,3 +122,48 @@ export interface TicketRow {
   cancelled_at: number | null;
   sort_order: number;
 }
+
+export interface CatalogCategoryRow {
+  id: string;
+  operator_id: string;
+  name: string;
+  sort_order: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface CatalogItemRow {
+  id: string;
+  operator_id: string;
+  category_id: string;
+  name: string;
+  description: string;
+  price: number;
+  cost_price: number | null;
+  track_stock: number;
+  stock: number | null;
+  low_stock_threshold: number | null;
+  is_available: number;
+  variants_json: string;
+  image_path: string | null;
+  food_art: string | null;
+  sort_order: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface PublicCatalogItemRow {
+  id: string;
+  operator_id: string;
+  category_id: string;
+  name: string;
+  description: string;
+  price: number;
+  track_stock: number;
+  stock: number | null;
+  is_available: number;
+  variants_json: string;
+  image_path: string | null;
+  food_art: string | null;
+  sort_order: number;
+}

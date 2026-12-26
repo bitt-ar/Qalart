@@ -1,15 +1,25 @@
 import type {
   BurdenPreset,
+  CatalogBulkActionInput,
+  CatalogCategory,
+  CatalogCsvRow,
+  CatalogDuplicatePolicy,
+  CatalogImportResult,
   CatalogItem,
+  CatalogSnapshot,
   ChangeRequest,
+  CreateCatalogCategoryInput,
+  CreateCatalogItemInput,
   CreateQueueInput,
   CreateSubQueueInput,
   DeleteSubQueueResponse,
   GuestJoinInput,
   GuestTicketStateResponse,
+  ImageUploadTokenResponse,
   MainQueue,
   OperationalBurden,
   Order,
+  PublicCatalogResponse,
   PublicQueue,
   PublicQueueLookupResponse,
   PublicStore,
@@ -24,7 +34,10 @@ import type {
   TeamMember,
   Ticket,
   TicketMutationResponse,
+  UpdateCatalogCategoryInput,
+  UpdateCatalogItemInput,
   UpdateQueueInput,
+  UploadedImageResponse,
   UpdateSubQueueInput,
 } from './domain.js';
 
@@ -41,13 +54,22 @@ export interface StoreRepository {
 }
 
 export interface CatalogRepository {
-  listItems(storeId: string): Promise<CatalogItem[]>;
-  upsertItem(item: Omit<CatalogItem, 'updatedAtMs'>): Promise<CatalogItem>;
-  deleteItems(storeId: string, itemIds: string[]): Promise<void>;
+  getCatalog(): Promise<CatalogSnapshot>;
+  createCategory(input: CreateCatalogCategoryInput): Promise<CatalogCategory>;
+  updateCategory(categoryId: string, patch: UpdateCatalogCategoryInput): Promise<CatalogCategory>;
+  deleteCategory(categoryId: string): Promise<void>;
+  createItem(input: CreateCatalogItemInput): Promise<CatalogItem>;
+  updateItem(itemId: string, patch: UpdateCatalogItemInput): Promise<CatalogItem>;
+  deleteItem(itemId: string): Promise<void>;
+  bulkItems(input: CatalogBulkActionInput): Promise<{ affected: number }>;
   importCsvRows(
-    storeId: string,
-    rows: Array<Omit<CatalogItem, 'id' | 'storeId' | 'updatedAtMs'>>,
-  ): Promise<{ imported: number; failed: number }>;
+    rows: CatalogCsvRow[],
+    duplicatePolicy: CatalogDuplicatePolicy,
+  ): Promise<CatalogImportResult>;
+  mintImageUploadToken(): Promise<ImageUploadTokenResponse>;
+  uploadImage?(file: Blob | File): Promise<UploadedImageResponse>;
+  deleteImage?(imagePath: string): Promise<void>;
+  getPublicCatalog?(operatorId: string): Promise<PublicCatalogResponse | null>;
 }
 
 export interface QueueRepository {
