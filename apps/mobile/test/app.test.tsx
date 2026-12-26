@@ -189,6 +189,7 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(root).toHaveAttribute('dir', 'rtl');
     expect(root).toHaveAttribute('lang', 'ar');
     expect(root.className).toContain('q-dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
   });
 
   it('sends authenticated GET and PATCH requests through D1Adapter without hardcoded hosts', async () => {

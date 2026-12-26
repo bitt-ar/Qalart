@@ -1001,7 +1001,7 @@ select.input{padding-right:32px;background-image:linear-gradient(45deg,transpare
 @media (min-width:1100px){.grid-2{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;}}
 @media (min-width:768px){.hs-tiles{grid-template-columns:repeat(4,minmax(0,1fr));}}
 @media (min-width:768px){.screen{padding:0 22px 28px;}}
-@media (min-width:768px){.top-bar,.q-root.is-tablet .sub-top{padding-inline:22px;}}
+@media (min-width:768px){.top-bar,.sub-top{padding-inline:22px;}}
 
 /* Tablet Split-Pane Host (Operator Home + Live Ticket Order side-by-side on 1100px) */
 .proto-split-wrap{display:grid;grid-template-columns:minmax(0,46%) minmax(0,54%);gap:18px;padding:0 22px 28px;align-items:start;}
@@ -1021,17 +1021,17 @@ select.input{padding-right:32px;background-image:linear-gradient(45deg,transpare
   border-radius:24px;box-shadow:0 12px 32px rgba(27,36,30,0.14);
 }}
 @media (min-width:768px){.q-scroll{padding-bottom:96px;}}
-@media (min-width:768px){> .q-scrim:not(.full){align-items:center;padding:24px;}}
-@media (min-width:768px){> .q-scrim:not(.full) .q-sheet{
+@media (min-width:768px){.q-root > .q-scrim:not(.full){align-items:center;padding:24px;}}
+@media (min-width:768px){.q-root > .q-scrim:not(.full) .q-sheet{
   max-width:460px;border-radius:26px;padding-bottom:20px;box-shadow:0 18px 48px rgba(27,36,30,0.20);
 }}
 @media (min-width:768px){.sheet-grip{display:none;}}
 
 /* Guest centered balance on Tablet */
 @media (min-width:768px){#screen-guest-home,
-.q-root.is-tablet #screen-guest-pass,
-.q-root.is-tablet #screen-guest-menu,
-.q-root.is-tablet #screen-account{max-width:860px;margin:0 auto;}}
+#screen-guest-pass,
+#screen-guest-menu,
+#screen-account{max-width:860px;margin:0 auto;}}
 
 /* ---------- 5. Business Modules (qalart-v2-business-css) ---------- */
 /* Qalart v2 — Business Modules Prototype (Ticket #11)
@@ -2077,8 +2077,9 @@ html[data-bg="dots"] .q-bg > i{-webkit-mask-image:url("data:image/svg+xml,%3Csvg
 .fx-queue i{width:13px;height:13px;border-radius:50%;background:var(--mint);box-shadow:inset 0 0 0 2px var(--sage);flex:0 0 auto;animation:fxHop 2.4s ease-in-out infinite;animation-delay:calc(var(--n) * -.22s);}
 .fx-queue b{font-family:var(--font-display);font-size:11px;color:var(--muted);}
 .fx-you{position:relative;flex:0 0 auto;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--forest);color:#FFFFFF;font-family:var(--font-display);font-weight:800;font-size:10.5px;}
-.q-root.q-dark .fx-you{color:#10201A;}
+.q-root.q-dark .fx-you{background:var(--t7FD1A1,#7FD1A1);color:#10201A;}
 .fx-you::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--forest);animation:fxRing 2s ease-out infinite;}
+.q-root.q-dark .fx-you::after{border-color:var(--t7FD1A1,#7FD1A1);}
 .fx-queue > .fx-path{position:absolute;z-index:0;left:34px;right:34px;top:21px;height:2px;background:repeating-linear-gradient(90deg,var(--sage) 0 6px,transparent 6px 12px);opacity:.55;animation:fxFlow .9s linear infinite;}
 .fx-counter{flex:0 0 auto;display:grid;place-items:center;width:34px;height:34px;border-radius:12px;background:var(--well);color:var(--ink);}
 /* your turn: the bell rings */
@@ -2312,7 +2313,7 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
 /* ---------- 11. Tablet Layout (q-tablet) ---------- */
 
 @media (min-width:768px){.screen{width:100%;max-width:1040px;margin-inline:auto;box-sizing:border-box;}}
-@media (min-width:768px){.screen > .sub-top,.q-root.is-tablet .guest-sub > .sub-top{padding-inline:0;}}
+@media (min-width:768px){.screen > .sub-top,.guest-sub > .sub-top{padding-inline:0;}}
 @media (min-width:768px){.guest-sub > .sub-top{padding-inline:22px;max-width:1040px;margin-inline:auto;}}
 /* two columns: what you act on, then what goes with it */
 .q-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start;}
@@ -2322,11 +2323,11 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
 .q-col > .section-head:first-child{margin-top:0;}
 .q-col > :first-child{margin-top:0!important;}
 @media (min-width:768px){#screen-account.bm-hub{max-width:1040px;}}
-@media (min-width:768px){#screen-guest-pass,.q-root.is-tablet .guest-pass-body{max-width:1040px;}}
+@media (min-width:768px){#screen-guest-pass,.guest-pass-body{max-width:1040px;}}
 @media (min-width:768px){.guest-home > .aui-stagger{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;}}
 @media (min-width:768px){.guest-home > .aui-stagger > *{margin:0;}}
 @media (min-width:768px){#screen-queues{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;align-content:start;align-items:start;}}
-@media (min-width:768px){#screen-queues > .sub-top,.q-root.is-tablet #screen-queues > .qs-empty,.q-root.is-tablet #screen-queues > .qs-save{grid-column:1/-1;}}
+@media (min-width:768px){#screen-queues > .sub-top,#screen-queues > .qs-empty,#screen-queues > .qs-save{grid-column:1/-1;}}
 @media (min-width:768px){#screen-queues > .qs-save{width:100%;max-width:360px;justify-self:center;}}
 @media (min-width:768px){#screen-counter-sign{max-width:560px;}}
 @media (min-width:768px){#screen-csv-import{max-width:600px;}}
@@ -2343,7 +2344,6 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
   line-height: 1.45;
   position: relative;
   overflow-x: clip;
-  padding-top: env(safe-area-inset-top);
 }
 .q-root.q-dark {
   background: var(--t121814, #121814);
@@ -2367,8 +2367,7 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
 .q-app-shell.no-nav {
   padding-bottom: calc(20px + env(safe-area-inset-bottom));
 }
-.q-app-shell .top-bar,
-.q-app-shell .sub-top {
+.q-app-shell .top-bar {
   padding-top: calc(12px + env(safe-area-inset-top));
 }
 @media (min-width: 768px) {
@@ -2440,7 +2439,8 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
   width: 100%;
   max-width: 460px;
   margin: 0 auto;
-  min-height: calc(100dvh - env(safe-area-inset-top));
+  min-height: 100dvh;
+  padding-top: env(safe-area-inset-top);
   padding-bottom: calc(18px + env(safe-area-inset-bottom));
 }
 .q-root .guest-tour-next.btn.block,

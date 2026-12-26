@@ -2,6 +2,7 @@
 
 import {
   formatTicketCode,
+  getLocaleDirection,
   t,
   type LocaleCode,
   type MainQueue,
@@ -270,8 +271,14 @@ function SlideToComplete({
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const startXRef = useRef<number | null>(null);
+  const draggingRef = useRef(false);
+  const dragXRef = useRef(0);
+  const maxDraggedRef = useRef(0);
+  const justCompletedRef = useRef(false);
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
+
+  const isRtl = getLocaleDirection(locale) === 'rtl';
 
   const maxOffset = () => {
     const w = trackRef.current?.clientWidth ?? 240;
@@ -280,26 +287,44 @@ function SlideToComplete({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (disabled) return;
+    if (!Number.isFinite(e.clientX)) return;
     startXRef.current = e.clientX;
+    draggingRef.current = true;
+    dragXRef.current = 0;
+    maxDraggedRef.current = 0;
+    justCompletedRef.current = false;
     setDragging(true);
     setDragX(0);
+    if (typeof e.pointerId === 'number') {
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Ignore synthetic pointers that are not active in the browser pointer table.
+      }
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragging || startXRef.current === null) return;
+    if (!draggingRef.current || startXRef.current === null || !Number.isFinite(e.clientX)) return;
     const raw = e.clientX - startXRef.current;
-    const clamped = Math.max(0, Math.min(maxOffset(), raw));
+    maxDraggedRef.current = Math.max(maxDraggedRef.current, Math.abs(raw));
+    const effectiveDelta = isRtl ? -raw : raw;
+    const clamped = Math.max(0, Math.min(maxOffset(), effectiveDelta));
+    dragXRef.current = clamped;
     setDragX(clamped);
   };
 
-  const finishDrag = () => {
-    if (!dragging) return;
+  const finishDrag = (allowComplete: boolean) => {
+    if (!draggingRef.current) return;
     const threshold = maxOffset() * 0.72;
-    const shouldComplete = dragX >= threshold;
+    const shouldComplete = allowComplete && dragXRef.current >= threshold;
+    draggingRef.current = false;
+    dragXRef.current = 0;
+    startXRef.current = null;
     setDragging(false);
     setDragX(0);
-    startXRef.current = null;
     if (shouldComplete && !disabled) {
+      justCompletedRef.current = true;
       onComplete();
     }
   };
@@ -314,10 +339,17 @@ function SlideToComplete({
       aria-disabled={disabled}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
-      onPointerUp={finishDrag}
-      onPointerCancel={finishDrag}
+      onPointerUp={() => finishDrag(true)}
+      onPointerCancel={() => finishDrag(false)}
+      onLostPointerCapture={() => finishDrag(false)}
       onClick={() => {
-        if (!disabled && dragX < 8) onComplete();
+        const dragged = maxDraggedRef.current;
+        const justCompleted = justCompletedRef.current;
+        maxDraggedRef.current = 0;
+        justCompletedRef.current = false;
+        if (!disabled && dragged < 8 && !justCompleted) {
+          onComplete();
+        }
       }}
       onKeyDown={(e) => {
         if ((e.key === 'Enter' || e.key === ' ') && !disabled) {
@@ -333,7 +365,7 @@ function SlideToComplete({
       <span className="q-slide-label">{SLIDE_TO_COMPLETE_LABEL[locale]}</span>
       <span
         className="q-slide-knob"
-        style={{ transform: `translateX(${dragX}px)` }}
+        style={{ transform: `translateX(${isRtl ? -dragX : dragX}px)` }}
       >
         <span className="a">
           <QIcon name="chevron_right" size={20} className="q-flip-rtl" />

@@ -477,10 +477,10 @@ export function GuestQueueView({
                 <div
                   className="fx-queue"
                   role="img"
-                  aria-label={`${aheadCount} people ahead of you`}
+                  aria-label={t(locale, 'guest.peopleAheadAria').replace('{count}', String(aheadCount))}
                 >
                   <span className="fx-path" />
-                  <span className="fx-you">You</span>
+                  <span className="fx-you">{t(locale, 'guest.you')}</span>
                   {aheadCount > shownPeople && (
                     <b className="num">+{aheadCount - shownPeople}</b>
                   )}

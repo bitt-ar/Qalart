@@ -110,8 +110,9 @@ export function QalartApp({
     if (typeof document !== 'undefined') {
       document.documentElement.lang = locale;
       document.documentElement.dir = dir;
+      document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
     }
-  }, [dir, locale]);
+  }, [dir, isDark, locale]);
 
   const syncMyStore = async () => {
     setStoreStatus('syncing');
