@@ -2,7 +2,7 @@
 
 import { getLocaleDirection, t, type LocaleCode } from '@qalart/shared';
 import { useRef, useState } from 'react';
-import { CloseIcon, HelpIcon } from './Icons';
+import { QIcon } from './QalartArt';
 
 interface OnboardingFlowProps {
   locale: LocaleCode;
@@ -17,6 +17,24 @@ const SLIDE_IMAGES = [
   '/assets/onboarding/onboarding_3.png',
   '/assets/onboarding/onboarding_4.png',
 ] as const;
+
+const NOTIF_ON_LABEL: Record<LocaleCode, string> = {
+  en: 'Notifications on',
+  ar: 'التنبيهات مفعّلة',
+  fr: 'Notifications activées',
+  es: 'Notificaciones activas',
+  de: 'Benachrichtigungen an',
+  tr: 'Bildirimler açık',
+};
+
+const NOTIF_OFF_LABEL: Record<LocaleCode, string> = {
+  en: 'Enable notifications',
+  ar: 'تفعيل التنبيهات',
+  fr: 'Activer les notifications',
+  es: 'Activar notificaciones',
+  de: 'Benachrichtigungen aktivieren',
+  tr: 'Bildirimleri aç',
+};
 
 const TOTAL_SLIDES = 4;
 const SWIPE_THRESHOLD_PX = 48;
@@ -93,38 +111,38 @@ export function OnboardingFlow({
     setDragPx(0);
   };
 
-  const dirSign = isRtl ? 1 : -1;
-  const trackTransform = `translate3d(calc(${dirSign * index * 100}% + ${dragPx}px), 0, 0)`;
+  const offsetPct = -(index * (100 / TOTAL_SLIDES));
+  const trackTransform = dragging
+    ? `translate3d(calc(${offsetPct}% + ${dragPx}px), 0, 0)`
+    : `translate3d(${offsetPct}%, 0, 0)`;
   const isLastSlide = index === TOTAL_SLIDES - 1;
 
   return (
-    <section className="onb-wrap" aria-label="Onboarding">
-      <header className="onb-top">
-        <span className="onb-step-pill num">
-          {t(locale, 'onboarding.stepLabel')} {index + 1}/{TOTAL_SLIDES}
-        </span>
-        <div className="onb-top-actions">
-          <button
-            type="button"
-            className="onb-text-btn"
-            aria-label={t(locale, 'common.help')}
-            onClick={() => setHelpOpen(true)}
-          >
-            <HelpIcon size={17} />
-            <span>{t(locale, 'common.help')}</span>
-          </button>
-          <button
-            type="button"
-            className="onb-text-btn"
-            onClick={() => onComplete(notificationsEnabled)}
-          >
-            {t(locale, 'common.skip')}
-          </button>
-        </div>
-      </header>
+    <div className="screen guest-tour" id="screen-tour" aria-label="Onboarding">
+      <div className="guest-top-links">
+        <button
+          type="button"
+          className="link-btn"
+          aria-label={t(locale, 'common.help')}
+          onClick={() => setHelpOpen(true)}
+        >
+          <QIcon name="help" size={16} />
+          <span>{t(locale, 'common.help')}</span>
+        </button>
+        <button
+          type="button"
+          className="link-btn"
+          onClick={() => onComplete(notificationsEnabled)}
+        >
+          {t(locale, 'common.skip')}
+        </button>
+      </div>
 
       <div
-        className="onb-viewport"
+        className={`guest-tour-viewport${dragging ? ' is-dragging' : ''}`}
+        id="tourViewport"
+        data-step={index}
+        data-testid="onboarding-viewport"
         onPointerDown={(e) => beginDrag('pointer', e.clientX)}
         onPointerMove={(e) => updateDrag('pointer', e.clientX)}
         onPointerUp={() => finishDrag('pointer')}
@@ -142,65 +160,72 @@ export function OnboardingFlow({
         onMouseDown={(e) => beginDrag('mouse', e.clientX)}
         onMouseMove={(e) => updateDrag('mouse', e.clientX)}
         onMouseUp={() => finishDrag('mouse')}
-        data-testid="onboarding-viewport"
       >
         <div
-          className={`onb-track${dragging ? ' is-dragging' : ''}`}
+          className="guest-tour-track"
+          id="tourTrack"
           style={{ transform: trackTransform }}
         >
-          {slides.map((slide, idx) => (
-            <article
-              key={slide.img}
-              className="onb-slide"
-              aria-hidden={idx !== index}
-            >
-              <div className="onb-art-wrap">
-                <img
-                  src={slide.img}
-                  alt={slide.title}
-                  className="onb-art-img"
-                  draggable={false}
-                />
-              </div>
-              <h1 className="onb-title">{slide.title}</h1>
-              <p className="onb-body">{slide.body}</p>
-
-              {idx === 3 && (
-                <div className="onb-perm-pill">
-                  <div>
-                    <div className="onb-perm-title">
-                      {t(locale, 'onboarding.slide4.toggleTitle')}
-                    </div>
-                    <div className="onb-perm-hint">
-                      {t(locale, 'onboarding.slide4.toggleHint')}
-                    </div>
-                  </div>
-                  <label className="q-switch">
-                    <input
-                      type="checkbox"
-                      checked={notificationsEnabled}
-                      aria-label={t(locale, 'onboarding.slide4.toggleTitle')}
-                      onChange={(e) => onToggleNotifications(e.target.checked)}
+          {slides.map((slide, idx) => {
+            const isSetup = idx === TOTAL_SLIDES - 1;
+            return (
+              <div
+                key={slide.img}
+                className={`guest-tour-slide${idx === index ? ' is-active' : ''}`}
+                data-tour-slide={idx}
+                aria-hidden={idx !== index}
+              >
+                <div className={`guest-tour-stage${isSetup ? ' guest-setup-stage' : ''}`}>
+                  <div className="guest-tour-imgwrap">
+                    <img
+                      src={slide.img}
+                      alt={slide.title}
+                      className="guest-tour-img"
+                      draggable={false}
                     />
-                    <span className="q-switch-track" />
-                  </label>
+                  </div>
                 </div>
-              )}
-            </article>
-          ))}
+                <div className="guest-tour-copy">
+                  <h1 className="guest-tour-title">{slide.title}</h1>
+                  <p className="guest-tour-text">{slide.body}</p>
+                </div>
+                {isSetup && (
+                  <div className="guest-setup-act">
+                    <button
+                      type="button"
+                      id="tourNotifBtn"
+                      className={`guest-setup-pill aui-ripple${notificationsEnabled ? ' on' : ''}`}
+                      aria-pressed={notificationsEnabled}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleNotifications(!notificationsEnabled);
+                      }}
+                    >
+                      <QIcon name={notificationsEnabled ? 'check' : 'bell'} size={16} />
+                      <span>
+                        {notificationsEnabled
+                          ? NOTIF_ON_LABEL[locale]
+                          : NOTIF_OFF_LABEL[locale]}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 
-      <footer className="onb-footer">
-        <div className="onb-dots" role="tablist" aria-label="Onboarding slides">
+      <div className="guest-tour-foot">
+        <div className="tour-dots" role="tablist" aria-label="Onboarding progress">
           {slides.map((slide, idx) => (
             <button
               key={slide.img}
               type="button"
               role="tab"
               aria-selected={idx === index}
-              aria-label={`${idx + 1}: ${slide.title}`}
-              className={`onb-dot${idx === index ? ' active' : ''}`}
+              aria-label={`Step ${idx + 1}: ${slide.title}`}
+              className={`tour-dot${idx < index ? ' done' : ''}${idx === index ? ' on' : ''}`}
               onClick={() => setIndex(idx)}
             />
           ))}
@@ -208,7 +233,8 @@ export function OnboardingFlow({
 
         <button
           type="button"
-          className="q-btn q-btn-forest q-btn-block"
+          id="tourNextBtn"
+          className="btn forest q-solid-forest guest-tour-next aui-ripple"
           onClick={() => {
             if (isLastSlide) {
               onComplete(notificationsEnabled);
@@ -217,22 +243,13 @@ export function OnboardingFlow({
             }
           }}
         >
-          {isLastSlide
-            ? t(
-                locale,
-                notificationsEnabled
-                  ? 'onboarding.slide4.continueBtn'
-                  : 'onboarding.slide4.allowBtn',
-              )
-            : index === 0
-              ? t(locale, 'onboarding.getStarted')
-              : t(locale, 'common.next')}
+          {isLastSlide ? t(locale, 'onboarding.getStarted') : t(locale, 'common.next')}
         </button>
-      </footer>
+      </div>
 
       {helpOpen && (
         <div
-          className="q-scrim"
+          className="q-scrim open"
           role="dialog"
           aria-modal="true"
           aria-label={t(locale, 'onboarding.help.title')}
@@ -240,28 +257,26 @@ export function OnboardingFlow({
             if (e.target === e.currentTarget) setHelpOpen(false);
           }}
         >
-          <div className="q-sheet">
+          <div className="q-sheet open">
             <div className="sheet-grip" />
             <div className="sheet-head">
               <h2 className="sheet-title">{t(locale, 'onboarding.help.title')}</h2>
               <button
                 type="button"
-                className="q-icon-btn"
+                className="icon-btn flat"
                 aria-label={t(locale, 'common.close')}
                 onClick={() => setHelpOpen(false)}
               >
-                <CloseIcon size={18} />
+                <QIcon name="close" size={18} />
               </button>
             </div>
-            <p className="onb-body" style={{ maxWidth: 'none', marginBottom: 10 }}>
-              {t(locale, 'onboarding.help.body')}
-            </p>
-            <p className="onb-body" style={{ maxWidth: 'none', marginBottom: 16 }}>
-              {t(locale, 'onboarding.help.noBattery')}
-            </p>
+            <div className="legal-block">
+              <p className="legal-p">{t(locale, 'onboarding.help.body')}</p>
+              <p className="legal-p">{t(locale, 'onboarding.help.noBattery')}</p>
+            </div>
             <button
               type="button"
-              className="q-btn q-btn-forest q-btn-block"
+              className="btn forest q-solid-forest sheet-full aui-ripple"
               onClick={() => setHelpOpen(false)}
             >
               {t(locale, 'common.ok')}
@@ -269,6 +284,6 @@ export function OnboardingFlow({
           </div>
         </div>
       )}
-    </section>
+    </div>
   );
 }

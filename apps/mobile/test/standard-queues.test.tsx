@@ -1,14 +1,19 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type {
-  GuestTicketStateResponse,
-  MainQueue,
-  QueueRepository,
-  QueueStateResponse,
-  Store,
-  StoreRepository,
-  Ticket,
+import {
+  SUPPORTED_LOCALES,
+  t,
+  type GuestTicketStateResponse,
+  type MainQueue,
+  type QueueRepository,
+  type QueueStateResponse,
+  type Store,
+  type StoreRepository,
+  type Ticket,
 } from '@qalart/shared';
+import { GuestQueueView } from '@/components/GuestQueueView';
+import { ActiveQueueLivePanel } from '@/components/OperatorQueuesView';
+import { QALART_FX_COUNTER_AST } from '@/components/QalartArt';
 import { QalartApp } from '@/components/QalartApp';
 import type { AuthBridge } from '@/lib/auth';
 import { D1Adapter } from '@/lib/d1-adapter';
@@ -427,10 +432,18 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
       />,
     );
 
-    // Join using lowercase 6-char code -> auto-uppercased.
-    fireEvent.change(screen.getByLabelText('6-Character Code'), { target: { value: 'abc234' } });
-    fireEvent.change(screen.getByLabelText('Your Name (optional)'), { target: { value: 'Sara' } });
+    // Open Quick Join sheet from Guest Home empty state.
     fireEvent.click(screen.getByRole('button', { name: 'Join Queue' }));
+    const joinDialog = await screen.findByRole('dialog', { name: 'Join a Queue' });
+
+    // Join using lowercase 6-char code -> auto-uppercased.
+    fireEvent.change(within(joinDialog).getByLabelText('6-Character Code'), {
+      target: { value: 'abc234' },
+    });
+    fireEvent.change(within(joinDialog).getByLabelText('Your Name (optional)'), {
+      target: { value: 'Sara' },
+    });
+    fireEvent.click(within(joinDialog).getByRole('button', { name: 'Join Queue' }));
 
     const pass = await screen.findByTestId('guest-ticket-card');
     expect(within(pass).getByText('#003')).toBeInTheDocument();
@@ -453,7 +466,7 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     const confirmDialog = await screen.findByRole('dialog', { name: 'Cancel your ticket?' });
     fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Cancel Ticket' }));
 
-    expect(await screen.findByText('Cancelled')).toBeInTheDocument();
+    expect((await screen.findAllByText('Cancelled')).length).toBeGreaterThanOrEqual(1);
     await waitFor(() => {
       expect(window.localStorage.getItem('qalart.v2.activeTicketToken')).toBeNull();
     });
@@ -538,5 +551,232 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
       expect(getQueueState).toHaveBeenCalledWith('q_2');
       expect(screen.getByTestId('active-queue-chip')).toHaveTextContent('Second Queue');
     });
+  });
+
+  function dispatchPointer(
+    el: Element,
+    type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel' | 'lostpointercapture',
+    init: { clientX?: number; pointerId?: number } = {},
+  ) {
+    const evt = new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      clientX: init.clientX ?? 0,
+    });
+    Object.defineProperty(evt, 'pointerId', { value: init.pointerId ?? 1 });
+    fireEvent(el, evt);
+  }
+
+  it('prevents SlideToComplete from firing on partial drag, drag-out-and-back, or lost pointer capture (D1/F1/F2)', () => {
+    const queue = makeQueue({ nowServingSeq: 7, waitingCount: 1 });
+    const serving = makeTicket(7, { status: 'called' });
+    const onCompleteTicket = vi.fn();
+
+    render(
+      <ActiveQueueLivePanel
+        locale="en"
+        activeQueue={queue}
+        queueState={{ queue, tickets: [serving], waitingCount: 0, servingCount: 1 }}
+        busy={false}
+        errorMessage={null}
+        onOpenQueueMenu={vi.fn()}
+        onOpenCreate={vi.fn()}
+        onRefresh={vi.fn()}
+        onCallTicket={vi.fn()}
+        onCompleteTicket={onCompleteTicket}
+        onMoveBackTicket={vi.fn()}
+        onRequestBanTicket={vi.fn()}
+      />,
+    );
+
+    const slider = screen.getByRole('button', { name: /Slide to complete #007/i });
+    const setPointerCapture = vi.fn();
+    Object.defineProperty(slider, 'setPointerCapture', { value: setPointerCapture, configurable: true });
+    Object.defineProperty(slider, 'clientWidth', { value: 246, configurable: true }); // maxOffset = 200, threshold = 144
+
+    // 1. Partial drag (40% = 80px) + release + trailing click must NOT complete.
+    dispatchPointer(slider, 'pointerdown', { clientX: 10, pointerId: 1 });
+    expect(setPointerCapture).toHaveBeenCalledWith(1);
+    dispatchPointer(slider, 'pointermove', { clientX: 90, pointerId: 1 });
+    dispatchPointer(slider, 'pointerup', { clientX: 90, pointerId: 1 });
+    fireEvent.click(slider);
+    expect(onCompleteTicket).not.toHaveBeenCalled();
+
+    // 2. Drag out past 8px and return to 0 + release + trailing click must NOT complete.
+    dispatchPointer(slider, 'pointerdown', { clientX: 10, pointerId: 2 });
+    dispatchPointer(slider, 'pointermove', { clientX: 60, pointerId: 2 });
+    dispatchPointer(slider, 'pointermove', { clientX: 10, pointerId: 2 });
+    dispatchPointer(slider, 'pointerup', { clientX: 10, pointerId: 2 });
+    fireEvent.click(slider);
+    expect(onCompleteTicket).not.toHaveBeenCalled();
+
+    // 3. Lost pointer capture mid-drag clears dragging class and does NOT complete.
+    dispatchPointer(slider, 'pointerdown', { clientX: 10, pointerId: 3 });
+    dispatchPointer(slider, 'pointermove', { clientX: 180, pointerId: 3 });
+    expect(slider.className).toContain('dragging');
+    dispatchPointer(slider, 'lostpointercapture', { pointerId: 3 });
+    expect(slider.className).not.toContain('dragging');
+    fireEvent.click(slider);
+    expect(onCompleteTicket).not.toHaveBeenCalled();
+
+    // 4. Full slide + trailing click completes EXACTLY ONCE (no double fire).
+    dispatchPointer(slider, 'pointerdown', { clientX: 10, pointerId: 4 });
+    dispatchPointer(slider, 'pointermove', { clientX: 170, pointerId: 4 });
+    dispatchPointer(slider, 'pointerup', { clientX: 170, pointerId: 4 });
+    fireEvent.click(slider);
+    expect(onCompleteTicket).toHaveBeenCalledTimes(1);
+    expect(onCompleteTicket).toHaveBeenCalledWith(serving);
+
+    // 5. Clean tap (0 drag) & keyboard Enter/Space remain accessible.
+    fireEvent.click(slider);
+    expect(onCompleteTicket).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(slider, { key: 'Enter' });
+    expect(onCompleteTicket).toHaveBeenCalledTimes(3);
+    fireEvent.keyDown(slider, { key: ' ' });
+    expect(onCompleteTicket).toHaveBeenCalledTimes(4);
+  });
+
+  it('supports leftward drag in Arabic RTL mode on SlideToComplete (F3)', () => {
+    const queue = makeQueue({ nowServingSeq: 9, waitingCount: 1 });
+    const serving = makeTicket(9, { status: 'called' });
+    const onCompleteTicket = vi.fn();
+
+    render(
+      <div dir="rtl">
+        <ActiveQueueLivePanel
+          locale="ar"
+          activeQueue={queue}
+          queueState={{ queue, tickets: [serving], waitingCount: 0, servingCount: 1 }}
+          busy={false}
+          errorMessage={null}
+          onOpenQueueMenu={vi.fn()}
+          onOpenCreate={vi.fn()}
+          onRefresh={vi.fn()}
+          onCallTicket={vi.fn()}
+          onCompleteTicket={onCompleteTicket}
+          onMoveBackTicket={vi.fn()}
+          onRequestBanTicket={vi.fn()}
+        />
+      </div>,
+    );
+
+    const slider = screen.getByRole('button', { name: /اسحب للإكمال #009/i });
+    const knob = slider.querySelector('.q-slide-knob') as HTMLElement;
+    Object.defineProperty(slider, 'clientWidth', { value: 246, configurable: true }); // maxOffset = 200, threshold = 144
+
+    // Dragging RIGHT in RTL must NOT advance knob or complete.
+    dispatchPointer(slider, 'pointerdown', { clientX: 20, pointerId: 1 });
+    dispatchPointer(slider, 'pointermove', { clientX: 190, pointerId: 1 });
+    expect(knob.style.transform).toMatch(/translateX\(-?0px\)/);
+    dispatchPointer(slider, 'pointerup', { clientX: 190, pointerId: 1 });
+    fireEvent.click(slider);
+    expect(onCompleteTicket).not.toHaveBeenCalled();
+
+    // Partial drag LEFT (100px < 144px) moves knob left and aborts without completing.
+    dispatchPointer(slider, 'pointerdown', { clientX: 200, pointerId: 2 });
+    dispatchPointer(slider, 'pointermove', { clientX: 100, pointerId: 2 });
+    expect(knob.style.transform).toBe('translateX(-100px)');
+    dispatchPointer(slider, 'pointerup', { clientX: 100, pointerId: 2 });
+    fireEvent.click(slider);
+    expect(onCompleteTicket).not.toHaveBeenCalled();
+
+    // Full drag LEFT (170px >= 144px) completes ONCE even with trailing click.
+    dispatchPointer(slider, 'pointerdown', { clientX: 200, pointerId: 3 });
+    dispatchPointer(slider, 'pointermove', { clientX: 30, pointerId: 3 });
+    expect(knob.style.transform).toBe('translateX(-170px)');
+    dispatchPointer(slider, 'pointerup', { clientX: 30, pointerId: 3 });
+    fireEvent.click(slider);
+    expect(onCompleteTicket).toHaveBeenCalledTimes(1);
+    expect(onCompleteTicket).toHaveBeenCalledWith(serving);
+  });
+
+  it('has clean SVG path children in QALART_FX_COUNTER_AST (F4)', () => {
+    const [, , children] = QALART_FX_COUNTER_AST;
+    expect(children).toHaveLength(3);
+    for (const child of children) {
+      expect(typeof child).not.toBe('string');
+      expect(Array.isArray(child)).toBe(true);
+      expect(child[0]).toBe('path');
+    }
+  });
+
+  it('localizes fx-queue You badge and aria-label across all 6 locales (F5)', async () => {
+    const joinedState: GuestTicketStateResponse = {
+      ticket: {
+        id: 'tk_guest_ar',
+        queueId: 'q_main_1',
+        subQueueId: null,
+        ticketSeq: 3,
+        eventSeq: 1,
+        code: '#003',
+        status: 'waiting',
+        guestName: 'Sara',
+        locale: 'ar',
+        calledByIdentity: null,
+        sortOrder: 3,
+        createdAtMs: 1_766_000_000_000,
+        calledAtMs: null,
+        enRouteAtMs: null,
+        completedAtMs: null,
+        cancelledAtMs: null,
+      },
+      queue: {
+        id: 'q_main_1',
+        name: 'Counter',
+        code: 'ABC234',
+        status: 'open',
+        capacity: null,
+        version: 1,
+        nowServingSeq: 0,
+        createdAtMs: 1_766_000_000_000,
+      },
+      aheadCount: 2,
+      ticketToken: 'tok_loc_1',
+      reopened: false,
+    };
+
+    const queueRepo: QueueRepository = {
+      createQueue: vi.fn(),
+      listQueues: vi.fn(),
+      getQueueState: vi.fn(),
+      updateQueue: vi.fn(),
+      rotateInviteToken: vi.fn(),
+      callTicket: vi.fn(),
+      completeTicket: vi.fn(),
+      moveTicketToBack: vi.fn(),
+      banTicketDevice: vi.fn(),
+      lookupPublicQueue: vi.fn(),
+      joinQueueAsGuest: vi.fn().mockResolvedValue(joinedState),
+      getGuestTicketState: vi.fn(),
+      cancelGuestTicket: vi.fn(),
+    };
+
+    // Every locale provides non-empty localized guest.you and guest.peopleAheadAria.
+    for (const loc of SUPPORTED_LOCALES) {
+      expect(t(loc, 'guest.you').length).toBeGreaterThan(0);
+      expect(t(loc, 'guest.peopleAheadAria')).toContain('{count}');
+      if (loc !== 'en') {
+        expect(t(loc, 'guest.you')).not.toBe('You');
+        expect(t(loc, 'guest.peopleAheadAria')).not.toContain('people ahead of you');
+      }
+    }
+
+    render(
+      <GuestQueueView
+        locale="ar"
+        notificationsEnabled
+        queueRepository={queueRepo}
+        openJoinRequestSeq={1}
+      />,
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: t('ar', 'guest.joinTitle') });
+    fireEvent.change(within(dialog).getByLabelText(t('ar', 'guest.codeLabel')), {
+      target: { value: 'ABC234' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: t('ar', 'guest.joinBtn') }));
+
+    const queueViz = await screen.findByRole('img', { name: '2 أشخاص أمامك' });
+    expect(within(queueViz).getByText('أنت')).toBeInTheDocument();
   });
 });
