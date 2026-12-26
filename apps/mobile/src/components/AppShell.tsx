@@ -7,16 +7,20 @@ import {
   getLocaleDirection,
   t,
   type LocaleCode,
+  type MainQueue,
+  type QueueRepository,
+  type QueueStateResponse,
   type Store,
   type StoreUpdateInput,
   type ThemeMode,
+  type Ticket,
 } from '@qalart/shared';
-import { useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { GuestQueueView } from './GuestQueueView';
 import {
   BellIcon,
   CatalogIcon,
   CloseIcon,
-  GlobeIcon,
   HomeIcon,
   PlusIcon,
   QrIcon,
@@ -27,6 +31,16 @@ import {
   TicketIcon,
   UsersIcon,
 } from './Icons';
+import {
+  ActiveQueueLivePanel,
+  ConfirmActionSheet,
+  CreateQueueSheet,
+  QueueOptionsSheet,
+  QueueQrSheet,
+  QueueSettingsSheet,
+  QueueTvSheet,
+  QueuesDirectory,
+} from './OperatorQueuesView';
 import { QalartLogo } from './QalartLogo';
 
 interface AppShellProps {
@@ -36,6 +50,7 @@ interface AppShellProps {
   notificationsEnabled: boolean;
   store: Store | null;
   storeStatus: 'idle' | 'syncing' | 'synced' | 'offline';
+  queueRepository: QueueRepository;
   onChangeLocale: (locale: LocaleCode) => void;
   onChangeTheme: (mode: ThemeMode) => void;
   onToggleNotifications: (enabled: boolean) => void;
@@ -45,7 +60,15 @@ interface AppShellProps {
 }
 
 type ActiveTab = 'home' | 'catalog' | 'tickets' | 'hub';
-type ActiveSheet = 'search' | 'bell' | 'settings' | 'store' | null;
+type ActiveSheet = 'search' | 'bell' | 'settings' | 'store' | 'create_queue' | null;
+type QueueSheetState =
+  | { kind: 'options'; queue: MainQueue }
+  | { kind: 'qr'; queue: MainQueue; rotatedNotice: boolean }
+  | { kind: 'tv'; queue: MainQueue }
+  | { kind: 'settings'; queue: MainQueue }
+  | { kind: 'confirm_close'; queue: MainQueue }
+  | { kind: 'confirm_ban'; queue: MainQueue; ticket: Ticket }
+  | null;
 
 export function AppShell({
   role,
@@ -54,6 +77,7 @@ export function AppShell({
   notificationsEnabled,
   store,
   storeStatus,
+  queueRepository,
   onChangeLocale,
   onChangeTheme,
   onToggleNotifications,
@@ -64,9 +88,190 @@ export function AppShell({
   const [tab, setTab] = useState<ActiveTab>('home');
   const [arcOpen, setArcOpen] = useState(false);
   const [sheet, setSheet] = useState<ActiveSheet>(null);
+  const [queueSheet, setQueueSheet] = useState<QueueSheetState>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [draftName, setDraftName] = useState(store?.displayName ?? 'My Qalart Store');
+
+  // Operator queue state (strictly event-driven, zero polling timers)
+  const [queues, setQueues] = useState<MainQueue[]>([]);
+  const [activeQueueId, setActiveQueueId] = useState<string | null>(null);
+  const [queueState, setQueueState] = useState<QueueStateResponse | null>(null);
+  const [queueBusy, setQueueBusy] = useState(false);
+  const [queueError, setQueueError] = useState<string | null>(null);
+
   const isRtl = getLocaleDirection(locale) === 'rtl';
+
+  const activeQueue =
+    queues.find((q) => q.id === activeQueueId) ??
+    (queueState?.queue && queueState.queue.status !== 'closed' ? queueState.queue : null) ??
+    queues[0] ??
+    null;
+
+  const refreshQueueState = useCallback(
+    async (queueId: string) => {
+      setQueueBusy(true);
+      setQueueError(null);
+      try {
+        const nextState = await queueRepository.getQueueState(queueId);
+        setQueueState(nextState);
+        setQueues((prev) =>
+          prev.map((q) => (q.id === nextState.queue.id ? nextState.queue : q)),
+        );
+      } catch {
+        setQueueError(t(locale, 'queue.errorGeneric'));
+      } finally {
+        setQueueBusy(false);
+      }
+    },
+    [locale, queueRepository],
+  );
+
+  const loadOperatorQueues = useCallback(async () => {
+    try {
+      const list = await queueRepository.listQueues();
+      setQueues(list);
+      const targetId =
+        activeQueueId && list.some((q) => q.id === activeQueueId)
+          ? activeQueueId
+          : list[0]?.id ?? null;
+      setActiveQueueId(targetId);
+      if (targetId) {
+        const st = await queueRepository.getQueueState(targetId);
+        setQueueState(st);
+      } else {
+        setQueueState(null);
+      }
+    } catch {
+      // Keep UI usable offline/when unconfigured.
+    }
+  }, [activeQueueId, queueRepository]);
+
+  useEffect(() => {
+    if (role !== 'operator') return;
+    void loadOperatorQueues();
+    // Load once when entering Operator role (no polling).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role]);
+
+  const handleCreateQueue = async (input: { name: string; capacity: number | null }) => {
+    setQueueBusy(true);
+    setQueueError(null);
+    try {
+      const created = await queueRepository.createQueue(input);
+      setQueues((prev) => [created, ...prev]);
+      setActiveQueueId(created.id);
+      setQueueState({
+        queue: created,
+        tickets: [],
+        waitingCount: 0,
+        servingCount: 0,
+      });
+      setSheet(null);
+      setTab('home');
+    } catch {
+      setQueueError(t(locale, 'queue.errorGeneric'));
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+
+  const applyQueueUpdate = (updated: MainQueue) => {
+    if (updated.status === 'closed') {
+      const next = queues.filter((q) => q.id !== updated.id);
+      setQueues(next);
+      if (activeQueueId === updated.id) {
+        const fallback = next[0]?.id ?? null;
+        setActiveQueueId(fallback);
+        if (fallback) {
+          void refreshQueueState(fallback);
+        } else {
+          setQueueState(null);
+        }
+      }
+      return;
+    }
+    setQueues((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
+    setQueueState((prev) => (prev && prev.queue.id === updated.id ? { ...prev, queue: updated } : prev));
+  };
+
+  const handleTogglePause = async (target: MainQueue) => {
+    setQueueBusy(true);
+    setQueueError(null);
+    try {
+      const updated = await queueRepository.updateQueue(target.id, {
+        status: target.status === 'paused' ? 'open' : 'paused',
+      });
+      applyQueueUpdate(updated);
+      setQueueSheet(null);
+    } catch {
+      setQueueError(t(locale, 'queue.errorGeneric'));
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+
+  const handleSaveQueueSettings = async (
+    target: MainQueue,
+    patch: { name: string; capacity: number | null },
+  ) => {
+    setQueueBusy(true);
+    setQueueError(null);
+    try {
+      const updated = await queueRepository.updateQueue(target.id, patch);
+      applyQueueUpdate(updated);
+      setQueueSheet(null);
+    } catch {
+      setQueueError(t(locale, 'queue.errorGeneric'));
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+
+  const handleRotateInvite = async (target: MainQueue) => {
+    setQueueBusy(true);
+    setQueueError(null);
+    try {
+      const updated = await queueRepository.rotateInviteToken(target.id);
+      applyQueueUpdate(updated);
+      setQueueSheet({ kind: 'qr', queue: updated, rotatedNotice: true });
+    } catch {
+      setQueueError(t(locale, 'queue.errorGeneric'));
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+
+  const handleConfirmCloseQueue = async (target: MainQueue) => {
+    setQueueBusy(true);
+    setQueueError(null);
+    try {
+      const updated = await queueRepository.updateQueue(target.id, { status: 'closed' });
+      applyQueueUpdate(updated);
+      setQueueSheet(null);
+    } catch {
+      setQueueError(t(locale, 'queue.errorGeneric'));
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+
+  const runTicketMutation = async (
+    fn: () => Promise<{ ticket: Ticket; queue: MainQueue }>,
+    after?: () => void,
+  ) => {
+    setQueueBusy(true);
+    setQueueError(null);
+    try {
+      const res = await fn();
+      applyQueueUpdate(res.queue);
+      await refreshQueueState(res.queue.id);
+      after?.();
+    } catch {
+      setQueueError(t(locale, 'queue.errorGeneric'));
+    } finally {
+      setQueueBusy(false);
+    }
+  };
 
   const arcRadius = 92;
   const arcItems = [
@@ -80,6 +285,9 @@ export function AppShell({
     setDraftName(store?.displayName ?? 'My Qalart Store');
     setSheet('store');
   };
+
+  const activeQueueWaitingCount =
+    queueState?.waitingCount ?? activeQueue?.waitingCount ?? 0;
 
   return (
     <div className="shell-wrap">
@@ -139,67 +347,104 @@ export function AppShell({
                 </div>
               )}
 
-              <section className="hero-card" aria-label={t(locale, 'operator.mainQueueTitle')}>
-                <div>
-                  <div className="hero-label">{t(locale, 'operator.servingLabel')}</div>
-                  <div className="hero-metric num">—</div>
-                </div>
-                <div className="hero-waiting num">
-                  <span>0</span>
-                  <span>{t(locale, 'operator.waitingLabel')}</span>
-                </div>
-              </section>
+              {tab === 'tickets' ? (
+                <QueuesDirectory
+                  locale={locale}
+                  queues={queues}
+                  activeQueueId={activeQueue?.id ?? null}
+                  onSelectQueue={(q) => {
+                    setActiveQueueId(q.id);
+                    setTab('home');
+                    void refreshQueueState(q.id);
+                  }}
+                  onOpenOptions={(q) => setQueueSheet({ kind: 'options', queue: q })}
+                  onOpenCreate={() => setSheet('create_queue')}
+                />
+              ) : (
+                <>
+                  <ActiveQueueLivePanel
+                    locale={locale}
+                    activeQueue={activeQueue}
+                    queueState={queueState}
+                    busy={queueBusy}
+                    errorMessage={queueError}
+                    onOpenQueueMenu={(q) => setQueueSheet({ kind: 'options', queue: q })}
+                    onOpenCreate={() => setSheet('create_queue')}
+                    onRefresh={() => {
+                      if (activeQueue) void refreshQueueState(activeQueue.id);
+                      else void loadOperatorQueues();
+                    }}
+                    onCallTicket={(tk) => {
+                      if (!activeQueue) return;
+                      void runTicketMutation(() =>
+                        queueRepository.callTicket(activeQueue.id, tk.id),
+                      );
+                    }}
+                    onCompleteTicket={(tk) => {
+                      if (!activeQueue) return;
+                      void runTicketMutation(() =>
+                        queueRepository.completeTicket(activeQueue.id, tk.id),
+                      );
+                    }}
+                    onMoveBackTicket={(tk) => {
+                      if (!activeQueue) return;
+                      void runTicketMutation(() =>
+                        queueRepository.moveTicketToBack(activeQueue.id, tk.id),
+                      );
+                    }}
+                    onRequestBanTicket={(tk) => {
+                      if (!activeQueue) return;
+                      setQueueSheet({ kind: 'confirm_ban', queue: activeQueue, ticket: tk });
+                    }}
+                  />
 
-              <div className="tile-grid">
-                <button
-                  type="button"
-                  className="pastel-tile tile-butter"
-                  onClick={() => setTab('catalog')}
-                >
-                  <CatalogIcon size={20} />
-                  <span>{t(locale, 'nav.catalog')}</span>
-                </button>
-                <button
-                  type="button"
-                  className="pastel-tile tile-peach"
-                  onClick={() => setTab('tickets')}
-                >
-                  <TicketIcon size={20} />
-                  <span>{t(locale, 'nav.tickets')}</span>
-                </button>
-                <button
-                  type="button"
-                  className="pastel-tile tile-sky"
-                  onClick={openStoreEditor}
-                >
-                  <StoreIcon size={20} />
-                  <span>{t(locale, 'settings.storeProfile')}</span>
-                </button>
-                <button
-                  type="button"
-                  className="pastel-tile tile-lav"
-                  onClick={() => setSheet('settings')}
-                >
-                  <SettingsIcon size={20} />
-                  <span>{t(locale, 'common.settings')}</span>
-                </button>
-              </div>
+                  <div className="tile-grid">
+                    <button
+                      type="button"
+                      className="pastel-tile tile-butter"
+                      onClick={() => setTab('catalog')}
+                    >
+                      <CatalogIcon size={20} />
+                      <span>{t(locale, 'nav.catalog')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="pastel-tile tile-peach"
+                      onClick={() => setTab('tickets')}
+                    >
+                      <TicketIcon size={20} />
+                      <span>{t(locale, 'nav.queues')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="pastel-tile tile-sky"
+                      onClick={openStoreEditor}
+                    >
+                      <StoreIcon size={20} />
+                      <span>{t(locale, 'settings.storeProfile')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="pastel-tile tile-lav"
+                      onClick={() => setSheet('settings')}
+                    >
+                      <SettingsIcon size={20} />
+                      <span>{t(locale, 'common.settings')}</span>
+                    </button>
+                  </div>
 
-              <div className="section-head">
-                <h2 className="section-title">{t(locale, 'operator.mainQueueTitle')}</h2>
-                <button
-                  type="button"
-                  className="q-btn q-btn-well q-btn-sm"
-                  onClick={() => onSwitchRole('guest')}
-                >
-                  {t(locale, 'operator.quickGuest')}
-                </button>
-              </div>
-
-              <div className="q-card empty-state">
-                <h3 className="empty-title">{t(locale, 'operator.emptyQueueTitle')}</h3>
-                <p className="empty-body">{t(locale, 'operator.emptyQueueBody')}</p>
-              </div>
+                  <div className="section-head">
+                    <h2 className="section-title">{t(locale, 'operator.mainQueueTitle')}</h2>
+                    <button
+                      type="button"
+                      className="q-btn q-btn-well q-btn-sm"
+                      onClick={() => onSwitchRole('guest')}
+                    >
+                      {t(locale, 'operator.quickGuest')}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
 
             <aside className="split-pane-right q-card" aria-label={t(locale, 'settings.title')}>
@@ -223,65 +468,13 @@ export function AppShell({
             </aside>
           </div>
         ) : (
-          <div style={{ maxWidth: 820, margin: '0 auto' }}>
-            <section className="hero-card" aria-label={t(locale, 'guest.title')}>
-              <div>
-                <div className="hero-label">{t(locale, 'guest.badge')}</div>
-                <h1 className="hero-metric" style={{ fontSize: 'clamp(22px, 5vw, 28px)' }}>
-                  {t(locale, 'guest.title')}
-                </h1>
-              </div>
-              <div className="hero-waiting">
-                {t(
-                  locale,
-                  notificationsEnabled ? 'guest.alertsStatusOn' : 'guest.alertsStatusOff',
-                )}
-              </div>
-            </section>
-
-            <div className="tile-grid">
-              <button
-                type="button"
-                className="pastel-tile tile-butter"
-                onClick={() => setSheet('search')}
-              >
-                <QrIcon size={20} />
-                <span>{t(locale, 'guest.scanQrBtn')}</span>
-              </button>
-              <button
-                type="button"
-                className="pastel-tile tile-sky"
-                onClick={() => setSheet('search')}
-              >
-                <TicketIcon size={20} />
-                <span>{t(locale, 'guest.joinCodeBtn')}</span>
-              </button>
-              <button
-                type="button"
-                className="pastel-tile tile-lav"
-                onClick={() => setSheet('settings')}
-              >
-                <GlobeIcon size={20} />
-                <span>{LOCALE_META[locale].nativeName}</span>
-              </button>
-            </div>
-
-            <div className="section-head">
-              <h2 className="section-title">{t(locale, 'guest.activeTicketTitle')}</h2>
-              <button
-                type="button"
-                className="q-btn q-btn-well q-btn-sm"
-                onClick={() => onSwitchRole('signed_out')}
-              >
-                {t(locale, 'guest.signInOperator')}
-              </button>
-            </div>
-
-            <div className="q-card empty-state">
-              <h3 className="empty-title">{t(locale, 'guest.noTicketTitle')}</h3>
-              <p className="empty-body">{t(locale, 'guest.noTicketBody')}</p>
-            </div>
-          </div>
+          <GuestQueueView
+            locale={locale}
+            notificationsEnabled={notificationsEnabled}
+            queueRepository={queueRepository}
+            onSwitchToOperator={() => onSwitchRole('signed_out')}
+            onOpenSettings={() => setSheet('settings')}
+          />
         )}
       </main>
 
@@ -308,8 +501,14 @@ export function AppShell({
                   style={style}
                   onClick={() => {
                     setArcOpen(false);
-                    if (item.id === 'join') setSheet('search');
-                    else setSheet('settings');
+                    if (item.id === 'queue') {
+                      if (role === 'operator') setSheet('create_queue');
+                      else setSheet('search');
+                    } else if (item.id === 'join') {
+                      onSwitchRole('guest');
+                    } else {
+                      setSheet('settings');
+                    }
                   }}
                 >
                   <span className="arc-bubble">{item.icon}</span>
@@ -359,7 +558,7 @@ export function AppShell({
           onClick={() => setTab('tickets')}
         >
           <TicketIcon size={20} />
-          <span>{t(locale, 'nav.tickets')}</span>
+          <span>{role === 'operator' ? t(locale, 'nav.queues') : t(locale, 'nav.tickets')}</span>
         </button>
 
         <button
@@ -374,6 +573,103 @@ export function AppShell({
           <span>{t(locale, 'nav.hub')}</span>
         </button>
       </nav>
+
+      {/* Operator Queue Sheets */}
+      {sheet === 'create_queue' && (
+        <CreateQueueSheet
+          locale={locale}
+          busy={queueBusy}
+          onClose={() => setSheet(null)}
+          onCreate={handleCreateQueue}
+        />
+      )}
+
+      {queueSheet?.kind === 'options' && (
+        <QueueOptionsSheet
+          locale={locale}
+          queue={queueSheet.queue}
+          showAllQueuesAction={tab !== 'tickets'}
+          onClose={() => setQueueSheet(null)}
+          onQr={() =>
+            setQueueSheet({ kind: 'qr', queue: queueSheet.queue, rotatedNotice: false })
+          }
+          onTv={() => setQueueSheet({ kind: 'tv', queue: queueSheet.queue })}
+          onTogglePause={() => void handleTogglePause(queueSheet.queue)}
+          onSettings={() => setQueueSheet({ kind: 'settings', queue: queueSheet.queue })}
+          onAllQueues={() => {
+            setQueueSheet(null);
+            setTab('tickets');
+          }}
+          onCloseQueue={() =>
+            setQueueSheet({ kind: 'confirm_close', queue: queueSheet.queue })
+          }
+        />
+      )}
+
+      {queueSheet?.kind === 'qr' && (
+        <QueueQrSheet
+          locale={locale}
+          queue={queueSheet.queue}
+          busy={queueBusy}
+          rotatedNotice={queueSheet.rotatedNotice}
+          onClose={() => setQueueSheet(null)}
+          onRotateInvite={() => void handleRotateInvite(queueSheet.queue)}
+        />
+      )}
+
+      {queueSheet?.kind === 'tv' && (
+        <QueueTvSheet
+          locale={locale}
+          queue={queueSheet.queue}
+          waitingCount={
+            queueSheet.queue.id === activeQueue?.id
+              ? activeQueueWaitingCount
+              : (queueSheet.queue.waitingCount ?? 0)
+          }
+          onClose={() => setQueueSheet(null)}
+        />
+      )}
+
+      {queueSheet?.kind === 'settings' && (
+        <QueueSettingsSheet
+          locale={locale}
+          queue={queueSheet.queue}
+          busy={queueBusy}
+          onClose={() => setQueueSheet(null)}
+          onSave={(patch) => handleSaveQueueSettings(queueSheet.queue, patch)}
+          onRotateInvite={() => void handleRotateInvite(queueSheet.queue)}
+        />
+      )}
+
+      {queueSheet?.kind === 'confirm_close' && (
+        <ConfirmActionSheet
+          locale={locale}
+          title={t(locale, 'queue.closeConfirmTitle')}
+          body={t(locale, 'queue.closeConfirmBody')}
+          confirmLabel={t(locale, 'queue.closeQueue')}
+          busy={queueBusy}
+          onClose={() => setQueueSheet(null)}
+          onConfirm={() => void handleConfirmCloseQueue(queueSheet.queue)}
+        />
+      )}
+
+      {queueSheet?.kind === 'confirm_ban' && (
+        <ConfirmActionSheet
+          locale={locale}
+          title={t(locale, 'queue.banConfirmTitle')}
+          body={t(locale, 'queue.banConfirmBody')}
+          confirmLabel={t(locale, 'queue.banBtn')}
+          busy={queueBusy}
+          onClose={() => setQueueSheet(null)}
+          onConfirm={() => {
+            const { queue, ticket } = queueSheet;
+            void runTicketMutation(
+              () => queueRepository.banTicketDevice(queue.id, ticket.id),
+              () => setQueueSheet(null),
+            );
+          }}
+        />
+      )}
 
       {/* Search Sheet */}
       {sheet === 'search' && (

@@ -23,3 +23,57 @@ export interface StoreRow {
   created_at_ms: number;
   updated_at_ms: number;
 }
+
+export interface QueueRow {
+  id: string;
+  operator_id: string;
+  team_id: string | null;
+  name: string;
+  code: string;
+  invite_token: string;
+  status: string;
+  capacity: number | null;
+  version: number;
+  next_ticket_seq: number;
+  now_serving_seq: number;
+  created_at: number;
+  closed_at: number | null;
+  waiting_count?: number;
+  serving_count?: number;
+}
+
+export interface PublicQueueRow {
+  id: string;
+  name: string;
+  code: string;
+  status: string;
+  capacity: number | null;
+  version: number;
+  now_serving_seq: number;
+  created_at: number;
+}
+
+export interface TicketRow {
+  id: string;
+  queue_id: string;
+  sub_queue_id: string | null;
+  ticket_seq: number;
+  event_seq: number;
+  code: string;
+  status: string;
+  guest_device_id: string;
+  guest_name: string;
+  locale: string;
+  fcm_token: string | null;
+  alarm_mode: number;
+  called_by_identity: string | null;
+  order_json: string | null;
+  pending_change_json: string | null;
+  order_total: number;
+  created_at: number;
+  called_at: number | null;
+  en_route_at: number | null;
+  completed_at: number | null;
+  cancelled_at: number | null;
+  sort_order: number;
+}

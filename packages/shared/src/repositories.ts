@@ -2,10 +2,15 @@ import type {
   BurdenPreset,
   CatalogItem,
   ChangeRequest,
+  CreateQueueInput,
+  GuestJoinInput,
+  GuestTicketStateResponse,
   MainQueue,
   OperationalBurden,
   Order,
+  PublicQueue,
   PublicStore,
+  QueueStateResponse,
   StockPurchase,
   Store,
   StoreUpdateInput,
@@ -13,6 +18,8 @@ import type {
   Team,
   TeamMember,
   Ticket,
+  TicketMutationResponse,
+  UpdateQueueInput,
 } from './domain.js';
 
 /**
@@ -38,14 +45,44 @@ export interface CatalogRepository {
 }
 
 export interface QueueRepository {
-  listMainQueues(storeId: string): Promise<MainQueue[]>;
-  getMainQueueByCode(joinCode: string): Promise<MainQueue | null>;
-  listSubQueues(mainQueueId: string): Promise<SubQueue[]>;
-  listTickets(mainQueueId: string): Promise<Ticket[]>;
-  getTicket(ticketId: string): Promise<Ticket | null>;
-  acknowledgeEnRoute(ticketId: string): Promise<Ticket>;
-  submitChangeRequest(orderId: string, items: Order['items']): Promise<ChangeRequest>;
-  resolveChangeRequest(
+  // Operator Main Queue lifecycle
+  createQueue(input: CreateQueueInput): Promise<MainQueue>;
+  listQueues(): Promise<MainQueue[]>;
+  getQueueState(queueId: string): Promise<QueueStateResponse>;
+  updateQueue(queueId: string, patch: UpdateQueueInput): Promise<MainQueue>;
+  rotateInviteToken(queueId: string): Promise<MainQueue>;
+
+  // Operator Ticket actions (all atomic with queues.version bump)
+  callTicket(
+    queueId: string,
+    ticketId: string,
+    options?: { callerIdentity?: string },
+  ): Promise<TicketMutationResponse>;
+  completeTicket(queueId: string, ticketId: string): Promise<TicketMutationResponse>;
+  moveTicketToBack(queueId: string, ticketId: string): Promise<TicketMutationResponse>;
+  banTicketDevice(
+    queueId: string,
+    ticketId: string,
+    options?: { reason?: string },
+  ): Promise<TicketMutationResponse>;
+
+  // Guest zero-account actions
+  lookupPublicQueue(code: string): Promise<PublicQueue | null>;
+  joinQueueAsGuest(input: GuestJoinInput): Promise<GuestTicketStateResponse>;
+  getGuestTicketState(
+    ticketId: string,
+    ticketToken: string,
+  ): Promise<GuestTicketStateResponse>;
+  cancelGuestTicket(
+    ticketId: string,
+    ticketToken: string,
+  ): Promise<GuestTicketStateResponse>;
+
+  // Future ticket seams (optional until implemented in later slices)
+  listSubQueues?(mainQueueId: string): Promise<SubQueue[]>;
+  acknowledgeEnRoute?(ticketId: string): Promise<Ticket>;
+  submitChangeRequest?(orderId: string, items: Order['items']): Promise<ChangeRequest>;
+  resolveChangeRequest?(
     changeRequestId: string,
     decision: 'approved' | 'declined',
   ): Promise<ChangeRequest>;

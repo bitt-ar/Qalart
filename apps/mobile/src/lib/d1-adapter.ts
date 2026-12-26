@@ -1,4 +1,17 @@
-import type { Store, StoreRepository, StoreUpdateInput } from '@qalart/shared';
+import type {
+  CreateQueueInput,
+  GuestJoinInput,
+  GuestTicketStateResponse,
+  MainQueue,
+  PublicQueue,
+  QueueRepository,
+  QueueStateResponse,
+  Store,
+  StoreRepository,
+  StoreUpdateInput,
+  TicketMutationResponse,
+  UpdateQueueInput,
+} from '@qalart/shared';
 import { getApiBaseUrl } from './config';
 
 export class D1AdapterError extends Error {
@@ -21,7 +34,7 @@ export interface D1AdapterOptions {
  * Persistence Seam adapter backed by the Cloudflare Worker `/api/*` + D1 SQLite control plane.
  * Strictly event-driven (zero background polling timers).
  */
-export class D1Adapter implements StoreRepository {
+export class D1Adapter implements StoreRepository, QueueRepository {
   private readonly baseUrl: string;
   private readonly getIdToken: () => Promise<string | null>;
   private readonly fetchImpl: typeof fetch;
@@ -32,16 +45,24 @@ export class D1Adapter implements StoreRepository {
     this.fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
   }
 
-  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  private async request<T>(
+    path: string,
+    init: RequestInit = {},
+    auth: { mode: 'operator' | 'none' | 'ticket'; ticketToken?: string } = { mode: 'operator' },
+  ): Promise<T> {
     if (!this.baseUrl) {
       throw new D1AdapterError(0, 'NEXT_PUBLIC_API_BASE_URL is not configured.');
     }
 
-    const idToken = await this.getIdToken();
     const headers = new Headers(init.headers);
     headers.set('Accept', 'application/json');
-    if (idToken) {
-      headers.set('Authorization', `Bearer ${idToken}`);
+    if (auth.mode === 'operator') {
+      const idToken = await this.getIdToken();
+      if (idToken) {
+        headers.set('Authorization', `Bearer ${idToken}`);
+      }
+    } else if (auth.mode === 'ticket' && auth.ticketToken) {
+      headers.set('Authorization', `Bearer ${auth.ticketToken}`);
     }
     if (init.body !== undefined && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
@@ -67,6 +88,8 @@ export class D1Adapter implements StoreRepository {
     return (await response.json()) as T;
   }
 
+  // ---- StoreRepository ----
+
   async getMyStore(): Promise<Store> {
     return this.request<Store>('/api/store/me', { method: 'GET' });
   }
@@ -76,5 +99,136 @@ export class D1Adapter implements StoreRepository {
       method: 'PATCH',
       body: JSON.stringify(patch),
     });
+  }
+
+  // ---- QueueRepository (Operator) ----
+
+  async createQueue(input: CreateQueueInput): Promise<MainQueue> {
+    return this.request<MainQueue>('/api/queues', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  async listQueues(): Promise<MainQueue[]> {
+    const res = await this.request<{ queues: MainQueue[] }>('/api/queues', {
+      method: 'GET',
+    });
+    return res.queues ?? [];
+  }
+
+  async getQueueState(queueId: string): Promise<QueueStateResponse> {
+    return this.request<QueueStateResponse>(
+      `/api/queues/${encodeURIComponent(queueId)}/state`,
+      { method: 'GET' },
+    );
+  }
+
+  async updateQueue(queueId: string, patch: UpdateQueueInput): Promise<MainQueue> {
+    return this.request<MainQueue>(
+      `/api/queues/${encodeURIComponent(queueId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      },
+    );
+  }
+
+  async rotateInviteToken(queueId: string): Promise<MainQueue> {
+    return this.request<MainQueue>(
+      `/api/queues/${encodeURIComponent(queueId)}/rotate-invite`,
+      { method: 'POST' },
+    );
+  }
+
+  async callTicket(
+    queueId: string,
+    ticketId: string,
+    options?: { callerIdentity?: string },
+  ): Promise<TicketMutationResponse> {
+    return this.request<TicketMutationResponse>(
+      `/api/queues/${encodeURIComponent(queueId)}/tickets/${encodeURIComponent(ticketId)}/call`,
+      {
+        method: 'POST',
+        body: JSON.stringify(options ?? {}),
+      },
+    );
+  }
+
+  async completeTicket(queueId: string, ticketId: string): Promise<TicketMutationResponse> {
+    return this.request<TicketMutationResponse>(
+      `/api/queues/${encodeURIComponent(queueId)}/tickets/${encodeURIComponent(ticketId)}/complete`,
+      { method: 'POST' },
+    );
+  }
+
+  async moveTicketToBack(queueId: string, ticketId: string): Promise<TicketMutationResponse> {
+    return this.request<TicketMutationResponse>(
+      `/api/queues/${encodeURIComponent(queueId)}/tickets/${encodeURIComponent(ticketId)}/move-to-back`,
+      { method: 'POST' },
+    );
+  }
+
+  async banTicketDevice(
+    queueId: string,
+    ticketId: string,
+    options?: { reason?: string },
+  ): Promise<TicketMutationResponse> {
+    return this.request<TicketMutationResponse>(
+      `/api/queues/${encodeURIComponent(queueId)}/tickets/${encodeURIComponent(ticketId)}/ban`,
+      {
+        method: 'POST',
+        body: JSON.stringify(options ?? {}),
+      },
+    );
+  }
+
+  // ---- QueueRepository (Guest zero-account) ----
+
+  async lookupPublicQueue(code: string): Promise<PublicQueue | null> {
+    try {
+      const res = await this.request<{ queue: PublicQueue }>(
+        `/api/public/queues/lookup?code=${encodeURIComponent(code.trim().toUpperCase())}`,
+        { method: 'GET' },
+        { mode: 'none' },
+      );
+      return res.queue;
+    } catch (err) {
+      if (err instanceof D1AdapterError && err.status === 404) return null;
+      throw err;
+    }
+  }
+
+  async joinQueueAsGuest(input: GuestJoinInput): Promise<GuestTicketStateResponse> {
+    return this.request<GuestTicketStateResponse>(
+      '/api/public/queues/join',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      { mode: 'none' },
+    );
+  }
+
+  async getGuestTicketState(
+    ticketId: string,
+    ticketToken: string,
+  ): Promise<GuestTicketStateResponse> {
+    return this.request<GuestTicketStateResponse>(
+      `/api/tickets/${encodeURIComponent(ticketId)}/state`,
+      { method: 'GET' },
+      { mode: 'ticket', ticketToken },
+    );
+  }
+
+  async cancelGuestTicket(
+    ticketId: string,
+    ticketToken: string,
+  ): Promise<GuestTicketStateResponse> {
+    return this.request<GuestTicketStateResponse>(
+      `/api/tickets/${encodeURIComponent(ticketId)}/cancel`,
+      { method: 'POST' },
+      { mode: 'ticket', ticketToken },
+    );
   }
 }

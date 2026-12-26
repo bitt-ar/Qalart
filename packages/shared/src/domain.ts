@@ -25,15 +25,21 @@ export type StoreSpecialty = (typeof STORE_SPECIALTIES)[number];
 export const SUB_QUEUE_AVAILABILITIES = ['open', 'full', 'occupied', 'hidden'] as const;
 export type SubQueueAvailability = (typeof SUB_QUEUE_AVAILABILITIES)[number];
 
+export const QUEUE_STATUSES = ['open', 'paused', 'closed'] as const;
+export type QueueStatus = (typeof QUEUE_STATUSES)[number];
+
 export const TICKET_STATUSES = [
   'waiting',
   'called',
   'en_route',
-  'no_show',
   'completed',
   'cancelled',
 ] as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
+
+export const TICKET_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+export const QUEUE_CODE_LENGTH = 6;
+export const QUEUE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export const ORDER_CHANGE_REQUEST_STATUSES = ['pending', 'approved', 'declined'] as const;
 export type OrderChangeRequestStatus = (typeof ORDER_CHANGE_REQUEST_STATUSES)[number];
@@ -107,16 +113,53 @@ export interface OperatorDevice {
   updatedAtMs: number;
 }
 
+/** Private Operator-owned Main Queue stored in D1 `queues`. */
 export interface MainQueue {
   id: string;
-  storeId: string;
+  operatorId: string;
+  teamId: string | null;
   name: string;
-  joinCode: string;
+  code: string;
+  inviteToken: string;
+  status: QueueStatus;
+  capacity: number | null;
   version: number;
-  isPaused: boolean;
-  isArchived: boolean;
+  nextTicketSeq: number;
+  nowServingSeq: number;
   createdAtMs: number;
-  updatedAtMs: number;
+  closedAtMs: number | null;
+  waitingCount?: number;
+  servingCount?: number;
+}
+
+/** Public-safe projection exposed via D1 `v_public_queues` (no operatorId or inviteToken). */
+export interface PublicQueue {
+  id: string;
+  name: string;
+  code: string;
+  status: QueueStatus;
+  capacity: number | null;
+  version: number;
+  nowServingSeq: number;
+  createdAtMs: number;
+}
+
+export interface CreateQueueInput {
+  name: string;
+  capacity?: number | null;
+}
+
+export interface UpdateQueueInput {
+  name?: string;
+  status?: QueueStatus;
+  capacity?: number | null;
+}
+
+export interface QueueStateResponse {
+  queue: MainQueue;
+  tickets: Ticket[];
+  waitingCount: number;
+  servingCount: number;
 }
 
 export interface SubQueue {
@@ -130,20 +173,78 @@ export interface SubQueue {
   createdAtMs: number;
 }
 
+/** Full Ticket record returned to authenticated Operators. */
 export interface Ticket {
   id: string;
-  mainQueueId: string;
+  queueId: string;
   subQueueId: string | null;
-  displayNumber: string;
-  guestName: string;
-  status: TicketStatus;
-  callerIdentity: string | null;
+  ticketSeq: number;
   eventSeq: number;
-  note: string;
+  code: string;
+  status: TicketStatus;
+  guestDeviceId: string;
+  guestName: string;
+  locale: LocaleCode;
+  alarmMode: boolean;
+  calledByIdentity: string | null;
+  orderTotalMinor: number;
+  sortOrder: number;
   createdAtMs: number;
   calledAtMs: number | null;
   enRouteAtMs: number | null;
   completedAtMs: number | null;
+  cancelledAtMs: number | null;
+}
+
+/** Privacy-safe Ticket projection returned to Guests (no internal device/FCM fields). */
+export interface PublicTicket {
+  id: string;
+  queueId: string;
+  subQueueId: string | null;
+  ticketSeq: number;
+  eventSeq: number;
+  code: string;
+  status: TicketStatus;
+  guestName: string;
+  locale: LocaleCode;
+  calledByIdentity: string | null;
+  sortOrder: number;
+  createdAtMs: number;
+  calledAtMs: number | null;
+  enRouteAtMs: number | null;
+  completedAtMs: number | null;
+  cancelledAtMs: number | null;
+}
+
+export interface GuestJoinInput {
+  code: string;
+  guestDeviceId: string;
+  guestName?: string;
+  inviteToken?: string;
+  locale?: LocaleCode;
+}
+
+export interface GuestTicketStateResponse {
+  ticket: PublicTicket;
+  queue: PublicQueue;
+  aheadCount: number;
+  ticketToken: string;
+  reopened?: boolean;
+}
+
+export interface TicketMutationResponse {
+  ticket: Ticket;
+  queue: MainQueue;
+}
+
+export interface TicketTokenPayload {
+  [key: string]: unknown;
+  typ: 'ticket';
+  ticketId: string;
+  queueId: string;
+  guestDeviceId: string;
+  iat: number;
+  exp: number;
 }
 
 export interface CatalogItemVariant {
