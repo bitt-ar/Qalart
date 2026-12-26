@@ -6,6 +6,7 @@ import {
   THEME_MODES,
   getLocaleDirection,
   t,
+  type CatalogRepository,
   type LocaleCode,
   type MainQueue,
   type QueueRepository,
@@ -18,6 +19,7 @@ import {
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { getApiBaseUrl } from '@/lib/config';
 import { createSseClient, type SseClientHandle } from '@/lib/sse-client';
+import { CatalogView } from './CatalogView';
 import { GuestQueueView } from './GuestQueueView';
 import {
   ActiveQueueLivePanel,
@@ -39,6 +41,7 @@ interface AppShellProps {
   store: Store | null;
   storeStatus: 'idle' | 'syncing' | 'synced' | 'offline';
   queueRepository: QueueRepository;
+  catalogRepository: CatalogRepository;
   onChangeLocale: (locale: LocaleCode) => void;
   onChangeTheme: (mode: ThemeMode) => void;
   onToggleNotifications: (enabled: boolean) => void;
@@ -66,6 +69,7 @@ export function AppShell({
   store,
   storeStatus,
   queueRepository,
+  catalogRepository,
   onChangeLocale,
   onChangeTheme,
   onToggleNotifications,
@@ -412,7 +416,14 @@ export function AppShell({
 
       <main className="q-scroll">
         {role === 'operator' ? (
-          tab === 'tickets' ? (
+          tab === 'catalog' ? (
+            <CatalogView
+              locale={locale}
+              currency={store?.currency ?? 'USD'}
+              searchQuery={searchQuery}
+              catalogRepository={catalogRepository}
+            />
+          ) : tab === 'tickets' ? (
             <QueuesDirectory
               locale={locale}
               queues={queues}

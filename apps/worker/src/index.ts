@@ -24,6 +24,19 @@ import {
   jsonResponse,
 } from './http.js';
 import {
+  handleBulkCatalogItems,
+  handleCreateCatalogItem,
+  handleCreateCategory,
+  handleDeleteCatalogItem,
+  handleDeleteCategory,
+  handleGetCatalog,
+  handleGetPublicCatalog,
+  handleImportCatalogCsv,
+  handleMintImageUploadToken,
+  handleUpdateCatalogItem,
+  handleUpdateCategory,
+} from './catalog.js';
+import {
   createOracleDispatcher,
   type OracleDispatcherOptions,
   type QueueDeltaDispatcher,
@@ -339,6 +352,94 @@ export function createWorkerHandler(
         const ticketId = safeDecodeSegment(guestCancelMatch[1]);
         if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
         return handleGuestCancelTicket(request, env, ticketId, dispatchHooks);
+      }
+
+      // Public Guest Catalog endpoint (zero account required, reads strictly from v_public_catalog_items)
+      const publicCatalogMatch = /^\/api\/public\/catalog\/([^/]+)$/.exec(pathname);
+      if (publicCatalogMatch?.[1]) {
+        if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
+        const limit = lookupLimiter.check(getClientIp(request));
+        if (!limit.allowed) {
+          return errorResponse(429, 'Too many requests.', request, env, {
+            'Retry-After': String(limit.retryAfterSeconds),
+          });
+        }
+        const operatorId = safeDecodeSegment(publicCatalogMatch[1]);
+        if (!operatorId) return errorResponse(400, 'Invalid operator identifier.', request, env);
+        return handleGetPublicCatalog(request, env, operatorId);
+      }
+
+      // Operator image upload token endpoint (Firebase RS256 auth)
+      if (pathname === '/api/images/upload-token') {
+        if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+        const authResult = await verifier.verifyIdToken(
+          request.headers.get('Authorization'),
+          env.FIREBASE_PROJECT_ID,
+        );
+        if (!authResult.ok) return errorResponse(401, authResult.error, request, env);
+        return handleMintImageUploadToken(request, env, authResult.user);
+      }
+
+      // Operator Catalog v2 endpoints (Firebase RS256 auth + operator_id ownership)
+      if (pathname === '/api/catalog' || pathname.startsWith('/api/catalog/')) {
+        const authResult = await verifier.verifyIdToken(
+          request.headers.get('Authorization'),
+          env.FIREBASE_PROJECT_ID,
+        );
+        if (!authResult.ok) return errorResponse(401, authResult.error, request, env);
+
+        if (pathname === '/api/catalog') {
+          if (method === 'GET') return handleGetCatalog(request, env, authResult.user);
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+
+        if (pathname === '/api/catalog/categories') {
+          if (method === 'POST') return handleCreateCategory(request, env, authResult.user);
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+
+        const categoryMatch = /^\/api\/catalog\/categories\/([^/]+)$/.exec(pathname);
+        if (categoryMatch?.[1]) {
+          const categoryId = safeDecodeSegment(categoryMatch[1]);
+          if (!categoryId) return errorResponse(400, 'Invalid category identifier.', request, env);
+          if (method === 'PATCH') {
+            return handleUpdateCategory(request, env, authResult.user, categoryId);
+          }
+          if (method === 'DELETE') {
+            return handleDeleteCategory(request, env, authResult.user, categoryId);
+          }
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+
+        if (pathname === '/api/catalog/items/bulk') {
+          if (method === 'POST') return handleBulkCatalogItems(request, env, authResult.user);
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+
+        if (pathname === '/api/catalog/items') {
+          if (method === 'POST') return handleCreateCatalogItem(request, env, authResult.user);
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+
+        const itemMatch = /^\/api\/catalog\/items\/([^/]+)$/.exec(pathname);
+        if (itemMatch?.[1]) {
+          const itemId = safeDecodeSegment(itemMatch[1]);
+          if (!itemId) return errorResponse(400, 'Invalid item identifier.', request, env);
+          if (method === 'PATCH') {
+            return handleUpdateCatalogItem(request, env, authResult.user, itemId);
+          }
+          if (method === 'DELETE') {
+            return handleDeleteCatalogItem(request, env, authResult.user, itemId);
+          }
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+
+        if (pathname === '/api/catalog/import') {
+          if (method === 'POST') return handleImportCatalogCsv(request, env, authResult.user);
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+
+        return errorResponse(404, 'Not found.', request, env);
       }
 
       // Operator Standard Queue endpoints (Firebase RS256 auth + operator_id ownership check)

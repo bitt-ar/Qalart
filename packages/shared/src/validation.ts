@@ -1,4 +1,6 @@
 import {
+  CATALOG_LIMITS,
+  IMAGE_PATH_RE,
   QUEUE_CODE_LENGTH,
   QUEUE_MODES,
   QUEUE_STATUSES,
@@ -6,6 +8,13 @@ import {
   SUPPORTED_CURRENCIES,
   SUPPORTED_LOCALES,
   THEME_MODES,
+  type CatalogBulkActionInput,
+  type CatalogCsvRow,
+  type CatalogDuplicatePolicy,
+  type CatalogImportInput,
+  type CatalogItemVariant,
+  type CreateCatalogCategoryInput,
+  type CreateCatalogItemInput,
   type CreateQueueInput,
   type CurrencyCode,
   type GuestJoinInput,
@@ -15,6 +24,8 @@ import {
   type StoreSpecialty,
   type StoreUpdateInput,
   type ThemeMode,
+  type UpdateCatalogCategoryInput,
+  type UpdateCatalogItemInput,
   type UpdateQueueInput,
 } from './domain.js';
 
@@ -366,4 +377,593 @@ export function validateGuestJoinInput(raw: unknown): ValidationResult<GuestJoin
   }
 
   return { ok: true, value };
+}
+
+// ============================================================
+// Catalog v2 validation helpers (Ticket #22)
+// ============================================================
+
+const SAFE_ART_KEY_RE = /^[a-z0-9_]{1,40}$/;
+
+function roundCatalogMoney(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+export function isValidImagePath(value: unknown): value is string {
+  return typeof value === 'string' && IMAGE_PATH_RE.test(value) && !value.includes('..');
+}
+
+function validateVariantsArray(
+  raw: unknown,
+): ValidationResult<CatalogItemVariant[]> {
+  if (!Array.isArray(raw)) {
+    return { ok: false, error: 'variants must be an array.' };
+  }
+  if (raw.length > CATALOG_LIMITS.maxVariants) {
+    return { ok: false, error: `At most ${CATALOG_LIMITS.maxVariants} variants are allowed.` };
+  }
+  const out: CatalogItemVariant[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const entry = raw[i];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return { ok: false, error: 'Each variant must be an object.' };
+    }
+    const obj = entry as Record<string, unknown>;
+    if (typeof obj.label !== 'string') {
+      return { ok: false, error: 'Variant label must be a string.' };
+    }
+    const label = sanitizeText(obj.label, CATALOG_LIMITS.maxVariantLabel);
+    if (!label) {
+      return { ok: false, error: 'Variant label is required.' };
+    }
+    if (
+      typeof obj.price !== 'number' ||
+      !Number.isFinite(obj.price) ||
+      obj.price < 0 ||
+      obj.price > CATALOG_LIMITS.maxPrice
+    ) {
+      return { ok: false, error: `Variant "${label}" price must be zero or more.` };
+    }
+    const rawId = typeof obj.id === 'string' ? obj.id.trim() : '';
+    const id = /^[A-Za-z0-9_-]{1,40}$/.test(rawId) ? rawId : `var_${i + 1}`;
+    out.push({ id, label, price: roundCatalogMoney(obj.price) });
+  }
+  return { ok: true, value: out };
+}
+
+export function validateCreateCategoryInput(
+  raw: unknown,
+): ValidationResult<CreateCatalogCategoryInput> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.name !== 'string') {
+    return { ok: false, error: 'name must be a string.' };
+  }
+  const name = sanitizeText(obj.name, CATALOG_LIMITS.maxCategoryName);
+  if (!name) {
+    return { ok: false, error: 'Category name is required.' };
+  }
+  let sortOrder: number | undefined;
+  if (obj.sortOrder !== undefined) {
+    if (typeof obj.sortOrder !== 'number' || !Number.isInteger(obj.sortOrder) || obj.sortOrder < 0) {
+      return { ok: false, error: 'sortOrder must be a non-negative integer.' };
+    }
+    sortOrder = obj.sortOrder;
+  }
+  return { ok: true, value: sortOrder === undefined ? { name } : { name, sortOrder } };
+}
+
+export function validateUpdateCategoryInput(
+  raw: unknown,
+): ValidationResult<UpdateCatalogCategoryInput> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const obj = raw as Record<string, unknown>;
+  const patch: UpdateCatalogCategoryInput = {};
+  if ('name' in obj) {
+    if (typeof obj.name !== 'string') {
+      return { ok: false, error: 'name must be a string.' };
+    }
+    const name = sanitizeText(obj.name, CATALOG_LIMITS.maxCategoryName);
+    if (!name) {
+      return { ok: false, error: 'Category name is required.' };
+    }
+    patch.name = name;
+  }
+  if ('sortOrder' in obj) {
+    if (typeof obj.sortOrder !== 'number' || !Number.isInteger(obj.sortOrder) || obj.sortOrder < 0) {
+      return { ok: false, error: 'sortOrder must be a non-negative integer.' };
+    }
+    patch.sortOrder = obj.sortOrder;
+  }
+  if (Object.keys(patch).length === 0) {
+    return { ok: false, error: 'At least one field must be provided.' };
+  }
+  return { ok: true, value: patch };
+}
+
+export function validateCreateCatalogItemInput(
+  raw: unknown,
+): ValidationResult<CreateCatalogItemInput> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const obj = raw as Record<string, unknown>;
+
+  if (typeof obj.categoryId !== 'string' || obj.categoryId.trim().length === 0) {
+    return { ok: false, error: 'categoryId is required.' };
+  }
+  if (typeof obj.name !== 'string') {
+    return { ok: false, error: 'name must be a string.' };
+  }
+  const rawName = obj.name
+    .replace(CONTROL_CHARS_RE, '')
+    .replace(LINE_BREAK_TAB_RE, ' ')
+    .replace(MULTI_SPACE_RE, ' ')
+    .trim();
+  if (rawName.length === 0 || rawName.length > CATALOG_LIMITS.maxItemName) {
+    return {
+      ok: false,
+      error: `name must be between 1 and ${CATALOG_LIMITS.maxItemName} characters.`,
+    };
+  }
+
+  let description = '';
+  if (obj.description !== undefined && obj.description !== null) {
+    if (typeof obj.description !== 'string') {
+      return { ok: false, error: 'description must be a string.' };
+    }
+    const rawDesc = obj.description
+      .replace(CONTROL_CHARS_RE, '')
+      .replace(LINE_BREAK_TAB_RE, ' ')
+      .replace(MULTI_SPACE_RE, ' ')
+      .trim();
+    if (rawDesc.length > CATALOG_LIMITS.maxDescription) {
+      return {
+        ok: false,
+        error: `description must be at most ${CATALOG_LIMITS.maxDescription} characters.`,
+      };
+    }
+    description = rawDesc;
+  }
+
+  if (
+    typeof obj.price !== 'number' ||
+    !Number.isFinite(obj.price) ||
+    obj.price < 0 ||
+    obj.price > CATALOG_LIMITS.maxPrice
+  ) {
+    return { ok: false, error: 'price must be a non-negative number.' };
+  }
+
+  let costPrice: number | null = null;
+  if (obj.costPrice !== undefined && obj.costPrice !== null) {
+    if (
+      typeof obj.costPrice !== 'number' ||
+      !Number.isFinite(obj.costPrice) ||
+      obj.costPrice < 0 ||
+      obj.costPrice > CATALOG_LIMITS.maxPrice
+    ) {
+      return { ok: false, error: 'costPrice must be a non-negative number or null.' };
+    }
+    costPrice = roundCatalogMoney(obj.costPrice);
+  }
+
+  const trackStock = obj.trackStock === undefined ? false : obj.trackStock;
+  if (typeof trackStock !== 'boolean') {
+    return { ok: false, error: 'trackStock must be a boolean.' };
+  }
+
+  let stock: number | null = null;
+  if (trackStock) {
+    if (obj.stock === undefined || obj.stock === null) {
+      stock = 0;
+    } else if (
+      typeof obj.stock === 'number' &&
+      Number.isInteger(obj.stock) &&
+      obj.stock >= 0 &&
+      obj.stock <= CATALOG_LIMITS.maxStock
+    ) {
+      stock = obj.stock;
+    } else {
+      return { ok: false, error: 'stock must be a non-negative integer.' };
+    }
+  } else if (obj.stock !== undefined && obj.stock !== null) {
+    stock = null;
+  }
+
+  let lowStockThreshold: number | null = null;
+  if (trackStock && obj.lowStockThreshold !== undefined && obj.lowStockThreshold !== null) {
+    if (
+      typeof obj.lowStockThreshold !== 'number' ||
+      !Number.isInteger(obj.lowStockThreshold) ||
+      obj.lowStockThreshold < 0 ||
+      obj.lowStockThreshold > CATALOG_LIMITS.maxStock
+    ) {
+      return { ok: false, error: 'lowStockThreshold must be a non-negative integer or null.' };
+    }
+    lowStockThreshold = obj.lowStockThreshold;
+  }
+
+  const isAvailable = obj.isAvailable === undefined ? true : obj.isAvailable;
+  if (typeof isAvailable !== 'boolean') {
+    return { ok: false, error: 'isAvailable must be a boolean.' };
+  }
+
+  let variants: CatalogItemVariant[] = [];
+  if (obj.variants !== undefined) {
+    const vRes = validateVariantsArray(obj.variants);
+    if (!vRes.ok) return vRes;
+    variants = vRes.value;
+  }
+
+  let imagePath: string | null = null;
+  if (obj.imagePath !== undefined && obj.imagePath !== null && obj.imagePath !== '') {
+    if (!isValidImagePath(obj.imagePath)) {
+      return {
+        ok: false,
+        error: 'imagePath must match /v1/images/:operatorId/:imageId.',
+      };
+    }
+    imagePath = obj.imagePath;
+  }
+
+  let foodArt: string | null = null;
+  if (obj.foodArt !== undefined && obj.foodArt !== null && obj.foodArt !== '') {
+    if (typeof obj.foodArt !== 'string' || !SAFE_ART_KEY_RE.test(obj.foodArt)) {
+      return { ok: false, error: 'foodArt key is invalid.' };
+    }
+    foodArt = obj.foodArt;
+  }
+
+  let sortOrder = 0;
+  if (obj.sortOrder !== undefined) {
+    if (typeof obj.sortOrder !== 'number' || !Number.isInteger(obj.sortOrder) || obj.sortOrder < 0) {
+      return { ok: false, error: 'sortOrder must be a non-negative integer.' };
+    }
+    sortOrder = obj.sortOrder;
+  }
+
+  return {
+    ok: true,
+    value: {
+      categoryId: obj.categoryId.trim(),
+      name: rawName,
+      description,
+      price: roundCatalogMoney(obj.price),
+      costPrice,
+      trackStock,
+      stock,
+      lowStockThreshold,
+      isAvailable,
+      variants,
+      imagePath,
+      foodArt,
+      sortOrder,
+    },
+  };
+}
+
+export function validateUpdateCatalogItemInput(
+  raw: unknown,
+): ValidationResult<UpdateCatalogItemInput> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const obj = raw as Record<string, unknown>;
+  const patch: UpdateCatalogItemInput = {};
+
+  if ('categoryId' in obj) {
+    if (typeof obj.categoryId !== 'string' || obj.categoryId.trim().length === 0) {
+      return { ok: false, error: 'categoryId must be a non-empty string.' };
+    }
+    patch.categoryId = obj.categoryId.trim();
+  }
+  if ('name' in obj) {
+    if (typeof obj.name !== 'string') {
+      return { ok: false, error: 'name must be a string.' };
+    }
+    const rawName = obj.name
+      .replace(CONTROL_CHARS_RE, '')
+      .replace(LINE_BREAK_TAB_RE, ' ')
+      .replace(MULTI_SPACE_RE, ' ')
+      .trim();
+    if (rawName.length === 0 || rawName.length > CATALOG_LIMITS.maxItemName) {
+      return {
+        ok: false,
+        error: `name must be between 1 and ${CATALOG_LIMITS.maxItemName} characters.`,
+      };
+    }
+    patch.name = rawName;
+  }
+  if ('description' in obj) {
+    if (typeof obj.description !== 'string') {
+      return { ok: false, error: 'description must be a string.' };
+    }
+    const rawDesc = obj.description
+      .replace(CONTROL_CHARS_RE, '')
+      .replace(LINE_BREAK_TAB_RE, ' ')
+      .replace(MULTI_SPACE_RE, ' ')
+      .trim();
+    if (rawDesc.length > CATALOG_LIMITS.maxDescription) {
+      return {
+        ok: false,
+        error: `description must be at most ${CATALOG_LIMITS.maxDescription} characters.`,
+      };
+    }
+    patch.description = rawDesc;
+  }
+  if ('price' in obj) {
+    if (
+      typeof obj.price !== 'number' ||
+      !Number.isFinite(obj.price) ||
+      obj.price < 0 ||
+      obj.price > CATALOG_LIMITS.maxPrice
+    ) {
+      return { ok: false, error: 'price must be a non-negative number.' };
+    }
+    patch.price = roundCatalogMoney(obj.price);
+  }
+  if ('costPrice' in obj) {
+    if (obj.costPrice === null) {
+      patch.costPrice = null;
+    } else if (
+      typeof obj.costPrice === 'number' &&
+      Number.isFinite(obj.costPrice) &&
+      obj.costPrice >= 0 &&
+      obj.costPrice <= CATALOG_LIMITS.maxPrice
+    ) {
+      patch.costPrice = roundCatalogMoney(obj.costPrice);
+    } else {
+      return { ok: false, error: 'costPrice must be a non-negative number or null.' };
+    }
+  }
+  if ('trackStock' in obj) {
+    if (typeof obj.trackStock !== 'boolean') {
+      return { ok: false, error: 'trackStock must be a boolean.' };
+    }
+    patch.trackStock = obj.trackStock;
+  }
+  if ('stock' in obj) {
+    if (obj.stock === null) {
+      patch.stock = null;
+    } else if (
+      typeof obj.stock === 'number' &&
+      Number.isInteger(obj.stock) &&
+      obj.stock >= 0 &&
+      obj.stock <= CATALOG_LIMITS.maxStock
+    ) {
+      patch.stock = obj.stock;
+    } else {
+      return { ok: false, error: 'stock must be a non-negative integer or null.' };
+    }
+  }
+  if ('stockDelta' in obj) {
+    if (
+      typeof obj.stockDelta !== 'number' ||
+      !Number.isInteger(obj.stockDelta) ||
+      Math.abs(obj.stockDelta) > 10_000
+    ) {
+      return { ok: false, error: 'stockDelta must be a bounded integer.' };
+    }
+    patch.stockDelta = obj.stockDelta;
+  }
+  if ('lowStockThreshold' in obj) {
+    if (obj.lowStockThreshold === null) {
+      patch.lowStockThreshold = null;
+    } else if (
+      typeof obj.lowStockThreshold === 'number' &&
+      Number.isInteger(obj.lowStockThreshold) &&
+      obj.lowStockThreshold >= 0 &&
+      obj.lowStockThreshold <= CATALOG_LIMITS.maxStock
+    ) {
+      patch.lowStockThreshold = obj.lowStockThreshold;
+    } else {
+      return { ok: false, error: 'lowStockThreshold must be a non-negative integer or null.' };
+    }
+  }
+  if ('isAvailable' in obj) {
+    if (typeof obj.isAvailable !== 'boolean') {
+      return { ok: false, error: 'isAvailable must be a boolean.' };
+    }
+    patch.isAvailable = obj.isAvailable;
+  }
+  if ('variants' in obj) {
+    const vRes = validateVariantsArray(obj.variants);
+    if (!vRes.ok) return vRes;
+    patch.variants = vRes.value;
+  }
+  if ('imagePath' in obj) {
+    if (obj.imagePath === null || obj.imagePath === '') {
+      patch.imagePath = null;
+    } else if (isValidImagePath(obj.imagePath)) {
+      patch.imagePath = obj.imagePath;
+    } else {
+      return { ok: false, error: 'imagePath must match /v1/images/:operatorId/:imageId.' };
+    }
+  }
+  if ('foodArt' in obj) {
+    if (obj.foodArt === null || obj.foodArt === '') {
+      patch.foodArt = null;
+    } else if (typeof obj.foodArt === 'string' && SAFE_ART_KEY_RE.test(obj.foodArt)) {
+      patch.foodArt = obj.foodArt;
+    } else {
+      return { ok: false, error: 'foodArt key is invalid.' };
+    }
+  }
+  if ('sortOrder' in obj) {
+    if (typeof obj.sortOrder !== 'number' || !Number.isInteger(obj.sortOrder) || obj.sortOrder < 0) {
+      return { ok: false, error: 'sortOrder must be a non-negative integer.' };
+    }
+    patch.sortOrder = obj.sortOrder;
+  }
+
+  if (Object.keys(patch).length === 0) {
+    return { ok: false, error: 'At least one field must be provided.' };
+  }
+  return { ok: true, value: patch };
+}
+
+export function validateBulkCatalogAction(
+  raw: unknown,
+): ValidationResult<CatalogBulkActionInput> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const obj = raw as Record<string, unknown>;
+  if (!Array.isArray(obj.itemIds) || obj.itemIds.length === 0) {
+    return { ok: false, error: 'itemIds must be a non-empty array.' };
+  }
+  if (obj.itemIds.length > CATALOG_LIMITS.maxItems) {
+    return { ok: false, error: `itemIds exceeds limit of ${CATALOG_LIMITS.maxItems}.` };
+  }
+  const seen = new Set<string>();
+  const itemIds: string[] = [];
+  for (const id of obj.itemIds) {
+    if (typeof id !== 'string' || !id.trim()) {
+      return { ok: false, error: 'Each itemId must be a non-empty string.' };
+    }
+    const clean = id.trim();
+    if (!seen.has(clean)) {
+      seen.add(clean);
+      itemIds.push(clean);
+    }
+  }
+
+  if (obj.action === 'move_category') {
+    if (typeof obj.categoryId !== 'string' || !obj.categoryId.trim()) {
+      return { ok: false, error: 'categoryId is required for move_category.' };
+    }
+    return { ok: true, value: { action: 'move_category', itemIds, categoryId: obj.categoryId.trim() } };
+  }
+  if (obj.action === 'set_available') {
+    if (typeof obj.isAvailable !== 'boolean') {
+      return { ok: false, error: 'isAvailable boolean is required for set_available.' };
+    }
+    return { ok: true, value: { action: 'set_available', itemIds, isAvailable: obj.isAvailable } };
+  }
+  if (obj.action === 'delete') {
+    return { ok: true, value: { action: 'delete', itemIds } };
+  }
+  return { ok: false, error: 'Unsupported bulk catalog action.' };
+}
+
+export function validateCatalogImportInput(
+  raw: unknown,
+): ValidationResult<CatalogImportInput> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const obj = raw as Record<string, unknown>;
+  const duplicatePolicy: CatalogDuplicatePolicy =
+    obj.duplicatePolicy === 'skip' ? 'skip' : obj.duplicatePolicy === undefined || obj.duplicatePolicy === 'update' ? 'update' : ('' as CatalogDuplicatePolicy);
+  if (duplicatePolicy !== 'update' && duplicatePolicy !== 'skip') {
+    return { ok: false, error: 'duplicatePolicy must be "update" or "skip".' };
+  }
+
+  if (!Array.isArray(obj.rows) || obj.rows.length === 0) {
+    return { ok: false, error: 'rows must be a non-empty array.' };
+  }
+  if (obj.rows.length > CATALOG_LIMITS.maxImportRows) {
+    return { ok: false, error: `At most ${CATALOG_LIMITS.maxImportRows} rows can be imported at once.` };
+  }
+
+  const rows: CatalogCsvRow[] = [];
+  for (let i = 0; i < obj.rows.length; i += 1) {
+    const entry = obj.rows[i];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return { ok: false, error: `Row ${i + 1} must be an object.` };
+    }
+    const r = entry as Record<string, unknown>;
+    if (typeof r.category !== 'string' || typeof r.name !== 'string') {
+      return { ok: false, error: `Row ${i + 1} requires string category and name.` };
+    }
+    const category = sanitizeText(r.category, CATALOG_LIMITS.maxCategoryName);
+    const name = sanitizeText(r.name, CATALOG_LIMITS.maxItemName);
+    if (!category || !name) {
+      return { ok: false, error: `Row ${i + 1} requires non-empty category and name.` };
+    }
+    if (
+      typeof r.price !== 'number' ||
+      !Number.isFinite(r.price) ||
+      r.price < 0 ||
+      r.price > CATALOG_LIMITS.maxPrice
+    ) {
+      return { ok: false, error: `Row ${i + 1} price must be a non-negative number.` };
+    }
+    const trackStock = r.trackStock === true;
+    let stock: number | null = null;
+    if (trackStock) {
+      if (r.stock === undefined || r.stock === null) {
+        stock = 0;
+      } else if (
+        typeof r.stock === 'number' &&
+        Number.isInteger(r.stock) &&
+        r.stock >= 0 &&
+        r.stock <= CATALOG_LIMITS.maxStock
+      ) {
+        stock = r.stock;
+      } else {
+        return { ok: false, error: `Row ${i + 1} stock must be a non-negative integer.` };
+      }
+    }
+    let lowStockThreshold: number | null = null;
+    if (trackStock && r.lowStockThreshold !== undefined && r.lowStockThreshold !== null) {
+      if (
+        typeof r.lowStockThreshold === 'number' &&
+        Number.isInteger(r.lowStockThreshold) &&
+        r.lowStockThreshold >= 0 &&
+        r.lowStockThreshold <= CATALOG_LIMITS.maxStock
+      ) {
+        lowStockThreshold = r.lowStockThreshold;
+      } else {
+        return { ok: false, error: `Row ${i + 1} lowStockThreshold must be a non-negative integer.` };
+      }
+    }
+    let costPrice: number | null = null;
+    if (r.costPrice !== undefined && r.costPrice !== null) {
+      if (
+        typeof r.costPrice === 'number' &&
+        Number.isFinite(r.costPrice) &&
+        r.costPrice >= 0 &&
+        r.costPrice <= CATALOG_LIMITS.maxPrice
+      ) {
+        costPrice = roundCatalogMoney(r.costPrice);
+      } else {
+        return { ok: false, error: `Row ${i + 1} costPrice must be a non-negative number or null.` };
+      }
+    }
+    let variants: CatalogItemVariant[] = [];
+    if (r.variants !== undefined) {
+      const vRes = validateVariantsArray(r.variants);
+      if (!vRes.ok) return { ok: false, error: `Row ${i + 1}: ${vRes.error}` };
+      variants = vRes.value;
+    }
+    const isAvailable = r.isAvailable === undefined ? true : r.isAvailable;
+    if (typeof isAvailable !== 'boolean') {
+      return { ok: false, error: `Row ${i + 1} isAvailable must be a boolean.` };
+    }
+    const description =
+      typeof r.description === 'string'
+        ? sanitizeText(r.description, CATALOG_LIMITS.maxDescription)
+        : '';
+
+    rows.push({
+      category,
+      name,
+      price: roundCatalogMoney(r.price),
+      trackStock,
+      stock,
+      lowStockThreshold,
+      costPrice,
+      variants,
+      isAvailable,
+      description,
+    });
+  }
+
+  return { ok: true, value: { rows, duplicatePolicy } };
 }

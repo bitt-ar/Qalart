@@ -3,6 +3,7 @@
 import {
   getLocaleDirection,
   t,
+  type CatalogRepository,
   type LocaleCode,
   type QueueRepository,
   type Store,
@@ -26,6 +27,7 @@ export interface QalartAppProps {
   authBridge?: AuthBridge;
   storeRepository?: StoreRepository;
   queueRepository?: QueueRepository;
+  catalogRepository?: CatalogRepository;
   initialOnboardingDone?: boolean;
   initialRole?: 'signed_out' | 'operator' | 'guest';
   initialLocale?: LocaleCode;
@@ -46,6 +48,7 @@ export function QalartApp({
   authBridge = capacitorAuthBridge,
   storeRepository,
   queueRepository,
+  catalogRepository,
   initialOnboardingDone,
   initialRole,
   initialLocale,
@@ -85,6 +88,7 @@ export function QalartApp({
 
   const repo = storeRepository ?? defaultAdapter;
   const qRepo = queueRepository ?? defaultAdapter;
+  const cRepo = catalogRepository ?? defaultAdapter;
 
   useEffect(() => {
     if (skipPreferencesLoad) return;
@@ -241,6 +245,7 @@ export function QalartApp({
           store={store}
           storeStatus={storeStatus}
           queueRepository={qRepo}
+          catalogRepository={cRepo}
           onChangeLocale={handleChangeLocale}
           onChangeTheme={handleChangeTheme}
           onToggleNotifications={handleToggleNotifications}

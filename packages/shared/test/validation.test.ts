@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   INPUT_LIMITS,
   formatTicketCode,
+  isValidImagePath,
   normalizeQueueCode,
   sanitizeText,
+  validateBulkCatalogAction,
+  validateCatalogImportInput,
+  validateCreateCatalogItemInput,
+  validateCreateCategoryInput,
   validateCreateQueueInput,
   validateGuestJoinInput,
   validateQueueUpdateInput,
@@ -119,5 +124,73 @@ describe('validation & sanitization', () => {
     expect(validateGuestJoinInput({ code: 'ABC123', guestDeviceId: 'dev_abc12345', inviteToken: '   ' }).ok).toBe(false);
     expect(validateGuestJoinInput({ code: 'ABC123', guestDeviceId: 'dev_abc12345', inviteToken: null }).ok).toBe(false);
     expect(validateGuestJoinInput({ code: 'ABC123', guestDeviceId: 'dev_abc12345', inviteToken: undefined }).ok).toBe(true);
+  });
+
+  it('validates Catalog v2 categories, items, image paths, bulk actions, and imports', () => {
+    expect(isValidImagePath('/v1/images/op_123/img-456')).toBe(true);
+    expect(isValidImagePath('https://evil.example/a.png')).toBe(false);
+    expect(isValidImagePath('/v1/images/../secret/x')).toBe(false);
+    expect(isValidImagePath('/v1/images/op_123/img.webp')).toBe(false);
+
+    expect(validateCreateCategoryInput({ name: '  Cold\u0000 Bar  ' })).toEqual({
+      ok: true,
+      value: { name: 'Cold Bar' },
+    });
+
+    const itemRes = validateCreateCatalogItemInput({
+      categoryId: 'cat_1',
+      name: '  Matcha\u0007 Latte ',
+      description: 'Organic\nmatcha',
+      price: 4.5,
+      costPrice: 1.456,
+      trackStock: true,
+      stock: 10,
+      lowStockThreshold: 3,
+      variants: [{ label: 'Large', price: 5.2 }],
+      imagePath: '/v1/images/op_1/img_1',
+      foodArt: 'matcha_cup',
+    });
+    expect(itemRes.ok).toBe(true);
+    if (itemRes.ok) {
+      expect(itemRes.value.name).toBe('Matcha Latte');
+      expect(itemRes.value.costPrice).toBe(1.46);
+      expect(itemRes.value.variants).toHaveLength(1);
+    }
+
+    expect(
+      validateCreateCatalogItemInput({
+        categoryId: 'cat_1',
+        name: 'Bad URL',
+        price: 1,
+        imagePath: 'https://cdn.evil.com/x.webp',
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateCreateCatalogItemInput({
+        categoryId: 'cat_1',
+        name: 'Too many variants',
+        price: 1,
+        variants: Array.from({ length: 6 }, (_, i) => ({ label: `V${i}`, price: i })),
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateBulkCatalogAction({
+        action: 'move_category',
+        itemIds: ['i1', 'i2', 'i1'],
+        categoryId: 'cat_2',
+      }),
+    ).toEqual({
+      ok: true,
+      value: { action: 'move_category', itemIds: ['i1', 'i2'], categoryId: 'cat_2' },
+    });
+
+    expect(
+      validateCatalogImportInput({
+        duplicatePolicy: 'skip',
+        rows: [{ category: 'Coffee', name: 'Espresso', price: 3.5 }],
+      }).ok,
+    ).toBe(true);
   });
 });
