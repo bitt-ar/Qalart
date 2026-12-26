@@ -727,4 +727,104 @@ describe('Oracle Edge (qalart-api) HTTP/SSE seam', () => {
     g1Stream.close();
     g2Stream.close();
   });
+
+  it('delivers team_kicked ONLY to the kicked targetUid and immediately closes only that member socket', async () => {
+    const { instance, baseUrl, port } = await startServer();
+    servers.push(instance);
+    const now = Date.now();
+
+    const ownerToken = await signToken<StreamTokenPayload>(
+      {
+        typ: 'stream',
+        scope: 'stream',
+        queueId: 'q_team_1',
+        operatorId: 'uid-owner',
+        memberUid: 'uid-owner',
+        iat: now,
+        exp: now + STREAM_TOKEN_TTL_MS,
+      },
+      PRIMARY_SECRET,
+    );
+    const kickedToken = await signToken<StreamTokenPayload>(
+      {
+        typ: 'stream',
+        scope: 'stream',
+        queueId: 'q_team_1',
+        operatorId: 'uid-staff',
+        memberUid: 'uid-staff',
+        iat: now,
+        exp: now + STREAM_TOKEN_TTL_MS,
+      },
+      PRIMARY_SECRET,
+    );
+    const guestToken = await signToken<TicketTokenPayload>(
+      {
+        typ: 'ticket',
+        ticketId: 'tk_team_g1',
+        queueId: 'q_team_1',
+        guestDeviceId: 'dev_team_g1',
+        iat: now,
+        exp: now + TICKET_TOKEN_TTL_MS,
+      },
+      PRIMARY_SECRET,
+    );
+
+    const ownerStream = await openRawSse(port, '/v2/stream/queues/q_team_1', {
+      Authorization: `Bearer ${ownerToken}`,
+      'CF-Connecting-IP': '198.51.100.30',
+    });
+    const kickedStream = await openRawSse(port, '/v2/stream/queues/q_team_1', {
+      Authorization: `Bearer ${kickedToken}`,
+      'CF-Connecting-IP': '198.51.100.31',
+    });
+    const guestStream = await openRawSse(port, '/v2/stream/tickets/tk_team_g1', {
+      Authorization: `Bearer ${guestToken}`,
+      'CF-Connecting-IP': '198.51.100.32',
+    });
+
+    await Promise.all([
+      ownerStream.waitForText(': connected'),
+      kickedStream.waitForText(': connected'),
+      guestStream.waitForText(': connected'),
+    ]);
+
+    const kickRes = await sendDispatch(baseUrl, {
+      type: 'team_kicked',
+      queueId: 'q_team_1',
+      teamId: 'team_1',
+      targetUid: 'uid-staff',
+      version: 9,
+    });
+    expect(kickRes.status).toBe(200);
+    expect(await kickRes.json()).toEqual({ delivered: 1 });
+
+    // Kicked member receives team_kicked AND socket closes immediately.
+    await kickedStream.waitForText('"type":"team_kicked"');
+    await kickedStream.waitForClose();
+    expect(JSON.parse(kickedStream.events[0]!)).toMatchObject({
+      type: 'team_kicked',
+      queueId: 'q_team_1',
+      teamId: 'team_1',
+      targetUid: 'uid-staff',
+      version: 9,
+    });
+
+    // Owner and Guest stay connected and do NOT receive team_kicked.
+    expect(instance.hub.activeOperatorStreams).toBe(1);
+    expect(instance.hub.activeGuestStreams).toBe(1);
+    expect(ownerStream.events).toHaveLength(0);
+    expect(guestStream.events).toHaveLength(0);
+
+    // Owner still receives subsequent queue updates.
+    const nextRes = await sendDispatch(baseUrl, {
+      type: 'queue_updated',
+      queueId: 'q_team_1',
+      version: 10,
+    });
+    expect(nextRes.status).toBe(200);
+    await ownerStream.waitForText('"version":10');
+
+    ownerStream.close();
+    guestStream.close();
+  });
 });

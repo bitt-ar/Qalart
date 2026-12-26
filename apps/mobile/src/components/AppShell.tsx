@@ -16,6 +16,9 @@ import {
   type Store,
   type StoreUpdateInput,
   type SubQueue,
+  type TeamDetailResponse,
+  type TeamRepository,
+  type TeamsListResponse,
   type ThemeMode,
   type Ticket,
   type UpdateSubQueueInput,
@@ -23,9 +26,11 @@ import {
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
 import { getApiBaseUrl } from '@/lib/config';
+import { D1AdapterError } from '@/lib/d1-adapter';
 import type { QrScannerBridge } from '@/lib/qr-scanner';
 import { createSseClient, type SseClientHandle } from '@/lib/sse-client';
 import { getOrCreateOperatorDeviceId } from '@/lib/storage';
+import { stopLocalTvBoardIfHosting } from '@/lib/tv-board';
 import { CatalogView } from './CatalogView';
 import { GuestQueueView } from './GuestQueueView';
 import { NotificationSettingsSheet } from './NotificationSettingsSheet';
@@ -49,6 +54,8 @@ import {
   SubQueueRenameSheet,
   SubQueueSettingsSheet,
 } from './SubQueueSheets';
+import { TeamDetailView } from './TeamDetailView';
+import { TeamsView } from './TeamsView';
 
 interface AppShellProps {
   role: 'operator' | 'guest';
@@ -62,6 +69,11 @@ interface AppShellProps {
   storeStatus: 'idle' | 'syncing' | 'synced' | 'offline';
   queueRepository: QueueRepository;
   catalogRepository: CatalogRepository;
+  teamRepository?: TeamRepository;
+  currentUserUid?: string | null;
+  currentUserEmail?: string | null;
+  initialTab?: ActiveTab;
+  initialTeamDetail?: TeamDetailResponse | null;
   qrScannerBridge?: QrScannerBridge;
   alertsBridge?: QalartAlertsBridge;
   guestTicketSeed?: GuestTicketStateResponse | null;
@@ -76,7 +88,7 @@ interface AppShellProps {
   onReplayOnboarding: () => void;
 }
 
-type ActiveTab = 'home' | 'catalog' | 'tickets' | 'hub';
+type ActiveTab = 'home' | 'catalog' | 'tickets' | 'hub' | 'teams' | 'team_detail';
 type ActiveSheet = 'search' | 'bell' | 'settings' | 'store' | 'create_queue' | null;
 type QueueSheetState =
   | { kind: 'options'; queue: MainQueue }
@@ -114,6 +126,11 @@ export function AppShell({
   storeStatus,
   queueRepository,
   catalogRepository,
+  teamRepository,
+  currentUserUid = null,
+  currentUserEmail = null,
+  initialTab = 'home',
+  initialTeamDetail = null,
   qrScannerBridge,
   alertsBridge = capacitorAlertsBridge,
   guestTicketSeed,
@@ -127,7 +144,7 @@ export function AppShell({
   onSwitchRole,
   onReplayOnboarding,
 }: AppShellProps) {
-  const [tab, setTab] = useState<ActiveTab>('home');
+  const [tab, setTab] = useState<ActiveTab>(initialTab);
   const [arcOpen, setArcOpen] = useState(false);
   const [sheet, setSheet] = useState<ActiveSheet>(null);
   const [queueSheet, setQueueSheet] = useState<QueueSheetState>(null);
@@ -137,6 +154,25 @@ export function AppShell({
   const [guestJoinSeq, setGuestJoinSeq] = useState(0);
   const [guestPassSeq, setGuestPassSeq] = useState(0);
 
+  // Teams & Caller Identity state (Ticket #24)
+  const [teamsData, setTeamsData] = useState<TeamsListResponse>({
+    teams: initialTeamDetail ? [initialTeamDetail.team] : [],
+    invitations: [],
+    ownedCount: initialTeamDetail?.team.role === 'owner' ? 1 : 0,
+    maxOwned: 2,
+  });
+  const [activeTeamId, setActiveTeamId] = useState<string | null>(
+    initialTeamDetail?.team.id ?? null,
+  );
+  const [teamDetail, setTeamDetail] = useState<TeamDetailResponse | null>(initialTeamDetail);
+  const [teamsBusy, setTeamsBusy] = useState(false);
+  const [teamsNotice, setTeamsNotice] = useState<string | null>(null);
+  const [teamsError, setTeamsError] = useState<string | null>(null);
+  const [createQueueTarget, setCreateQueueTarget] = useState<{
+    teamId?: string;
+    defaultName?: string;
+  } | null>(null);
+
   // Operator queue state (strictly event-driven, zero polling timers)
   const [queues, setQueues] = useState<MainQueue[]>([]);
   const [activeQueueId, setActiveQueueId] = useState<string | null>(null);
@@ -145,6 +181,10 @@ export function AppShell({
   const [queueError, setQueueError] = useState<string | null>(null);
   const sseRef = useRef<SseClientHandle | null>(null);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queuesRef = useRef<MainQueue[]>(queues);
+  queuesRef.current = queues;
+  const activeQueueIdRef = useRef<string | null>(activeQueueId);
+  activeQueueIdRef.current = activeQueueId;
 
   const cancelScheduledRefresh = useCallback(() => {
     if (refreshTimerRef.current !== null) {
@@ -152,6 +192,55 @@ export function AppShell({
       refreshTimerRef.current = null;
     }
   }, []);
+
+  const evictTeam = useCallback(
+    (teamId: string, showNotice = true) => {
+      const currentQueues = queuesRef.current;
+      const kickedQueueIds = new Set(
+        currentQueues.filter((q) => q.teamId === teamId).map((q) => q.id),
+      );
+      if (teamDetail?.team.id === teamId && teamDetail.activeQueue) {
+        kickedQueueIds.add(teamDetail.activeQueue.id);
+      }
+
+      const currActiveQueueId = activeQueueIdRef.current;
+      if (currActiveQueueId && kickedQueueIds.has(currActiveQueueId)) {
+        cancelScheduledRefresh();
+        sseRef.current?.close();
+        sseRef.current = null;
+        const fallback = currentQueues.find((q) => q.teamId !== teamId) ?? null;
+        setActiveQueueId(fallback?.id ?? null);
+        setQueueState(null);
+      }
+
+      stopLocalTvBoardIfHosting(teamId);
+
+      setTeamsData((prev) => {
+        const nextTeams = prev.teams.filter((tm) => tm.id !== teamId);
+        return {
+          ...prev,
+          teams: nextTeams,
+          ownedCount: nextTeams.filter((tm) => tm.role === 'owner').length,
+        };
+      });
+      setQueues((prev) => prev.filter((q) => q.teamId !== teamId));
+      setTeamDetail((prev) => (prev?.team.id === teamId ? null : prev));
+      setActiveTeamId((prev) => (prev === teamId ? null : prev));
+      setTab((prev) => {
+        if (prev === 'team_detail') return 'teams';
+        if (prev === 'home' && currActiveQueueId && kickedQueueIds.has(currActiveQueueId)) {
+          return 'teams';
+        }
+        return prev;
+      });
+      if (showNotice) {
+        setTeamsNotice(t(locale, 'teams.evictedNotice'));
+      }
+    },
+    [cancelScheduledRefresh, locale, teamDetail],
+  );
+  const evictTeamRef = useRef(evictTeam);
+  evictTeamRef.current = evictTeam;
 
   const isRtl = getLocaleDirection(locale) === 'rtl';
 
@@ -170,11 +259,34 @@ export function AppShell({
         setQueues((prev) =>
           prev.map((q) => (q.id === nextState.queue.id ? nextState.queue : q)),
         );
-      } catch {
-        // Keep current rendered state; SSE reconnect will self-heal.
+        setTeamDetail((prev) =>
+          prev && prev.activeQueue?.id === nextState.queue.id
+            ? {
+                ...prev,
+                activeQueue: nextState.queue,
+                subQueues: nextState.subQueues ?? prev.subQueues,
+                team: { ...prev.team, activeQueue: nextState.queue },
+              }
+            : prev,
+        );
+      } catch (err) {
+        if (err instanceof D1AdapterError && err.status === 403) {
+          const teamId =
+            queuesRef.current.find((q) => q.id === queueId)?.teamId ??
+            teamDetail?.team.id ??
+            null;
+          if (teamId) {
+            evictTeamRef.current(teamId, true);
+          } else {
+            cancelScheduledRefresh();
+            sseRef.current?.close();
+            sseRef.current = null;
+            setQueueState(null);
+          }
+        }
       }
     },
-    [queueRepository],
+    [cancelScheduledRefresh, queueRepository, teamDetail?.team.id],
   );
 
   const scheduleSilentRefresh = useCallback(
@@ -199,13 +311,78 @@ export function AppShell({
         setQueues((prev) =>
           prev.map((q) => (q.id === nextState.queue.id ? nextState.queue : q)),
         );
-      } catch {
+        setTeamDetail((prev) =>
+          prev && prev.activeQueue?.id === nextState.queue.id
+            ? {
+                ...prev,
+                activeQueue: nextState.queue,
+                subQueues: nextState.subQueues ?? prev.subQueues,
+                team: { ...prev.team, activeQueue: nextState.queue },
+              }
+            : prev,
+        );
+      } catch (err) {
+        if (err instanceof D1AdapterError && err.status === 403) {
+          const teamId =
+            queuesRef.current.find((q) => q.id === queueId)?.teamId ??
+            teamDetail?.team.id ??
+            null;
+          if (teamId) {
+            evictTeamRef.current(teamId, true);
+            return;
+          }
+        }
         setQueueError(t(locale, 'queue.errorGeneric'));
       } finally {
         setQueueBusy(false);
       }
     },
-    [locale, queueRepository],
+    [locale, queueRepository, teamDetail?.team.id],
+  );
+
+  const loadTeams = useCallback(async () => {
+    if (!teamRepository) return;
+    setTeamsBusy(true);
+    setTeamsError(null);
+    try {
+      const data = await teamRepository.listTeams();
+      setTeamsData(data);
+    } catch {
+      setTeamsError(t(locale, 'teams.errorGeneric'));
+    } finally {
+      setTeamsBusy(false);
+    }
+  }, [locale, teamRepository]);
+
+  const openTeamDetail = useCallback(
+    async (teamId: string) => {
+      if (!teamRepository) return;
+      setTeamsBusy(true);
+      setTeamsError(null);
+      setTeamsNotice(null);
+      setActiveTeamId(teamId);
+      setTab('team_detail');
+      try {
+        const detail = await teamRepository.getTeamDetail(teamId);
+        setTeamDetail(detail);
+        if (detail.activeQueue) {
+          setQueues((prev) =>
+            prev.some((q) => q.id === detail.activeQueue!.id)
+              ? prev.map((q) => (q.id === detail.activeQueue!.id ? detail.activeQueue! : q))
+              : [detail.activeQueue!, ...prev],
+          );
+        }
+      } catch (err) {
+        if (err instanceof D1AdapterError && err.status === 403) {
+          evictTeamRef.current(teamId, true);
+          return;
+        }
+        setTeamsError(t(locale, 'teams.errorGeneric'));
+      } finally {
+        setTeamsBusy(false);
+      }
+    },
+    [locale, teamRepository],
   );
 
   const loadOperatorQueues = useCallback(async () => {
@@ -300,7 +477,25 @@ export function AppShell({
         const res = await mintStreamToken(activeQueueStreamId);
         return res.streamToken;
       },
-      onEvent: () => {
+      onEvent: (event) => {
+        if (event.type === 'team_kicked') {
+          const targetTeamId =
+            event.teamId ??
+            queuesRef.current.find((q) => q.id === event.queueId)?.teamId ??
+            activeTeamId ??
+            null;
+          if (targetTeamId) {
+            evictTeamRef.current(targetTeamId, true);
+          } else {
+            cancelScheduledRefresh();
+            sseRef.current?.close();
+            sseRef.current = null;
+            setActiveQueueId(null);
+            setQueueState(null);
+            setTeamsNotice(t(locale, 'teams.evictedNotice'));
+          }
+          return;
+        }
         scheduleSilentRefresh(activeQueueStreamId);
       },
       onSyncRequired: () => {
@@ -324,8 +519,13 @@ export function AppShell({
   const handleCreateQueue = async (input: { name: string; capacity: number | null }) => {
     setQueueBusy(true);
     setQueueError(null);
+    const targetTeamId = createQueueTarget?.teamId ?? null;
     try {
-      const created = await queueRepository.createQueue(input);
+      const created = await queueRepository.createQueue({
+        name: input.name,
+        capacity: input.capacity,
+        ...(targetTeamId ? { teamId: targetTeamId } : {}),
+      });
       setQueues((prev) => [created, ...prev]);
       setActiveQueueId(created.id);
       setQueueState({
@@ -334,9 +534,34 @@ export function AppShell({
         waitingCount: 0,
         servingCount: 0,
       });
+      if (targetTeamId && teamDetail?.team.id === targetTeamId) {
+        setTeamDetail((prev) =>
+          prev
+            ? {
+                ...prev,
+                team: { ...prev.team, activeQueue: created },
+                activeQueue: created,
+                subQueues: [],
+              }
+            : prev,
+        );
+        setTeamsData((prev) => ({
+          ...prev,
+          teams: prev.teams.map((tm) =>
+            tm.id === targetTeamId ? { ...tm, activeQueue: created } : tm,
+          ),
+        }));
+      }
+      setCreateQueueTarget(null);
       setSheet(null);
-      setTab('home');
-    } catch {
+      setTab(targetTeamId ? 'team_detail' : 'home');
+    } catch (err) {
+      if (targetTeamId && err instanceof D1AdapterError && err.status === 403) {
+        setCreateQueueTarget(null);
+        setSheet(null);
+        evictTeamRef.current(targetTeamId, true);
+        return;
+      }
       setQueueError(t(locale, 'queue.errorGeneric'));
     } finally {
       setQueueBusy(false);
@@ -347,6 +572,19 @@ export function AppShell({
     if (updated.status === 'closed') {
       const next = queues.filter((q) => q.id !== updated.id);
       setQueues(next);
+      if (updated.teamId) {
+        setTeamDetail((prev) =>
+          prev && prev.activeQueue?.id === updated.id
+            ? { ...prev, activeQueue: null, subQueues: [], team: { ...prev.team, activeQueue: null } }
+            : prev,
+        );
+        setTeamsData((prev) => ({
+          ...prev,
+          teams: prev.teams.map((tm) =>
+            tm.id === updated.teamId ? { ...tm, activeQueue: null } : tm,
+          ),
+        }));
+      }
       if (activeQueueId === updated.id) {
         const fallback = next[0]?.id ?? null;
         setActiveQueueId(fallback);
@@ -594,6 +832,270 @@ export function AppShell({
               searchQuery={searchQuery}
               catalogRepository={catalogRepository}
             />
+          ) : tab === 'teams' ? (
+            <TeamsView
+              locale={locale}
+              teams={teamsData.teams}
+              invitations={teamsData.invitations}
+              ownedCount={teamsData.ownedCount}
+              maxOwned={teamsData.maxOwned}
+              activeTeamId={activeTeamId}
+              busy={teamsBusy}
+              notice={teamsNotice}
+              error={teamsError}
+              onBack={() => setTab('home')}
+              onOpenTeam={(teamId) => void openTeamDetail(teamId)}
+              onCreateTeam={async (input) => {
+                if (!teamRepository) return;
+                setTeamsBusy(true);
+                setTeamsError(null);
+                try {
+                  const detail = await teamRepository.createTeam(input);
+                  setTeamDetail(detail);
+                  setActiveTeamId(detail.team.id);
+                  await loadTeams();
+                  setTab('team_detail');
+                } catch (err) {
+                  setTeamsError(
+                    err instanceof D1AdapterError && err.status === 409
+                      ? t(locale, 'teams.maxOwnedNotice')
+                      : t(locale, 'teams.errorGeneric'),
+                  );
+                } finally {
+                  setTeamsBusy(false);
+                }
+              }}
+              onAcceptInvitation={async (invitationId) => {
+                if (!teamRepository) return;
+                setTeamsBusy(true);
+                setTeamsError(null);
+                try {
+                  const detail = await teamRepository.acceptInvitation(invitationId);
+                  setTeamDetail(detail);
+                  setActiveTeamId(detail.team.id);
+                  await loadTeams();
+                  setTab('team_detail');
+                } catch (err) {
+                  setTeamsError(
+                    err instanceof D1AdapterError && err.status === 409
+                      ? t(locale, 'teams.maxMembersNotice')
+                      : t(locale, 'teams.errorGeneric'),
+                  );
+                } finally {
+                  setTeamsBusy(false);
+                }
+              }}
+              onRejectInvitation={async (invitationId) => {
+                if (!teamRepository) return;
+                setTeamsBusy(true);
+                setTeamsError(null);
+                try {
+                  await teamRepository.rejectInvitation(invitationId);
+                  setTeamsData((prev) => ({
+                    ...prev,
+                    invitations: prev.invitations.filter((inv) => inv.id !== invitationId),
+                  }));
+                } catch {
+                  setTeamsError(t(locale, 'teams.errorGeneric'));
+                } finally {
+                  setTeamsBusy(false);
+                }
+              }}
+            />
+          ) : tab === 'team_detail' ? (
+            <TeamDetailView
+              locale={locale}
+              detail={teamDetail}
+              currentUserUid={currentUserUid ?? store?.ownerUid ?? null}
+              currentUserEmail={currentUserEmail}
+              busy={teamsBusy || queueBusy}
+              error={teamsError}
+              onBack={() => {
+                setTab('teams');
+                void loadTeams();
+              }}
+              onUpdateTeam={async (teamId, patch) => {
+                if (!teamRepository) return;
+                setTeamsBusy(true);
+                setTeamsError(null);
+                try {
+                  const updated = await teamRepository.updateTeam(teamId, patch);
+                  setTeamDetail(updated);
+                  setTeamsData((prev) => ({
+                    ...prev,
+                    teams: prev.teams.map((tm) => (tm.id === teamId ? updated.team : tm)),
+                  }));
+                } catch (err) {
+                  if (err instanceof D1AdapterError && err.status === 403) {
+                    evictTeamRef.current(teamId, true);
+                    return;
+                  }
+                  setTeamsError(t(locale, 'teams.errorGeneric'));
+                } finally {
+                  setTeamsBusy(false);
+                }
+              }}
+              onInviteMember={async (teamId, email) => {
+                if (!teamRepository) return;
+                setTeamsBusy(true);
+                setTeamsError(null);
+                try {
+                  const inv = await teamRepository.inviteMember(teamId, { email });
+                  setTeamDetail((prev) =>
+                    prev ? { ...prev, invitations: [inv, ...prev.invitations] } : prev,
+                  );
+                } catch (err) {
+                  if (err instanceof D1AdapterError && err.status === 403) {
+                    evictTeamRef.current(teamId, true);
+                    return;
+                  }
+                  setTeamsError(
+                    err instanceof D1AdapterError && err.message
+                      ? err.message
+                      : t(locale, 'teams.errorGeneric'),
+                  );
+                } finally {
+                  setTeamsBusy(false);
+                }
+              }}
+              onCancelInvitation={async (teamId, invitationId) => {
+                if (!teamRepository) return;
+                setTeamsBusy(true);
+                setTeamsError(null);
+                try {
+                  await teamRepository.cancelInvitation(teamId, invitationId);
+                  setTeamDetail((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          invitations: prev.invitations.filter((inv) => inv.id !== invitationId),
+                        }
+                      : prev,
+                  );
+                } catch (err) {
+                  if (err instanceof D1AdapterError && err.status === 403) {
+                    evictTeamRef.current(teamId, true);
+                    return;
+                  }
+                  setTeamsError(t(locale, 'teams.errorGeneric'));
+                } finally {
+                  setTeamsBusy(false);
+                }
+              }}
+              onUpdateMyProfile={async (teamId, patch) => {
+                if (!teamRepository) return;
+                setTeamsBusy(true);
+                setTeamsError(null);
+                try {
+                  const updated = await teamRepository.updateMyMemberProfile(teamId, patch);
+                  setTeamDetail((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          members: prev.members.map((m) =>
+                            m.memberUid === updated.memberUid ? updated : m,
+                          ),
+                        }
+                      : prev,
+                  );
+                } catch (err) {
+                  if (err instanceof D1AdapterError && err.status === 403) {
+                    evictTeamRef.current(teamId, true);
+                    return;
+                  }
+                  setTeamsError(t(locale, 'teams.errorGeneric'));
+                } finally {
+                  setTeamsBusy(false);
+                }
+              }}
+              onUpdateMemberProfile={async (teamId, memberUid, patch) => {
+                if (!teamRepository) return;
+                setTeamsBusy(true);
+                setTeamsError(null);
+                try {
+                  const updated = await teamRepository.updateMemberProfile(teamId, memberUid, patch);
+                  setTeamDetail((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          members: prev.members.map((m) =>
+                            m.memberUid === updated.memberUid ? updated : m,
+                          ),
+                        }
+                      : prev,
+                  );
+                } catch (err) {
+                  if (err instanceof D1AdapterError && err.status === 403) {
+                    evictTeamRef.current(teamId, true);
+                    return;
+                  }
+                  setTeamsError(t(locale, 'teams.errorGeneric'));
+                } finally {
+                  setTeamsBusy(false);
+                }
+              }}
+              onKickMember={async (teamId, memberUid) => {
+                if (!teamRepository) return;
+                setTeamsBusy(true);
+                setTeamsError(null);
+                try {
+                  await teamRepository.removeMember(teamId, memberUid);
+                  setTeamDetail((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          members: prev.members.filter((m) => m.memberUid !== memberUid),
+                          team: { ...prev.team, memberCount: Math.max(1, prev.team.memberCount - 1) },
+                        }
+                      : prev,
+                  );
+                } catch (err) {
+                  if (err instanceof D1AdapterError && err.status === 403) {
+                    evictTeamRef.current(teamId, true);
+                    return;
+                  }
+                  setTeamsError(t(locale, 'teams.errorGeneric'));
+                } finally {
+                  setTeamsBusy(false);
+                }
+              }}
+              onLeaveTeam={async (teamId) => {
+                if (!teamRepository) return;
+                setTeamsBusy(true);
+                setTeamsError(null);
+                try {
+                  await teamRepository.leaveTeam(teamId);
+                  evictTeamRef.current(teamId, true);
+                } catch (err) {
+                  if (err instanceof D1AdapterError && err.status === 403) {
+                    evictTeamRef.current(teamId, true);
+                    return;
+                  }
+                  setTeamsError(t(locale, 'teams.errorGeneric'));
+                } finally {
+                  setTeamsBusy(false);
+                }
+              }}
+              onOpenTeamQueue={(q) => {
+                setActiveQueueId(q.id);
+                setTab('home');
+                void refreshQueueState(q.id);
+              }}
+              onOpenTeamQueueOptions={(q) => setQueueSheet({ kind: 'options', queue: q })}
+              onOpenTeamQueueQr={(q) =>
+                setQueueSheet({ kind: 'qr', queue: q, rotatedNotice: false })
+              }
+              onCloseTeamQueue={(q) => setQueueSheet({ kind: 'confirm_close', queue: q })}
+              onOpenNewTeamQueue={(teamId, defaultName) => {
+                setCreateQueueTarget({ teamId, defaultName });
+                setSheet('create_queue');
+              }}
+              onAddSubQueue={(queueId) => setSubQueueSheet({ kind: 'create', queueId })}
+              onOpenSubQueueOptions={(queueId, subQueue) =>
+                setSubQueueSheet({ kind: 'options', queueId, subQueue })
+              }
+              onOpenSubQueueQr={(subQueue) => setSubQueueSheet({ kind: 'qr', subQueue })}
+            />
           ) : tab === 'tickets' ? (
             <QueuesDirectory
               locale={locale}
@@ -731,6 +1233,29 @@ export function AppShell({
                         <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
                       </span>
                     </button>
+                    {teamRepository && (
+                      <button
+                        type="button"
+                        className="set-row"
+                        data-testid="open-teams-row"
+                        onClick={() => {
+                          setTeamsNotice(null);
+                          setTab('teams');
+                          void loadTeams();
+                        }}
+                      >
+                        <span className="row-sq bg-sky">
+                          <QIcon name="users" size={18} />
+                        </span>
+                        <span className="row-txt">
+                          <span className="row-title">{t(locale, 'teams.title')}</span>
+                          <span className="row-sub">{t(locale, 'teams.rowSub')}</span>
+                        </span>
+                        <span className="chev">
+                          <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
+                        </span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="set-row"
@@ -917,7 +1442,11 @@ export function AppShell({
         <CreateQueueSheet
           locale={locale}
           busy={queueBusy}
-          onClose={() => setSheet(null)}
+          defaultName={createQueueTarget?.defaultName ?? ''}
+          onClose={() => {
+            setCreateQueueTarget(null);
+            setSheet(null);
+          }}
           onCreate={handleCreateQueue}
         />
       )}

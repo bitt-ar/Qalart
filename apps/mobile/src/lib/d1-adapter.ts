@@ -11,6 +11,8 @@ import type {
   CreateCatalogItemInput,
   CreateQueueInput,
   CreateSubQueueInput,
+  CreateTeamInput,
+  CreateTeamInvitationInput,
   DeleteSubQueueResponse,
   GuestAlertPrefsInput,
   GuestJoinInput,
@@ -30,12 +32,19 @@ import type {
   StreamTokenResponse,
   SubQueue,
   SwitchSubQueueInput,
+  TeamDetailResponse,
+  TeamInvitation,
+  TeamMember,
+  TeamRepository,
+  TeamsListResponse,
   TicketMutationResponse,
   UpdateCatalogCategoryInput,
   UpdateCatalogItemInput,
   UpdateQueueInput,
   UploadedImageResponse,
   UpdateSubQueueInput,
+  UpdateTeamInput,
+  UpdateTeamMemberInput,
 } from '@qalart/shared';
 import { getApiBaseUrl } from './config';
 
@@ -59,7 +68,9 @@ export interface D1AdapterOptions {
  * Persistence Seam adapter backed by the Cloudflare Worker `/api/*` + D1 SQLite control plane.
  * Strictly event-driven (zero background polling timers).
  */
-export class D1Adapter implements StoreRepository, QueueRepository, CatalogRepository {
+export class D1Adapter
+  implements StoreRepository, QueueRepository, CatalogRepository, TeamRepository
+{
   private readonly baseUrl: string;
   private readonly getIdToken: () => Promise<string | null>;
   private readonly fetchImpl: typeof fetch;
@@ -525,5 +536,113 @@ export class D1Adapter implements StoreRepository, QueueRepository, CatalogRepos
       if (err instanceof D1AdapterError && err.status === 404) return null;
       throw err;
     }
+  }
+
+  // ---- TeamRepository ----
+
+  async listTeams(): Promise<TeamsListResponse> {
+    return this.request<TeamsListResponse>('/api/teams', { method: 'GET' });
+  }
+
+  async createTeam(input: CreateTeamInput): Promise<TeamDetailResponse> {
+    return this.request<TeamDetailResponse>('/api/teams', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  async getTeamDetail(teamId: string): Promise<TeamDetailResponse> {
+    return this.request<TeamDetailResponse>(
+      `/api/teams/${encodeURIComponent(teamId)}`,
+      { method: 'GET' },
+    );
+  }
+
+  async updateTeam(
+    teamId: string,
+    patch: UpdateTeamInput,
+  ): Promise<TeamDetailResponse> {
+    return this.request<TeamDetailResponse>(
+      `/api/teams/${encodeURIComponent(teamId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      },
+    );
+  }
+
+  async inviteMember(
+    teamId: string,
+    input: CreateTeamInvitationInput,
+  ): Promise<TeamInvitation> {
+    return this.request<TeamInvitation>(
+      `/api/teams/${encodeURIComponent(teamId)}/invitations`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  async cancelInvitation(teamId: string, invitationId: string): Promise<void> {
+    await this.request<{ cancelled: boolean }>(
+      `/api/teams/${encodeURIComponent(teamId)}/invitations/${encodeURIComponent(invitationId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async acceptInvitation(invitationId: string): Promise<TeamDetailResponse> {
+    return this.request<TeamDetailResponse>(
+      `/api/team-invitations/${encodeURIComponent(invitationId)}/accept`,
+      { method: 'POST' },
+    );
+  }
+
+  async rejectInvitation(invitationId: string): Promise<void> {
+    await this.request<{ rejected: boolean }>(
+      `/api/team-invitations/${encodeURIComponent(invitationId)}/reject`,
+      { method: 'POST' },
+    );
+  }
+
+  async updateMyMemberProfile(
+    teamId: string,
+    patch: UpdateTeamMemberInput,
+  ): Promise<TeamMember> {
+    return this.request<TeamMember>(
+      `/api/teams/${encodeURIComponent(teamId)}/me`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      },
+    );
+  }
+
+  async updateMemberProfile(
+    teamId: string,
+    memberUid: string,
+    patch: UpdateTeamMemberInput,
+  ): Promise<TeamMember> {
+    return this.request<TeamMember>(
+      `/api/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(memberUid)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      },
+    );
+  }
+
+  async removeMember(teamId: string, memberUid: string): Promise<void> {
+    await this.request<{ removed: boolean }>(
+      `/api/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(memberUid)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async leaveTeam(teamId: string): Promise<void> {
+    await this.request<{ left: boolean }>(
+      `/api/teams/${encodeURIComponent(teamId)}/leave`,
+      { method: 'POST' },
+    );
   }
 }

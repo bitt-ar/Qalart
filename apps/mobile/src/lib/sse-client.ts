@@ -136,6 +136,10 @@ export function createSseClient(options: SseClientOptions): SseClientHandle {
   };
 
   const handleDeltaEvent = (event: QueueDeltaEvent) => {
+    if (event.type === 'team_kicked') {
+      options.onEvent?.(event);
+      return;
+    }
     if (lastSeenVersion !== null && event.version <= lastSeenVersion) {
       return;
     }

@@ -172,6 +172,12 @@ function parseDeltaEvent(rawBody: string): QueueDeltaEvent | null {
   if (typeof obj.ticketId === 'string' && obj.ticketId.trim().length > 0 && obj.ticketId.length <= 128) {
     event.ticketId = obj.ticketId.trim();
   }
+  if (typeof obj.teamId === 'string' && obj.teamId.trim().length > 0 && obj.teamId.length <= 128) {
+    event.teamId = obj.teamId.trim();
+  }
+  if (typeof obj.targetUid === 'string' && obj.targetUid.trim().length > 0 && obj.targetUid.length <= 128) {
+    event.targetUid = obj.targetUid.trim();
+  }
   if (typeof obj.eventSeq === 'number' && Number.isSafeInteger(obj.eventSeq) && obj.eventSeq >= 1) {
     event.eventSeq = obj.eventSeq;
   }
@@ -472,9 +478,19 @@ export function createOracleServer(
           return;
         }
 
+        const memberUid =
+          typeof verified.payload.memberUid === 'string' &&
+          verified.payload.memberUid.trim().length > 0
+            ? verified.payload.memberUid.trim()
+            : typeof verified.payload.operatorId === 'string' &&
+                verified.payload.operatorId.trim().length > 0
+              ? verified.payload.operatorId.trim()
+              : undefined;
+
         const result = hub.registerOperatorStream({
           res,
           queueId,
+          ...(memberUid ? { memberUid } : {}),
           clientIp: getClientIp(req, config.trustCfHeader),
         });
         if (!result.ok) {

@@ -70,6 +70,20 @@ import {
   handleUpdateQueue,
   handleUpdateSubQueue,
 } from './queues.js';
+import {
+  handleAcceptTeamInvitation,
+  handleCancelTeamInvitation,
+  handleCreateTeam,
+  handleCreateTeamInvitation,
+  handleGetTeamDetail,
+  handleKickTeamMember,
+  handleLeaveTeam,
+  handleListTeams,
+  handleRejectTeamInvitation,
+  handleUpdateMyTeamMember,
+  handleUpdateTeam,
+  handleUpdateTeamMember,
+} from './teams.js';
 import { createRateLimiter, getClientIp } from './rate-limit.js';
 import type { StoreRow, WorkerEnv } from './types.js';
 
@@ -121,6 +135,11 @@ function rowToStore(row: StoreRow): Store {
   };
 }
 
+async function hasStoreOwnerEmailColumn(db: D1Database): Promise<boolean> {
+  const res = await db.prepare('PRAGMA table_info(stores)').all<{ name: string }>();
+  return (res.results ?? []).some((col) => col.name === 'owner_email');
+}
+
 async function getOrBootstrapStore(
   db: D1Database,
   user: VerifiedFirebaseUser,
@@ -130,24 +149,53 @@ async function getOrBootstrapStore(
     .bind(user.uid)
     .first<StoreRow>();
 
-  if (existing) return rowToStore(existing);
+  const normalizedEmail =
+    user.email && user.emailVerified !== false ? user.email.trim().toLowerCase() : null;
+
+  if (existing) {
+    if (
+      normalizedEmail &&
+      existing.owner_email !== normalizedEmail &&
+      (await hasStoreOwnerEmailColumn(db))
+    ) {
+      await db
+        .prepare('UPDATE stores SET owner_email = ? WHERE id = ? AND owner_uid = ?')
+        .bind(normalizedEmail, existing.id, user.uid)
+        .run();
+    }
+    return rowToStore(existing);
+  }
 
   const nowMs = Date.now();
   const id = `store_${crypto.randomUUID().replace(/-/g, '')}`;
   const defaultName =
     sanitizeText(user.name ?? '', INPUT_LIMITS.storeName) || 'My Qalart Store';
+  const withOwnerEmail = normalizedEmail ? await hasStoreOwnerEmailColumn(db) : false;
 
   // INSERT OR IGNORE safely handles concurrent first sign-in requests for the same owner_uid.
-  await db
-    .prepare(
-      `INSERT OR IGNORE INTO stores (
-        id, owner_uid, display_name, specialty, phone, address, opening_hours,
-        locale, currency, queue_mode, theme_mode, sub_queue_picker_enabled, allow_guest_orders,
-        printer_ip, printer_port, receipt_footer, created_at_ms, updated_at_ms
-      ) VALUES (?, ?, ?, 'retail_general', '', '', '08:00 - 22:00', 'en', 'USD', 'standard', 'light', 0, 0, NULL, 9100, '', ?, ?)`,
-    )
-    .bind(id, user.uid, defaultName, nowMs, nowMs)
-    .run();
+  if (withOwnerEmail) {
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO stores (
+          id, owner_uid, owner_email, display_name, specialty, phone, address, opening_hours,
+          locale, currency, queue_mode, theme_mode, sub_queue_picker_enabled, allow_guest_orders,
+          printer_ip, printer_port, receipt_footer, created_at_ms, updated_at_ms
+        ) VALUES (?, ?, ?, ?, 'retail_general', '', '', '08:00 - 22:00', 'en', 'USD', 'standard', 'light', 0, 0, NULL, 9100, '', ?, ?)`,
+      )
+      .bind(id, user.uid, normalizedEmail, defaultName, nowMs, nowMs)
+      .run();
+  } else {
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO stores (
+          id, owner_uid, display_name, specialty, phone, address, opening_hours,
+          locale, currency, queue_mode, theme_mode, sub_queue_picker_enabled, allow_guest_orders,
+          printer_ip, printer_port, receipt_footer, created_at_ms, updated_at_ms
+        ) VALUES (?, ?, ?, 'retail_general', '', '', '08:00 - 22:00', 'en', 'USD', 'standard', 'light', 0, 0, NULL, 9100, '', ?, ?)`,
+      )
+      .bind(id, user.uid, defaultName, nowMs, nowMs)
+      .run();
+  }
 
   const row = await db
     .prepare('SELECT * FROM stores WHERE owner_uid = ? LIMIT 1')
@@ -506,6 +554,112 @@ export function createWorkerHandler(
 
         if (pathname === '/api/catalog/import') {
           if (method === 'POST') return handleImportCatalogCsv(request, env, authResult.user);
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+
+        return errorResponse(404, 'Not found.', request, env);
+      }
+
+      // Operator Teams, Invitations, Caller Identity & instant leave/kick eviction (Ticket #24)
+      if (
+        pathname === '/api/teams' ||
+        pathname.startsWith('/api/teams/') ||
+        pathname.startsWith('/api/team-invitations/')
+      ) {
+        const authResult = await verifier.verifyIdToken(
+          request.headers.get('Authorization'),
+          env.FIREBASE_PROJECT_ID,
+        );
+        if (!authResult.ok) {
+          return errorResponse(401, authResult.error, request, env);
+        }
+
+        if (pathname === '/api/teams') {
+          if (method === 'GET') return handleListTeams(request, env, authResult.user);
+          if (method === 'POST') return handleCreateTeam(request, env, authResult.user);
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+
+        const invActionMatch =
+          /^\/api\/team-invitations\/([^/]+)\/(accept|reject)$/.exec(pathname);
+        if (invActionMatch?.[1] && invActionMatch[2]) {
+          if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+          const invitationId = safeDecodeSegment(invActionMatch[1]);
+          if (!invitationId) {
+            return errorResponse(400, 'Invalid invitation identifier.', request, env);
+          }
+          if (invActionMatch[2] === 'accept') {
+            return handleAcceptTeamInvitation(request, env, authResult.user, invitationId);
+          }
+          return handleRejectTeamInvitation(request, env, authResult.user, invitationId);
+        }
+
+        const teamInvItemMatch =
+          /^\/api\/teams\/([^/]+)\/invitations\/([^/]+)$/.exec(pathname);
+        if (teamInvItemMatch?.[1] && teamInvItemMatch[2]) {
+          if (method !== 'DELETE') return errorResponse(405, 'Method not allowed.', request, env);
+          const teamId = safeDecodeSegment(teamInvItemMatch[1]);
+          const invitationId = safeDecodeSegment(teamInvItemMatch[2]);
+          if (!teamId || !invitationId) {
+            return errorResponse(400, 'Invalid team or invitation identifier.', request, env);
+          }
+          return handleCancelTeamInvitation(request, env, authResult.user, teamId, invitationId);
+        }
+
+        const teamInvMatch = /^\/api\/teams\/([^/]+)\/invitations$/.exec(pathname);
+        if (teamInvMatch?.[1]) {
+          if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+          const teamId = safeDecodeSegment(teamInvMatch[1]);
+          if (!teamId) return errorResponse(400, 'Invalid team identifier.', request, env);
+          return handleCreateTeamInvitation(request, env, authResult.user, teamId, dispatchHooks);
+        }
+
+        const teamLeaveMatch = /^\/api\/teams\/([^/]+)\/leave$/.exec(pathname);
+        if (teamLeaveMatch?.[1]) {
+          if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+          const teamId = safeDecodeSegment(teamLeaveMatch[1]);
+          if (!teamId) return errorResponse(400, 'Invalid team identifier.', request, env);
+          return handleLeaveTeam(request, env, authResult.user, teamId, dispatchHooks);
+        }
+
+        const teamMeMatch = /^\/api\/teams\/([^/]+)\/me$/.exec(pathname);
+        if (teamMeMatch?.[1]) {
+          if (method !== 'PATCH') return errorResponse(405, 'Method not allowed.', request, env);
+          const teamId = safeDecodeSegment(teamMeMatch[1]);
+          if (!teamId) return errorResponse(400, 'Invalid team identifier.', request, env);
+          return handleUpdateMyTeamMember(request, env, authResult.user, teamId);
+        }
+
+        const teamMemberMatch =
+          /^\/api\/teams\/([^/]+)\/members\/([^/]+)$/.exec(pathname);
+        if (teamMemberMatch?.[1] && teamMemberMatch[2]) {
+          const teamId = safeDecodeSegment(teamMemberMatch[1]);
+          const memberUid = safeDecodeSegment(teamMemberMatch[2]);
+          if (!teamId || !memberUid) {
+            return errorResponse(400, 'Invalid team or member identifier.', request, env);
+          }
+          if (method === 'PATCH') {
+            return handleUpdateTeamMember(request, env, authResult.user, teamId, memberUid);
+          }
+          if (method === 'DELETE') {
+            return handleKickTeamMember(
+              request,
+              env,
+              authResult.user,
+              teamId,
+              memberUid,
+              dispatchHooks,
+            );
+          }
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+
+        const teamMatch = /^\/api\/teams\/([^/]+)$/.exec(pathname);
+        if (teamMatch?.[1]) {
+          const teamId = safeDecodeSegment(teamMatch[1]);
+          if (!teamId) return errorResponse(400, 'Invalid team identifier.', request, env);
+          if (method === 'GET') return handleGetTeamDetail(request, env, authResult.user, teamId);
+          if (method === 'PATCH') return handleUpdateTeam(request, env, authResult.user, teamId);
           return errorResponse(405, 'Method not allowed.', request, env);
         }
 
