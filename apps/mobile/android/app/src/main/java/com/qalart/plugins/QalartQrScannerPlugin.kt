@@ -112,7 +112,7 @@ class QalartQrScannerPlugin : Plugin() {
     }
 
     private fun emitPendingDeepLink(parsed: JoinPayloadParser.ParsedJoinPayload) {
-        notifyListeners(EVENT_PENDING_EXTERNAL_JOIN, toJsObject(parsed), true)
+        notifyListeners(EVENT_PENDING_EXTERNAL_JOIN, toJsObject(parsed), false)
     }
 
     companion object {
@@ -131,8 +131,12 @@ class QalartQrScannerPlugin : Plugin() {
             val raw = intent.dataString ?: return false
             val parsed = JoinPayloadParser.parseJoinPayload(raw) ?: return false
 
-            pendingDeepLink.set(parsed)
-            activeInstance?.get()?.emitPendingDeepLink(parsed)
+            val livePlugin = activeInstance?.get()
+            if (livePlugin == null) {
+                pendingDeepLink.set(parsed)
+            } else {
+                livePlugin.emitPendingDeepLink(parsed)
+            }
             return true
         }
 

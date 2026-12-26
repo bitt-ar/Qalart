@@ -50,6 +50,8 @@ describe('Qalart v2.0 mobile client seams', () => {
 
     expect(screen.getByText('Smart Queue Management')).toBeInTheDocument();
     expect(container.textContent?.toLowerCase()).not.toContain('battery optimization');
+    // No goofy "Step 1/4" pill in top bar — matches qalart-app.html 1:1.
+    expect(screen.queryByText('Step 1/4')).not.toBeInTheDocument();
 
     // Open and close Help sheet.
     fireEvent.click(screen.getByRole('button', { name: 'Help' }));
@@ -58,24 +60,27 @@ describe('Qalart v2.0 mobile client seams', () => {
 
     // Swipe horizontally from Slide 1 -> Slide 2 -> Slide 3 -> Slide 4.
     const viewport = screen.getByTestId('onboarding-viewport');
-    for (const [step, expectedTitle] of [
-      [2, 'Order with Ease'],
-      [3, 'Fast Pickup'],
-      [4, 'Turn Alerts'],
+    for (const [stepIdx, expectedTitle] of [
+      [1, 'Order with Ease'],
+      [2, 'Fast Pickup'],
+      [3, 'Turn Alerts'],
     ] as const) {
       fireEvent.touchStart(viewport, { touches: [{ clientX: 280 }] });
       fireEvent.touchMove(viewport, { touches: [{ clientX: 120 }] });
       fireEvent.touchEnd(viewport);
-      expect(screen.getByText(`Step ${step}/4`)).toBeInTheDocument();
+      expect(viewport).toHaveAttribute('data-step', String(stepIdx));
       expect(screen.getByText(expectedTitle)).toBeInTheDocument();
     }
 
-    // Toggle Turn Alerts permission pill on Slide 4 and continue to Sign In.
-    const notifToggle = screen.getByRole('checkbox', { name: 'Allow Turn Notifications' });
-    fireEvent.click(notifToggle);
-    expect(notifToggle).toBeChecked();
+    // Toggle Turn Alerts setup pill on Slide 4 and tap Get Started.
+    const notifPill = screen.getByRole('button', { name: 'Enable notifications' });
+    fireEvent.click(notifPill);
+    expect(screen.getByRole('button', { name: 'Notifications on' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to Sign In' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Get Started' }));
     await waitFor(() => {
       expect(screen.getByText('Welcome to Qalart')).toBeInTheDocument();
     });
@@ -94,13 +99,13 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(screen.getByRole('dialog', { name: 'Terms of Use' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Privacy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Privacy Policy' }));
     expect(screen.getByRole('dialog', { name: 'Privacy Policy' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue as Guest' }));
-    expect(screen.getByText('Ready to join a queue?')).toBeInTheDocument();
-    expect(screen.getByText('Join a Queue')).toBeInTheDocument();
+    expect(screen.getByText('No active passes')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Join Queue' })).toBeInTheDocument();
   });
 
   it('handles Google Sign-In failure fallback, retry, and Operator Home with Search + Bell only', async () => {
@@ -187,6 +192,7 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(root).toHaveAttribute('dir', 'rtl');
     expect(root).toHaveAttribute('lang', 'ar');
     expect(root.className).toContain('q-dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
   });
 
   it('sends authenticated GET and PATCH requests through D1Adapter without hardcoded hosts', async () => {

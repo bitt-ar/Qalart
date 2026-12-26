@@ -7,8 +7,8 @@ import {
   type PublicQueue,
   type PublicStore,
 } from '@qalart/shared';
-import { CloseIcon } from './Icons';
-import { SpecialtyArtwork, getSpecialtyMeta } from './SpecialtyArtwork';
+import { getSpecialtyMeta } from '@/lib/specialty';
+import { QBizArt, QIcon } from './QalartArt';
 
 export interface DeepLinkConfirmModalProps {
   locale: LocaleCode;
@@ -25,6 +25,7 @@ export interface DeepLinkConfirmModalProps {
 /**
  * Confirmation modal shown whenever an external `qalart://join` deep link arrives.
  * Never auto-joins from external apps: displays the verified store & queue name first.
+ * Uses exact `qalart-design.css` classes and `QalartArt.tsx`'s `QBizArt` & `QIcon`.
  */
 export function DeepLinkConfirmModal({
   locale,
@@ -38,10 +39,12 @@ export function DeepLinkConfirmModal({
   onCancel,
 }: DeepLinkConfirmModalProps) {
   const specialty = getSpecialtyMeta(store?.specialty);
+  const queueMatches =
+    queue !== null && queue.code.toUpperCase() === payload.code.toUpperCase();
 
   return (
     <div
-      className="q-scrim"
+      className="q-scrim open"
       role="dialog"
       aria-modal="true"
       aria-label={t(locale, 'deeplink.title')}
@@ -50,22 +53,22 @@ export function DeepLinkConfirmModal({
         if (e.target === e.currentTarget && !joining) onCancel();
       }}
     >
-      <div className="q-sheet">
+      <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
           <h2 className="sheet-title">{t(locale, 'deeplink.title')}</h2>
           <button
             type="button"
-            className="q-icon-btn"
+            className="icon-btn flat"
             aria-label={t(locale, 'common.close')}
             disabled={joining}
             onClick={onCancel}
           >
-            <CloseIcon size={18} />
+            <QIcon name="close" size={18} />
           </button>
         </div>
 
-        <p className="empty-body" style={{ maxWidth: 'none', marginBottom: 14 }}>
+        <p className="dlg-text" style={{ marginBottom: 14 }}>
           {t(locale, 'deeplink.body')}
         </p>
 
@@ -73,18 +76,21 @@ export function DeepLinkConfirmModal({
           <div className="info-banner" role="status">
             {t(locale, 'deeplink.loading')}
           </div>
-        ) : lookupError || !queue ? (
+        ) : lookupError || !queue || !queueMatches ? (
           <div className="info-banner danger" role="alert">
             {lookupError ?? t(locale, 'deeplink.invalid')}
           </div>
         ) : (
           <div
-            className="deeplink-preview"
-            style={{ background: specialty.accentBg }}
+            className={`deeplink-preview ${specialty.bgClass}`}
             data-testid="deeplink-store-preview"
           >
-            <span className="biz-art" style={{ background: 'var(--card)' }}>
-              <SpecialtyArtwork specialty={store?.specialty} size={34} />
+            <span
+              className="biz-art"
+              style={{ background: 'var(--card)' }}
+              data-specialty-art={specialty.bizKey}
+            >
+              <QBizArt name={specialty.bizKey} size={34} />
             </span>
             <div style={{ minWidth: 0, flex: 1 }}>
               <div className="tk-label" style={{ marginBottom: 2 }}>
@@ -97,16 +103,16 @@ export function DeepLinkConfirmModal({
                 <span>
                   {t(locale, 'deeplink.queueLabel')}: <strong>{queue.name}</strong>
                 </span>
-                <span className="queue-code-pill num">{payload.code}</span>
+                <span className="code-chip num">{payload.code}</span>
               </div>
             </div>
           </div>
         )}
 
-        <div className="q-btn-row" style={{ marginTop: 14 }}>
+        <div className="btn-row" style={{ marginTop: 14 }}>
           <button
             type="button"
-            className="q-btn q-btn-well"
+            className="btn well"
             disabled={joining}
             onClick={onCancel}
           >
@@ -114,8 +120,8 @@ export function DeepLinkConfirmModal({
           </button>
           <button
             type="button"
-            className="q-btn q-btn-forest"
-            disabled={loading || joining || !queue || Boolean(lookupError)}
+            className="btn forest q-solid-forest aui-ripple"
+            disabled={loading || joining || !queueMatches || Boolean(lookupError)}
             onClick={onConfirm}
           >
             {joining ? t(locale, 'guest.joining') : t(locale, 'deeplink.confirmBtn')}

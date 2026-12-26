@@ -183,7 +183,7 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     expect(await within(modal).findByText('Oak Clinic')).toBeInTheDocument();
     expect(within(modal).getByText('Reception')).toBeInTheDocument();
     expect(within(modal).getByText('MED234')).toBeInTheDocument();
-    expect(modal.querySelector('[data-specialty-art="clinic_pharmacy"]')).toBeTruthy();
+    expect(modal.querySelector('[data-specialty-art="clinic"]')).toBeTruthy();
     expect(joinQueueAsGuest).not.toHaveBeenCalled();
 
     // Cancel must dismiss without joining.
@@ -215,11 +215,146 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
       );
     });
 
-    // Resulting Guest Ticket pass dynamically renders clinic_pharmacy bespoke SVG artwork.
+    // Resulting Guest Ticket pass dynamically renders clinic artwork from QalartArt.tsx.
     const pass = await screen.findByTestId('guest-ticket-card');
     expect(pass).toHaveAttribute('data-specialty', 'clinic_pharmacy');
-    expect(pass.querySelector('[data-specialty-art="clinic_pharmacy"]')).toBeTruthy();
+    expect(pass.querySelector('[data-specialty-art="clinic"]')).toBeTruthy();
     expect(within(pass).getByText('Clinic & Pharmacy')).toBeInTheDocument();
+  });
+
+  it('ignores stale out-of-order deep-link lookups so slow lookup A cannot spoof deep link B (D2)', async () => {
+    const linkA: ParsedJoinPayload = {
+      code: 'SLW234',
+      inviteToken: 'inv_Slow_111',
+      rawPayload: 'qalart://join?code=SLW234&t=inv_Slow_111',
+    };
+    const linkB: ParsedJoinPayload = {
+      code: 'FST567',
+      inviteToken: 'inv_Fast_222',
+      rawPayload: 'qalart://join?code=FST567&t=inv_Fast_222',
+    };
+
+    let resolveA!: (value: {
+      queue: GuestTicketStateResponse['queue'];
+      store: NonNullable<GuestTicketStateResponse['store']>;
+    }) => void;
+    let resolveB!: (value: {
+      queue: GuestTicketStateResponse['queue'];
+      store: NonNullable<GuestTicketStateResponse['store']>;
+    }) => void;
+
+    const lookupPublicQueueDetails = vi.fn().mockImplementation((code: string) => {
+      if (code === 'SLW234') {
+        return new Promise((res) => {
+          resolveA = res;
+        });
+      }
+      return new Promise((res) => {
+        resolveB = res;
+      });
+    });
+
+    const joinQueueAsGuest = vi
+      .fn()
+      .mockResolvedValue(makeTicketResponse('bank_service', 'Real Bank'));
+
+    const warmLinkHolder: { emit: ((p: ParsedJoinPayload) => void) | null } = { emit: null };
+    const scanner = makeScannerBridge({
+      onPendingExternalJoin: vi.fn().mockImplementation((listener) => {
+        warmLinkHolder.emit = listener;
+        return () => undefined;
+      }),
+    });
+
+    render(
+      <QalartApp
+        skipPreferencesLoad
+        initialOnboardingDone
+        initialRole="guest"
+        queueRepository={makeQueueRepo({ lookupPublicQueueDetails, joinQueueAsGuest })}
+        qrScannerBridge={scanner}
+      />,
+    );
+
+    // Emit deep link A (slow), then supersede it with deep link B (fast).
+    warmLinkHolder.emit?.(linkA);
+    const modal = await screen.findByTestId('deeplink-confirm-modal');
+    expect(within(modal).getByRole('button', { name: 'Confirm & Join' })).toBeDisabled();
+
+    warmLinkHolder.emit?.(linkB);
+
+    // Deep link B resolves first with Real Bank / FST567.
+    resolveB({
+      queue: {
+        id: 'q_fast',
+        name: 'Teller Desk',
+        code: 'FST567',
+        status: 'open',
+        capacity: null,
+        version: 1,
+        nowServingSeq: 1,
+        createdAtMs: 1_766_000_000_000,
+      },
+      store: {
+        id: 'store_fast',
+        displayName: 'Real Bank',
+        specialty: 'bank_service',
+        locale: 'en',
+        currency: 'USD',
+        openingHours: '09:00 - 17:00',
+        queueMode: 'standard',
+        subQueuePickerEnabled: false,
+        allowGuestOrders: false,
+      },
+    });
+
+    expect(await within(modal).findByText('Real Bank')).toBeInTheDocument();
+    expect(within(modal).getByText('FST567')).toBeInTheDocument();
+
+    // Now stale lookup A resolves late with a spoofed store name — MUST be ignored completely!
+    resolveA({
+      queue: {
+        id: 'q_slow',
+        name: 'Evil Counter',
+        code: 'SLW234',
+        status: 'open',
+        capacity: null,
+        version: 1,
+        nowServingSeq: 1,
+        createdAtMs: 1_766_000_000_000,
+      },
+      store: {
+        id: 'store_slow',
+        displayName: 'Spoof Cafe',
+        specialty: 'cafe_bakery',
+        locale: 'en',
+        currency: 'USD',
+        openingHours: '08:00 - 20:00',
+        queueMode: 'standard',
+        subQueuePickerEnabled: false,
+        allowGuestOrders: false,
+      },
+    });
+
+    await waitFor(() => {
+      expect(within(modal).queryByText('Spoof Cafe')).not.toBeInTheDocument();
+      expect(within(modal).getByText('Real Bank')).toBeInTheDocument();
+      expect(within(modal).getByText('FST567')).toBeInTheDocument();
+    });
+
+    const confirmBtn = within(modal).getByRole('button', { name: 'Confirm & Join' });
+    expect(confirmBtn).not.toBeDisabled();
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(joinQueueAsGuest).toHaveBeenCalledTimes(1);
+      expect(joinQueueAsGuest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          code: 'FST567',
+          inviteToken: 'inv_Fast_222',
+        }),
+      );
+    });
   });
 
   it('wires Guest Scan QR button to QalartQrScanner.scanJoinCode() with manual fallback', async () => {
@@ -248,15 +383,19 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
       />,
     );
 
+    // Open Quick Join sheet first in 1:1 Guest Home UI.
+    fireEvent.click(screen.getByRole('button', { name: 'Join Queue' }));
+    const joinDialog = await screen.findByRole('dialog', { name: 'Join a Queue' });
+
     // Web/manual fallback surfaces gentle unavailable message & focuses code input.
-    fireEvent.click(screen.getByRole('button', { name: 'Scan QR' }));
+    fireEvent.click(within(joinDialog).getByRole('button', { name: 'Scan QR' }));
     expect(
-      await screen.findByText(/Camera scanning runs inside the Qalart Android app/i),
+      await within(joinDialog).findByText(/Camera scanning runs inside the Qalart Android app/i),
     ).toBeInTheDocument();
     expect(joinQueueAsGuest).not.toHaveBeenCalled();
 
-    // Native valid scan joins with inviteToken & renders barber_salon artwork on ticket pass.
-    fireEvent.click(screen.getByRole('button', { name: 'Scan QR' }));
+    // Native valid scan joins with inviteToken & renders salon artwork on ticket pass.
+    fireEvent.click(within(joinDialog).getByRole('button', { name: 'Scan QR' }));
     await waitFor(() => {
       expect(joinQueueAsGuest).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -267,7 +406,7 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     });
     const pass = await screen.findByTestId('guest-ticket-card');
     expect(pass).toHaveAttribute('data-specialty', 'barber_salon');
-    expect(pass.querySelector('[data-specialty-art="barber_salon"]')).toBeTruthy();
+    expect(pass.querySelector('[data-specialty-art="salon"]')).toBeTruthy();
   });
 
   it('renders vertical Queue & Business Type list with 6 bespoke SVGs and adapts Operator artwork', async () => {
@@ -339,33 +478,33 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
       />,
     );
 
-    // Initial Operator hero & ticket cards adapt to cafe_bakery once store loads.
+    // Initial Operator hero & ticket cards adapt to cafe_bakery (QalartArt key 'cafe') once store loads.
     await waitFor(() => {
       const heroBefore = screen.getByTestId('operator-hero-card');
       expect(heroBefore).toHaveAttribute('data-specialty', 'cafe_bakery');
-      expect(heroBefore.querySelector('[data-specialty-art="cafe_bakery"]')).toBeTruthy();
+      expect(heroBefore.querySelector('[data-specialty-art="cafe"]')).toBeTruthy();
     });
 
-    // Open Store Identity sheet via Store Profile tile.
-    fireEvent.click(screen.getByRole('button', { name: 'Store Profile' }));
+    // Open Store Identity sheet via Store Identity row.
+    fireEvent.click(screen.getByRole('button', { name: /Store Identity/i }));
     const dialog = await screen.findByRole('dialog', { name: 'Store Identity' });
 
-    // Assert vertical list (biz-list radiogroup, NOT a 2-column grid) with all 6 bespoke SVGs.
+    // Assert vertical list (biz-list radiogroup, NOT a 2-column grid) with all 6 QalartArt QBizArt SVGs.
     const list = within(dialog).getByTestId('specialty-vertical-list');
     expect(list.className).toContain('biz-list');
     expect(list.className).not.toContain('tile-grid');
     expect(within(list).getAllByRole('radio')).toHaveLength(6);
 
-    for (const [id, title] of [
-      ['cafe_bakery', 'Café & Bakery'],
-      ['restaurant_dining', 'Restaurant & Dining'],
-      ['clinic_pharmacy', 'Clinic & Pharmacy'],
-      ['barber_salon', 'Barber & Salon'],
-      ['bank_service', 'Bank & Service Desk'],
-      ['retail_general', 'Retail & General'],
+    for (const [bizKey, title] of [
+      ['cafe', 'Café & Bakery'],
+      ['restaurant', 'Restaurant & Dining'],
+      ['clinic', 'Clinic & Pharmacy'],
+      ['salon', 'Barber & Salon'],
+      ['office', 'Bank & Service Desk'],
+      ['retail', 'Retail & General'],
     ] as const) {
       expect(within(list).getByText(title)).toBeInTheDocument();
-      expect(list.querySelector(`[data-specialty-art="${id}"]`)).toBeTruthy();
+      expect(list.querySelector(`[data-specialty-art="${bizKey}"]`)).toBeTruthy();
     }
 
     // Select Bank & Service Desk and update Basic Information, Opening Hours, and Currency.
@@ -388,12 +527,12 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
       });
     });
 
-    // Operator hero AND ticket row immediately adapt to bank_service!
+    // Operator hero AND ticket row immediately adapt to bank_service (QalartArt key 'office')!
     const heroAfter = await screen.findByTestId('operator-hero-card');
     expect(heroAfter).toHaveAttribute('data-specialty', 'bank_service');
-    expect(heroAfter.querySelector('[data-specialty-art="bank_service"]')).toBeTruthy();
+    expect(heroAfter.querySelector('[data-specialty-art="office"]')).toBeTruthy();
     const ticketRow = screen.getByTestId('ticket-row-#002');
     expect(ticketRow).toHaveAttribute('data-specialty', 'bank_service');
-    expect(ticketRow.querySelector('[data-specialty-art="bank_service"]')).toBeTruthy();
+    expect(ticketRow).toHaveAttribute('data-specialty-art', 'office');
   });
 });

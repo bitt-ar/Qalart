@@ -225,4 +225,49 @@ describe('Store Identity Worker HTTP + D1 seam (Ticket #21 / migration 0004)', (
     expect('printerIp' in (lookup.store ?? {})).toBe(false);
     expect('receiptFooter' in (lookup.store ?? {})).toBe(false);
   });
+
+  it('fails closed with HTTP 503 when D1 store lookup throws during public queue lookup (F2)', async () => {
+    const qRes = await call('/api/queues', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${opToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ name: 'Main Desk' }),
+    });
+    expect(qRes.status).toBe(201);
+    const createdQueue = (await qRes.json()) as MainQueue;
+
+    // Wrap D1 so v_public_queues succeeds while v_public_stores query throws a transient D1 failure.
+    const failingDb: D1Database = {
+      ...db,
+      prepare(query: string) {
+        if (query.includes('v_public_stores')) {
+          return {
+            bind() {
+              return {
+                first: async () => {
+                  throw new Error('D1_ERROR: transient store read failure');
+                },
+              };
+            },
+          } as unknown as D1PreparedStatement;
+        }
+        return db.prepare(query);
+      },
+    } as D1Database;
+
+    const res = await worker.fetch!(
+      new Request(`${PUBLIC_BASE_URL}/api/public/queues/lookup?code=${createdQueue.code}`) as unknown as Request<
+        unknown,
+        IncomingRequestCfProperties
+      >,
+      { ...env, DB: failingDb },
+      {} as ExecutionContext,
+    );
+
+    expect(res.status).toBe(503);
+    const body = (await res.json()) as { error?: string };
+    expect(body.error).toMatch(/temporarily unavailable/i);
+  });
 });

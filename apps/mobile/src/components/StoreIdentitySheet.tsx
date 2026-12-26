@@ -10,8 +10,8 @@ import {
   type StoreUpdateInput,
 } from '@qalart/shared';
 import { useState } from 'react';
-import { CheckIcon, CloseIcon } from './Icons';
-import { SPECIALTY_LIST, SpecialtyArtwork } from './SpecialtyArtwork';
+import { SPECIALTY_LIST } from '@/lib/specialty';
+import { QBizArt, QIcon } from './QalartArt';
 
 export interface StoreIdentitySheetProps {
   locale: LocaleCode;
@@ -22,8 +22,7 @@ export interface StoreIdentitySheetProps {
 
 /**
  * Store Identity configuration sheet (Ticket #21).
- * Renders a clean vertical Queue & Business Type list (no 2-column grid, no developer jargon)
- * with all 6 bespoke Forest Garden specialty SVGs, Basic Information, Opening Hours, and Currency.
+ * Uses exact `qalart-design.css` tokens/classes and `QalartArt.tsx`'s `QBizArt` SVGs.
  */
 export function StoreIdentitySheet({
   locale,
@@ -77,7 +76,7 @@ export function StoreIdentitySheet({
 
   return (
     <div
-      className="q-scrim"
+      className="q-scrim open"
       role="dialog"
       aria-modal="true"
       aria-label={t(locale, 'storeIdentity.title')}
@@ -85,7 +84,7 @@ export function StoreIdentitySheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="q-sheet">
+      <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
           <div>
@@ -94,11 +93,11 @@ export function StoreIdentitySheet({
           </div>
           <button
             type="button"
-            className="q-icon-btn"
+            className="icon-btn flat"
             aria-label={t(locale, 'common.close')}
             onClick={onClose}
           >
-            <CloseIcon size={18} />
+            <QIcon name="close" size={18} />
           </button>
         </div>
 
@@ -109,10 +108,10 @@ export function StoreIdentitySheet({
         )}
 
         <form onSubmit={(e) => void handleSubmit(e)}>
-          <div className="q-field">
-            <span className="q-label">{t(locale, 'storeIdentity.businessTypeTitle')}</span>
+          <div className="field">
+            <span className="label">{t(locale, 'storeIdentity.businessTypeTitle')}</span>
             <div
-              className="biz-list"
+              className="card-group biz-list"
               role="radiogroup"
               aria-label={t(locale, 'storeIdentity.businessTypeTitle')}
               data-testid="specialty-vertical-list"
@@ -129,15 +128,18 @@ export function StoreIdentitySheet({
                     data-testid={`specialty-option-${item.id}`}
                     onClick={() => setSpecialty(item.id)}
                   >
-                    <span className={`biz-art ${item.toneClass}`}>
-                      <SpecialtyArtwork specialty={item.id} size={32} />
+                    <span
+                      className={`biz-art ${item.bgClass}`}
+                      data-specialty-art={item.bizKey}
+                    >
+                      <QBizArt name={item.bizKey} size={34} />
                     </span>
                     <span className="biz-txt">
-                      <span className="biz-title">{t(locale, item.nameKey)}</span>
-                      <span className="biz-sub">{t(locale, item.subKey)}</span>
+                      <span className="row-title">{t(locale, item.nameKey)}</span>
+                      <span className="row-sub">{t(locale, item.subKey)}</span>
                     </span>
                     <span className={`biz-chk${selected ? ' on' : ''}`} aria-hidden="true">
-                      {selected ? <CheckIcon size={14} /> : null}
+                      {selected ? <QIcon name="check" size={14} /> : null}
                     </span>
                   </button>
                 );
@@ -145,16 +147,19 @@ export function StoreIdentitySheet({
             </div>
           </div>
 
-          <div className="q-field">
-            <span className="q-label">{t(locale, 'storeIdentity.basicInfoTitle')}</span>
-            <div className="q-card-group" style={{ background: 'var(--well)', boxShadow: 'none', padding: 12 }}>
-              <div className="q-field">
-                <label className="q-label" htmlFor="storeNameInput">
+          <div className="field">
+            <span className="label">{t(locale, 'storeIdentity.basicInfoTitle')}</span>
+            <div
+              className="card-group"
+              style={{ background: 'var(--well)', boxShadow: 'none', padding: 12 }}
+            >
+              <div className="field">
+                <label className="label" htmlFor="storeNameInput">
                   {t(locale, 'operator.storeNameLabel')}
                 </label>
                 <input
                   id="storeNameInput"
-                  className="q-input"
+                  className="input"
                   style={{ background: 'var(--card)' }}
                   maxLength={80}
                   required
@@ -163,14 +168,14 @@ export function StoreIdentitySheet({
                 />
               </div>
 
-              <div className="q-field">
-                <label className="q-label" htmlFor="storePhoneInput">
+              <div className="field">
+                <label className="label" htmlFor="storePhoneInput">
                   {t(locale, 'storeIdentity.phoneLabel')}
                 </label>
                 <input
                   id="storePhoneInput"
                   type="tel"
-                  className="q-input num"
+                  className="input num"
                   style={{ background: 'var(--card)' }}
                   maxLength={40}
                   placeholder={t(locale, 'storeIdentity.phonePlaceholder')}
@@ -179,13 +184,13 @@ export function StoreIdentitySheet({
                 />
               </div>
 
-              <div className="q-field">
-                <label className="q-label" htmlFor="storeAddressInput">
+              <div className="field">
+                <label className="label" htmlFor="storeAddressInput">
                   {t(locale, 'storeIdentity.addressLabel')}
                 </label>
                 <input
                   id="storeAddressInput"
-                  className="q-input"
+                  className="input"
                   style={{ background: 'var(--card)' }}
                   maxLength={160}
                   placeholder={t(locale, 'storeIdentity.addressPlaceholder')}
@@ -194,13 +199,13 @@ export function StoreIdentitySheet({
                 />
               </div>
 
-              <div className="q-field">
-                <label className="q-label" htmlFor="storeHoursInput">
+              <div className="field">
+                <label className="label" htmlFor="storeHoursInput">
                   {t(locale, 'storeIdentity.openingHoursLabel')}
                 </label>
                 <input
                   id="storeHoursInput"
-                  className="q-input num"
+                  className="input num"
                   style={{ background: 'var(--card)' }}
                   maxLength={80}
                   placeholder={t(locale, 'storeIdentity.openingHoursPlaceholder')}
@@ -209,13 +214,13 @@ export function StoreIdentitySheet({
                 />
               </div>
 
-              <div className="q-field">
-                <label className="q-label" htmlFor="storeCurrencySelect">
+              <div className="field">
+                <label className="label" htmlFor="storeCurrencySelect">
                   {t(locale, 'storeIdentity.currencyLabel')}
                 </label>
                 <select
                   id="storeCurrencySelect"
-                  className="q-input num"
+                  className="input num"
                   style={{ background: 'var(--card)' }}
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
@@ -228,13 +233,13 @@ export function StoreIdentitySheet({
                 </select>
               </div>
 
-              <div className="q-field" style={{ marginBottom: 0 }}>
-                <label className="q-label" htmlFor="storeFooterInput">
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="label" htmlFor="storeFooterInput">
                   {t(locale, 'storeIdentity.receiptFooterLabel')}
                 </label>
                 <input
                   id="storeFooterInput"
-                  className="q-input"
+                  className="input"
                   style={{ background: 'var(--card)' }}
                   maxLength={200}
                   placeholder={t(locale, 'storeIdentity.receiptFooterPlaceholder')}
@@ -247,7 +252,7 @@ export function StoreIdentitySheet({
 
           <button
             type="submit"
-            className="q-btn q-btn-forest q-btn-block"
+            className="btn forest q-solid-forest sheet-full aui-ripple"
             disabled={saving || !displayName.trim()}
           >
             {t(locale, 'operator.saveStore')}

@@ -331,8 +331,7 @@ async function loadPublicStoreByQueueId(
        LIMIT 1`,
     )
     .bind(queueId)
-    .first<PublicStoreRow>()
-    .catch(() => null);
+    .first<PublicStoreRow>();
   return storeRow ? rowToPublicStore(storeRow) : null;
 }
 
@@ -839,7 +838,13 @@ export async function handlePublicQueueLookup(
   }
 
   // Expose only v_public_stores fields (never owner_uid, phone, address, printer config, or receipt_footer).
-  const publicStore = await loadPublicStoreByQueueId(env.DB, row.id);
+  // Fail closed on D1 lookup errors so external deep-link confirmation never degrades silently.
+  let publicStore: PublicStore | null;
+  try {
+    publicStore = await loadPublicStoreByQueueId(env.DB, row.id);
+  } catch {
+    return errorResponse(503, 'Store details are temporarily unavailable.', request, env);
+  }
 
   return jsonResponse(
     {

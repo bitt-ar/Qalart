@@ -15,7 +15,7 @@ import {
   type StoreUpdateInput,
   type ThemeMode,
 } from '@qalart/shared';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { capacitorAuthBridge, type AuthBridge } from '@/lib/auth';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
 import { capacitorQrScannerBridge, type QrScannerBridge } from '@/lib/qr-scanner';
@@ -90,6 +90,9 @@ export function QalartApp({
   );
 
   // External `qalart://join` deep-link state (always requires store-name confirmation).
+  const deepLinkReqIdRef = useRef(0);
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const [deepLinkPayload, setDeepLinkPayload] = useState<ParsedJoinPayload | null>(null);
   const [deepLinkLoading, setDeepLinkLoading] = useState(false);
   const [deepLinkJoining, setDeepLinkJoining] = useState(false);
@@ -113,6 +116,7 @@ export function QalartApp({
       const verified = parseJoinPayload(incoming.rawPayload);
       if (!verified) return;
 
+      const reqId = ++deepLinkReqIdRef.current;
       setDeepLinkPayload(verified);
       setDeepLinkLoading(true);
       setDeepLinkJoining(false);
@@ -123,27 +127,35 @@ export function QalartApp({
       try {
         if (qRepo.lookupPublicQueueDetails) {
           const details = await qRepo.lookupPublicQueueDetails(verified.code);
-          if (!details) {
-            setDeepLinkError(t(locale, 'deeplink.invalid'));
+          if (reqId !== deepLinkReqIdRef.current) return;
+          if (
+            !details ||
+            details.queue.code.toUpperCase() !== verified.code.toUpperCase()
+          ) {
+            setDeepLinkError(t(localeRef.current, 'deeplink.invalid'));
           } else {
             setDeepLinkQueue(details.queue);
             setDeepLinkStore(details.store);
           }
         } else {
           const queue = await qRepo.lookupPublicQueue(verified.code);
-          if (!queue) {
-            setDeepLinkError(t(locale, 'deeplink.invalid'));
+          if (reqId !== deepLinkReqIdRef.current) return;
+          if (!queue || queue.code.toUpperCase() !== verified.code.toUpperCase()) {
+            setDeepLinkError(t(localeRef.current, 'deeplink.invalid'));
           } else {
             setDeepLinkQueue(queue);
           }
         }
       } catch {
-        setDeepLinkError(t(locale, 'deeplink.invalid'));
+        if (reqId !== deepLinkReqIdRef.current) return;
+        setDeepLinkError(t(localeRef.current, 'deeplink.invalid'));
       } finally {
-        setDeepLinkLoading(false);
+        if (reqId === deepLinkReqIdRef.current) {
+          setDeepLinkLoading(false);
+        }
       }
     },
-    [locale, qRepo],
+    [qRepo],
   );
 
   useEffect(() => {
@@ -165,35 +177,54 @@ export function QalartApp({
   }, [openExternalDeepLink, qrScannerBridge]);
 
   const handleConfirmDeepLink = async () => {
-    if (!deepLinkPayload || !deepLinkQueue) return;
+    if (!deepLinkPayload || !deepLinkQueue || deepLinkLoading || deepLinkError) return;
+    const verifiedPayload = parseJoinPayload(deepLinkPayload.rawPayload);
+    if (
+      !verifiedPayload ||
+      verifiedPayload.code.toUpperCase() !== deepLinkQueue.code.toUpperCase()
+    ) {
+      setDeepLinkError(t(localeRef.current, 'deeplink.invalid'));
+      return;
+    }
+
+    const reqId = deepLinkReqIdRef.current;
     setDeepLinkJoining(true);
     setDeepLinkError(null);
     try {
       const guestDeviceId = await getOrCreateGuestDeviceId();
       const joined = await qRepo.joinQueueAsGuest({
-        code: deepLinkPayload.code,
+        code: verifiedPayload.code,
         guestDeviceId,
-        ...(deepLinkPayload.inviteToken ? { inviteToken: deepLinkPayload.inviteToken } : {}),
-        locale,
+        ...(verifiedPayload.inviteToken ? { inviteToken: verifiedPayload.inviteToken } : {}),
+        locale: localeRef.current,
       });
+      if (reqId !== deepLinkReqIdRef.current) return;
       await saveGuestTicketSession({
         ticketId: joined.ticket.id,
         ticketToken: joined.ticketToken,
       });
+      if (reqId !== deepLinkReqIdRef.current) return;
+      deepLinkReqIdRef.current += 1;
       setGuestTicketSeed(joined);
       setOnboardingDone(true);
       setRole('guest');
       void savePreference('onboardingDone', true);
       void savePreference('role', 'guest');
       setDeepLinkPayload(null);
+      setDeepLinkQueue(null);
+      setDeepLinkStore(null);
     } catch {
-      setDeepLinkError(t(locale, 'queue.errorGeneric'));
+      if (reqId !== deepLinkReqIdRef.current) return;
+      setDeepLinkError(t(localeRef.current, 'queue.errorGeneric'));
     } finally {
-      setDeepLinkJoining(false);
+      if (reqId === deepLinkReqIdRef.current) {
+        setDeepLinkJoining(false);
+      }
     }
   };
 
   const handleCancelDeepLink = () => {
+    deepLinkReqIdRef.current += 1;
     setDeepLinkPayload(null);
     setDeepLinkQueue(null);
     setDeepLinkStore(null);
@@ -226,8 +257,9 @@ export function QalartApp({
     if (typeof document !== 'undefined') {
       document.documentElement.lang = locale;
       document.documentElement.dir = dir;
+      document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
     }
-  }, [dir, locale]);
+  }, [dir, isDark, locale]);
 
   const syncMyStore = async () => {
     setStoreStatus('syncing');
@@ -346,6 +378,7 @@ export function QalartApp({
           errorMessage={authError}
           onGoogleSignIn={() => void handleGoogleSignIn()}
           onContinueAsGuest={handleContinueAsGuest}
+          onBack={() => setOnboardingDone(false)}
         />
       ) : (
         <AppShell
