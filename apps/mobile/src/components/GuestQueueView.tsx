@@ -8,8 +8,10 @@ import {
   type LocaleCode,
   type QueueRepository,
 } from '@qalart/shared';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getApiBaseUrl } from '@/lib/config';
 import { D1AdapterError } from '@/lib/d1-adapter';
+import { createSseClient, type SseClientHandle } from '@/lib/sse-client';
 import {
   clearGuestTicketSession,
   getOrCreateGuestDeviceId,
@@ -55,6 +57,34 @@ export function GuestQueueView({
   const [error, setError] = useState<string | null>(null);
   const [ticketState, setTicketState] = useState<GuestTicketStateResponse | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const ticketTokenRef = useRef<string | null>(null);
+  const sseRef = useRef<SseClientHandle | null>(null);
+
+  useEffect(() => {
+    ticketTokenRef.current = ticketState?.ticketToken ?? null;
+  }, [ticketState?.ticketToken]);
+
+  const silentRefreshGuestTicket = useCallback(
+    async (ticketId: string) => {
+      const token = ticketTokenRef.current;
+      if (!token) return;
+      try {
+        const refreshed = await queueRepository.getGuestTicketState(ticketId, token);
+        sseRef.current?.updateLastSeenVersion(refreshed.queue.version);
+        ticketTokenRef.current = refreshed.ticketToken;
+        setTicketState(refreshed);
+        void saveGuestTicketSession({
+          ticketId: refreshed.ticket.id,
+          ticketToken: refreshed.ticketToken,
+        });
+      } catch (err) {
+        if (err instanceof D1AdapterError && (err.status === 401 || err.status === 403 || err.status === 404)) {
+          void clearGuestTicketSession();
+        }
+      }
+    },
+    [queueRepository],
+  );
 
   // Restore saved Guest ticket once on mount (zero polling).
   useEffect(() => {
@@ -157,6 +187,38 @@ export function GuestQueueView({
   const activeQueue = ticketState?.queue ?? null;
   const isTerminal =
     activeTicket?.status === 'completed' || activeTicket?.status === 'cancelled';
+
+  // Self-healing Guest SSE stream while Ticket is active (zero /api polling).
+  const activeStreamTicketId = activeTicket && !isTerminal ? activeTicket.id : null;
+  useEffect(() => {
+    const baseUrl = getApiBaseUrl();
+    if (!activeStreamTicketId || !baseUrl) {
+      return;
+    }
+
+    const handle = createSseClient({
+      url: `${baseUrl}/v2/stream/tickets/${encodeURIComponent(activeStreamTicketId)}`,
+      initialVersion: activeQueue?.version ?? null,
+      skipInitialSync: true,
+      getToken: async () => ticketTokenRef.current,
+      onEvent: () => {
+        void silentRefreshGuestTicket(activeStreamTicketId);
+      },
+      onSyncRequired: () => {
+        void silentRefreshGuestTicket(activeStreamTicketId);
+      },
+    });
+    sseRef.current = handle;
+
+    return () => {
+      handle.close();
+      if (sseRef.current === handle) {
+        sseRef.current = null;
+      }
+    };
+    // Keep stream open across sliding token refreshes & state updates for the same active ticket.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeStreamTicketId, silentRefreshGuestTicket]);
 
   const statusText = activeTicket
     ? activeTicket.status === 'called'

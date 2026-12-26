@@ -1,0 +1,342 @@
+import { createHash } from 'node:crypto';
+import type { ServerResponse } from 'node:http';
+import type { QueueDeltaEvent } from '@qalart/shared';
+
+export interface SseHubOptions {
+  maxGuest: number;
+  maxOperator: number;
+  maxPerIp: number;
+  heartbeatMs: number;
+  maxWritableBytes: number;
+  retryAfterSeconds: number;
+}
+
+interface StreamClient {
+  id: number;
+  role: 'guest' | 'operator';
+  queueId: string;
+  ticketId?: string;
+  tokenHash?: string;
+  clientIp: string;
+  res: ServerResponse;
+  closed: boolean;
+}
+
+export type RegisterStreamResult =
+  | { ok: true; evictedPrevious: boolean }
+  | { ok: false; status: 503; reason: string; retryAfterSeconds: number };
+
+const KEEPALIVE_FRAME = ': keepalive\n\n';
+const CONNECTED_FRAME = ': connected\n\n';
+
+function hashToken(rawToken: string): string {
+  return createHash('sha256').update(rawToken).digest('hex');
+}
+
+function getBufferedBytes(res: ServerResponse): number {
+  const socketBytes = res.socket?.writableLength ?? 0;
+  return Math.max(res.writableLength, socketBytes);
+}
+
+/**
+ * In-memory, 100% stateless SSE connection registry with a single shared heartbeat timer,
+ * per-role & per-IP caps, 1-connection-per-ticketToken eviction, and slow-consumer eviction.
+ */
+export class SseHub {
+  private readonly options: SseHubOptions;
+  private readonly clientsById = new Map<number, StreamClient>();
+  private readonly guestByTokenHash = new Map<string, StreamClient>();
+  private readonly guestsByQueue = new Map<string, Set<StreamClient>>();
+  private readonly operatorsByQueue = new Map<string, Set<StreamClient>>();
+  private readonly countByIp = new Map<string, number>();
+  private guestCount = 0;
+  private operatorCount = 0;
+  private nextId = 1;
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+
+  constructor(options: SseHubOptions) {
+    this.options = options;
+    this.startHeartbeat();
+  }
+
+  get activeGuestStreams(): number {
+    return this.guestCount;
+  }
+
+  get activeOperatorStreams(): number {
+    return this.operatorCount;
+  }
+
+  private startHeartbeat(): void {
+    if (this.heartbeatTimer !== null) return;
+    this.heartbeatTimer = setInterval(() => {
+      this.sendHeartbeat();
+    }, this.options.heartbeatMs);
+    this.heartbeatTimer.unref?.();
+  }
+
+  private sendHeartbeat(): void {
+    if (this.clientsById.size === 0) return;
+    for (const client of [...this.clientsById.values()]) {
+      this.writeFrame(client, KEEPALIVE_FRAME);
+    }
+  }
+
+  private writeFrame(client: StreamClient, frame: string): boolean {
+    if (client.closed || client.res.destroyed || client.res.writableEnded) {
+      this.removeClient(client);
+      return false;
+    }
+    if (getBufferedBytes(client.res) > this.options.maxWritableBytes) {
+      this.evictClient(client, true);
+      return false;
+    }
+    try {
+      client.res.write(frame);
+      if (getBufferedBytes(client.res) > this.options.maxWritableBytes) {
+        this.evictClient(client, true);
+        return false;
+      }
+      return true;
+    } catch {
+      this.evictClient(client, true);
+      return false;
+    }
+  }
+
+  private addToQueueMap(
+    map: Map<string, Set<StreamClient>>,
+    queueId: string,
+    client: StreamClient,
+  ): void {
+    let set = map.get(queueId);
+    if (!set) {
+      set = new Set();
+      map.set(queueId, set);
+    }
+    set.add(client);
+  }
+
+  private removeFromQueueMap(
+    map: Map<string, Set<StreamClient>>,
+    queueId: string,
+    client: StreamClient,
+  ): void {
+    const set = map.get(queueId);
+    if (!set) return;
+    set.delete(client);
+    if (set.size === 0) {
+      map.delete(queueId);
+    }
+  }
+
+  private removeClient(client: StreamClient): void {
+    if (client.closed) return;
+    client.closed = true;
+
+    this.clientsById.delete(client.id);
+    if (client.role === 'guest') {
+      this.guestCount = Math.max(0, this.guestCount - 1);
+      if (client.tokenHash && this.guestByTokenHash.get(client.tokenHash) === client) {
+        this.guestByTokenHash.delete(client.tokenHash);
+      }
+      this.removeFromQueueMap(this.guestsByQueue, client.queueId, client);
+    } else {
+      this.operatorCount = Math.max(0, this.operatorCount - 1);
+      this.removeFromQueueMap(this.operatorsByQueue, client.queueId, client);
+    }
+
+    const prevIpCount = this.countByIp.get(client.clientIp) ?? 0;
+    if (prevIpCount <= 1) {
+      this.countByIp.delete(client.clientIp);
+    } else {
+      this.countByIp.set(client.clientIp, prevIpCount - 1);
+    }
+  }
+
+  private evictClient(client: StreamClient, forceDestroy = false): void {
+    this.removeClient(client);
+    try {
+      if (forceDestroy && !client.res.destroyed) {
+        client.res.destroy();
+      } else if (!client.res.writableEnded && !client.res.destroyed) {
+        client.res.end();
+      }
+    } catch {
+      // Ignore already-closed sockets.
+    }
+  }
+
+  private openSseResponse(res: ServerResponse): void {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.flushHeaders?.();
+  }
+
+  registerGuestStream(params: {
+    res: ServerResponse;
+    queueId: string;
+    ticketId: string;
+    ticketToken: string;
+    clientIp: string;
+  }): RegisterStreamResult {
+    const tokenHash = hashToken(params.ticketToken);
+    const existing = this.guestByTokenHash.get(tokenHash);
+
+    // Account for self-eviction when checking caps so a reconnecting Guest never hits a false 503.
+    const replacingSameGuest = existing !== undefined;
+    const replacingSameIp = replacingSameGuest && existing.clientIp === params.clientIp;
+    const effectiveGuestCount = replacingSameGuest ? this.guestCount - 1 : this.guestCount;
+    const currentIpCount = this.countByIp.get(params.clientIp) ?? 0;
+    const effectiveIpCount = replacingSameIp ? currentIpCount - 1 : currentIpCount;
+
+    if (effectiveGuestCount >= this.options.maxGuest) {
+      return {
+        ok: false,
+        status: 503,
+        reason: 'Guest SSE capacity reached.',
+        retryAfterSeconds: this.options.retryAfterSeconds,
+      };
+    }
+    if (effectiveIpCount >= this.options.maxPerIp) {
+      return {
+        ok: false,
+        status: 503,
+        reason: 'Per-IP SSE connection limit reached.',
+        retryAfterSeconds: this.options.retryAfterSeconds,
+      };
+    }
+
+    let evictedPrevious = false;
+    if (existing) {
+      this.evictClient(existing, false);
+      evictedPrevious = true;
+    }
+
+    const client: StreamClient = {
+      id: this.nextId++,
+      role: 'guest',
+      queueId: params.queueId,
+      ticketId: params.ticketId,
+      tokenHash,
+      clientIp: params.clientIp,
+      res: params.res,
+      closed: false,
+    };
+
+    this.clientsById.set(client.id, client);
+    this.guestByTokenHash.set(tokenHash, client);
+    this.addToQueueMap(this.guestsByQueue, params.queueId, client);
+    this.guestCount += 1;
+    this.countByIp.set(params.clientIp, (this.countByIp.get(params.clientIp) ?? 0) + 1);
+
+    const onClose = () => this.removeClient(client);
+    params.res.on('close', onClose);
+    params.res.on('error', onClose);
+
+    this.openSseResponse(params.res);
+    this.writeFrame(client, CONNECTED_FRAME);
+
+    return { ok: true, evictedPrevious };
+  }
+
+  registerOperatorStream(params: {
+    res: ServerResponse;
+    queueId: string;
+    clientIp: string;
+  }): RegisterStreamResult {
+    if (this.operatorCount >= this.options.maxOperator) {
+      return {
+        ok: false,
+        status: 503,
+        reason: 'Operator SSE capacity reached.',
+        retryAfterSeconds: this.options.retryAfterSeconds,
+      };
+    }
+    const currentIpCount = this.countByIp.get(params.clientIp) ?? 0;
+    if (currentIpCount >= this.options.maxPerIp) {
+      return {
+        ok: false,
+        status: 503,
+        reason: 'Per-IP SSE connection limit reached.',
+        retryAfterSeconds: this.options.retryAfterSeconds,
+      };
+    }
+
+    const client: StreamClient = {
+      id: this.nextId++,
+      role: 'operator',
+      queueId: params.queueId,
+      clientIp: params.clientIp,
+      res: params.res,
+      closed: false,
+    };
+
+    this.clientsById.set(client.id, client);
+    this.addToQueueMap(this.operatorsByQueue, params.queueId, client);
+    this.operatorCount += 1;
+    this.countByIp.set(params.clientIp, currentIpCount + 1);
+
+    const onClose = () => this.removeClient(client);
+    params.res.on('close', onClose);
+    params.res.on('error', onClose);
+
+    this.openSseResponse(params.res);
+    this.writeFrame(client, CONNECTED_FRAME);
+
+    return { ok: true, evictedPrevious: false };
+  }
+
+  /**
+   * Fans out a queue/ticket delta event to all matching Operator and Guest SSE streams.
+   * Guest streams NEVER receive another Guest's ticketId or payload (only sanitized version bumps).
+   */
+  broadcast(event: QueueDeltaEvent): number {
+    let delivered = 0;
+
+    const fullFrame = `data: ${JSON.stringify(event)}\n\n`;
+    const operators = this.operatorsByQueue.get(event.queueId);
+    if (operators) {
+      for (const client of [...operators]) {
+        if (this.writeFrame(client, fullFrame)) {
+          delivered += 1;
+        }
+      }
+    }
+
+    const guests = this.guestsByQueue.get(event.queueId);
+    if (guests) {
+      const sanitizedQueueFrame = `data: ${JSON.stringify({
+        type: 'queue_updated',
+        queueId: event.queueId,
+        version: event.version,
+      } satisfies QueueDeltaEvent)}\n\n`;
+
+      for (const client of [...guests]) {
+        const isOwnOrQueueLevel =
+          !event.ticketId || event.ticketId === client.ticketId;
+        const frame = isOwnOrQueueLevel ? fullFrame : sanitizedQueueFrame;
+        if (this.writeFrame(client, frame)) {
+          delivered += 1;
+        }
+      }
+    }
+
+    return delivered;
+  }
+
+  closeAll(): void {
+    if (this.heartbeatTimer !== null) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+    for (const client of [...this.clientsById.values()]) {
+      this.evictClient(client, true);
+    }
+  }
+}

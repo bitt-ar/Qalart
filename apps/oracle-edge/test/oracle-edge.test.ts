@@ -1,0 +1,630 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  STREAM_TOKEN_TTL_MS,
+  TICKET_TOKEN_TTL_MS,
+  signDispatchPayload,
+  signToken,
+  type QueueDeltaEvent,
+  type StreamTokenPayload,
+  type TicketTokenPayload,
+} from '@qalart/shared';
+import type { OracleEdgeConfig } from '../src/config.js';
+import { createOracleServer, type OracleEdgeServer } from '../src/server.js';
+
+const PRIMARY_SECRET = 'oracle-hmac-primary-secret-key-32-bytes';
+const PREV_SECRET = 'oracle-hmac-previous-secret-key-32-bytes';
+
+function makeConfig(overrides: Partial<OracleEdgeConfig> = {}): OracleEdgeConfig {
+  return {
+    host: '127.0.0.1',
+    port: 0,
+    hmacSecret: PRIMARY_SECRET,
+    hmacSecretPrev: PREV_SECRET,
+    sseMaxGuest: 420,
+    sseMaxOperator: 80,
+    sseMaxPerIp: 50,
+    sseHeartbeatMs: 25_000,
+    sseMaxWritableBytes: 65_536,
+    dispatchWindowMs: 60_000,
+    dispatchMaxNonces: 1000,
+    trustCfHeader: true,
+    retryAfterSeconds: 5,
+    ...overrides,
+  };
+}
+
+interface SseClientHandle {
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  events: string[];
+  rawChunks: string[];
+  waitForText: (substring: string, timeoutMs?: number) => Promise<void>;
+  waitForClose: (timeoutMs?: number) => Promise<void>;
+  close: () => void;
+}
+
+async function openRawSse(
+  port: number,
+  path: string,
+  headers: Record<string, string>,
+): Promise<SseClientHandle> {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        host: '127.0.0.1',
+        port,
+        path,
+        method: 'GET',
+        headers,
+      },
+      (res) => {
+        const events: string[] = [];
+        const rawChunks: string[] = [];
+        let buffer = '';
+        let closed = false;
+        const listeners: Array<() => void> = [];
+        const closeListeners: Array<() => void> = [];
+
+        const notify = () => {
+          for (const fn of [...listeners]) fn();
+        };
+        const notifyClose = () => {
+          if (closed) return;
+          closed = true;
+          for (const fn of [...closeListeners]) fn();
+        };
+
+        res.setEncoding('utf8');
+        res.on('data', (chunk: string) => {
+          rawChunks.push(chunk);
+          buffer += chunk;
+          const parts = buffer.split('\n\n');
+          buffer = parts.pop() ?? '';
+          for (const part of parts) {
+            if (part.startsWith('data: ')) {
+              events.push(part.slice('data: '.length));
+            }
+          }
+          notify();
+        });
+        res.on('end', notifyClose);
+        res.on('close', notifyClose);
+        res.on('error', notifyClose);
+
+        resolve({
+          status: res.statusCode ?? 0,
+          headers: res.headers,
+          events,
+          rawChunks,
+          waitForText: (substring: string, timeoutMs = 3000) =>
+            new Promise<void>((resWait, rejWait) => {
+              const joined = () => rawChunks.join('');
+              if (joined().includes(substring)) {
+                resWait();
+                return;
+              }
+              const timer = setTimeout(() => {
+                rejWait(new Error(`Timed out waiting for "${substring}". Got: ${joined()}`));
+              }, timeoutMs);
+              const check = () => {
+                if (joined().includes(substring)) {
+                  clearTimeout(timer);
+                  const idx = listeners.indexOf(check);
+                  if (idx >= 0) listeners.splice(idx, 1);
+                  resWait();
+                }
+              };
+              listeners.push(check);
+            }),
+          waitForClose: (timeoutMs = 3000) =>
+            new Promise<void>((resWait, rejWait) => {
+              if (closed) {
+                resWait();
+                return;
+              }
+              const timer = setTimeout(() => {
+                rejWait(new Error('Timed out waiting for SSE close.'));
+              }, timeoutMs);
+              closeListeners.push(() => {
+                clearTimeout(timer);
+                resWait();
+              });
+            }),
+          close: () => {
+            req.destroy();
+            res.destroy();
+          },
+        });
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function startServer(
+  overrides: Partial<OracleEdgeConfig> = {},
+  options: { nowMs?: () => number } = {},
+): Promise<{ instance: OracleEdgeServer; port: number; baseUrl: string }> {
+  const instance = createOracleServer(makeConfig(overrides), options);
+  await new Promise<void>((resolve) => instance.server.listen(0, '127.0.0.1', resolve));
+  const { port } = instance.server.address() as AddressInfo;
+  return { instance, port, baseUrl: `http://127.0.0.1:${port}` };
+}
+
+async function makeTicketToken(
+  ticketId: string,
+  queueId: string,
+  secret = PRIMARY_SECRET,
+  nowMs = Date.now(),
+  ttlMs = TICKET_TOKEN_TTL_MS,
+): Promise<string> {
+  const payload: TicketTokenPayload = {
+    typ: 'ticket',
+    ticketId,
+    queueId,
+    guestDeviceId: `dev_${ticketId}`,
+    iat: nowMs,
+    exp: nowMs + ttlMs,
+  };
+  return signToken(payload, secret);
+}
+
+async function makeStreamToken(
+  queueId: string,
+  operatorId = 'op_1',
+  secret = PRIMARY_SECRET,
+  nowMs = Date.now(),
+  ttlMs = STREAM_TOKEN_TTL_MS,
+): Promise<string> {
+  const payload: StreamTokenPayload = {
+    typ: 'stream',
+    scope: 'stream',
+    queueId,
+    operatorId,
+    iat: nowMs,
+    exp: nowMs + ttlMs,
+  };
+  return signToken(payload, secret);
+}
+
+async function sendDispatch(
+  baseUrl: string,
+  event: QueueDeltaEvent,
+  options: { secret?: string; timestampMs?: number; nonce?: string; rawBody?: string } = {},
+): Promise<Response> {
+  const rawBody = options.rawBody ?? JSON.stringify(event);
+  const signed = await signDispatchPayload(
+    rawBody,
+    options.secret ?? PRIMARY_SECRET,
+    options.timestampMs ?? Date.now(),
+    options.nonce,
+  );
+  return fetch(`${baseUrl}/internal/dispatch`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Qalart-Timestamp': signed.timestamp,
+      'X-Qalart-Nonce': signed.nonce,
+      'X-Qalart-Signature': signed.signature,
+    },
+    body: rawBody,
+  });
+}
+
+describe('Oracle Edge (qalart-api) HTTP/SSE seam', () => {
+  const servers: OracleEdgeServer[] = [];
+
+  afterEach(async () => {
+    while (servers.length > 0) {
+      await servers.pop()!.close();
+    }
+  });
+
+  it('serves /ping and /health with active stream counters', async () => {
+    const { instance, baseUrl, port } = await startServer();
+    servers.push(instance);
+
+    const ping = await fetch(`${baseUrl}/ping`);
+    expect(ping.status).toBe(200);
+    expect(await ping.json()).toEqual({ pong: true });
+
+    const health0 = await fetch(`${baseUrl}/health`);
+    expect(health0.status).toBe(200);
+    expect(await health0.json()).toEqual({
+      status: 'ok',
+      activeGuestStreams: 0,
+      activeOperatorStreams: 0,
+    });
+
+    const gTok = await makeTicketToken('tk_1', 'q_1');
+    const opTok = await makeStreamToken('q_1');
+    const gStream = await openRawSse(port, '/v2/stream/tickets/tk_1', {
+      Authorization: `Bearer ${gTok}`,
+      'CF-Connecting-IP': '198.51.100.1',
+    });
+    const opStream = await openRawSse(port, '/v2/stream/queues/q_1', {
+      Authorization: `Bearer ${opTok}`,
+      'CF-Connecting-IP': '198.51.100.2',
+    });
+
+    expect(gStream.status).toBe(200);
+    expect(opStream.status).toBe(200);
+
+    const health1 = await (await fetch(`${baseUrl}/health`)).json();
+    expect(health1).toEqual({
+      status: 'ok',
+      activeGuestStreams: 1,
+      activeOperatorStreams: 1,
+    });
+
+    gStream.close();
+    opStream.close();
+  });
+
+  it('enforces Authorization header only (rejects query-string tokens), dual-key rotation, expiry, and ID matching', async () => {
+    const { instance, port } = await startServer();
+    servers.push(instance);
+
+    const gTok = await makeTicketToken('tk_1', 'q_1');
+    const opTok = await makeStreamToken('q_1');
+    const gTokPrev = await makeTicketToken('tk_prev', 'q_1', PREV_SECRET);
+    const opTokPrev = await makeStreamToken('q_1', 'op_prev', PREV_SECRET);
+    const expired = await makeTicketToken('tk_exp', 'q_1', PRIMARY_SECRET, Date.now() - 10_000, 1000);
+
+    // Query-string tokens strictly rejected even with valid Authorization header.
+    const qRejected1 = await openRawSse(port, `/v2/stream/tickets/tk_1?token=${gTok}`, {
+      Authorization: `Bearer ${gTok}`,
+      'CF-Connecting-IP': '198.51.100.1',
+    });
+    expect(qRejected1.status).toBe(401);
+    qRejected1.close();
+
+    const qRejected2 = await openRawSse(port, `/v2/stream/queues/q_1?streamToken=${opTok}`, {
+      Authorization: `Bearer ${opTok}`,
+      'CF-Connecting-IP': '198.51.100.1',
+    });
+    expect(qRejected2.status).toBe(401);
+    qRejected2.close();
+
+    // Missing Authorization rejected.
+    const missingAuth = await openRawSse(port, '/v2/stream/tickets/tk_1', {
+      'CF-Connecting-IP': '198.51.100.1',
+    });
+    expect(missingAuth.status).toBe(401);
+    missingAuth.close();
+
+    // Mismatched ticketId / queueId rejected with 403.
+    const wrongTicket = await openRawSse(port, '/v2/stream/tickets/tk_other', {
+      Authorization: `Bearer ${gTok}`,
+      'CF-Connecting-IP': '198.51.100.1',
+    });
+    expect(wrongTicket.status).toBe(403);
+    wrongTicket.close();
+
+    const wrongQueue = await openRawSse(port, '/v2/stream/queues/q_other', {
+      Authorization: `Bearer ${opTok}`,
+      'CF-Connecting-IP': '198.51.100.1',
+    });
+    expect(wrongQueue.status).toBe(403);
+    wrongQueue.close();
+
+    // Expired token rejected with 401.
+    const expRes = await openRawSse(port, '/v2/stream/tickets/tk_exp', {
+      Authorization: `Bearer ${expired}`,
+      'CF-Connecting-IP': '198.51.100.1',
+    });
+    expect(expRes.status).toBe(401);
+    expRes.close();
+
+    // Wrong scope: guest ticketToken cannot open operator queue stream.
+    const crossScope = await openRawSse(port, '/v2/stream/queues/q_1', {
+      Authorization: `Bearer ${gTok}`,
+      'CF-Connecting-IP': '198.51.100.1',
+    });
+    expect(crossScope.status).toBe(401);
+    crossScope.close();
+
+    // Dual-key rotation: HMAC_SECRET_PREV accepted for both Guest & Operator streams.
+    const prevGuest = await openRawSse(port, '/v2/stream/tickets/tk_prev', {
+      Authorization: `Bearer ${gTokPrev}`,
+      'CF-Connecting-IP': '198.51.100.1',
+    });
+    expect(prevGuest.status).toBe(200);
+    const prevOp = await openRawSse(port, '/v2/stream/queues/q_1', {
+      Authorization: `Bearer ${opTokPrev}`,
+      'CF-Connecting-IP': '198.51.100.2',
+    });
+    expect(prevOp.status).toBe(200);
+
+    prevGuest.close();
+    prevOp.close();
+  });
+
+  it('evicts previous stream for the same ticketToken even when at maxGuest capacity', async () => {
+    const { instance, port, baseUrl } = await startServer({ sseMaxGuest: 1 });
+    servers.push(instance);
+
+    const tok1 = await makeTicketToken('tk_1', 'q_1');
+    const tok2 = await makeTicketToken('tk_2', 'q_1');
+
+    const first = await openRawSse(port, '/v2/stream/tickets/tk_1', {
+      Authorization: `Bearer ${tok1}`,
+      'CF-Connecting-IP': '198.51.100.10',
+    });
+    expect(first.status).toBe(200);
+
+    // Different ticketToken hits graceful 503 with Retry-After.
+    const saturated = await openRawSse(port, '/v2/stream/tickets/tk_2', {
+      Authorization: `Bearer ${tok2}`,
+      'CF-Connecting-IP': '198.51.100.11',
+    });
+    expect(saturated.status).toBe(503);
+    expect(saturated.headers['retry-after']).toBe('5');
+    saturated.close();
+
+    // Same ticketToken cleanly evicts old connection and succeeds with 200.
+    const replacement = await openRawSse(port, '/v2/stream/tickets/tk_1', {
+      Authorization: `Bearer ${tok1}`,
+      'CF-Connecting-IP': '198.51.100.10',
+    });
+    expect(replacement.status).toBe(200);
+    await first.waitForClose();
+
+    const health = await (await fetch(`${baseUrl}/health`)).json();
+    expect(health).toEqual({
+      status: 'ok',
+      activeGuestStreams: 1,
+      activeOperatorStreams: 0,
+    });
+
+    replacement.close();
+  });
+
+  it('enforces global operator cap and per-CF-Connecting-IP flood backstop with 503', async () => {
+    const { instance, port } = await startServer({
+      sseMaxGuest: 10,
+      sseMaxOperator: 1,
+      sseMaxPerIp: 2,
+    });
+    servers.push(instance);
+
+    const op1Tok = await makeStreamToken('q_1');
+    const op2Tok = await makeStreamToken('q_2');
+    const g1Tok = await makeTicketToken('tk_1', 'q_1');
+    const g2Tok = await makeTicketToken('tk_2', 'q_1');
+
+    const op1 = await openRawSse(port, '/v2/stream/queues/q_1', {
+      Authorization: `Bearer ${op1Tok}`,
+      'CF-Connecting-IP': '203.0.113.5',
+    });
+    expect(op1.status).toBe(200);
+
+    // Operator cap (1) blocks second operator from a different IP.
+    const op2 = await openRawSse(port, '/v2/stream/queues/q_2', {
+      Authorization: `Bearer ${op2Tok}`,
+      'CF-Connecting-IP': '203.0.113.9',
+    });
+    expect(op2.status).toBe(503);
+    expect(op2.headers['retry-after']).toBe('5');
+    op2.close();
+
+    // Same CF-Connecting-IP allows 1 more guest (total 2 on IP), then blocks 3rd with 503.
+    const g1 = await openRawSse(port, '/v2/stream/tickets/tk_1', {
+      Authorization: `Bearer ${g1Tok}`,
+      'CF-Connecting-IP': '203.0.113.5',
+    });
+    expect(g1.status).toBe(200);
+
+    const g2Blocked = await openRawSse(port, '/v2/stream/tickets/tk_2', {
+      Authorization: `Bearer ${g2Tok}`,
+      'CF-Connecting-IP': '203.0.113.5',
+    });
+    expect(g2Blocked.status).toBe(503);
+    g2Blocked.close();
+
+    // Different CF-Connecting-IP still succeeds cleanly.
+    const g2Ok = await openRawSse(port, '/v2/stream/tickets/tk_2', {
+      Authorization: `Bearer ${g2Tok}`,
+      'CF-Connecting-IP': '203.0.113.6',
+    });
+    expect(g2Ok.status).toBe(200);
+
+    op1.close();
+    g1.close();
+    g2Ok.close();
+  });
+
+  it('emits shared : keepalive\\n\\n heartbeat frames', async () => {
+    const { instance, port } = await startServer({ sseHeartbeatMs: 60 });
+    servers.push(instance);
+
+    const gTok = await makeTicketToken('tk_hb', 'q_hb');
+    const gStream = await openRawSse(port, '/v2/stream/tickets/tk_hb', {
+      Authorization: `Bearer ${gTok}`,
+      'CF-Connecting-IP': '198.51.100.20',
+    });
+    expect(gStream.status).toBe(200);
+
+    await gStream.waitForText(': keepalive\n\n', 1000);
+    gStream.close();
+  });
+
+  it('evicts slow consumers when writable buffer exceeds maxWritableBytes', async () => {
+    const { instance, port } = await startServer({ sseMaxWritableBytes: 1024 });
+    servers.push(instance);
+
+    const mockRes = new http.ServerResponse(new http.IncomingMessage(null as never));
+    let destroyed = false;
+    Object.defineProperty(mockRes, 'writableLength', { get: () => 2048 });
+    mockRes.writeHead = () => mockRes;
+    mockRes.flushHeaders = () => {};
+    mockRes.write = () => true;
+    mockRes.destroy = () => {
+      destroyed = true;
+      return mockRes;
+    };
+
+    const reg = instance.hub.registerOperatorStream({
+      res: mockRes,
+      queueId: 'q_slow',
+      clientIp: '198.51.100.55',
+    });
+    expect(reg.ok).toBe(true);
+    // Initial `: connected` frame immediately detects > maxWritableBytes and evicts.
+    expect(destroyed).toBe(true);
+    expect(instance.hub.activeOperatorStreams).toBe(0);
+
+    // Also ensure a real socket on the server still works after slow-consumer eviction.
+    const opTok = await makeStreamToken('q_slow');
+    const healthy = await openRawSse(port, '/v2/stream/queues/q_slow', {
+      Authorization: `Bearer ${opTok}`,
+      'CF-Connecting-IP': '198.51.100.56',
+    });
+    expect(healthy.status).toBe(200);
+    healthy.close();
+  });
+
+  it('validates /internal/dispatch dual-key HMAC, ±60s window, and replay nonce cache', async () => {
+    let now = 1_766_000_000_000;
+    const { instance, baseUrl } = await startServer({}, { nowMs: () => now });
+    servers.push(instance);
+
+    const event: QueueDeltaEvent = {
+      type: 'ticket_called',
+      queueId: 'q_1',
+      ticketId: 'tk_1',
+      version: 2,
+      eventSeq: 2,
+    };
+
+    // Out-of-window timestamp rejected (401).
+    const staleRes = await sendDispatch(baseUrl, event, {
+      timestampMs: now - 60_001,
+      nonce: 'n-stale',
+    });
+    expect(staleRes.status).toBe(401);
+
+    // Bad HMAC rejected (401) and does NOT consume nonce!
+    const badSigRes = await sendDispatch(baseUrl, event, {
+      secret: 'completely-wrong-secret-key-32-chars',
+      timestampMs: now,
+      nonce: 'n-reusable-after-bad-sig',
+    });
+    expect(badSigRes.status).toBe(401);
+
+    // Same nonce with valid primary HMAC succeeds (200).
+    const okRes = await sendDispatch(baseUrl, event, {
+      secret: PRIMARY_SECRET,
+      timestampMs: now,
+      nonce: 'n-reusable-after-bad-sig',
+    });
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toEqual({ delivered: 0 });
+
+    // Replaying that exact nonce inside the window is rejected with 403!
+    const replayRes = await sendDispatch(baseUrl, event, {
+      secret: PRIMARY_SECRET,
+      timestampMs: now + 5000,
+      nonce: 'n-reusable-after-bad-sig',
+    });
+    expect(replayRes.status).toBe(403);
+
+    // HMAC_SECRET_PREV is accepted during rotation.
+    const prevRes = await sendDispatch(baseUrl, event, {
+      secret: PREV_SECRET,
+      timestampMs: now,
+      nonce: 'n-prev-secret',
+    });
+    expect(prevRes.status).toBe(200);
+
+    // Advance past the 60s window and verify invalid payload returns 400.
+    now += 61_000;
+    const badPayload = await sendDispatch(baseUrl, event, {
+      timestampMs: now,
+      nonce: 'n-bad-body',
+      rawBody: JSON.stringify({ type: 'unknown_event', queueId: '', version: 0 }),
+    });
+    expect(badPayload.status).toBe(400);
+  });
+
+  it('propagates signed dispatch deltas live across Operator and Guest clients without cross-guest PII leak', async () => {
+    const { instance, baseUrl, port } = await startServer();
+    servers.push(instance);
+
+    const opTok = await makeStreamToken('q_live');
+    const g1Tok = await makeTicketToken('tk_1', 'q_live');
+    const g2Tok = await makeTicketToken('tk_2', 'q_live');
+
+    const opStream = await openRawSse(port, '/v2/stream/queues/q_live', {
+      Authorization: `Bearer ${opTok}`,
+      'CF-Connecting-IP': '198.51.100.1',
+    });
+    const g1Stream = await openRawSse(port, '/v2/stream/tickets/tk_1', {
+      Authorization: `Bearer ${g1Tok}`,
+      'CF-Connecting-IP': '198.51.100.2',
+    });
+    const g2Stream = await openRawSse(port, '/v2/stream/tickets/tk_2', {
+      Authorization: `Bearer ${g2Tok}`,
+      'CF-Connecting-IP': '198.51.100.3',
+    });
+
+    await Promise.all([
+      opStream.waitForText(': connected\n\n'),
+      g1Stream.waitForText(': connected\n\n'),
+      g2Stream.waitForText(': connected\n\n'),
+    ]);
+
+    const t0 = performance.now();
+    const res = await sendDispatch(baseUrl, {
+      type: 'ticket_called',
+      queueId: 'q_live',
+      ticketId: 'tk_1',
+      version: 7,
+      eventSeq: 2,
+      payload: { guestName: 'Private Guest Name' },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ delivered: 3 });
+
+    await Promise.all([
+      opStream.waitForText('"version":7'),
+      g1Stream.waitForText('"version":7'),
+      g2Stream.waitForText('"version":7'),
+    ]);
+    const elapsedMs = performance.now() - t0;
+    expect(elapsedMs).toBeLessThan(1000);
+
+    // Operator and matching Guest receive the full event.
+    expect(JSON.parse(opStream.events[0]!)).toMatchObject({
+      type: 'ticket_called',
+      queueId: 'q_live',
+      ticketId: 'tk_1',
+      version: 7,
+      eventSeq: 2,
+    });
+    expect(JSON.parse(g1Stream.events[0]!)).toMatchObject({
+      type: 'ticket_called',
+      queueId: 'q_live',
+      ticketId: 'tk_1',
+      version: 7,
+      eventSeq: 2,
+    });
+
+    // Other Guest receives ONLY a sanitized queue version bump (no ticketId, no guestName PII!).
+    const g2Event = JSON.parse(g2Stream.events[0]!) as Record<string, unknown>;
+    expect(g2Event).toEqual({
+      type: 'queue_updated',
+      queueId: 'q_live',
+      version: 7,
+    });
+    expect('ticketId' in g2Event).toBe(false);
+    expect('payload' in g2Event).toBe(false);
+
+    opStream.close();
+    g1Stream.close();
+    g2Stream.close();
+  });
+});

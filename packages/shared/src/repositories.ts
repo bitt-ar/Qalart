@@ -14,6 +14,7 @@ import type {
   StockPurchase,
   Store,
   StoreUpdateInput,
+  StreamTokenResponse,
   SubQueue,
   Team,
   TeamMember,
@@ -79,6 +80,7 @@ export interface QueueRepository {
   ): Promise<GuestTicketStateResponse>;
 
   // Future ticket seams (optional until implemented in later slices)
+  mintStreamToken?(queueId: string): Promise<StreamTokenResponse>;
   listSubQueues?(mainQueueId: string): Promise<SubQueue[]>;
   acknowledgeEnRoute?(ticketId: string): Promise<Ticket>;
   submitChangeRequest?(orderId: string, items: Order['items']): Promise<ChangeRequest>;

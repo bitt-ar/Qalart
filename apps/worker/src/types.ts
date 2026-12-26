@@ -1,6 +1,7 @@
 export interface WorkerEnv {
   DB: D1Database;
   PUBLIC_BASE_URL: string;
+  ORACLE_DISPATCH_URL?: string;
   FIREBASE_PROJECT_ID: string;
   HMAC_SECRET?: string;
   HMAC_SECRET_PREV?: string;
