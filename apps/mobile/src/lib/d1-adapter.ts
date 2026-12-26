@@ -9,6 +9,7 @@ import type {
   Store,
   StoreRepository,
   StoreUpdateInput,
+  StreamTokenResponse,
   TicketMutationResponse,
   UpdateQueueInput,
 } from '@qalart/shared';
@@ -137,6 +138,13 @@ export class D1Adapter implements StoreRepository, QueueRepository {
   async rotateInviteToken(queueId: string): Promise<MainQueue> {
     return this.request<MainQueue>(
       `/api/queues/${encodeURIComponent(queueId)}/rotate-invite`,
+      { method: 'POST' },
+    );
+  }
+
+  async mintStreamToken(queueId: string): Promise<StreamTokenResponse> {
+    return this.request<StreamTokenResponse>(
+      `/api/queues/${encodeURIComponent(queueId)}/stream-token`,
       { method: 'POST' },
     );
   }

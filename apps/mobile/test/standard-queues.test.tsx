@@ -16,7 +16,9 @@ import { ActiveQueueLivePanel } from '@/components/OperatorQueuesView';
 import { QALART_FX_COUNTER_AST } from '@/components/QalartArt';
 import { QalartApp } from '@/components/QalartApp';
 import type { AuthBridge } from '@/lib/auth';
-import { D1Adapter } from '@/lib/d1-adapter';
+import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
+import * as configModule from '@/lib/config';
+import * as sseClientModule from '@/lib/sse-client';
 
 const SAMPLE_STORE: Store = {
   id: 'store_abc',
@@ -778,5 +780,200 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
 
     const queueViz = await screen.findByRole('img', { name: '2 أشخاص أمامك' });
     expect(within(queueViz).getByText('أنت')).toBeInTheDocument();
+  });
+
+  it('stops Guest SSE, clears session and ticketState, and surfaces error on 403/401/404 during silent refresh (F2)', async () => {
+    vi.spyOn(configModule, 'getApiBaseUrl').mockReturnValue('https://api.example.test');
+    const closeSpy = vi.fn();
+    let capturedOpts: sseClientModule.SseClientOptions | null = null;
+    vi.spyOn(sseClientModule, 'createSseClient').mockImplementation((opts) => {
+      capturedOpts = opts;
+      return {
+        close: closeSpy,
+        getLastSeenVersion: () => opts.initialVersion ?? null,
+        updateLastSeenVersion: vi.fn(),
+      };
+    });
+
+    const joinedState: GuestTicketStateResponse = {
+      ticket: {
+        id: 'tk_ban_1',
+        queueId: 'q_main_1',
+        subQueueId: null,
+        ticketSeq: 4,
+        eventSeq: 1,
+        code: '#004',
+        status: 'waiting',
+        guestName: 'Alex',
+        locale: 'en',
+        calledByIdentity: null,
+        sortOrder: 4,
+        createdAtMs: 1_766_000_000_000,
+        calledAtMs: null,
+        enRouteAtMs: null,
+        completedAtMs: null,
+        cancelledAtMs: null,
+      },
+      queue: {
+        id: 'q_main_1',
+        name: 'Counter',
+        code: 'ABC234',
+        status: 'open',
+        capacity: null,
+        version: 1,
+        nowServingSeq: 0,
+        createdAtMs: 1_766_000_000_000,
+      },
+      aheadCount: 1,
+      ticketToken: 'tok_ban_1',
+      reopened: false,
+    };
+
+    const queueRepo: QueueRepository = {
+      createQueue: vi.fn(),
+      listQueues: vi.fn(),
+      getQueueState: vi.fn(),
+      updateQueue: vi.fn(),
+      rotateInviteToken: vi.fn(),
+      callTicket: vi.fn(),
+      completeTicket: vi.fn(),
+      moveTicketToBack: vi.fn(),
+      banTicketDevice: vi.fn(),
+      lookupPublicQueue: vi.fn(),
+      joinQueueAsGuest: vi.fn().mockResolvedValue(joinedState),
+      getGuestTicketState: vi.fn().mockRejectedValue(new D1AdapterError(403, 'Banned')),
+      cancelGuestTicket: vi.fn(),
+    };
+
+    render(
+      <GuestQueueView
+        locale="en"
+        notificationsEnabled
+        queueRepository={queueRepo}
+        openJoinRequestSeq={1}
+      />,
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'Join a Queue' });
+    fireEvent.change(within(dialog).getByLabelText('6-Character Code'), {
+      target: { value: 'ABC234' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Join Queue' }));
+
+    expect(await screen.findByTestId('guest-ticket-card')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(window.localStorage.getItem('qalart.v2.activeTicketToken')).toBe('tok_ban_1');
+      expect(capturedOpts).not.toBeNull();
+    });
+
+    // Trigger immediate sync (simulating reconnect) -> backend returns 403.
+    await act(async () => {
+      await capturedOpts!.onSyncRequired('reconnect');
+    });
+
+    await waitFor(() => {
+      expect(closeSpy).toHaveBeenCalled();
+      expect(window.localStorage.getItem('qalart.v2.activeTicketToken')).toBeNull();
+      expect(screen.queryByTestId('guest-ticket-card')).not.toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent('This device cannot join this queue.');
+    });
+
+    vi.restoreAllMocks();
+  });
+
+  it('coalesces onEvent silent refreshes by 300ms while keeping onSyncRequired immediate and syncing initial queue version (F5)', async () => {
+    vi.spyOn(configModule, 'getApiBaseUrl').mockReturnValue('https://api.example.test');
+    const updateVersionSpy = vi.fn();
+    let capturedOpts: sseClientModule.SseClientOptions | null = null;
+    vi.spyOn(sseClientModule, 'createSseClient').mockImplementation((opts) => {
+      capturedOpts = opts;
+      return {
+        close: vi.fn(),
+        getLastSeenVersion: () => opts.initialVersion ?? null,
+        updateLastSeenVersion: updateVersionSpy,
+      };
+    });
+
+    const queue = makeQueue({ id: 'q_f5', version: 7, waitingCount: 1 });
+    const getQueueState = vi.fn().mockResolvedValue({
+      queue,
+      tickets: [],
+      waitingCount: 1,
+      servingCount: 0,
+    });
+
+    const queueRepo: QueueRepository = {
+      createQueue: vi.fn(),
+      listQueues: vi.fn().mockResolvedValue([queue]),
+      getQueueState,
+      updateQueue: vi.fn(),
+      rotateInviteToken: vi.fn(),
+      callTicket: vi.fn(),
+      completeTicket: vi.fn(),
+      moveTicketToBack: vi.fn(),
+      banTicketDevice: vi.fn(),
+      lookupPublicQueue: vi.fn(),
+      joinQueueAsGuest: vi.fn(),
+      getGuestTicketState: vi.fn(),
+      cancelGuestTicket: vi.fn(),
+      mintStreamToken: vi.fn().mockResolvedValue({
+        streamToken: 'st_f5',
+        expiresAtMs: Date.now() + 900_000,
+        queueId: 'q_f5',
+      }),
+    };
+
+    render(
+      <QalartApp
+        skipPreferencesLoad
+        initialOnboardingDone
+        initialRole="operator"
+        authBridge={makeAuthBridge()}
+        storeRepository={makeStoreRepo()}
+        queueRepository={queueRepo}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(getQueueState).toHaveBeenCalledTimes(1);
+      expect(capturedOpts).not.toBeNull();
+    });
+
+    vi.useFakeTimers();
+    try {
+      // Rapid burst of 4 sequential SSE delta events -> coalesced into ONE refresh after 300ms.
+      act(() => {
+        capturedOpts!.onEvent?.({ type: 'queue_updated', queueId: 'q_f5', version: 8 });
+        capturedOpts!.onEvent?.({ type: 'queue_updated', queueId: 'q_f5', version: 9 });
+        capturedOpts!.onEvent?.({ type: 'queue_updated', queueId: 'q_f5', version: 10 });
+        capturedOpts!.onEvent?.({ type: 'queue_updated', queueId: 'q_f5', version: 11 });
+      });
+      expect(getQueueState).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(299);
+      });
+      expect(getQueueState).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2);
+      });
+      expect(getQueueState).toHaveBeenCalledTimes(2);
+
+      // onSyncRequired fires immediately (0ms delay) and cancels any pending debounced refresh.
+      act(() => {
+        capturedOpts!.onEvent?.({ type: 'queue_updated', queueId: 'q_f5', version: 12 });
+        void capturedOpts!.onSyncRequired('version_gap');
+      });
+      expect(getQueueState).toHaveBeenCalledTimes(3);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(400);
+      });
+      expect(getQueueState).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
   });
 });

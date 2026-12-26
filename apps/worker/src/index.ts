@@ -24,6 +24,11 @@ import {
   jsonResponse,
 } from './http.js';
 import {
+  createOracleDispatcher,
+  type OracleDispatcherOptions,
+  type QueueDeltaDispatcher,
+} from './dispatch.js';
+import {
   handleBanTicketDevice,
   handleCallTicket,
   handleCompleteTicket,
@@ -33,6 +38,7 @@ import {
   handleGuestGetTicketState,
   handleGuestJoinQueue,
   handleListQueues,
+  handleMintStreamToken,
   handleMoveTicketToBack,
   handlePublicQueueLookup,
   handleRotateInvite,
@@ -41,7 +47,14 @@ import {
 import { createRateLimiter, getClientIp } from './rate-limit.js';
 import type { StoreRow, WorkerEnv } from './types.js';
 
-export type { FirebaseTokenVerifierOptions, JwksDocument, JwksFetcher, WorkerEnv };
+export type {
+  FirebaseTokenVerifierOptions,
+  JwksDocument,
+  JwksFetcher,
+  OracleDispatcherOptions,
+  QueueDeltaDispatcher,
+  WorkerEnv,
+};
 
 const API_VERSION = '2.0.0';
 const MAX_PATCH_BYTES = 8 * 1024;
@@ -221,6 +234,8 @@ export function createWorkerHandler(
     fetchJwks?: JwksFetcher;
     verifierOptions?: FirebaseTokenVerifierOptions;
     rateLimit?: WorkerRateLimitOptions;
+    dispatchEvent?: QueueDeltaDispatcher;
+    dispatcherOptions?: OracleDispatcherOptions;
   } = {},
 ): ExportedHandler<WorkerEnv> {
   const verifier = new FirebaseTokenVerifier(options.fetchJwks, options.verifierOptions);
@@ -239,7 +254,12 @@ export function createWorkerHandler(
   });
 
   return {
-    async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+    async fetch(request: Request, env: WorkerEnv, ctx?: ExecutionContext): Promise<Response> {
+      const dispatchHooks = {
+        ctx,
+        dispatch:
+          options.dispatchEvent ?? createOracleDispatcher(env, options.dispatcherOptions),
+      };
       const url = new URL(request.url);
       const { pathname } = url;
       const method = request.method.toUpperCase();
@@ -302,7 +322,7 @@ export function createWorkerHandler(
             'Retry-After': String(limit.retryAfterSeconds),
           });
         }
-        return handleGuestJoinQueue(request, env);
+        return handleGuestJoinQueue(request, env, dispatchHooks);
       }
 
       const guestStateMatch = /^\/api\/tickets\/([^/]+)\/state$/.exec(pathname);
@@ -318,7 +338,7 @@ export function createWorkerHandler(
         if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
         const ticketId = safeDecodeSegment(guestCancelMatch[1]);
         if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
-        return handleGuestCancelTicket(request, env, ticketId);
+        return handleGuestCancelTicket(request, env, ticketId, dispatchHooks);
       }
 
       // Operator Standard Queue endpoints (Firebase RS256 auth + operator_id ownership check)
@@ -345,12 +365,20 @@ export function createWorkerHandler(
           return handleGetQueueState(request, env, authResult.user, queueId);
         }
 
+        const streamTokenMatch = /^\/api\/queues\/([^/]+)\/stream-token$/.exec(pathname);
+        if (streamTokenMatch?.[1]) {
+          if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+          const queueId = safeDecodeSegment(streamTokenMatch[1]);
+          if (!queueId) return errorResponse(400, 'Invalid queue identifier.', request, env);
+          return handleMintStreamToken(request, env, authResult.user, queueId);
+        }
+
         const rotateInviteMatch = /^\/api\/queues\/([^/]+)\/rotate-invite$/.exec(pathname);
         if (rotateInviteMatch?.[1]) {
           if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
           const queueId = safeDecodeSegment(rotateInviteMatch[1]);
           if (!queueId) return errorResponse(400, 'Invalid queue identifier.', request, env);
-          return handleRotateInvite(request, env, authResult.user, queueId);
+          return handleRotateInvite(request, env, authResult.user, queueId, dispatchHooks);
         }
 
         const ticketActionMatch =
@@ -366,15 +394,15 @@ export function createWorkerHandler(
           }
           const action = ticketActionMatch[3];
           if (action === 'call') {
-            return handleCallTicket(request, env, authResult.user, queueId, ticketId);
+            return handleCallTicket(request, env, authResult.user, queueId, ticketId, dispatchHooks);
           }
           if (action === 'complete') {
-            return handleCompleteTicket(request, env, authResult.user, queueId, ticketId);
+            return handleCompleteTicket(request, env, authResult.user, queueId, ticketId, dispatchHooks);
           }
           if (action === 'move-to-back') {
-            return handleMoveTicketToBack(request, env, authResult.user, queueId, ticketId);
+            return handleMoveTicketToBack(request, env, authResult.user, queueId, ticketId, dispatchHooks);
           }
-          return handleBanTicketDevice(request, env, authResult.user, queueId, ticketId);
+          return handleBanTicketDevice(request, env, authResult.user, queueId, ticketId, dispatchHooks);
         }
 
         const queueMatch = /^\/api\/queues\/([^/]+)$/.exec(pathname);
@@ -382,7 +410,7 @@ export function createWorkerHandler(
           if (method !== 'PATCH') return errorResponse(405, 'Method not allowed.', request, env);
           const queueId = safeDecodeSegment(queueMatch[1]);
           if (!queueId) return errorResponse(400, 'Invalid queue identifier.', request, env);
-          return handleUpdateQueue(request, env, authResult.user, queueId);
+          return handleUpdateQueue(request, env, authResult.user, queueId, dispatchHooks);
         }
 
         return errorResponse(404, 'Not found.', request, env);

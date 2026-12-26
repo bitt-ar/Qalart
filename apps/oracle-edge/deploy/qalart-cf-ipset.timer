@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily refresh of firewalld Cloudflare IP ipsets for Qalart
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1d
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
