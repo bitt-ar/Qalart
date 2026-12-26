@@ -12,6 +12,7 @@ import type {
   Store,
   StoreRepository,
   StoreUpdateInput,
+  StreamTokenResponse,
   SubQueue,
   SwitchSubQueueInput,
   TicketMutationResponse,
@@ -143,6 +144,13 @@ export class D1Adapter implements StoreRepository, QueueRepository {
   async rotateInviteToken(queueId: string): Promise<MainQueue> {
     return this.request<MainQueue>(
       `/api/queues/${encodeURIComponent(queueId)}/rotate-invite`,
+      { method: 'POST' },
+    );
+  }
+
+  async mintStreamToken(queueId: string): Promise<StreamTokenResponse> {
+    return this.request<StreamTokenResponse>(
+      `/api/queues/${encodeURIComponent(queueId)}/stream-token`,
       { method: 'POST' },
     );
   }

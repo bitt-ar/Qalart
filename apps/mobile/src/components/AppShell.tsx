@@ -18,7 +18,9 @@ import {
   type Ticket,
   type UpdateSubQueueInput,
 } from '@qalart/shared';
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { getApiBaseUrl } from '@/lib/config';
+import { createSseClient, type SseClientHandle } from '@/lib/sse-client';
 import { GuestQueueView } from './GuestQueueView';
 import {
   ActiveQueueLivePanel,
@@ -113,6 +115,15 @@ export function AppShell({
   const [queueState, setQueueState] = useState<QueueStateResponse | null>(null);
   const [queueBusy, setQueueBusy] = useState(false);
   const [queueError, setQueueError] = useState<string | null>(null);
+  const sseRef = useRef<SseClientHandle | null>(null);
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cancelScheduledRefresh = useCallback(() => {
+    if (refreshTimerRef.current !== null) {
+      clearTimeout(refreshTimerRef.current);
+      refreshTimerRef.current = null;
+    }
+  }, []);
 
   const isRtl = getLocaleDirection(locale) === 'rtl';
 
@@ -122,12 +133,40 @@ export function AppShell({
     queues[0] ??
     null;
 
+  const silentRefreshQueueState = useCallback(
+    async (queueId: string) => {
+      try {
+        const nextState = await queueRepository.getQueueState(queueId);
+        sseRef.current?.updateLastSeenVersion(nextState.queue.version);
+        setQueueState(nextState);
+        setQueues((prev) =>
+          prev.map((q) => (q.id === nextState.queue.id ? nextState.queue : q)),
+        );
+      } catch {
+        // Keep current rendered state; SSE reconnect will self-heal.
+      }
+    },
+    [queueRepository],
+  );
+
+  const scheduleSilentRefresh = useCallback(
+    (queueId: string) => {
+      cancelScheduledRefresh();
+      refreshTimerRef.current = setTimeout(() => {
+        refreshTimerRef.current = null;
+        void silentRefreshQueueState(queueId);
+      }, 300);
+    },
+    [cancelScheduledRefresh, silentRefreshQueueState],
+  );
+
   const refreshQueueState = useCallback(
     async (queueId: string) => {
       setQueueBusy(true);
       setQueueError(null);
       try {
         const nextState = await queueRepository.getQueueState(queueId);
+        sseRef.current?.updateLastSeenVersion(nextState.queue.version);
         setQueueState(nextState);
         setQueues((prev) =>
           prev.map((q) => (q.id === nextState.queue.id ? nextState.queue : q)),
@@ -152,6 +191,7 @@ export function AppShell({
       setActiveQueueId(targetId);
       if (targetId) {
         const st = await queueRepository.getQueueState(targetId);
+        sseRef.current?.updateLastSeenVersion(st.queue.version);
         setQueueState(st);
       } else {
         setQueueState(null);
@@ -167,6 +207,48 @@ export function AppShell({
     // Load once when entering Operator role (no polling).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role]);
+
+  // Self-healing Operator SSE stream (zero /api polling).
+  const activeQueueStreamId =
+    role === 'operator' && activeQueue && activeQueue.status !== 'closed'
+      ? activeQueue.id
+      : null;
+
+  useEffect(() => {
+    const baseUrl = getApiBaseUrl();
+    const mintStreamToken = queueRepository.mintStreamToken?.bind(queueRepository);
+    if (!activeQueueStreamId || !baseUrl || !mintStreamToken) {
+      return;
+    }
+
+    const handle = createSseClient({
+      url: `${baseUrl}/v2/stream/queues/${encodeURIComponent(activeQueueStreamId)}`,
+      initialVersion: queueState?.queue.id === activeQueueStreamId ? queueState.queue.version : null,
+      skipInitialSync: true,
+      getToken: async () => {
+        const res = await mintStreamToken(activeQueueStreamId);
+        return res.streamToken;
+      },
+      onEvent: () => {
+        scheduleSilentRefresh(activeQueueStreamId);
+      },
+      onSyncRequired: () => {
+        cancelScheduledRefresh();
+        void silentRefreshQueueState(activeQueueStreamId);
+      },
+    });
+    sseRef.current = handle;
+
+    return () => {
+      cancelScheduledRefresh();
+      handle.close();
+      if (sseRef.current === handle) {
+        sseRef.current = null;
+      }
+    };
+    // Reconnect strictly when the active queue ID changes (never on every version bump).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeQueueStreamId, cancelScheduledRefresh, queueRepository, scheduleSilentRefresh, silentRefreshQueueState]);
 
   const handleCreateQueue = async (input: { name: string; capacity: number | null }) => {
     setQueueBusy(true);

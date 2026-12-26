@@ -2,6 +2,7 @@ import {
   INPUT_LIMITS,
   QUEUE_CODE_ALPHABET,
   QUEUE_CODE_LENGTH,
+  STREAM_TOKEN_TTL_MS,
   TICKET_TOKEN_TTL_MS,
   UNDO_SUB_QUEUE_TOKEN_TTL_MS,
   constantTimeEqual,
@@ -26,6 +27,8 @@ import {
   type PublicTicket,
   type QueueStateResponse,
   type QueueStatus,
+  type StreamTokenPayload,
+  type StreamTokenResponse,
   type SubQueue,
   type SubQueueAvailability,
   type Ticket,
@@ -35,6 +38,7 @@ import {
   type UndoSubQueueTokenPayload,
 } from '@qalart/shared';
 import type { VerifiedFirebaseUser } from './auth.js';
+import { scheduleDispatch, type QueueDeltaDispatcher } from './dispatch.js';
 import { errorResponse, isJsonContentType, jsonResponse } from './http.js';
 import type {
   PublicQueueRow,
@@ -44,6 +48,11 @@ import type {
   TicketRow,
   WorkerEnv,
 } from './types.js';
+
+export interface QueueHandlerContext {
+  ctx?: Pick<ExecutionContext, 'waitUntil'>;
+  dispatch: QueueDeltaDispatcher;
+}
 
 const MAX_BODY_BYTES = 16 * 1024;
 export const MAX_ACTIVE_TICKETS_PER_QUEUE = 1000;
@@ -640,11 +649,44 @@ export async function handleGetQueueState(
   return jsonResponse(response, 200, request, env);
 }
 
+export async function handleMintStreamToken(
+  request: Request,
+  env: WorkerEnv,
+  user: VerifiedFirebaseUser,
+  queueId: string,
+): Promise<Response> {
+  if (!env.HMAC_SECRET || env.HMAC_SECRET.length < 16) {
+    return errorResponse(500, 'Server token signing is not configured.', request, env);
+  }
+  const queue = await loadOwnedQueue(env.DB, queueId, user.uid);
+  if (!queue) {
+    return errorResponse(404, 'Queue not found.', request, env);
+  }
+  const nowMs = Date.now();
+  const expiresAtMs = nowMs + STREAM_TOKEN_TTL_MS;
+  const payload: StreamTokenPayload = {
+    typ: 'stream',
+    scope: 'stream',
+    queueId: queue.id,
+    operatorId: user.uid,
+    iat: nowMs,
+    exp: expiresAtMs,
+  };
+  const streamToken = await signToken(payload, env.HMAC_SECRET);
+  const response: StreamTokenResponse = {
+    streamToken,
+    expiresAtMs,
+    queueId: queue.id,
+  };
+  return jsonResponse(response, 200, request, env);
+}
+
 export async function handleUpdateQueue(
   request: Request,
   env: WorkerEnv,
   user: VerifiedFirebaseUser,
   queueId: string,
+  hooks?: QueueHandlerContext,
 ): Promise<Response> {
   const body = await readJsonBody(request, env);
   if (!body.ok) return body.response;
@@ -715,6 +757,13 @@ export async function handleUpdateQueue(
   if (!updated) {
     return errorResponse(500, 'Failed to read updated queue.', request, env);
   }
+  if (hooks) {
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: patch.status === 'closed' ? 'queue_closed' : 'queue_updated',
+      queueId: updated.id,
+      version: updated.version,
+    });
+  }
   return jsonResponse(rowToQueue(updated), 200, request, env);
 }
 
@@ -723,6 +772,7 @@ export async function handleRotateInvite(
   env: WorkerEnv,
   user: VerifiedFirebaseUser,
   queueId: string,
+  hooks?: QueueHandlerContext,
 ): Promise<Response> {
   const existing = await loadOwnedQueue(env.DB, queueId, user.uid);
   if (!existing) {
@@ -741,6 +791,13 @@ export async function handleRotateInvite(
   const updated = await loadOwnedQueue(env.DB, queueId, user.uid);
   if (!updated) {
     return errorResponse(500, 'Failed to read updated queue.', request, env);
+  }
+  if (hooks) {
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'queue_updated',
+      queueId: updated.id,
+      version: updated.version,
+    });
   }
   return jsonResponse(rowToQueue(updated), 200, request, env);
 }
@@ -771,6 +828,7 @@ export async function handleCallTicket(
   user: VerifiedFirebaseUser,
   queueId: string,
   ticketId: string,
+  hooks?: QueueHandlerContext,
 ): Promise<Response> {
   const found = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
   if (!found) {
@@ -815,6 +873,15 @@ export async function handleCallTicket(
     ticket: rowToTicket(refreshed.ticket),
     queue: rowToQueue(refreshed.queue),
   };
+  if (hooks) {
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'ticket_called',
+      queueId: refreshed.queue.id,
+      ticketId: refreshed.ticket.id,
+      version: refreshed.queue.version,
+      eventSeq: refreshed.ticket.event_seq,
+    });
+  }
   return jsonResponse(response, 200, request, env);
 }
 
@@ -824,6 +891,7 @@ export async function handleCompleteTicket(
   user: VerifiedFirebaseUser,
   queueId: string,
   ticketId: string,
+  hooks?: QueueHandlerContext,
 ): Promise<Response> {
   const found = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
   if (!found) {
@@ -881,6 +949,15 @@ export async function handleCompleteTicket(
     const sqRow = await loadSubQueueWithCounts(env.DB, refreshed.ticket.sub_queue_id, queueId);
     response.subQueue = sqRow ? rowToSubQueue(sqRow) : null;
   }
+  if (hooks) {
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'ticket_completed',
+      queueId: refreshed.queue.id,
+      ticketId: refreshed.ticket.id,
+      version: refreshed.queue.version,
+      eventSeq: refreshed.ticket.event_seq,
+    });
+  }
   return jsonResponse(response, 200, request, env);
 }
 
@@ -890,6 +967,7 @@ export async function handleMoveTicketToBack(
   user: VerifiedFirebaseUser,
   queueId: string,
   ticketId: string,
+  hooks?: QueueHandlerContext,
 ): Promise<Response> {
   const found = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
   if (!found) {
@@ -931,6 +1009,15 @@ export async function handleMoveTicketToBack(
     ticket: rowToTicket(refreshed.ticket),
     queue: rowToQueue(refreshed.queue),
   };
+  if (hooks) {
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'ticket_moved_to_back',
+      queueId: refreshed.queue.id,
+      ticketId: refreshed.ticket.id,
+      version: refreshed.queue.version,
+      eventSeq: refreshed.ticket.event_seq,
+    });
+  }
   return jsonResponse(response, 200, request, env);
 }
 
@@ -940,6 +1027,7 @@ export async function handleBanTicketDevice(
   user: VerifiedFirebaseUser,
   queueId: string,
   ticketId: string,
+  hooks?: QueueHandlerContext,
 ): Promise<Response> {
   const found = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
   if (!found) {
@@ -979,6 +1067,15 @@ export async function handleBanTicketDevice(
     ticket: rowToTicket(refreshed.ticket),
     queue: rowToQueue(refreshed.queue),
   };
+  if (hooks) {
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'ticket_banned',
+      queueId: refreshed.queue.id,
+      ticketId: refreshed.ticket.id,
+      version: refreshed.queue.version,
+      eventSeq: refreshed.ticket.event_seq,
+    });
+  }
   return jsonResponse(response, 200, request, env);
 }
 
@@ -1045,6 +1142,7 @@ export async function handlePublicQueueLookup(
 export async function handleGuestJoinQueue(
   request: Request,
   env: WorkerEnv,
+  hooks?: QueueHandlerContext,
 ): Promise<Response> {
   if (!env.HMAC_SECRET || env.HMAC_SECRET.length < 16) {
     return errorResponse(500, 'Server token signing is not configured.', request, env);
@@ -1295,6 +1393,15 @@ export async function handleGuestJoinQueue(
     inserted.code = formatTicketCode(inserted.ticket_seq);
   }
   const response = await buildGuestStateResponse(env.DB, env, inserted, false);
+  if (hooks) {
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'ticket_joined',
+      queueId: inserted.queue_id,
+      ticketId: inserted.id,
+      version: response.queue.version,
+      eventSeq: inserted.event_seq,
+    });
+  }
   return jsonResponse(response, 201, request, env);
 }
 
@@ -1328,6 +1435,7 @@ export async function handleGuestCancelTicket(
   request: Request,
   env: WorkerEnv,
   ticketId: string,
+  hooks?: QueueHandlerContext,
 ): Promise<Response> {
   const verified = await verifyGuestTicketToken(request, env, ticketId);
   if (!verified.ok) return verified.response;
@@ -1373,6 +1481,15 @@ export async function handleGuestCancelTicket(
   }
 
   const response = await buildGuestStateResponse(env.DB, env, updated, false);
+  if (hooks) {
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'ticket_cancelled',
+      queueId: updated.queue_id,
+      ticketId: updated.id,
+      version: response.queue.version,
+      eventSeq: updated.event_seq,
+    });
+  }
   return jsonResponse(response, 200, request, env);
 }
 
@@ -1386,6 +1503,7 @@ export async function handleCreateSubQueue(
   env: WorkerEnv,
   user: VerifiedFirebaseUser,
   queueId: string,
+  hooks?: QueueHandlerContext,
 ): Promise<Response> {
   const queue = await loadOwnedQueue(env.DB, queueId, user.uid);
   if (!queue) return errorResponse(404, 'Queue not found.', request, env);
@@ -1427,6 +1545,14 @@ export async function handleCreateSubQueue(
       }
       const created = await loadSubQueueWithCounts(env.DB, id, queueId);
       if (!created) return errorResponse(500, 'Failed to load created sub-queue.', request, env);
+      if (hooks) {
+        const updatedQueue = await loadOwnedQueue(env.DB, queueId, user.uid);
+        scheduleDispatch(hooks.ctx, hooks.dispatch, {
+          type: 'queue_updated',
+          queueId,
+          version: updatedQueue?.version ?? queue.version + 1,
+        });
+      }
       return jsonResponse(rowToSubQueue(created), 201, request, env);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -1443,6 +1569,7 @@ export async function handleUpdateSubQueue(
   user: VerifiedFirebaseUser,
   queueId: string,
   subQueueId: string,
+  hooks?: QueueHandlerContext,
 ): Promise<Response> {
   const queue = await loadOwnedQueue(env.DB, queueId, user.uid);
   if (!queue) return errorResponse(404, 'Queue not found.', request, env);
@@ -1481,6 +1608,14 @@ export async function handleUpdateSubQueue(
   }
   const updated = await loadSubQueueWithCounts(env.DB, subQueueId, queueId);
   if (!updated) return errorResponse(500, 'Failed to read updated sub-queue.', request, env);
+  if (hooks) {
+    const updatedQueue = await loadOwnedQueue(env.DB, queueId, user.uid);
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'queue_updated',
+      queueId,
+      version: updatedQueue?.version ?? queue.version + 1,
+    });
+  }
   return jsonResponse(rowToSubQueue(updated), 200, request, env);
 }
 
@@ -1490,6 +1625,7 @@ export async function handleDeleteSubQueue(
   user: VerifiedFirebaseUser,
   queueId: string,
   subQueueId: string,
+  hooks?: QueueHandlerContext,
 ): Promise<Response> {
   if (!env.HMAC_SECRET || env.HMAC_SECRET.length < 16) {
     return errorResponse(500, 'Server token signing is not configured.', request, env);
@@ -1524,6 +1660,13 @@ export async function handleDeleteSubQueue(
     deletedAtMs: nowMs,
     queueVersion: updatedQueue?.version ?? queue.version + 1,
   };
+  if (hooks) {
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'queue_updated',
+      queueId,
+      version: payload.queueVersion,
+    });
+  }
   return jsonResponse(payload, 200, request, env);
 }
 
@@ -1533,6 +1676,7 @@ export async function handleRestoreSubQueue(
   user: VerifiedFirebaseUser,
   queueId: string,
   subQueueId: string,
+  hooks?: QueueHandlerContext,
 ): Promise<Response> {
   if (!env.HMAC_SECRET || env.HMAC_SECRET.length < 16) {
     return errorResponse(500, 'Server token signing is not configured.', request, env);
@@ -1585,6 +1729,14 @@ export async function handleRestoreSubQueue(
   }
   const restored = await loadSubQueueWithCounts(env.DB, subQueueId, queueId);
   if (!restored) return errorResponse(500, 'Failed to read restored sub-queue.', request, env);
+  if (hooks) {
+    const updatedQueue = await loadOwnedQueue(env.DB, queueId, user.uid);
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'queue_updated',
+      queueId,
+      version: updatedQueue?.version ?? queue.version + 1,
+    });
+  }
   return jsonResponse(rowToSubQueue(restored), 200, request, env);
 }
 
@@ -1592,6 +1744,7 @@ export async function handleGuestSwitchSubQueue(
   request: Request,
   env: WorkerEnv,
   ticketId: string,
+  hooks?: QueueHandlerContext,
 ): Promise<Response> {
   const verified = await verifyGuestTicketToken(request, env, ticketId);
   if (!verified.ok) return verified.response;
@@ -1683,5 +1836,15 @@ export async function handleGuestSwitchSubQueue(
     .bind(ticket.id)
     .first<TicketRow>();
   if (!updated) return errorResponse(500, 'Failed to load switched ticket.', request, env);
-  return jsonResponse(await buildGuestStateResponse(env.DB, env, updated, false), 200, request, env);
+  const response = await buildGuestStateResponse(env.DB, env, updated, false);
+  if (hooks) {
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'ticket_moved_to_back',
+      queueId: updated.queue_id,
+      ticketId: updated.id,
+      version: response.queue.version,
+      eventSeq: updated.event_seq,
+    });
+  }
+  return jsonResponse(response, 200, request, env);
 }

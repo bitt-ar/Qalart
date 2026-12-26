@@ -39,6 +39,8 @@ export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
 export const TICKET_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 export const UNDO_SUB_QUEUE_TOKEN_TTL_MS = 5 * 60 * 1000;
+export const STREAM_TOKEN_TTL_MS = 15 * 60 * 1000;
+export const DISPATCH_CLOCK_SKEW_MS = 60 * 1000;
 export const QUEUE_CODE_LENGTH = 6;
 export const QUEUE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -316,6 +318,44 @@ export interface TicketTokenPayload {
   guestDeviceId: string;
   iat: number;
   exp: number;
+}
+
+export interface StreamTokenPayload {
+  [key: string]: unknown;
+  typ: 'stream';
+  scope: 'stream';
+  queueId: string;
+  operatorId: string;
+  iat: number;
+  exp: number;
+}
+
+export interface StreamTokenResponse {
+  streamToken: string;
+  expiresAtMs: number;
+  queueId: string;
+}
+
+export const QUEUE_DELTA_EVENT_TYPES = [
+  'queue_updated',
+  'queue_closed',
+  'ticket_joined',
+  'ticket_called',
+  'ticket_completed',
+  'ticket_moved_to_back',
+  'ticket_cancelled',
+  'ticket_banned',
+] as const;
+
+export type QueueDeltaEventType = (typeof QUEUE_DELTA_EVENT_TYPES)[number];
+
+export interface QueueDeltaEvent {
+  type: QueueDeltaEventType;
+  queueId: string;
+  ticketId?: string;
+  version: number;
+  eventSeq?: number;
+  payload?: Record<string, unknown>;
 }
 
 export interface CatalogItemVariant {

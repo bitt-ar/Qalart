@@ -11,8 +11,10 @@ import {
   type QueueRepository,
   type SwitchSubQueueInput,
 } from '@qalart/shared';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getApiBaseUrl } from '@/lib/config';
 import { D1AdapterError } from '@/lib/d1-adapter';
+import { createSseClient, type SseClientHandle } from '@/lib/sse-client';
 import {
   clearGuestTicketSession,
   getOrCreateGuestDeviceId,
@@ -88,6 +90,7 @@ const STEP_READY: Record<LocaleCode, string> = {
 
 function mapGuestError(locale: LocaleCode, err: unknown): string {
   if (err instanceof D1AdapterError) {
+    if (err.status === 401) return t(locale, 'auth.sessionExpired');
     if (err.status === 404) return t(locale, 'guest.errorNotFound');
     if (err.status === 403) return t(locale, 'guest.errorBanned');
     if (err.status === 409) {
@@ -139,6 +142,65 @@ export function GuestQueueView({
     label: string;
     input: SwitchSubQueueInput;
   } | null>(null);
+  const ticketTokenRef = useRef<string | null>(null);
+  const sseRef = useRef<SseClientHandle | null>(null);
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const localeRef = useRef<LocaleCode>(locale);
+
+  useEffect(() => {
+    localeRef.current = locale;
+  }, [locale]);
+
+  useEffect(() => {
+    ticketTokenRef.current = ticketState?.ticketToken ?? null;
+  }, [ticketState?.ticketToken]);
+
+  const cancelScheduledRefresh = useCallback(() => {
+    if (refreshTimerRef.current !== null) {
+      clearTimeout(refreshTimerRef.current);
+      refreshTimerRef.current = null;
+    }
+  }, []);
+
+  const silentRefreshGuestTicket = useCallback(
+    async (ticketId: string) => {
+      const token = ticketTokenRef.current;
+      if (!token) return;
+      try {
+        const refreshed = await queueRepository.getGuestTicketState(ticketId, token);
+        sseRef.current?.updateLastSeenVersion(refreshed.queue.version);
+        ticketTokenRef.current = refreshed.ticketToken;
+        setTicketState(refreshed);
+        void saveGuestTicketSession({
+          ticketId: refreshed.ticket.id,
+          ticketToken: refreshed.ticketToken,
+        });
+      } catch (err) {
+        if (err instanceof D1AdapterError && (err.status === 401 || err.status === 403 || err.status === 404)) {
+          cancelScheduledRefresh();
+          sseRef.current?.close();
+          sseRef.current = null;
+          ticketTokenRef.current = null;
+          setTicketState(null);
+          setView('home');
+          setError(mapGuestError(localeRef.current, err));
+          void clearGuestTicketSession();
+        }
+      }
+    },
+    [cancelScheduledRefresh, queueRepository],
+  );
+
+  const scheduleSilentRefresh = useCallback(
+    (ticketId: string) => {
+      cancelScheduledRefresh();
+      refreshTimerRef.current = setTimeout(() => {
+        refreshTimerRef.current = null;
+        void silentRefreshGuestTicket(ticketId);
+      }, 300);
+    },
+    [cancelScheduledRefresh, silentRefreshGuestTicket],
+  );
 
   // Restore saved Guest ticket once on mount (zero polling).
   useEffect(() => {
@@ -197,6 +259,8 @@ export function GuestQueueView({
         locale,
       });
       setPickerState(null);
+      ticketTokenRef.current = joined.ticketToken;
+      sseRef.current?.updateLastSeenVersion(joined.queue.version);
       setTicketState(joined);
       await saveGuestTicketSession({
         ticketId: joined.ticket.id,
@@ -273,6 +337,8 @@ export function GuestQueueView({
         ticketState.ticketToken,
         pendingSwitch.input,
       );
+      ticketTokenRef.current = switched.ticketToken;
+      sseRef.current?.updateLastSeenVersion(switched.queue.version);
       setTicketState(switched);
       await saveGuestTicketSession({
         ticketId: switched.ticket.id,
@@ -300,6 +366,8 @@ export function GuestQueueView({
         ticketState.ticket.id,
         ticketState.ticketToken,
       );
+      ticketTokenRef.current = refreshed.ticketToken;
+      sseRef.current?.updateLastSeenVersion(refreshed.queue.version);
       setTicketState(refreshed);
       await saveGuestTicketSession({
         ticketId: refreshed.ticket.id,
@@ -342,6 +410,40 @@ export function GuestQueueView({
     : [];
   const isTerminal =
     activeTicket?.status === 'completed' || activeTicket?.status === 'cancelled';
+
+  // Self-healing Guest SSE stream while Ticket is active (zero /api polling).
+  const activeStreamTicketId = activeTicket && !isTerminal ? activeTicket.id : null;
+  useEffect(() => {
+    const baseUrl = getApiBaseUrl();
+    if (!activeStreamTicketId || !baseUrl) {
+      return;
+    }
+
+    const handle = createSseClient({
+      url: `${baseUrl}/v2/stream/tickets/${encodeURIComponent(activeStreamTicketId)}`,
+      initialVersion: activeQueue?.version ?? null,
+      skipInitialSync: true,
+      getToken: async () => ticketTokenRef.current,
+      onEvent: () => {
+        scheduleSilentRefresh(activeStreamTicketId);
+      },
+      onSyncRequired: () => {
+        cancelScheduledRefresh();
+        void silentRefreshGuestTicket(activeStreamTicketId);
+      },
+    });
+    sseRef.current = handle;
+
+    return () => {
+      cancelScheduledRefresh();
+      handle.close();
+      if (sseRef.current === handle) {
+        sseRef.current = null;
+      }
+    };
+    // Keep stream open across sliding token refreshes & state updates for the same active ticket.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeStreamTicketId, cancelScheduledRefresh, scheduleSilentRefresh, silentRefreshGuestTicket]);
 
   const statusText = activeTicket
     ? activeTicket.status === 'called'
