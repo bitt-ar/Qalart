@@ -181,3 +181,91 @@ export function GoogleBadgeIcon({ size = 18 }: IconProps) {
     </svg>
   );
 }
+
+export function ChevronDownIcon({ size }: IconProps) {
+  return (
+    <Svg size={size}>
+      <path d="m6 9 6 6 6-6" />
+    </Svg>
+  );
+}
+
+export function RefreshIcon({ size }: IconProps) {
+  return (
+    <Svg size={size}>
+      <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" />
+      <path d="M21 3v5h-5" />
+    </Svg>
+  );
+}
+
+export function PauseIcon({ size }: IconProps) {
+  return (
+    <Svg size={size}>
+      <rect x="6" y="4" width="4" height="16" rx="1" />
+      <rect x="14" y="4" width="4" height="16" rx="1" />
+    </Svg>
+  );
+}
+
+export function PlayIcon({ size }: IconProps) {
+  return (
+    <Svg size={size}>
+      <path d="M6 4l14 8-14 8V4Z" />
+    </Svg>
+  );
+}
+
+export function TvIcon({ size }: IconProps) {
+  return (
+    <Svg size={size}>
+      <rect x="2" y="5" width="20" height="13" rx="2.5" />
+      <path d="M8 21h8M12 18v3" />
+    </Svg>
+  );
+}
+
+export function CheckIcon({ size }: IconProps) {
+  return (
+    <Svg size={size}>
+      <path d="m5 12 5 5L20 7" />
+    </Svg>
+  );
+}
+
+export function BanIcon({ size }: IconProps) {
+  return (
+    <Svg size={size}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m6 6 12 12" />
+    </Svg>
+  );
+}
+
+export function MoveBackIcon({ size }: IconProps) {
+  return (
+    <Svg size={size}>
+      <path d="M9 14 4 9l5-5" />
+      <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+    </Svg>
+  );
+}
+
+export function MegaphoneIcon({ size }: IconProps) {
+  return (
+    <Svg size={size}>
+      <path d="m3 11 15-5v12L3 13v-2Z" />
+      <path d="M11 15.5V20a1.5 1.5 0 0 1-3 0v-5.5" />
+    </Svg>
+  );
+}
+
+export function ArchiveIcon({ size }: IconProps) {
+  return (
+    <Svg size={size}>
+      <rect x="3" y="4" width="18" height="4" rx="1" />
+      <path d="M5 8v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8" />
+      <path d="M10 12h4" />
+    </Svg>
+  );
+}

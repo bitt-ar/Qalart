@@ -23,12 +23,35 @@ import {
   isJsonContentType,
   jsonResponse,
 } from './http.js';
+import {
+  handleBanTicketDevice,
+  handleCallTicket,
+  handleCompleteTicket,
+  handleCreateQueue,
+  handleGetQueueState,
+  handleGuestCancelTicket,
+  handleGuestGetTicketState,
+  handleGuestJoinQueue,
+  handleListQueues,
+  handleMoveTicketToBack,
+  handlePublicQueueLookup,
+  handleRotateInvite,
+  handleUpdateQueue,
+} from './queues.js';
 import type { StoreRow, WorkerEnv } from './types.js';
 
 export type { FirebaseTokenVerifierOptions, JwksDocument, JwksFetcher, WorkerEnv };
 
 const API_VERSION = '2.0.0';
 const MAX_PATCH_BYTES = 8 * 1024;
+
+function safeDecodeSegment(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
 
 function rowToStore(row: StoreRow): Store {
   return {
@@ -227,6 +250,100 @@ export function createWorkerHandler(
         }
 
         return handlePatchStoreMe(request, env, authResult.user);
+      }
+
+      // Public & Guest Standard Queue endpoints (zero account required)
+      if (pathname === '/api/public/queues/lookup') {
+        if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
+        return handlePublicQueueLookup(request, env, url);
+      }
+
+      if (pathname === '/api/public/queues/join') {
+        if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+        return handleGuestJoinQueue(request, env);
+      }
+
+      const guestStateMatch = /^\/api\/tickets\/([^/]+)\/state$/.exec(pathname);
+      if (guestStateMatch?.[1]) {
+        if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
+        const ticketId = safeDecodeSegment(guestStateMatch[1]);
+        if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
+        return handleGuestGetTicketState(request, env, ticketId);
+      }
+
+      const guestCancelMatch = /^\/api\/tickets\/([^/]+)\/cancel$/.exec(pathname);
+      if (guestCancelMatch?.[1]) {
+        if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+        const ticketId = safeDecodeSegment(guestCancelMatch[1]);
+        if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
+        return handleGuestCancelTicket(request, env, ticketId);
+      }
+
+      // Operator Standard Queue endpoints (Firebase RS256 auth + operator_id ownership check)
+      if (pathname === '/api/queues' || pathname.startsWith('/api/queues/')) {
+        const authResult = await verifier.verifyIdToken(
+          request.headers.get('Authorization'),
+          env.FIREBASE_PROJECT_ID,
+        );
+        if (!authResult.ok) {
+          return errorResponse(401, authResult.error, request, env);
+        }
+
+        if (pathname === '/api/queues') {
+          if (method === 'GET') return handleListQueues(request, env, authResult.user);
+          if (method === 'POST') return handleCreateQueue(request, env, authResult.user);
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+
+        const queueStateMatch = /^\/api\/queues\/([^/]+)\/state$/.exec(pathname);
+        if (queueStateMatch?.[1]) {
+          if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
+          const queueId = safeDecodeSegment(queueStateMatch[1]);
+          if (!queueId) return errorResponse(400, 'Invalid queue identifier.', request, env);
+          return handleGetQueueState(request, env, authResult.user, queueId);
+        }
+
+        const rotateInviteMatch = /^\/api\/queues\/([^/]+)\/rotate-invite$/.exec(pathname);
+        if (rotateInviteMatch?.[1]) {
+          if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+          const queueId = safeDecodeSegment(rotateInviteMatch[1]);
+          if (!queueId) return errorResponse(400, 'Invalid queue identifier.', request, env);
+          return handleRotateInvite(request, env, authResult.user, queueId);
+        }
+
+        const ticketActionMatch =
+          /^\/api\/queues\/([^/]+)\/tickets\/([^/]+)\/(call|complete|move-to-back|ban)$/.exec(
+            pathname,
+          );
+        if (ticketActionMatch?.[1] && ticketActionMatch[2] && ticketActionMatch[3]) {
+          if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+          const queueId = safeDecodeSegment(ticketActionMatch[1]);
+          const ticketId = safeDecodeSegment(ticketActionMatch[2]);
+          if (!queueId || !ticketId) {
+            return errorResponse(400, 'Invalid queue or ticket identifier.', request, env);
+          }
+          const action = ticketActionMatch[3];
+          if (action === 'call') {
+            return handleCallTicket(request, env, authResult.user, queueId, ticketId);
+          }
+          if (action === 'complete') {
+            return handleCompleteTicket(request, env, authResult.user, queueId, ticketId);
+          }
+          if (action === 'move-to-back') {
+            return handleMoveTicketToBack(request, env, authResult.user, queueId, ticketId);
+          }
+          return handleBanTicketDevice(request, env, authResult.user, queueId, ticketId);
+        }
+
+        const queueMatch = /^\/api\/queues\/([^/]+)$/.exec(pathname);
+        if (queueMatch?.[1]) {
+          if (method !== 'PATCH') return errorResponse(405, 'Method not allowed.', request, env);
+          const queueId = safeDecodeSegment(queueMatch[1]);
+          if (!queueId) return errorResponse(400, 'Invalid queue identifier.', request, env);
+          return handleUpdateQueue(request, env, authResult.user, queueId);
+        }
+
+        return errorResponse(404, 'Not found.', request, env);
       }
 
       return errorResponse(404, 'Not found.', request, env);

@@ -4,6 +4,7 @@ import {
   getLocaleDirection,
   t,
   type LocaleCode,
+  type QueueRepository,
   type Store,
   type StoreRepository,
   type StoreUpdateInput,
@@ -24,6 +25,7 @@ import { SignInScreen } from './SignInScreen';
 export interface QalartAppProps {
   authBridge?: AuthBridge;
   storeRepository?: StoreRepository;
+  queueRepository?: QueueRepository;
   initialOnboardingDone?: boolean;
   initialRole?: 'signed_out' | 'operator' | 'guest';
   initialLocale?: LocaleCode;
@@ -43,6 +45,7 @@ function resolveDark(mode: ThemeMode): boolean {
 export function QalartApp({
   authBridge = capacitorAuthBridge,
   storeRepository,
+  queueRepository,
   initialOnboardingDone,
   initialRole,
   initialLocale,
@@ -72,14 +75,16 @@ export function QalartApp({
     'idle',
   );
 
-  const repo = useMemo<StoreRepository>(
+  const defaultAdapter = useMemo(
     () =>
-      storeRepository ??
       new D1Adapter({
         getIdToken: () => authBridge.getIdToken(false),
       }),
-    [authBridge, storeRepository],
+    [authBridge],
   );
+
+  const repo = storeRepository ?? defaultAdapter;
+  const qRepo = queueRepository ?? defaultAdapter;
 
   useEffect(() => {
     if (skipPreferencesLoad) return;
@@ -233,6 +238,7 @@ export function QalartApp({
           notificationsEnabled={notificationsEnabled}
           store={store}
           storeStatus={storeStatus}
+          queueRepository={qRepo}
           onChangeLocale={handleChangeLocale}
           onChangeTheme={handleChangeTheme}
           onToggleNotifications={handleToggleNotifications}

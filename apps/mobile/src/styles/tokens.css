@@ -1055,3 +1055,403 @@ button:disabled {
     transition: none !important;
   }
 }
+
+/* ---------- Standard Queue Mode & Active Queue Chip (Ticket #17) ---------- */
+.queue-chip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.active-queue-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  max-width: 100%;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 13.5px;
+  transition: transform 0.14s var(--spring);
+}
+
+.active-queue-chip:active {
+  transform: scale(0.97);
+}
+
+.queue-chip-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 180px;
+}
+
+.queue-code-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--well);
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.status-pill.open,
+.status-pill.called,
+.status-pill.en_route,
+.status-pill.completed {
+  background: var(--mint);
+  color: var(--forest-deep);
+}
+
+.status-pill.paused,
+.status-pill.waiting {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.status-pill.closed,
+.status-pill.cancelled {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.ticket-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.op-ticket-row {
+  background: var(--card);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.op-ticket-row.is-called {
+  background: var(--mint);
+}
+
+.op-ticket-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.op-ticket-id {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.op-ticket-num {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 20px;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+
+.op-ticket-guest {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.op-ticket-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.queue-dir-card {
+  width: 100%;
+  background: var(--card);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+  padding: 15px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: start;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 0.14s var(--spring);
+}
+
+.queue-dir-card:active {
+  transform: scale(0.985);
+}
+
+.queue-dir-card.is-selected {
+  box-shadow: 0 0 0 2px var(--forest), var(--shadow);
+}
+
+.queue-dir-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.queue-hint {
+  margin: 0 2px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.code-input {
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 20px;
+  text-align: center;
+}
+
+.qr-preview-box {
+  background: var(--well);
+  border-radius: 20px;
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  text-align: center;
+}
+
+.qr-big-code {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 32px;
+  letter-spacing: 0.14em;
+  color: var(--forest-deep);
+}
+
+.tv-board-preview {
+  background: #1B241E;
+  color: #FAF7F0;
+  border-radius: 20px;
+  padding: 22px 18px;
+  text-align: center;
+  margin-bottom: 14px;
+}
+
+.tv-board-label {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #9BE3B8;
+}
+
+.tv-board-num {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 46px;
+  letter-spacing: -0.03em;
+  margin: 8px 0 6px;
+}
+
+/* ---------- Notched Guest Ticket Voucher ---------- */
+.ticket-card {
+  position: relative;
+  background: var(--card);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+  padding: 16px 18px;
+  margin-bottom: 14px;
+}
+
+.tk-dash {
+  position: relative;
+  height: 0;
+  border-top: 1.5px dashed var(--line);
+  margin: 14px -18px;
+}
+
+.tk-dash::before,
+.tk-dash::after {
+  content: "";
+  position: absolute;
+  top: -10px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--cream);
+}
+
+.tk-dash::before { left: -10px; }
+.tk-dash::after { right: -10px; }
+
+.tk-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tk-label {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.tk-code {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 32px;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  color: var(--ink);
+}
+
+.tk-name {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.tk-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.tk-stat {
+  background: var(--well);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tk-stat .k {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.tk-stat .v {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 20px;
+  color: var(--ink);
+}
+
+.step-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  position: relative;
+  margin: 12px 0 8px;
+  isolation: isolate;
+}
+
+.step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 11px;
+}
+
+.step-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--well);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.step.active { color: var(--forest-deep); }
+.step.active .step-dot { background: var(--forest); color: #FFFFFF; }
+.step.done { color: var(--forest); }
+.step.done .step-dot { background: var(--sage); color: #FFFFFF; }
+
+.info-banner {
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: var(--sky);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  margin-bottom: 12px;
+}
+
+.info-banner.mint {
+  background: var(--mint);
+  color: var(--forest-deep);
+}
+
+.info-banner.danger {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.q-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.q-btn-row > .q-btn {
+  flex: 1 1 auto;
+}

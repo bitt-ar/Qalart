@@ -20,7 +20,15 @@ const STORAGE_KEYS = {
   locale: 'qalart.v2.locale',
   themeMode: 'qalart.v2.themeMode',
   role: 'qalart.v2.role',
+  guestDeviceId: 'qalart.v2.guestDeviceId',
+  activeTicketId: 'qalart.v2.activeTicketId',
+  activeTicketToken: 'qalart.v2.activeTicketToken',
 } as const;
+
+export interface SavedGuestTicketSession {
+  ticketId: string;
+  ticketToken: string;
+}
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
   onboardingDone: false,
@@ -100,4 +108,67 @@ export async function savePreference<K extends keyof AppPreferences>(
   value: AppPreferences[K],
 ): Promise<void> {
   await writeKey(STORAGE_KEYS[key], String(value));
+}
+
+async function removeKey(key: string): Promise<void> {
+  try {
+    await Preferences.remove({ key });
+  } catch {
+    // Ignore when Preferences bridge is unavailable.
+  }
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore restricted WebView storage errors.
+  }
+}
+
+function generateGuestDeviceId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `dev_${crypto.randomUUID().replace(/-/g, '')}`;
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return `dev_${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
+export async function getOrCreateGuestDeviceId(): Promise<string> {
+  const existing = await readKey(STORAGE_KEYS.guestDeviceId);
+  if (existing && existing.trim().length >= 4) {
+    return existing.trim();
+  }
+  const created = generateGuestDeviceId();
+  await writeKey(STORAGE_KEYS.guestDeviceId, created);
+  return created;
+}
+
+export async function loadGuestTicketSession(): Promise<SavedGuestTicketSession | null> {
+  const [ticketId, ticketToken] = await Promise.all([
+    readKey(STORAGE_KEYS.activeTicketId),
+    readKey(STORAGE_KEYS.activeTicketToken),
+  ]);
+  if (!ticketId || !ticketToken) return null;
+  return { ticketId, ticketToken };
+}
+
+export async function saveGuestTicketSession(session: SavedGuestTicketSession): Promise<void> {
+  await Promise.all([
+    writeKey(STORAGE_KEYS.activeTicketId, session.ticketId),
+    writeKey(STORAGE_KEYS.activeTicketToken, session.ticketToken),
+  ]);
+}
+
+export async function clearGuestTicketSession(): Promise<void> {
+  await Promise.all([
+    removeKey(STORAGE_KEYS.activeTicketId),
+    removeKey(STORAGE_KEYS.activeTicketToken),
+  ]);
 }

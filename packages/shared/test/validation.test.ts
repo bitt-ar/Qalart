@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   INPUT_LIMITS,
+  formatTicketCode,
+  normalizeQueueCode,
   sanitizeText,
+  validateCreateQueueInput,
+  validateGuestJoinInput,
+  validateQueueUpdateInput,
   validateStorePatch,
 } from '../src/validation.js';
 
@@ -52,5 +57,63 @@ describe('validation & sanitization', () => {
     expect(validateStorePatch({ queueMode: 'legacy' as 'standard' }).ok).toBe(false);
     expect(validateStorePatch({ ownerUid: 'hijack' } as Record<string, unknown>).ok).toBe(false);
     expect(validateStorePatch({}).ok).toBe(false);
+  });
+
+  it('normalizes 6-char queue codes and formats ticket display codes', () => {
+    expect(normalizeQueueCode(' ab12cd ')).toBe('AB12CD');
+    expect(normalizeQueueCode('ab-12')).toBeNull();
+    expect(normalizeQueueCode('ABCDEFG')).toBeNull();
+    expect(normalizeQueueCode('')).toBeNull();
+
+    expect(formatTicketCode(1)).toBe('#001');
+    expect(formatTicketCode(42)).toBe('#042');
+    expect(formatTicketCode(1234)).toBe('#1234');
+  });
+
+  it('validates Main Queue create & update payloads strictly', () => {
+    expect(validateCreateQueueInput({ name: '  Morning\u0000 Line ', capacity: 25 })).toEqual({
+      ok: true,
+      value: { name: 'Morning Line', capacity: 25 },
+    });
+    expect(validateCreateQueueInput({ name: 'Main' })).toEqual({
+      ok: true,
+      value: { name: 'Main', capacity: null },
+    });
+    expect(validateCreateQueueInput({ name: '   ' }).ok).toBe(false);
+    expect(validateCreateQueueInput({ name: 'Main', capacity: 0 }).ok).toBe(false);
+    expect(validateCreateQueueInput({ name: 'Main', capacity: -3 }).ok).toBe(false);
+    expect(validateCreateQueueInput({ name: 'Main', capacity: 10.5 }).ok).toBe(false);
+
+    expect(validateQueueUpdateInput({ status: 'paused', capacity: null, name: 'Express' })).toEqual({
+      ok: true,
+      value: { status: 'paused', capacity: null, name: 'Express' },
+    });
+    expect(validateQueueUpdateInput({ status: 'archived' }).ok).toBe(false);
+    expect(validateQueueUpdateInput({ operatorId: 'spoof' }).ok).toBe(false);
+    expect(validateQueueUpdateInput({}).ok).toBe(false);
+  });
+
+  it('validates Guest join payloads and strips control characters', () => {
+    expect(
+      validateGuestJoinInput({
+        code: 'ab23cd',
+        guestDeviceId: 'dev_0123456789abcdef',
+        guestName: '  Sara\u0007  ',
+        locale: 'ar',
+        inviteToken: 'inv_tok_abc123',
+      }),
+    ).toEqual({
+      ok: true,
+      value: {
+        code: 'AB23CD',
+        guestDeviceId: 'dev_0123456789abcdef',
+        guestName: 'Sara',
+        locale: 'ar',
+        inviteToken: 'inv_tok_abc123',
+      },
+    });
+    expect(validateGuestJoinInput({ code: '12345', guestDeviceId: 'dev_abc12345' }).ok).toBe(false);
+    expect(validateGuestJoinInput({ code: 'ABC123', guestDeviceId: '   ' }).ok).toBe(false);
+    expect(validateGuestJoinInput({ code: 'ABC123', guestDeviceId: 'dev_abc12345', locale: 'xx' }).ok).toBe(false);
   });
 });

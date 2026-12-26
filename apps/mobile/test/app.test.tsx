@@ -97,7 +97,7 @@ describe('Qalart v2.0 mobile client seams', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue as Guest' }));
     expect(screen.getByText('Ready to join a queue?')).toBeInTheDocument();
-    expect(screen.getByText('No active ticket yet')).toBeInTheDocument();
+    expect(screen.getByText('Join a Queue')).toBeInTheDocument();
   });
 
   it('handles Google Sign-In failure fallback, retry, and Operator Home with Search + Bell only', async () => {

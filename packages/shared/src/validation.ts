@@ -1,15 +1,21 @@
 import {
+  QUEUE_CODE_LENGTH,
   QUEUE_MODES,
+  QUEUE_STATUSES,
   STORE_SPECIALTIES,
   SUPPORTED_CURRENCIES,
   SUPPORTED_LOCALES,
   THEME_MODES,
+  type CreateQueueInput,
   type CurrencyCode,
+  type GuestJoinInput,
   type LocaleCode,
   type QueueMode,
+  type QueueStatus,
   type StoreSpecialty,
   type StoreUpdateInput,
   type ThemeMode,
+  type UpdateQueueInput,
 } from './domain.js';
 
 export const INPUT_LIMITS = {
@@ -17,10 +23,14 @@ export const INPUT_LIMITS = {
   itemName: 80,
   note: 200,
   storeName: 80,
+  queueName: 80,
   callerIdentity: 48,
   receiptFooter: 200,
   teamName: 60,
   teamDescription: 120,
+  guestDeviceId: 128,
+  inviteToken: 128,
+  banReason: 200,
 } as const;
 
 const CONTROL_CHARS_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
@@ -159,6 +169,197 @@ export function validateStorePatch(raw: unknown): ValidationResult<StoreUpdateIn
       };
     }
     value.receiptFooter = stripped;
+  }
+
+  return { ok: true, value };
+}
+
+const QUEUE_CODE_RE = new RegExp(`^[A-Z0-9]{${QUEUE_CODE_LENGTH}}$`);
+const ALLOWED_QUEUE_CREATE_KEYS = new Set<string>(['name', 'capacity']);
+const ALLOWED_QUEUE_UPDATE_KEYS = new Set<string>(['name', 'status', 'capacity']);
+const ALLOWED_GUEST_JOIN_KEYS = new Set<string>([
+  'code',
+  'guestDeviceId',
+  'guestName',
+  'inviteToken',
+  'locale',
+]);
+const DEVICE_ID_RE = /^[A-Za-z0-9._:-]+$/;
+const MAX_QUEUE_CAPACITY = 100_000;
+
+/** Trim, uppercase, and validate a 6-character alphanumeric Main Queue join code. */
+export function normalizeQueueCode(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const normalized = raw.trim().toUpperCase();
+  return QUEUE_CODE_RE.test(normalized) ? normalized : null;
+}
+
+/** Format a numeric ticket sequence as `#001` (or wider for sequences >= 1000). */
+export function formatTicketCode(seq: number): string {
+  const safe = Number.isInteger(seq) && seq > 0 ? seq : 0;
+  return `#${String(safe).padStart(3, '0')}`;
+}
+
+function cleanSingleLine(value: string): string {
+  return value
+    .replace(CONTROL_CHARS_RE, '')
+    .replace(LINE_BREAK_TAB_RE, ' ')
+    .replace(MULTI_SPACE_RE, ' ')
+    .trim();
+}
+
+export function validateCreateQueueInput(raw: unknown): ValidationResult<CreateQueueInput> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const record = raw as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!ALLOWED_QUEUE_CREATE_KEYS.has(key)) {
+      return { ok: false, error: `Field "${key}" is not allowed.` };
+    }
+  }
+  if (typeof record.name !== 'string') {
+    return { ok: false, error: 'name must be a string.' };
+  }
+  const name = cleanSingleLine(record.name);
+  if (name.length === 0 || name.length > INPUT_LIMITS.queueName) {
+    return {
+      ok: false,
+      error: `name must be between 1 and ${INPUT_LIMITS.queueName} characters.`,
+    };
+  }
+
+  let capacity: number | null = null;
+  if ('capacity' in record && record.capacity !== undefined && record.capacity !== null) {
+    if (
+      typeof record.capacity !== 'number' ||
+      !Number.isInteger(record.capacity) ||
+      record.capacity < 1 ||
+      record.capacity > MAX_QUEUE_CAPACITY
+    ) {
+      return {
+        ok: false,
+        error: `capacity must be a positive integer up to ${MAX_QUEUE_CAPACITY}, or null.`,
+      };
+    }
+    capacity = record.capacity;
+  }
+
+  return { ok: true, value: { name, capacity } };
+}
+
+export function validateQueueUpdateInput(raw: unknown): ValidationResult<UpdateQueueInput> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const record = raw as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (keys.length === 0) {
+    return { ok: false, error: 'At least one field must be provided.' };
+  }
+  for (const key of keys) {
+    if (!ALLOWED_QUEUE_UPDATE_KEYS.has(key)) {
+      return { ok: false, error: `Field "${key}" is not editable.` };
+    }
+  }
+
+  const value: UpdateQueueInput = {};
+  if ('name' in record) {
+    if (typeof record.name !== 'string') {
+      return { ok: false, error: 'name must be a string.' };
+    }
+    const name = cleanSingleLine(record.name);
+    if (name.length === 0 || name.length > INPUT_LIMITS.queueName) {
+      return {
+        ok: false,
+        error: `name must be between 1 and ${INPUT_LIMITS.queueName} characters.`,
+      };
+    }
+    value.name = name;
+  }
+
+  if ('status' in record) {
+    if (!isOneOf<QueueStatus>(QUEUE_STATUSES, record.status)) {
+      return { ok: false, error: 'Unsupported queue status.' };
+    }
+    value.status = record.status;
+  }
+
+  if ('capacity' in record) {
+    if (record.capacity === null) {
+      value.capacity = null;
+    } else if (
+      typeof record.capacity === 'number' &&
+      Number.isInteger(record.capacity) &&
+      record.capacity >= 1 &&
+      record.capacity <= MAX_QUEUE_CAPACITY
+    ) {
+      value.capacity = record.capacity;
+    } else {
+      return {
+        ok: false,
+        error: `capacity must be a positive integer up to ${MAX_QUEUE_CAPACITY}, or null.`,
+      };
+    }
+  }
+
+  return { ok: true, value };
+}
+
+export function validateGuestJoinInput(raw: unknown): ValidationResult<GuestJoinInput> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const record = raw as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!ALLOWED_GUEST_JOIN_KEYS.has(key)) {
+      return { ok: false, error: `Field "${key}" is not allowed.` };
+    }
+  }
+
+  const code = normalizeQueueCode(record.code);
+  if (!code) {
+    return { ok: false, error: `code must be ${QUEUE_CODE_LENGTH} alphanumeric characters.` };
+  }
+
+  if (typeof record.guestDeviceId !== 'string') {
+    return { ok: false, error: 'guestDeviceId is required.' };
+  }
+  const guestDeviceId = record.guestDeviceId.trim();
+  if (
+    guestDeviceId.length < 4 ||
+    guestDeviceId.length > INPUT_LIMITS.guestDeviceId ||
+    !DEVICE_ID_RE.test(guestDeviceId)
+  ) {
+    return { ok: false, error: 'guestDeviceId is invalid.' };
+  }
+
+  const value: GuestJoinInput = { code, guestDeviceId };
+
+  if ('guestName' in record && record.guestName !== undefined && record.guestName !== null) {
+    if (typeof record.guestName !== 'string') {
+      return { ok: false, error: 'guestName must be a string.' };
+    }
+    const cleaned = sanitizeText(record.guestName, INPUT_LIMITS.guestName);
+    if (cleaned.length > 0) value.guestName = cleaned;
+  }
+
+  if ('inviteToken' in record && record.inviteToken !== undefined && record.inviteToken !== null) {
+    if (typeof record.inviteToken !== 'string') {
+      return { ok: false, error: 'inviteToken must be a string.' };
+    }
+    const token = record.inviteToken.trim();
+    if (token.length > INPUT_LIMITS.inviteToken) {
+      return { ok: false, error: 'inviteToken is too long.' };
+    }
+    if (token.length > 0) value.inviteToken = token;
+  }
+
+  if ('locale' in record && record.locale !== undefined && record.locale !== null) {
+    if (!isOneOf<LocaleCode>(SUPPORTED_LOCALES, record.locale)) {
+      return { ok: false, error: 'Unsupported locale.' };
+    }
+    value.locale = record.locale;
   }
 
   return { ok: true, value };
