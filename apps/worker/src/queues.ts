@@ -3,6 +3,7 @@ import {
   QUEUE_CODE_ALPHABET,
   QUEUE_CODE_LENGTH,
   STREAM_TOKEN_TTL_MS,
+  SUPPORTED_LOCALES,
   TICKET_TOKEN_TTL_MS,
   UNDO_SUB_QUEUE_TOKEN_TTL_MS,
   constantTimeEqual,
@@ -10,9 +11,12 @@ import {
   normalizeQueueCode,
   sanitizeText,
   signToken,
+  validateAlertPrefsInput,
   validateCreateQueueInput,
   validateCreateSubQueueInput,
+  validateFcmToken,
   validateGuestJoinInput,
+  validateOperatorDeviceInput,
   validateQueueUpdateInput,
   validateSwitchSubQueueInput,
   validateUpdateSubQueueInput,
@@ -22,6 +26,7 @@ import {
   type GuestTicketStateResponse,
   type LocaleCode,
   type MainQueue,
+  type OperatorDevice,
   type PublicQueue,
   type PublicQueueLookupResponse,
   type PublicStore,
@@ -30,6 +35,7 @@ import {
   type QueueMode,
   type QueueStateResponse,
   type QueueStatus,
+  type Store,
   type StoreSpecialty,
   type StreamTokenPayload,
   type StreamTokenResponse,
@@ -43,8 +49,10 @@ import {
 } from '@qalart/shared';
 import type { VerifiedFirebaseUser } from './auth.js';
 import { scheduleDispatch, type QueueDeltaDispatcher } from './dispatch.js';
+import { scheduleFcmNotification, type FcmDispatcher } from './fcm.js';
 import { errorResponse, isJsonContentType, jsonResponse } from './http.js';
 import type {
+  OperatorDeviceRow,
   PublicQueueRow,
   PublicStoreRow,
   PublicSubQueueRow,
@@ -57,6 +65,7 @@ import type {
 export interface QueueHandlerContext {
   ctx?: Pick<ExecutionContext, 'waitUntil'>;
   dispatch: QueueDeltaDispatcher;
+  fcm?: FcmDispatcher;
 }
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -906,6 +915,19 @@ export async function handleCallTicket(
       version: refreshed.queue.version,
       eventSeq: refreshed.ticket.event_seq,
     });
+    if (refreshed.ticket.fcm_token) {
+      scheduleFcmNotification(hooks.ctx, hooks.fcm, {
+        type: 'turn_called',
+        ticketId: refreshed.ticket.id,
+        queueId: refreshed.queue.id,
+        eventSeq: refreshed.ticket.event_seq,
+        ticketCode: refreshed.ticket.code,
+        callerIdentity: refreshed.ticket.called_by_identity,
+        fcmToken: refreshed.ticket.fcm_token,
+        locale: refreshed.ticket.locale as LocaleCode,
+        alarmMode: refreshed.ticket.alarm_mode === 1,
+      });
+    }
   }
   return jsonResponse(response, 200, request, env);
 }
@@ -1473,6 +1495,87 @@ export async function handleGuestGetTicketState(
     return errorResponse(403, 'This device is banned from this queue.', request, env);
   }
 
+  let ticket = await env.DB.prepare(
+    'SELECT * FROM tickets WHERE id = ? AND queue_id = ? AND guest_device_id = ? LIMIT 1',
+  )
+    .bind(ticketId, verified.payload.queueId, verified.payload.guestDeviceId)
+    .first<TicketRow>();
+
+  if (!ticket) {
+    return errorResponse(404, 'Ticket not found.', request, env);
+  }
+
+  // Piggybacked FCM token / alarm mode / locale rotation (ADR 0004: zero extra roundtrip on SSE sync).
+  const headerTokenRaw = request.headers.get('X-Qalart-Fcm-Token');
+  const headerAlarmRaw = request.headers.get('X-Qalart-Alarm-Mode');
+  const headerLocaleRaw = request.headers.get('X-Qalart-Locale');
+  const sets: string[] = [];
+  const params: Array<string | number> = [];
+
+  if (headerTokenRaw !== null) {
+    const validToken = validateFcmToken(headerTokenRaw);
+    if (validToken && validToken !== ticket.fcm_token) {
+      sets.push('fcm_token = ?');
+      params.push(validToken);
+    }
+  }
+  if (headerAlarmRaw !== null) {
+    const trimmed = headerAlarmRaw.trim().toLowerCase();
+    const parsedAlarm =
+      trimmed === '1' || trimmed === 'true'
+        ? 1
+        : trimmed === '0' || trimmed === 'false'
+          ? 0
+          : null;
+    if (parsedAlarm !== null && parsedAlarm !== ticket.alarm_mode) {
+      sets.push('alarm_mode = ?');
+      params.push(parsedAlarm);
+    }
+  }
+  if (headerLocaleRaw !== null) {
+    const trimmed = headerLocaleRaw.trim().toLowerCase();
+    if (
+      (SUPPORTED_LOCALES as readonly string[]).includes(trimmed) &&
+      trimmed !== ticket.locale
+    ) {
+      sets.push('locale = ?');
+      params.push(trimmed);
+    }
+  }
+
+  if (sets.length > 0) {
+    params.push(ticket.id, ticket.queue_id, verified.payload.guestDeviceId);
+    await env.DB.prepare(
+      `UPDATE tickets SET ${sets.join(', ')}
+       WHERE id = ? AND queue_id = ? AND guest_device_id = ?`,
+    )
+      .bind(...params)
+      .run();
+    const refreshed = await env.DB.prepare(
+      'SELECT * FROM tickets WHERE id = ? AND queue_id = ? AND guest_device_id = ? LIMIT 1',
+    )
+      .bind(ticket.id, ticket.queue_id, verified.payload.guestDeviceId)
+      .first<TicketRow>();
+    if (refreshed) ticket = refreshed;
+  }
+
+  const response = await buildGuestStateResponse(env.DB, env, ticket, false);
+  return jsonResponse(response, 200, request, env);
+}
+
+export async function handleGuestEnRoute(
+  request: Request,
+  env: WorkerEnv,
+  ticketId: string,
+  hooks?: QueueHandlerContext,
+): Promise<Response> {
+  const verified = await verifyGuestTicketToken(request, env, ticketId);
+  if (!verified.ok) return verified.response;
+
+  if (await isDeviceBanned(env.DB, verified.payload.queueId, verified.payload.guestDeviceId)) {
+    return errorResponse(403, 'This device is banned from this queue.', request, env);
+  }
+
   const ticket = await env.DB.prepare(
     'SELECT * FROM tickets WHERE id = ? AND queue_id = ? AND guest_device_id = ? LIMIT 1',
   )
@@ -1483,8 +1586,220 @@ export async function handleGuestGetTicketState(
     return errorResponse(404, 'Ticket not found.', request, env);
   }
 
-  const response = await buildGuestStateResponse(env.DB, env, ticket, false);
+  if (ticket.status === 'en_route') {
+    const response = await buildGuestStateResponse(env.DB, env, ticket, false);
+    return jsonResponse(response, 200, request, env);
+  }
+
+  const nowMs = Date.now();
+  const batchResults = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE tickets
+       SET status = 'en_route', event_seq = event_seq + 1, en_route_at = ?
+       WHERE id = ? AND queue_id = ? AND guest_device_id = ?
+         AND status = 'called'
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed')
+         AND NOT EXISTS (
+           SELECT 1 FROM queue_bans b
+           WHERE b.queue_id = tickets.queue_id AND b.guest_device_id = tickets.guest_device_id
+         )`,
+    ).bind(nowMs, ticket.id, ticket.queue_id, verified.payload.guestDeviceId),
+    env.DB.prepare(
+      `UPDATE queues
+       SET version = version + 1
+       WHERE id = ? AND changes() > 0`,
+    ).bind(ticket.queue_id),
+  ]);
+
+  if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
+    if (await isDeviceBanned(env.DB, ticket.queue_id, verified.payload.guestDeviceId)) {
+      return errorResponse(403, 'This device is banned from this queue.', request, env);
+    }
+    const latest = await env.DB.prepare(
+      'SELECT * FROM tickets WHERE id = ? AND queue_id = ? AND guest_device_id = ? LIMIT 1',
+    )
+      .bind(ticket.id, ticket.queue_id, verified.payload.guestDeviceId)
+      .first<TicketRow>();
+    if (latest && latest.status === 'en_route') {
+      const response = await buildGuestStateResponse(env.DB, env, latest, false);
+      return jsonResponse(response, 200, request, env);
+    }
+    return errorResponse(409, 'Only a called ticket can be marked en route.', request, env);
+  }
+
+  const updated = await env.DB.prepare('SELECT * FROM tickets WHERE id = ? LIMIT 1')
+    .bind(ticket.id)
+    .first<TicketRow>();
+  if (!updated) {
+    return errorResponse(500, 'Failed to read updated ticket.', request, env);
+  }
+
+  const response = await buildGuestStateResponse(env.DB, env, updated, false);
+  if (hooks) {
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'ticket_en_route',
+      queueId: updated.queue_id,
+      ticketId: updated.id,
+      version: response.queue.version,
+      eventSeq: updated.event_seq,
+    });
+  }
   return jsonResponse(response, 200, request, env);
+}
+
+export async function handleGuestUpdateAlertPrefs(
+  request: Request,
+  env: WorkerEnv,
+  ticketId: string,
+): Promise<Response> {
+  const verified = await verifyGuestTicketToken(request, env, ticketId);
+  if (!verified.ok) return verified.response;
+
+  if (await isDeviceBanned(env.DB, verified.payload.queueId, verified.payload.guestDeviceId)) {
+    return errorResponse(403, 'This device is banned from this queue.', request, env);
+  }
+
+  const body = await readJsonBody(request, env);
+  if (!body.ok) return body.response;
+  const validated = validateAlertPrefsInput(body.value);
+  if (!validated.ok) {
+    return errorResponse(400, validated.error, request, env);
+  }
+
+  const ticket = await env.DB.prepare(
+    'SELECT * FROM tickets WHERE id = ? AND queue_id = ? AND guest_device_id = ? LIMIT 1',
+  )
+    .bind(ticketId, verified.payload.queueId, verified.payload.guestDeviceId)
+    .first<TicketRow>();
+  if (!ticket) {
+    return errorResponse(404, 'Ticket not found.', request, env);
+  }
+
+  const patch = validated.value;
+  const sets: string[] = [];
+  const params: Array<string | number | null> = [];
+  if ('fcmToken' in patch) {
+    sets.push('fcm_token = ?');
+    params.push(patch.fcmToken ?? null);
+  }
+  if (patch.locale !== undefined) {
+    sets.push('locale = ?');
+    params.push(patch.locale);
+  }
+  if (patch.alarmMode !== undefined) {
+    sets.push('alarm_mode = ?');
+    params.push(patch.alarmMode ? 1 : 0);
+  }
+
+  if (sets.length > 0) {
+    params.push(ticket.id, ticket.queue_id, verified.payload.guestDeviceId);
+    await env.DB.prepare(
+      `UPDATE tickets SET ${sets.join(', ')}
+       WHERE id = ? AND queue_id = ? AND guest_device_id = ?`,
+    )
+      .bind(...params)
+      .run();
+  }
+
+  const updated = await env.DB.prepare('SELECT * FROM tickets WHERE id = ? LIMIT 1')
+    .bind(ticket.id)
+    .first<TicketRow>();
+  if (!updated) {
+    return errorResponse(500, 'Failed to read updated ticket.', request, env);
+  }
+  const response = await buildGuestStateResponse(env.DB, env, updated, false);
+  return jsonResponse(response, 200, request, env);
+}
+
+function rowToOperatorDevice(row: OperatorDeviceRow): OperatorDevice {
+  return {
+    id: row.id,
+    storeId: row.store_id,
+    operatorUid: row.operator_uid,
+    callerIdentity: row.caller_identity,
+    fcmToken: row.fcm_token,
+    platform: 'android',
+    locale: row.locale as LocaleCode,
+    alarmMode: row.alarm_mode === 1,
+    createdAtMs: row.created_at_ms,
+    updatedAtMs: row.updated_at_ms,
+  };
+}
+
+export async function handleRegisterOperatorDevice(
+  request: Request,
+  env: WorkerEnv,
+  user: VerifiedFirebaseUser,
+  store: Store,
+): Promise<Response> {
+  const body = await readJsonBody(request, env);
+  if (!body.ok) return body.response;
+  const validated = validateOperatorDeviceInput(body.value);
+  if (!validated.ok) {
+    return errorResponse(400, validated.error, request, env);
+  }
+
+  const input = validated.value;
+  const existing = await env.DB.prepare(
+    'SELECT * FROM operator_devices WHERE id = ? LIMIT 1',
+  )
+    .bind(input.deviceId)
+    .first<OperatorDeviceRow>();
+
+  if (existing && existing.operator_uid !== user.uid) {
+    return errorResponse(403, 'Device belongs to a different operator.', request, env);
+  }
+
+  const nowMs = Date.now();
+  const callerIdentity =
+    input.callerIdentity ?? existing?.caller_identity ?? 'Counter 1';
+  const fcmToken =
+    'fcmToken' in input ? (input.fcmToken ?? null) : (existing?.fcm_token ?? null);
+  const locale: LocaleCode =
+    input.locale ?? (existing?.locale as LocaleCode | undefined) ?? store.locale;
+  const alarmMode =
+    input.alarmMode !== undefined
+      ? input.alarmMode
+        ? 1
+        : 0
+      : (existing?.alarm_mode ?? 0);
+
+  await env.DB.prepare(
+    `INSERT INTO operator_devices (
+       id, store_id, operator_uid, caller_identity, fcm_token,
+       platform, locale, alarm_mode, created_at_ms, updated_at_ms
+     ) VALUES (?, ?, ?, ?, ?, 'android', ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       caller_identity = excluded.caller_identity,
+       fcm_token = excluded.fcm_token,
+       locale = excluded.locale,
+       alarm_mode = excluded.alarm_mode,
+       updated_at_ms = excluded.updated_at_ms
+     WHERE operator_devices.operator_uid = excluded.operator_uid`,
+  )
+    .bind(
+      input.deviceId,
+      store.id,
+      user.uid,
+      callerIdentity,
+      fcmToken,
+      locale,
+      alarmMode,
+      nowMs,
+      nowMs,
+    )
+    .run();
+
+  const saved = await env.DB.prepare(
+    'SELECT * FROM operator_devices WHERE id = ? AND operator_uid = ? LIMIT 1',
+  )
+    .bind(input.deviceId, user.uid)
+    .first<OperatorDeviceRow>();
+
+  if (!saved) {
+    return errorResponse(500, 'Failed to save operator device.', request, env);
+  }
+  return jsonResponse(rowToOperatorDevice(saved), 200, request, env);
 }
 
 export async function handleGuestCancelTicket(

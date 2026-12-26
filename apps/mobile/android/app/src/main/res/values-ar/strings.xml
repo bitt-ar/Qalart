@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="qalart_turn_title">حان دورك!</string>
+    <string name="qalart_turn_body">التذكرة %1$s جاهزة الآن.</string>
+    <string name="qalart_turn_body_caller">التذكرة %1$s — توجه إلى %2$s.</string>
+    <string name="qalart_operator_alert_title">تحديث كالارت</string>
+    <string name="qalart_operator_alert_body">افتح كالارت لعرض آخر تحديث للشباك.</string>
+    <string name="qalart_live_title">التذكرة %1$s</string>
+    <string name="qalart_live_body">%1$d أمامك · تتبع مباشر</string>
+    <string name="qalart_action_en_route">أنا في طريقي</string>
+    <string name="qalart_action_stop_tracking">إيقاف التتبع المباشر</string>
+    <string name="qalart_channel_live_name">التتبع المباشر للتذكرة</string>
+    <string name="qalart_channel_live_desc">يعرض موقع تذكرتك النشطة أثناء الانتظار.</string>
+    <string name="qalart_channel_turn_name">تنبيهات الدور</string>
+    <string name="qalart_channel_turn_desc">تنبيهات بالصوت والاهتزاز عند استدعاء تذكرتك.</string>
+    <string name="qalart_channel_alarm_name">منبه الدور العالي</string>
+    <string name="qalart_channel_alarm_desc">تنبيه اختياري بمستوى صوت المنبه عند استدعاء تذكرتك.</string>
+    <string name="qalart_channel_operator_name">تنبيهات الشباك والفريق</string>
+    <string name="qalart_channel_operator_desc">تحديثات للمشغلين وأعضاء الفريق.</string>
+</resources>

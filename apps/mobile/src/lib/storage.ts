@@ -9,6 +9,9 @@ import {
 export interface AppPreferences {
   onboardingDone: boolean;
   notificationsEnabled: boolean;
+  notifSound: boolean;
+  notifVib: boolean;
+  alarmMode: boolean;
   locale: LocaleCode;
   themeMode: ThemeMode;
   role: 'signed_out' | 'operator' | 'guest';
@@ -17,10 +20,14 @@ export interface AppPreferences {
 const STORAGE_KEYS = {
   onboardingDone: 'qalart.v2.onboardingDone',
   notificationsEnabled: 'qalart.v2.notificationsEnabled',
+  notifSound: 'qalart.v2.notifSound',
+  notifVib: 'qalart.v2.notifVib',
+  alarmMode: 'qalart.v2.alarmMode',
   locale: 'qalart.v2.locale',
   themeMode: 'qalart.v2.themeMode',
   role: 'qalart.v2.role',
   guestDeviceId: 'qalart.v2.guestDeviceId',
+  operatorDeviceId: 'qalart.v2.operatorDeviceId',
   activeTicketId: 'qalart.v2.activeTicketId',
   activeTicketToken: 'qalart.v2.activeTicketToken',
 } as const;
@@ -33,6 +40,9 @@ export interface SavedGuestTicketSession {
 export const DEFAULT_PREFERENCES: AppPreferences = {
   onboardingDone: false,
   notificationsEnabled: false,
+  notifSound: true,
+  notifVib: true,
+  alarmMode: false,
   locale: 'en',
   themeMode: 'light',
   role: 'signed_out',
@@ -70,10 +80,13 @@ async function writeKey(key: string, value: string): Promise<void> {
 }
 
 export async function loadPreferences(): Promise<AppPreferences> {
-  const [onboardingDone, notificationsEnabled, locale, themeMode, role] =
+  const [onboardingDone, notificationsEnabled, notifSound, notifVib, alarmMode, locale, themeMode, role] =
     await Promise.all([
       readKey(STORAGE_KEYS.onboardingDone),
       readKey(STORAGE_KEYS.notificationsEnabled),
+      readKey(STORAGE_KEYS.notifSound),
+      readKey(STORAGE_KEYS.notifVib),
+      readKey(STORAGE_KEYS.alarmMode),
       readKey(STORAGE_KEYS.locale),
       readKey(STORAGE_KEYS.themeMode),
       readKey(STORAGE_KEYS.role),
@@ -97,6 +110,9 @@ export async function loadPreferences(): Promise<AppPreferences> {
   return {
     onboardingDone: onboardingDone === 'true',
     notificationsEnabled: notificationsEnabled === 'true',
+    notifSound: notifSound !== 'false',
+    notifVib: notifVib !== 'false',
+    alarmMode: alarmMode === 'true',
     locale: validLocale,
     themeMode: validTheme,
     role: validRole,
@@ -147,6 +163,16 @@ export async function getOrCreateGuestDeviceId(): Promise<string> {
   }
   const created = generateGuestDeviceId();
   await writeKey(STORAGE_KEYS.guestDeviceId, created);
+  return created;
+}
+
+export async function getOrCreateOperatorDeviceId(): Promise<string> {
+  const existing = await readKey(STORAGE_KEYS.operatorDeviceId);
+  if (existing && existing.trim().length >= 4) {
+    return existing.trim();
+  }
+  const created = `op_${generateGuestDeviceId().replace(/^dev_/, '')}`;
+  await writeKey(STORAGE_KEYS.operatorDeviceId, created);
   return created;
 }
 

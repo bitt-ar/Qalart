@@ -12,10 +12,13 @@ import type {
   CreateQueueInput,
   CreateSubQueueInput,
   DeleteSubQueueResponse,
+  GuestAlertPrefsInput,
   GuestJoinInput,
   GuestTicketStateResponse,
   ImageUploadTokenResponse,
   MainQueue,
+  OperatorDevice,
+  OperatorDeviceRegistrationInput,
   PublicCatalogResponse,
   PublicQueue,
   PublicQueueLookupResponse,
@@ -303,10 +306,21 @@ export class D1Adapter implements StoreRepository, QueueRepository, CatalogRepos
   async getGuestTicketState(
     ticketId: string,
     ticketToken: string,
+    options?: { fcmToken?: string | null; alarmMode?: boolean; locale?: GuestJoinInput['locale'] },
   ): Promise<GuestTicketStateResponse> {
+    const headers: Record<string, string> = {};
+    if (options?.fcmToken) {
+      headers['X-Qalart-Fcm-Token'] = options.fcmToken;
+    }
+    if (typeof options?.alarmMode === 'boolean') {
+      headers['X-Qalart-Alarm-Mode'] = options.alarmMode ? '1' : '0';
+    }
+    if (options?.locale) {
+      headers['X-Qalart-Locale'] = options.locale;
+    }
     return this.request<GuestTicketStateResponse>(
       `/api/tickets/${encodeURIComponent(ticketId)}/state`,
-      { method: 'GET' },
+      { method: 'GET', headers },
       { mode: 'ticket', ticketToken },
     );
   }
@@ -335,6 +349,41 @@ export class D1Adapter implements StoreRepository, QueueRepository, CatalogRepos
       },
       { mode: 'ticket', ticketToken },
     );
+  }
+
+  async markTicketEnRoute(
+    ticketId: string,
+    ticketToken: string,
+  ): Promise<GuestTicketStateResponse> {
+    return this.request<GuestTicketStateResponse>(
+      `/api/tickets/${encodeURIComponent(ticketId)}/en-route`,
+      { method: 'POST' },
+      { mode: 'ticket', ticketToken },
+    );
+  }
+
+  async updateGuestAlertPrefs(
+    ticketId: string,
+    ticketToken: string,
+    input: GuestAlertPrefsInput,
+  ): Promise<GuestTicketStateResponse> {
+    return this.request<GuestTicketStateResponse>(
+      `/api/tickets/${encodeURIComponent(ticketId)}/alert-prefs`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      },
+      { mode: 'ticket', ticketToken },
+    );
+  }
+
+  async registerOperatorDevice(
+    input: OperatorDeviceRegistrationInput,
+  ): Promise<OperatorDevice> {
+    return this.request<OperatorDevice>('/api/operator/devices', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   }
 
   // ---- CatalogRepository ----

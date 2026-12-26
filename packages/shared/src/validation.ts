@@ -19,8 +19,10 @@ import {
   type CreateQueueInput,
   type CreateSubQueueInput,
   type CurrencyCode,
+  type GuestAlertPrefsInput,
   type GuestJoinInput,
   type LocaleCode,
+  type OperatorDeviceRegistrationInput,
   type ParsedJoinPayload,
   type QueueMode,
   type QueueStatus,
@@ -660,6 +662,167 @@ export function validateSwitchSubQueueInput(
 
   if (!value.targetSubQueueId && !value.targetSubQueueCode) {
     return { ok: false, error: 'targetSubQueueId or targetSubQueueCode is required.' };
+  }
+
+  return { ok: true, value };
+}
+
+const MAX_FCM_TOKEN_LENGTH = 4096;
+const ALLOWED_ALERT_PREFS_KEYS = new Set<string>([
+  'fcmToken',
+  'fcm_token',
+  'locale',
+  'alarmMode',
+  'alarm_mode',
+]);
+const ALLOWED_OPERATOR_DEVICE_KEYS = new Set<string>([
+  'deviceId',
+  'device_id',
+  'callerIdentity',
+  'caller_identity',
+  'fcmToken',
+  'fcm_token',
+  'locale',
+  'alarmMode',
+  'alarm_mode',
+]);
+
+/** Validate an FCM registration token (printable ASCII without control chars or whitespace). */
+export function validateFcmToken(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (trimmed.length < 16 || trimmed.length > MAX_FCM_TOKEN_LENGTH) return null;
+  if (/[\u0000-\u0020\u007F]/.test(trimmed)) return null;
+  return trimmed;
+}
+
+function parseAlarmModeFlag(raw: unknown): boolean | null {
+  if (typeof raw === 'boolean') return raw;
+  if (raw === 1 || raw === '1' || raw === 'true') return true;
+  if (raw === 0 || raw === '0' || raw === 'false') return false;
+  return null;
+}
+
+export function validateAlertPrefsInput(raw: unknown): ValidationResult<GuestAlertPrefsInput> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const record = raw as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (keys.length === 0) {
+    return { ok: false, error: 'At least one alert preference field must be provided.' };
+  }
+  for (const key of keys) {
+    if (!ALLOWED_ALERT_PREFS_KEYS.has(key)) {
+      return { ok: false, error: `Field "${key}" is not allowed.` };
+    }
+  }
+
+  const value: GuestAlertPrefsInput = {};
+  const hasFcm = 'fcmToken' in record || 'fcm_token' in record;
+  if (hasFcm) {
+    const rawToken = 'fcmToken' in record ? record.fcmToken : record.fcm_token;
+    if (rawToken === null || rawToken === '') {
+      value.fcmToken = null;
+    } else {
+      const cleaned = validateFcmToken(rawToken);
+      if (!cleaned) {
+        return { ok: false, error: 'fcmToken is invalid.' };
+      }
+      value.fcmToken = cleaned;
+    }
+  }
+
+  if ('locale' in record && record.locale !== undefined) {
+    if (!isOneOf<LocaleCode>(SUPPORTED_LOCALES, record.locale)) {
+      return { ok: false, error: 'Unsupported locale.' };
+    }
+    value.locale = record.locale;
+  }
+
+  const hasAlarm = 'alarmMode' in record || 'alarm_mode' in record;
+  if (hasAlarm) {
+    const rawAlarm = 'alarmMode' in record ? record.alarmMode : record.alarm_mode;
+    const parsedAlarm = parseAlarmModeFlag(rawAlarm);
+    if (parsedAlarm === null) {
+      return { ok: false, error: 'alarmMode must be a boolean or 0/1.' };
+    }
+    value.alarmMode = parsedAlarm;
+  }
+
+  return { ok: true, value };
+}
+
+export function validateOperatorDeviceInput(
+  raw: unknown,
+): ValidationResult<OperatorDeviceRegistrationInput> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const record = raw as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!ALLOWED_OPERATOR_DEVICE_KEYS.has(key)) {
+      return { ok: false, error: `Field "${key}" is not allowed.` };
+    }
+  }
+
+  const rawDeviceId = 'deviceId' in record ? record.deviceId : record.device_id;
+  if (typeof rawDeviceId !== 'string') {
+    return { ok: false, error: 'deviceId is required.' };
+  }
+  const deviceId = rawDeviceId.trim();
+  if (
+    deviceId.length < 4 ||
+    deviceId.length > INPUT_LIMITS.guestDeviceId ||
+    !DEVICE_ID_RE.test(deviceId)
+  ) {
+    return { ok: false, error: 'deviceId is invalid.' };
+  }
+
+  const value: OperatorDeviceRegistrationInput = { deviceId };
+
+  const hasCaller = 'callerIdentity' in record || 'caller_identity' in record;
+  if (hasCaller) {
+    const rawCaller = 'callerIdentity' in record ? record.callerIdentity : record.caller_identity;
+    if (typeof rawCaller !== 'string') {
+      return { ok: false, error: 'callerIdentity must be a string.' };
+    }
+    const cleaned = sanitizeText(rawCaller, INPUT_LIMITS.callerIdentity);
+    if (cleaned.length === 0) {
+      return { ok: false, error: 'callerIdentity must not be empty.' };
+    }
+    value.callerIdentity = cleaned;
+  }
+
+  const hasFcm = 'fcmToken' in record || 'fcm_token' in record;
+  if (hasFcm) {
+    const rawToken = 'fcmToken' in record ? record.fcmToken : record.fcm_token;
+    if (rawToken === null || rawToken === '') {
+      value.fcmToken = null;
+    } else {
+      const cleaned = validateFcmToken(rawToken);
+      if (!cleaned) {
+        return { ok: false, error: 'fcmToken is invalid.' };
+      }
+      value.fcmToken = cleaned;
+    }
+  }
+
+  if ('locale' in record && record.locale !== undefined) {
+    if (!isOneOf<LocaleCode>(SUPPORTED_LOCALES, record.locale)) {
+      return { ok: false, error: 'Unsupported locale.' };
+    }
+    value.locale = record.locale;
+  }
+
+  const hasAlarm = 'alarmMode' in record || 'alarm_mode' in record;
+  if (hasAlarm) {
+    const rawAlarm = 'alarmMode' in record ? record.alarmMode : record.alarm_mode;
+    const parsedAlarm = parseAlarmModeFlag(rawAlarm);
+    if (parsedAlarm === null) {
+      return { ok: false, error: 'alarmMode must be a boolean or 0/1.' };
+    }
+    value.alarmMode = parsedAlarm;
   }
 
   return { ok: true, value };

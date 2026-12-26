@@ -12,6 +12,7 @@ import {
   type SwitchSubQueueInput,
 } from '@qalart/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
 import { getApiBaseUrl } from '@/lib/config';
 import { D1AdapterError } from '@/lib/d1-adapter';
 import { capacitorQrScannerBridge, type QrScannerBridge } from '@/lib/qr-scanner';
@@ -24,12 +25,17 @@ import {
 } from '@/lib/storage';
 import { getSpecialtyMeta } from '@/lib/specialty';
 import { QFxCounter, QIcon, QScene, QTicketArt } from './QalartArt';
+import { TurnAlertOverlay } from './TurnAlertOverlay';
 
 export interface GuestQueueViewProps {
   locale: LocaleCode;
   notificationsEnabled: boolean;
+  notifSound?: boolean;
+  notifVib?: boolean;
+  alarmMode?: boolean;
   queueRepository: QueueRepository;
   qrScannerBridge?: QrScannerBridge;
+  alertsBridge?: QalartAlertsBridge;
   initialTicketState?: GuestTicketStateResponse | null;
   onToggleNotifications?: (enabled: boolean) => void;
   openJoinRequestSeq?: number;
@@ -37,60 +43,6 @@ export interface GuestQueueViewProps {
   onSwitchToOperator?: () => void;
   onOpenSettings?: () => void;
 }
-
-const ACTIVE_PASSES_LABEL: Record<LocaleCode, string> = {
-  en: 'Active passes',
-  ar: 'التذاكر النشطة',
-  fr: 'Pass actifs',
-  es: 'Pases activos',
-  de: 'Aktive Pässe',
-  tr: 'Aktif biletler',
-};
-
-const NO_ACTIVE_PASSES_LABEL: Record<LocaleCode, string> = {
-  en: 'No active passes',
-  ar: 'لا توجد تذاكر نشطة',
-  fr: 'Aucun pass actif',
-  es: 'Sin pases activos',
-  de: 'Keine aktiven Pässe',
-  tr: 'Aktif bilet yok',
-};
-
-const YOUR_PASS_LABEL: Record<LocaleCode, string> = {
-  en: 'Your Pass',
-  ar: 'تذكرتك',
-  fr: 'Votre pass',
-  es: 'Tu pase',
-  de: 'Dein Pass',
-  tr: 'Biletiniz',
-};
-
-const STEP_JOINED: Record<LocaleCode, string> = {
-  en: 'Joined',
-  ar: 'تم الانضمام',
-  fr: 'Rejoint',
-  es: 'Unido',
-  de: 'Beigetreten',
-  tr: 'Katıldı',
-};
-
-const STEP_WAITING: Record<LocaleCode, string> = {
-  en: 'Waiting',
-  ar: 'انتظار',
-  fr: 'En attente',
-  es: 'Esperando',
-  de: 'Warten',
-  tr: 'Bekliyor',
-};
-
-const STEP_READY: Record<LocaleCode, string> = {
-  en: 'Ready',
-  ar: 'جاهز',
-  fr: 'Prêt',
-  es: 'Listo',
-  de: 'Bereit',
-  tr: 'Hazır',
-};
 
 function mapGuestError(locale: LocaleCode, err: unknown): string {
   if (err instanceof D1AdapterError) {
@@ -126,8 +78,12 @@ function statusChipTone(status: string): string {
 export function GuestQueueView({
   locale,
   notificationsEnabled,
+  notifSound = true,
+  notifVib = true,
+  alarmMode = false,
   queueRepository,
   qrScannerBridge = capacitorQrScannerBridge,
+  alertsBridge = capacitorAlertsBridge,
   initialTicketState = null,
   onToggleNotifications,
   openJoinRequestSeq = 0,
@@ -138,12 +94,15 @@ export function GuestQueueView({
   const [code, setCode] = useState('');
   const [guestName, setGuestName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [enRouteBusy, setEnRouteBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [scanNotice, setScanNotice] = useState<string | null>(null);
   const [ticketState, setTicketState] = useState<GuestTicketStateResponse | null>(
     initialTicketState,
   );
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [turnOverlayOpen, setTurnOverlayOpen] = useState(false);
+  const seenCallKeysRef = useRef<Set<string>>(new Set());
   const codeInputRef = useRef<HTMLInputElement | null>(null);
   const [pickerState, setPickerState] = useState<PublicQueueLookupResponse | null>(null);
   const [switchOpen, setSwitchOpen] = useState(false);
@@ -156,6 +115,10 @@ export function GuestQueueView({
   const sseRef = useRef<SseClientHandle | null>(null);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const localeRef = useRef<LocaleCode>(locale);
+  const alarmModeRef = useRef<boolean>(alarmMode);
+  const fcmTokenRef = useRef<string | null>(null);
+  const lastRegisteredAlertKeyRef = useRef<string | null>(null);
+  const [fcmToken, setFcmToken] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialTicketState) {
@@ -168,6 +131,34 @@ export function GuestQueueView({
   useEffect(() => {
     localeRef.current = locale;
   }, [locale]);
+
+  useEffect(() => {
+    alarmModeRef.current = alarmMode;
+  }, [alarmMode]);
+
+  useEffect(() => {
+    fcmTokenRef.current = fcmToken;
+  }, [fcmToken]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void alertsBridge.getFcmToken().then((token) => {
+      if (!cancelled && token) {
+        fcmTokenRef.current = token;
+        setFcmToken(token);
+      }
+    });
+    const unsubscribe = alertsBridge.onFcmTokenRefreshed(({ token }) => {
+      if (!cancelled && token) {
+        fcmTokenRef.current = token;
+        setFcmToken(token);
+      }
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [alertsBridge]);
 
   useEffect(() => {
     ticketTokenRef.current = ticketState?.ticketToken ?? null;
@@ -185,7 +176,13 @@ export function GuestQueueView({
       const token = ticketTokenRef.current;
       if (!token) return;
       try {
-        const refreshed = await queueRepository.getGuestTicketState(ticketId, token);
+        const refreshed = fcmTokenRef.current
+          ? await queueRepository.getGuestTicketState(ticketId, token, {
+              fcmToken: fcmTokenRef.current,
+              alarmMode: alarmModeRef.current,
+              locale: localeRef.current,
+            })
+          : await queueRepository.getGuestTicketState(ticketId, token);
         sseRef.current?.updateLastSeenVersion(refreshed.queue.version);
         ticketTokenRef.current = refreshed.ticketToken;
         setTicketState(refreshed);
@@ -477,6 +474,144 @@ export function GuestQueueView({
     : [];
   const isTerminal =
     activeTicket?.status === 'completed' || activeTicket?.status === 'cancelled';
+
+  // Sync native Kotlin specialUse Foreground Service strictly while Guest holds an active Ticket.
+  const activeTrackingId = activeTicket && !isTerminal ? activeTicket.id : null;
+  const activeTrackingCode = activeTicket?.code ?? '';
+  const activeTrackingAhead = ticketState?.aheadCount ?? 0;
+  useEffect(() => {
+    if (!activeTrackingId || !ticketTokenRef.current) {
+      void alertsBridge.stopTicketTracking();
+      return;
+    }
+    void alertsBridge.startTicketTracking({
+      ticketId: activeTrackingId,
+      ticketToken: ticketTokenRef.current,
+      ticketCode: activeTrackingCode,
+      aheadCount: activeTrackingAhead,
+      alarmMode,
+    });
+  }, [activeTrackingAhead, activeTrackingCode, activeTrackingId, alarmMode, alertsBridge]);
+
+  // Register FCM token, alarmMode, and locale on active Ticket (and on token refresh / toggle change).
+  useEffect(() => {
+    if (
+      !activeTrackingId ||
+      !ticketTokenRef.current ||
+      typeof queueRepository.updateGuestAlertPrefs !== 'function'
+    ) {
+      return;
+    }
+    const key = `${activeTrackingId}|${fcmToken ?? ''}|${alarmMode ? '1' : '0'}|${locale}`;
+    if (lastRegisteredAlertKeyRef.current === key) return;
+    if (!fcmToken && lastRegisteredAlertKeyRef.current === null) {
+      // Nothing to register yet until either FCM token arrives or user changes alert prefs.
+      lastRegisteredAlertKeyRef.current = key;
+      return;
+    }
+    lastRegisteredAlertKeyRef.current = key;
+    void queueRepository
+      .updateGuestAlertPrefs(activeTrackingId, ticketTokenRef.current, {
+        ...(fcmToken ? { fcmToken } : {}),
+        alarmMode,
+        locale,
+      })
+      .then((updated) => {
+        ticketTokenRef.current = updated.ticketToken;
+        setTicketState(updated);
+        void saveGuestTicketSession({
+          ticketId: updated.ticket.id,
+          ticketToken: updated.ticketToken,
+        });
+      })
+      .catch(() => {
+        if (lastRegisteredAlertKeyRef.current === key) {
+          lastRegisteredAlertKeyRef.current = null;
+        }
+      });
+  }, [activeTrackingId, alarmMode, fcmToken, locale, queueRepository]);
+
+  // Listen for lock-screen "I'm on my way" broadcast events emitted by QalartAlertsPlugin.
+  useEffect(() => {
+    return alertsBridge.onEnRouteFromNotification((ev) => {
+      setTurnOverlayOpen(false);
+      alertsBridge.stopAlertFeedback();
+      if (ev.ticketId) {
+        void silentRefreshGuestTicket(ev.ticketId);
+      }
+    });
+  }, [alertsBridge, silentRefreshGuestTicket]);
+
+  // Trigger fullscreen Cozy Turn Alert overlay once per (ticket.id, ticket.eventSeq) when called.
+  useEffect(() => {
+    if (!activeTicket || activeTicket.status !== 'called') {
+      if (activeTicket?.status !== 'called') {
+        setTurnOverlayOpen(false);
+      }
+      return;
+    }
+    const callKey = `${activeTicket.id}|${activeTicket.eventSeq}`;
+    if (seenCallKeysRef.current.has(callKey)) return;
+    seenCallKeysRef.current.add(callKey);
+    setTurnOverlayOpen(true);
+    if (notificationsEnabled) {
+      alertsBridge.playChimePreview({ sound: notifSound, vibration: notifVib });
+    }
+  }, [activeTicket, alertsBridge, notifSound, notifVib, notificationsEnabled]);
+
+  const handleOnMyWay = async () => {
+    if (!ticketState || !activeTicket) {
+      setTurnOverlayOpen(false);
+      return;
+    }
+    alertsBridge.stopAlertFeedback();
+    setEnRouteBusy(true);
+    setError(null);
+    try {
+      void alertsBridge.markEnRoute(activeTicket.id);
+      if (typeof queueRepository.markTicketEnRoute === 'function') {
+        const updated = await queueRepository.markTicketEnRoute(
+          activeTicket.id,
+          ticketState.ticketToken,
+        );
+        ticketTokenRef.current = updated.ticketToken;
+        sseRef.current?.updateLastSeenVersion(updated.queue.version);
+        setTicketState(updated);
+        await saveGuestTicketSession({
+          ticketId: updated.ticket.id,
+          ticketToken: updated.ticketToken,
+        });
+      }
+      setTurnOverlayOpen(false);
+      setView('pass');
+    } catch (err) {
+      setError(mapGuestError(locale, err));
+      setTurnOverlayOpen(false);
+    } finally {
+      setEnRouteBusy(false);
+    }
+  };
+
+  const renderTurnOverlay = () => {
+    if (!turnOverlayOpen || !activeTicket || !activeQueue || activeTicket.status !== 'called') {
+      return null;
+    }
+    return (
+      <TurnAlertOverlay
+        locale={locale}
+        ticketCode={activeTicket.code}
+        callerIdentity={activeTicket.calledByIdentity}
+        queueName={activeQueue.name}
+        storeName={activeStore?.displayName ?? null}
+        busy={enRouteBusy}
+        onOnMyWay={() => void handleOnMyWay()}
+        onDismiss={() => {
+          alertsBridge.stopAlertFeedback();
+          setTurnOverlayOpen(false);
+        }}
+      />
+    );
+  };
 
   // Self-healing Guest SSE stream while Ticket is active (zero /api polling).
   const activeStreamTicketId = activeTicket && !isTerminal ? activeTicket.id : null;
@@ -882,7 +1017,7 @@ export function GuestQueueView({
           >
             <QIcon name="back" size={18} className="q-flip-rtl" />
           </button>
-          <div className="sub-title">{YOUR_PASS_LABEL[locale]}</div>
+          <div className="sub-title">{t(locale, 'guest.yourPass')}</div>
           <div className="sub-act">
             <span className="sub-spacer" />
           </div>
@@ -892,11 +1027,11 @@ export function GuestQueueView({
           <div className="aui-stagger">
             {/* 3-Step Animated Stepper */}
             {!isCancelled && (
-              <div className="step-bar" aria-label="Ticket progress">
+              <div className="step-bar" aria-label={t(locale, 'guest.progressAria')}>
                 {[
-                  STEP_JOINED[locale],
-                  STEP_WAITING[locale],
-                  STEP_READY[locale],
+                  t(locale, 'guest.stepJoined'),
+                  t(locale, 'guest.stepWaiting'),
+                  t(locale, 'guest.stepReady'),
                 ].map((label, idx) => (
                   <div
                     key={label}
@@ -919,9 +1054,14 @@ export function GuestQueueView({
             {ticketState.reopened && !isTerminal && (
               <div className="info-banner">{t(locale, 'guest.reopenedBanner')}</div>
             )}
-            {isCalled && (
+            {activeTicket.status === 'called' && (
               <div className="info-banner mint" role="status">
                 {t(locale, 'guest.calledBanner')}
+              </div>
+            )}
+            {activeTicket.status === 'en_route' && (
+              <div className="info-banner mint" role="status" data-testid="guest-en-route-banner">
+                {t(locale, 'turn.onTheWayBanner')}
               </div>
             )}
 
@@ -978,7 +1118,11 @@ export function GuestQueueView({
               {isCalled ? (
                 <div className="pass-note mint" style={{ marginBottom: 12 }}>
                   <QIcon name="bell" size={20} />
-                  <span>{t(locale, 'guest.statusCalled')}</span>
+                  <span>
+                    {activeTicket.status === 'en_route'
+                      ? t(locale, 'guest.statusEnRoute')
+                      : t(locale, 'guest.statusCalled')}
+                  </span>
                 </div>
               ) : isCompleted ? (
                 <div className="pass-note sky" style={{ marginBottom: 12 }}>
@@ -1154,6 +1298,7 @@ export function GuestQueueView({
 
         {renderSubQueueSheets()}
         {renderJoinSheet()}
+        {renderTurnOverlay()}
       </div>
     );
   }
@@ -1170,7 +1315,7 @@ export function GuestQueueView({
       {ticketState && activeTicket && activeQueue ? (
         <>
           <div className="section-head">
-            <h2 className="section-title">{ACTIVE_PASSES_LABEL[locale]}</h2>
+            <h2 className="section-title">{t(locale, 'guest.activePasses')}</h2>
             <span className="count-pill num">1</span>
           </div>
 
@@ -1241,7 +1386,7 @@ export function GuestQueueView({
           <div className="empty-art">
             <QScene name="empty_tickets" />
           </div>
-          <div className="empty-title">{NO_ACTIVE_PASSES_LABEL[locale]}</div>
+          <div className="empty-title">{t(locale, 'guest.noActivePasses')}</div>
           <button
             type="button"
             className="btn forest q-solid-forest aui-ripple"
@@ -1258,6 +1403,7 @@ export function GuestQueueView({
 
       {renderSubQueueSheets()}
       {renderJoinSheet()}
+      {renderTurnOverlay()}
     </div>
   );
 }

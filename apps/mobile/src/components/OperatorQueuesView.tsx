@@ -566,7 +566,10 @@ export function ActiveQueueLivePanel({
             <QTicketArt bizType={specMeta.bizKey} />
             <div className="q-tk-top">
               <span>{t(locale, 'operator.servingLabel')}</span>
-              <span className="q-tk-pill num">
+              <span
+                className="q-tk-pill num"
+                data-testid="operator-serving-status-pill"
+              >
                 {servingTicket.status === 'en_route'
                   ? t(locale, 'guest.statusEnRoute')
                   : t(locale, 'guest.statusCalled')}
@@ -600,19 +603,36 @@ export function ActiveQueueLivePanel({
                 <QIcon name="bell" size={20} />
               </button>
             </div>
-            <div className="noshow">
-              <span className="noshow-lbl">
-                <QIcon name="clock" size={15} />
-                <span>{NOT_HERE_YET_LABEL[locale]}</span>
-              </span>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onMoveBackTicket(servingTicket)}
+            {servingTicket.status === 'en_route' ? (
+              <div
+                className="info-banner mint"
+                role="status"
+                data-testid="operator-en-route-banner"
+                style={{ marginTop: 10, marginBottom: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
               >
-                <QIcon name="refresh" size={13} /> {MOVE_TO_END_LABEL[locale]}
-              </button>
-            </div>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <QIcon name="check" size={15} />
+                  <span>{t(locale, 'operator.enRouteNote')}</span>
+                </span>
+                <span style={{ fontSize: 11.5, opacity: 0.85 }}>
+                  {t(locale, 'operator.enRouteCalmHint')}
+                </span>
+              </div>
+            ) : (
+              <div className="noshow" data-testid="operator-noshow-row">
+                <span className="noshow-lbl">
+                  <QIcon name="clock" size={15} />
+                  <span>{NOT_HERE_YET_LABEL[locale]}</span>
+                </span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onMoveBackTicket(servingTicket)}
+                >
+                  <QIcon name="refresh" size={13} /> {MOVE_TO_END_LABEL[locale]}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       ) : (

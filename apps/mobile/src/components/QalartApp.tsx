@@ -17,6 +17,7 @@ import {
   type ThemeMode,
 } from '@qalart/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
 import { capacitorAuthBridge, type AuthBridge } from '@/lib/auth';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
 import { capacitorQrScannerBridge, type QrScannerBridge } from '@/lib/qr-scanner';
@@ -38,6 +39,7 @@ export interface QalartAppProps {
   queueRepository?: QueueRepository;
   catalogRepository?: CatalogRepository;
   qrScannerBridge?: QrScannerBridge;
+  alertsBridge?: QalartAlertsBridge;
   initialOnboardingDone?: boolean;
   initialRole?: 'signed_out' | 'operator' | 'guest';
   initialLocale?: LocaleCode;
@@ -60,6 +62,7 @@ export function QalartApp({
   queueRepository,
   catalogRepository,
   qrScannerBridge = capacitorQrScannerBridge,
+  alertsBridge = capacitorAlertsBridge,
   initialOnboardingDone,
   initialRole,
   initialLocale,
@@ -73,6 +76,9 @@ export function QalartApp({
   const [notificationsEnabled, setNotificationsEnabled] = useState(
     DEFAULT_PREFERENCES.notificationsEnabled,
   );
+  const [notifSound, setNotifSound] = useState(DEFAULT_PREFERENCES.notifSound);
+  const [notifVib, setNotifVib] = useState(DEFAULT_PREFERENCES.notifVib);
+  const [alarmMode, setAlarmMode] = useState(DEFAULT_PREFERENCES.alarmMode);
   const [locale, setLocale] = useState<LocaleCode>(
     initialLocale ?? DEFAULT_PREFERENCES.locale,
   );
@@ -244,6 +250,9 @@ export function QalartApp({
       if (cancelled) return;
       setOnboardingDone(prefs.onboardingDone);
       setNotificationsEnabled(prefs.notificationsEnabled);
+      setNotifSound(prefs.notifSound);
+      setNotifVib(prefs.notifVib);
+      setAlarmMode(prefs.alarmMode);
       setLocale(prefs.locale);
       setThemeMode(prefs.themeMode);
       setRole(prefs.role);
@@ -258,12 +267,17 @@ export function QalartApp({
   const isDark = resolveDark(themeMode);
 
   useEffect(() => {
+    void alertsBridge.initChannels();
+  }, [alertsBridge]);
+
+  useEffect(() => {
     if (typeof document !== 'undefined') {
       document.documentElement.lang = locale;
       document.documentElement.dir = dir;
       document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
     }
-  }, [dir, isDark, locale]);
+    void alertsBridge.setStatusBarStyle(isDark);
+  }, [alertsBridge, dir, isDark, locale]);
 
   const syncMyStore = async () => {
     setStoreStatus('syncing');
@@ -302,6 +316,21 @@ export function QalartApp({
   const handleToggleNotifications = (enabled: boolean) => {
     setNotificationsEnabled(enabled);
     void savePreference('notificationsEnabled', enabled);
+  };
+
+  const handleToggleNotifSound = (enabled: boolean) => {
+    setNotifSound(enabled);
+    void savePreference('notifSound', enabled);
+  };
+
+  const handleToggleNotifVib = (enabled: boolean) => {
+    setNotifVib(enabled);
+    void savePreference('notifVib', enabled);
+  };
+
+  const handleToggleAlarmMode = (enabled: boolean) => {
+    setAlarmMode(enabled);
+    void savePreference('alarmMode', enabled);
   };
 
   const handleChangeLocale = (nextLocale: LocaleCode) => {
@@ -372,6 +401,7 @@ export function QalartApp({
         <OnboardingFlow
           locale={locale}
           notificationsEnabled={notificationsEnabled}
+          alertsBridge={alertsBridge}
           onToggleNotifications={handleToggleNotifications}
           onComplete={handleCompleteOnboarding}
         />
@@ -390,15 +420,22 @@ export function QalartApp({
           locale={locale}
           themeMode={themeMode}
           notificationsEnabled={notificationsEnabled}
+          notifSound={notifSound}
+          notifVib={notifVib}
+          alarmMode={alarmMode}
           store={store}
           storeStatus={storeStatus}
           queueRepository={qRepo}
           catalogRepository={cRepo}
           qrScannerBridge={qrScannerBridge}
+          alertsBridge={alertsBridge}
           guestTicketSeed={guestTicketSeed}
           onChangeLocale={handleChangeLocale}
           onChangeTheme={handleChangeTheme}
           onToggleNotifications={handleToggleNotifications}
+          onToggleNotifSound={handleToggleNotifSound}
+          onToggleNotifVib={handleToggleNotifVib}
+          onToggleAlarmMode={handleToggleAlarmMode}
           onUpdateStore={handleUpdateStore}
           onSwitchRole={handleSwitchRole}
           onReplayOnboarding={() => {

@@ -46,7 +46,10 @@ export function applySecurityHeaders(
   if (allowedOrigin) {
     headers.set('Access-Control-Allow-Origin', allowedOrigin);
     headers.set('Access-Control-Allow-Methods', 'GET, PATCH, POST, DELETE, OPTIONS');
-    headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    headers.set(
+      'Access-Control-Allow-Headers',
+      'Authorization, Content-Type, X-Qalart-Fcm-Token, X-Qalart-Alarm-Mode, X-Qalart-Locale',
+    );
     headers.set('Access-Control-Max-Age', '600');
   }
   return headers;

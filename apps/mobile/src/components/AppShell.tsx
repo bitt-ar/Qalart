@@ -21,11 +21,14 @@ import {
   type UpdateSubQueueInput,
 } from '@qalart/shared';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
 import { getApiBaseUrl } from '@/lib/config';
 import type { QrScannerBridge } from '@/lib/qr-scanner';
 import { createSseClient, type SseClientHandle } from '@/lib/sse-client';
+import { getOrCreateOperatorDeviceId } from '@/lib/storage';
 import { CatalogView } from './CatalogView';
 import { GuestQueueView } from './GuestQueueView';
+import { NotificationSettingsSheet } from './NotificationSettingsSheet';
 import {
   ActiveQueueLivePanel,
   ConfirmActionSheet,
@@ -52,15 +55,22 @@ interface AppShellProps {
   locale: LocaleCode;
   themeMode: ThemeMode;
   notificationsEnabled: boolean;
+  notifSound?: boolean;
+  notifVib?: boolean;
+  alarmMode?: boolean;
   store: Store | null;
   storeStatus: 'idle' | 'syncing' | 'synced' | 'offline';
   queueRepository: QueueRepository;
   catalogRepository: CatalogRepository;
   qrScannerBridge?: QrScannerBridge;
+  alertsBridge?: QalartAlertsBridge;
   guestTicketSeed?: GuestTicketStateResponse | null;
   onChangeLocale: (locale: LocaleCode) => void;
   onChangeTheme: (mode: ThemeMode) => void;
   onToggleNotifications: (enabled: boolean) => void;
+  onToggleNotifSound?: (enabled: boolean) => void;
+  onToggleNotifVib?: (enabled: boolean) => void;
+  onToggleAlarmMode?: (enabled: boolean) => void;
   onUpdateStore: (patch: StoreUpdateInput) => Promise<void>;
   onSwitchRole: (role: 'operator' | 'guest' | 'signed_out') => void;
   onReplayOnboarding: () => void;
@@ -97,15 +107,22 @@ export function AppShell({
   locale,
   themeMode,
   notificationsEnabled,
+  notifSound = true,
+  notifVib = true,
+  alarmMode = false,
   store,
   storeStatus,
   queueRepository,
   catalogRepository,
   qrScannerBridge,
+  alertsBridge = capacitorAlertsBridge,
   guestTicketSeed,
   onChangeLocale,
   onChangeTheme,
   onToggleNotifications,
+  onToggleNotifSound = () => undefined,
+  onToggleNotifVib = () => undefined,
+  onToggleAlarmMode = () => undefined,
   onUpdateStore,
   onSwitchRole,
   onReplayOnboarding,
@@ -218,6 +235,49 @@ export function AppShell({
     // Load once when entering Operator role (no polling).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role]);
+
+  // Register Operator Android device + FCM token for counter alerts (and re-register on token refresh).
+  const registerOpDevice = useCallback(
+    async (fcmToken: string | null) => {
+      if (role !== 'operator' || typeof queueRepository.registerOperatorDevice !== 'function') {
+        return;
+      }
+      if (!fcmToken) return;
+      try {
+        const deviceId = await getOrCreateOperatorDeviceId();
+        await queueRepository.registerOperatorDevice({
+          deviceId,
+          fcmToken,
+          locale,
+          alarmMode,
+        });
+      } catch {
+        // Non-fatal: keep Operator console responsive offline or without FCM.
+      }
+    },
+    [alarmMode, locale, queueRepository, role],
+  );
+
+  useEffect(() => {
+    if (role !== 'operator' || typeof queueRepository.registerOperatorDevice !== 'function') {
+      return;
+    }
+    let cancelled = false;
+    void alertsBridge.getFcmToken().then((token) => {
+      if (!cancelled && token) {
+        void registerOpDevice(token);
+      }
+    });
+    const unsubscribe = alertsBridge.onFcmTokenRefreshed(({ token }) => {
+      if (!cancelled && token) {
+        void registerOpDevice(token);
+      }
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [alertsBridge, queueRepository, registerOpDevice, role]);
 
   // Self-healing Operator SSE stream (zero /api polling).
   const activeQueueStreamId =
@@ -698,8 +758,12 @@ export function AppShell({
           <GuestQueueView
             locale={locale}
             notificationsEnabled={notificationsEnabled}
+            notifSound={notifSound}
+            notifVib={notifVib}
+            alarmMode={alarmMode}
             queueRepository={queueRepository}
             qrScannerBridge={qrScannerBridge}
+            alertsBridge={alertsBridge}
             initialTicketState={guestTicketSeed}
             onToggleNotifications={onToggleNotifications}
             openJoinRequestSeq={guestJoinSeq}
@@ -982,52 +1046,21 @@ export function AppShell({
         </div>
       )}
 
-      {/* Bell Notifications Sheet */}
+      {/* Notification Settings Sheet (Loud Alarm Mode, Test Chime & Silent OEM Diagnostics) */}
       {sheet === 'bell' && (
-        <div
-          className="q-scrim open"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t(locale, 'common.notifications')}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSheet(null);
-          }}
-        >
-          <div className="q-sheet open">
-            <div className="sheet-grip" />
-            <div className="sheet-head">
-              <h2 className="sheet-title">{t(locale, 'common.notifications')}</h2>
-              <button
-                type="button"
-                className="icon-btn flat"
-                aria-label={t(locale, 'common.close')}
-                onClick={() => setSheet(null)}
-              >
-                <QIcon name="close" size={18} />
-              </button>
-            </div>
-            <p className="dlg-text" style={{ marginBottom: 14 }}>
-              {t(locale, 'operator.bellEmpty')}
-            </p>
-            <div className="sw-row">
-              <span className="row-sq bg-mint">
-                <QIcon name="bell" size={18} />
-              </span>
-              <span className="sw-txt">
-                <span className="row-title">{t(locale, 'settings.turnAlerts')}</span>
-              </span>
-              <label className="q-sw">
-                <input
-                  type="checkbox"
-                  checked={notificationsEnabled}
-                  aria-label={t(locale, 'settings.turnAlerts')}
-                  onChange={(e) => onToggleNotifications(e.target.checked)}
-                />
-                <span />
-              </label>
-            </div>
-          </div>
-        </div>
+        <NotificationSettingsSheet
+          locale={locale}
+          notificationsEnabled={notificationsEnabled}
+          notifSound={notifSound}
+          notifVib={notifVib}
+          alarmMode={alarmMode}
+          alertsBridge={alertsBridge}
+          onToggleNotifications={onToggleNotifications}
+          onToggleSound={onToggleNotifSound}
+          onToggleVib={onToggleNotifVib}
+          onToggleAlarmMode={onToggleAlarmMode}
+          onClose={() => setSheet(null)}
+        />
       )}
 
       {/* Settings / Hub Sheet (6 Locales + Arabic RTL, Theme, Role Switcher) */}
@@ -1092,23 +1125,22 @@ export function AppShell({
             </div>
 
             <div className="card-group" style={{ marginBottom: 12 }}>
-              <div className="set-row">
+              <button
+                type="button"
+                className="set-row"
+                onClick={() => setSheet('bell')}
+              >
                 <span className="row-sq bg-mint">
                   <QIcon name="bell" size={18} />
                 </span>
                 <span className="row-txt">
-                  <span className="row-title">{t(locale, 'settings.turnAlerts')}</span>
+                  <span className="row-title">{t(locale, 'notif.title')}</span>
+                  <span className="row-sub">{t(locale, 'notif.subtitle')}</span>
                 </span>
-                <label className="q-sw">
-                  <input
-                    type="checkbox"
-                    checked={notificationsEnabled}
-                    aria-label={t(locale, 'settings.turnAlerts')}
-                    onChange={(e) => onToggleNotifications(e.target.checked)}
-                  />
-                  <span />
-                </label>
-              </div>
+                <span className="chev">
+                  <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
+                </span>
+              </button>
               {role === 'guest' && (
                 <button
                   type="button"

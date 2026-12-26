@@ -159,8 +159,42 @@ export interface OperatorDevice {
   fcmToken: string | null;
   platform: 'android';
   locale: LocaleCode;
+  alarmMode: boolean;
   createdAtMs: number;
   updatedAtMs: number;
+}
+
+export interface GuestAlertPrefsInput {
+  fcmToken?: string | null;
+  locale?: LocaleCode;
+  alarmMode?: boolean;
+}
+
+export interface OperatorDeviceRegistrationInput {
+  deviceId: string;
+  callerIdentity?: string;
+  fcmToken?: string | null;
+  locale?: LocaleCode;
+  alarmMode?: boolean;
+}
+
+export type AlertSettingsTarget =
+  | 'app_notifications'
+  | 'channel_turn_alert'
+  | 'channel_turn_alarm'
+  | 'dnd'
+  | 'oem_battery'
+  | 'none';
+
+export interface AlertDiagnosticsResult {
+  hasIssue: boolean;
+  issues: string[];
+  settingsTarget: AlertSettingsTarget;
+  manufacturer?: string;
+  notificationsEnabled?: boolean;
+  turnChannelBlocked?: boolean;
+  alarmChannelBlocked?: boolean;
+  dndActive?: boolean;
 }
 
 /** Private Operator-owned Main Queue stored in D1 `queues`. */
@@ -396,6 +430,7 @@ export const QUEUE_DELTA_EVENT_TYPES = [
   'queue_closed',
   'ticket_joined',
   'ticket_called',
+  'ticket_en_route',
   'ticket_completed',
   'ticket_moved_to_back',
   'ticket_cancelled',

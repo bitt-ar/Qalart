@@ -13,11 +13,14 @@ import type {
   CreateQueueInput,
   CreateSubQueueInput,
   DeleteSubQueueResponse,
+  GuestAlertPrefsInput,
   GuestJoinInput,
   GuestTicketStateResponse,
   ImageUploadTokenResponse,
   MainQueue,
   OperationalBurden,
+  OperatorDevice,
+  OperatorDeviceRegistrationInput,
   Order,
   PublicCatalogResponse,
   PublicQueue,
@@ -115,6 +118,7 @@ export interface QueueRepository {
   getGuestTicketState(
     ticketId: string,
     ticketToken: string,
+    options?: { fcmToken?: string | null; alarmMode?: boolean; locale?: GuestJoinInput['locale'] },
   ): Promise<GuestTicketStateResponse>;
   cancelGuestTicket(
     ticketId: string,
@@ -127,6 +131,18 @@ export interface QueueRepository {
   ): Promise<GuestTicketStateResponse>;
 
   // Future ticket seams (optional until implemented in later slices)
+  markTicketEnRoute?(
+    ticketId: string,
+    ticketToken: string,
+  ): Promise<GuestTicketStateResponse>;
+  updateGuestAlertPrefs?(
+    ticketId: string,
+    ticketToken: string,
+    input: GuestAlertPrefsInput,
+  ): Promise<GuestTicketStateResponse>;
+  registerOperatorDevice?(
+    input: OperatorDeviceRegistrationInput,
+  ): Promise<OperatorDevice>;
   mintStreamToken?(queueId: string): Promise<StreamTokenResponse>;
   listSubQueues?(mainQueueId: string): Promise<SubQueue[]>;
   acknowledgeEnRoute?(ticketId: string): Promise<Ticket>;
