@@ -1,0 +1,246 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { Store, StoreRepository } from '@qalart/shared';
+import { QalartApp } from '@/components/QalartApp';
+import type { AuthBridge } from '@/lib/auth';
+import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
+
+const SAMPLE_STORE: Store = {
+  id: 'store_abc',
+  ownerUid: 'uid-1',
+  displayName: 'Garden Bistro',
+  specialty: 'cafe',
+  locale: 'en',
+  currency: 'USD',
+  queueMode: 'standard',
+  themeMode: 'light',
+  subQueuePickerEnabled: false,
+  allowGuestOrders: false,
+  printerIp: null,
+  printerPort: 9100,
+  receiptFooter: '',
+  createdAtMs: 1_766_000_000_000,
+  updatedAtMs: 1_766_000_000_000,
+};
+
+function collectFiles(dir: string): string[] {
+  const entries = readdirSync(dir);
+  const files: string[] = [];
+  for (const entry of entries) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) {
+      files.push(...collectFiles(full));
+    } else if (/\.(ts|tsx|css|mjs)$/.test(entry)) {
+      files.push(full);
+    }
+  }
+  return files;
+}
+
+describe('Qalart v2.0 mobile client seams', () => {
+  it('walks through all 4 onboarding slides with Help, no battery prompt, and reaches Sign In', async () => {
+    const { container } = render(
+      <QalartApp skipPreferencesLoad initialOnboardingDone={false} initialRole="signed_out" />,
+    );
+
+    expect(screen.getByText('Smart Queue Management')).toBeInTheDocument();
+    expect(container.textContent?.toLowerCase()).not.toContain('battery optimization');
+
+    // Open and close Help sheet.
+    fireEvent.click(screen.getByRole('button', { name: 'Help' }));
+    expect(screen.getByRole('dialog', { name: 'About Onboarding & Alerts' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+
+    // Swipe horizontally from Slide 1 -> Slide 2 -> Slide 3 -> Slide 4.
+    const viewport = screen.getByTestId('onboarding-viewport');
+    for (const [step, expectedTitle] of [
+      [2, 'Order with Ease'],
+      [3, 'Fast Pickup'],
+      [4, 'Turn Alerts'],
+    ] as const) {
+      fireEvent.touchStart(viewport, { touches: [{ clientX: 280 }] });
+      fireEvent.touchMove(viewport, { touches: [{ clientX: 120 }] });
+      fireEvent.touchEnd(viewport);
+      expect(screen.getByText(`Step ${step}/4`)).toBeInTheDocument();
+      expect(screen.getByText(expectedTitle)).toBeInTheDocument();
+    }
+
+    // Toggle Turn Alerts permission pill on Slide 4 and continue to Sign In.
+    const notifToggle = screen.getByRole('checkbox', { name: 'Allow Turn Notifications' });
+    fireEvent.click(notifToggle);
+    expect(notifToggle).toBeChecked();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Sign In' }));
+    await waitFor(() => {
+      expect(screen.getByText('Welcome to Qalart')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('img', { name: 'Qalart' })).toBeInTheDocument();
+  });
+
+  it('supports Skip on Onboarding, Terms/Privacy modals, and Guest entry with zero account creation', () => {
+    render(
+      <QalartApp skipPreferencesLoad initialOnboardingDone={false} initialRole="signed_out" />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(screen.getByText('Welcome to Qalart')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Terms' }));
+    expect(screen.getByRole('dialog', { name: 'Terms of Use' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Privacy' }));
+    expect(screen.getByRole('dialog', { name: 'Privacy Policy' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue as Guest' }));
+    expect(screen.getByText('Ready to join a queue?')).toBeInTheDocument();
+    expect(screen.getByText('No active ticket yet')).toBeInTheDocument();
+  });
+
+  it('handles Google Sign-In failure fallback, retry, and Operator Home with Search + Bell only', async () => {
+    const signInMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        code: 'failed',
+        message: 'Network error',
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        session: {
+          idToken: 'fake-id-token',
+          uid: 'uid-1',
+          email: 'owner@example.test',
+          displayName: 'Garden Bistro',
+        },
+      });
+
+    const authBridge: AuthBridge = {
+      signInWithGoogle: signInMock,
+      getIdToken: vi.fn().mockResolvedValue('fake-id-token'),
+      signOut: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const storeRepository: StoreRepository = {
+      getMyStore: vi.fn().mockResolvedValue(SAMPLE_STORE),
+      updateMyStore: vi.fn().mockImplementation(async (patch) => ({
+        ...SAMPLE_STORE,
+        ...patch,
+      })),
+    };
+
+    render(
+      <QalartApp
+        skipPreferencesLoad
+        initialOnboardingDone
+        initialRole="signed_out"
+        authBridge={authBridge}
+        storeRepository={storeRepository}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect((await screen.findAllByText('Garden Bistro')).length).toBeGreaterThanOrEqual(1);
+
+    // Operator top bar strictly contains Search and Notifications only (no QR button).
+    const header = screen.getByRole('banner');
+    const headerButtons = header.querySelectorAll('button');
+    expect(headerButtons).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
+
+    // Open curved radial + arc menu.
+    fireEvent.click(screen.getByRole('button', { name: 'Quick actions' }));
+    expect(screen.getByRole('menu', { name: 'Quick actions' })).toBeInTheDocument();
+    expect(screen.getAllByRole('menuitem')).toHaveLength(4);
+  });
+
+  it('switches to Arabic RTL and Dark Mode cleanly via Settings', () => {
+    const storeRepository: StoreRepository = {
+      getMyStore: vi.fn().mockResolvedValue(SAMPLE_STORE),
+      updateMyStore: vi.fn().mockResolvedValue(SAMPLE_STORE),
+    };
+
+    render(
+      <QalartApp
+        skipPreferencesLoad
+        initialOnboardingDone
+        initialRole="guest"
+        storeRepository={storeRepository}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hub' }));
+    fireEvent.click(screen.getByRole('button', { name: 'العربية' }));
+    fireEvent.click(screen.getByRole('button', { name: 'داكن' }));
+
+    const root = screen.getByTestId('qalart-root');
+    expect(root).toHaveAttribute('dir', 'rtl');
+    expect(root).toHaveAttribute('lang', 'ar');
+    expect(root.className).toContain('q-dark');
+  });
+
+  it('sends authenticated GET and PATCH requests through D1Adapter without hardcoded hosts', async () => {
+    const fetchMock = vi.fn().mockImplementation(
+      async () =>
+        new Response(JSON.stringify(SAMPLE_STORE), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    );
+
+    const missingUrlAdapter = new D1Adapter({
+      baseUrl: '',
+      getIdToken: async () => 'tok',
+      fetchImpl: fetchMock,
+    });
+    await expect(missingUrlAdapter.getMyStore()).rejects.toBeInstanceOf(D1AdapterError);
+
+    const adapter = new D1Adapter({
+      baseUrl: 'https://api.example.test/',
+      getIdToken: async () => 'tok-123',
+      fetchImpl: fetchMock,
+    });
+
+    await adapter.getMyStore();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'https://api.example.test/api/store/me',
+      expect.objectContaining({ method: 'GET', cache: 'no-store' }),
+    );
+    const getHeaders = new Headers(fetchMock.mock.calls[0]?.[1]?.headers);
+    expect(getHeaders.get('Authorization')).toBe('Bearer tok-123');
+
+    await adapter.updateMyStore({ displayName: 'Cedar Bakery' });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'https://api.example.test/api/store/me',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({ displayName: 'Cedar Bakery' }),
+      }),
+    );
+  });
+
+  it('enforces zero hardcoded public hostnames, zero /api polling, and zero dangerouslySetInnerHTML', () => {
+    const dirs = [
+      resolve(import.meta.dirname, '../src'),
+      resolve(import.meta.dirname, '../../worker/src'),
+    ];
+    for (const dir of dirs) {
+      for (const file of collectFiles(dir)) {
+        const content = readFileSync(file, 'utf8');
+        expect(content, file).not.toContain('qalart-22edwadwq134r.quantomatter.uk');
+        expect(content, file).not.toContain('qalart.quantomatter.uk');
+        expect(content, file).not.toContain('dangerouslySetInnerHTML');
+        expect(content, file).not.toMatch(/setInterval\s*\(/);
+        expect(content, file).not.toContain('USE_FULL_SCREEN_INTENT');
+        expect(content, file).not.toContain('REQUEST_IGNORE_BATTERY_OPTIMIZATIONS');
+      }
+    }
+  });
+});

@@ -1,0 +1,234 @@
+import {
+  INPUT_LIMITS,
+  sanitizeText,
+  validateStorePatch,
+  type ApiHealthResponse,
+  type CurrencyCode,
+  type LocaleCode,
+  type QueueMode,
+  type Store,
+  type StoreSpecialty,
+  type ThemeMode,
+} from '@qalart/shared';
+import {
+  FirebaseTokenVerifier,
+  type JwksDocument,
+  type JwksFetcher,
+  type VerifiedFirebaseUser,
+} from './auth.js';
+import {
+  applySecurityHeaders,
+  errorResponse,
+  isJsonContentType,
+  jsonResponse,
+} from './http.js';
+import type { StoreRow, WorkerEnv } from './types.js';
+
+export type { JwksDocument, JwksFetcher, WorkerEnv };
+
+const API_VERSION = '2.0.0';
+const MAX_PATCH_BYTES = 8 * 1024;
+
+function rowToStore(row: StoreRow): Store {
+  return {
+    id: row.id,
+    ownerUid: row.owner_uid,
+    displayName: row.display_name,
+    specialty: row.specialty as StoreSpecialty,
+    locale: row.locale as LocaleCode,
+    currency: row.currency as CurrencyCode,
+    queueMode: row.queue_mode as QueueMode,
+    themeMode: row.theme_mode as ThemeMode,
+    subQueuePickerEnabled: row.sub_queue_picker_enabled === 1,
+    allowGuestOrders: row.allow_guest_orders === 1,
+    printerIp: row.printer_ip,
+    printerPort: row.printer_port,
+    receiptFooter: row.receipt_footer,
+    createdAtMs: row.created_at_ms,
+    updatedAtMs: row.updated_at_ms,
+  };
+}
+
+async function getOrBootstrapStore(
+  db: D1Database,
+  user: VerifiedFirebaseUser,
+): Promise<Store> {
+  const existing = await db
+    .prepare('SELECT * FROM stores WHERE owner_uid = ? LIMIT 1')
+    .bind(user.uid)
+    .first<StoreRow>();
+
+  if (existing) return rowToStore(existing);
+
+  const nowMs = Date.now();
+  const id = `store_${crypto.randomUUID().replace(/-/g, '')}`;
+  const defaultName =
+    sanitizeText(user.name ?? '', INPUT_LIMITS.storeName) || 'My Qalart Store';
+
+  // INSERT OR IGNORE safely handles concurrent first sign-in requests for the same owner_uid.
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO stores (
+        id, owner_uid, display_name, specialty, locale, currency,
+        queue_mode, theme_mode, sub_queue_picker_enabled, allow_guest_orders,
+        printer_ip, printer_port, receipt_footer, created_at_ms, updated_at_ms
+      ) VALUES (?, ?, ?, 'general', 'en', 'USD', 'standard', 'light', 0, 0, NULL, 9100, '', ?, ?)`,
+    )
+    .bind(id, user.uid, defaultName, nowMs, nowMs)
+    .run();
+
+  const row = await db
+    .prepare('SELECT * FROM stores WHERE owner_uid = ? LIMIT 1')
+    .bind(user.uid)
+    .first<StoreRow>();
+
+  if (!row) {
+    throw new Error('Failed to load bootstrapped store row.');
+  }
+  return rowToStore(row);
+}
+
+async function handlePatchStoreMe(
+  request: Request,
+  env: WorkerEnv,
+  user: VerifiedFirebaseUser,
+): Promise<Response> {
+  if (!isJsonContentType(request)) {
+    return errorResponse(415, 'Content-Type must be application/json.', request, env);
+  }
+
+  const rawText = await request.text();
+  if (rawText.length > MAX_PATCH_BYTES) {
+    return errorResponse(413, 'Request body is too large.', request, env);
+  }
+
+  let parsedBody: unknown;
+  try {
+    parsedBody = JSON.parse(rawText);
+  } catch {
+    return errorResponse(400, 'Malformed JSON payload.', request, env);
+  }
+
+  const validation = validateStorePatch(parsedBody);
+  if (!validation.ok) {
+    return errorResponse(400, validation.error, request, env);
+  }
+
+  const store = await getOrBootstrapStore(env.DB, user);
+  const patch = validation.value;
+
+  const sets: string[] = [];
+  const params: Array<string | number> = [];
+
+  if (patch.displayName !== undefined) {
+    sets.push('display_name = ?');
+    params.push(patch.displayName);
+  }
+  if (patch.specialty !== undefined) {
+    sets.push('specialty = ?');
+    params.push(patch.specialty);
+  }
+  if (patch.locale !== undefined) {
+    sets.push('locale = ?');
+    params.push(patch.locale);
+  }
+  if (patch.currency !== undefined) {
+    sets.push('currency = ?');
+    params.push(patch.currency);
+  }
+  if (patch.queueMode !== undefined) {
+    sets.push('queue_mode = ?');
+    params.push(patch.queueMode);
+  }
+  if (patch.themeMode !== undefined) {
+    sets.push('theme_mode = ?');
+    params.push(patch.themeMode);
+  }
+  if (patch.subQueuePickerEnabled !== undefined) {
+    sets.push('sub_queue_picker_enabled = ?');
+    params.push(patch.subQueuePickerEnabled ? 1 : 0);
+  }
+  if (patch.allowGuestOrders !== undefined) {
+    sets.push('allow_guest_orders = ?');
+    params.push(patch.allowGuestOrders ? 1 : 0);
+  }
+  if (patch.receiptFooter !== undefined) {
+    sets.push('receipt_footer = ?');
+    params.push(patch.receiptFooter);
+  }
+
+  const nowMs = Date.now();
+  sets.push('updated_at_ms = ?');
+  params.push(nowMs, store.id, user.uid);
+
+  await env.DB.prepare(
+    `UPDATE stores SET ${sets.join(', ')} WHERE id = ? AND owner_uid = ?`,
+  )
+    .bind(...params)
+    .run();
+
+  const updated = await env.DB.prepare(
+    'SELECT * FROM stores WHERE id = ? AND owner_uid = ? LIMIT 1',
+  )
+    .bind(store.id, user.uid)
+    .first<StoreRow>();
+
+  if (!updated) {
+    return errorResponse(500, 'Failed to read updated store.', request, env);
+  }
+  return jsonResponse(rowToStore(updated), 200, request, env);
+}
+
+export function createWorkerHandler(options: { fetchJwks?: JwksFetcher } = {}): ExportedHandler<WorkerEnv> {
+  const verifier = new FirebaseTokenVerifier(options.fetchJwks);
+
+  return {
+    async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+      const url = new URL(request.url);
+      const { pathname } = url;
+      const method = request.method.toUpperCase();
+
+      if (method === 'OPTIONS' && pathname.startsWith('/api/')) {
+        const headers = applySecurityHeaders(new Headers(), request, env);
+        return new Response(null, { status: 204, headers });
+      }
+
+      if (pathname === '/api/health') {
+        if (method !== 'GET') {
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+        const health: ApiHealthResponse = {
+          status: 'ok',
+          service: 'qalart-worker',
+          version: API_VERSION,
+        };
+        return jsonResponse(health, 200, request, env);
+      }
+
+      if (pathname === '/api/store/me') {
+        if (method !== 'GET' && method !== 'PATCH') {
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+
+        const authResult = await verifier.verifyIdToken(
+          request.headers.get('Authorization'),
+          env.FIREBASE_PROJECT_ID,
+        );
+        if (!authResult.ok) {
+          return errorResponse(401, authResult.error, request, env);
+        }
+
+        if (method === 'GET') {
+          const store = await getOrBootstrapStore(env.DB, authResult.user);
+          return jsonResponse(store, 200, request, env);
+        }
+
+        return handlePatchStoreMe(request, env, authResult.user);
+      }
+
+      return errorResponse(404, 'Not found.', request, env);
+    },
+  };
+}
+
+export default createWorkerHandler();
