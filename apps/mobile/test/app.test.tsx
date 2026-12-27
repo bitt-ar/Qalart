@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Store, StoreRepository } from '@qalart/shared';
 import { QalartApp } from '@/components/QalartApp';
@@ -54,10 +54,10 @@ describe('Qalart v2.0 mobile client seams', () => {
     // No goofy "Step 1/4" pill in top bar — matches qalart-app.html 1:1.
     expect(screen.queryByText('Step 1/4')).not.toBeInTheDocument();
 
-    // Open and close Help sheet.
+    // Open and close Help & Legal full-screen page.
     fireEvent.click(screen.getByRole('button', { name: 'Help' }));
-    expect(screen.getByRole('dialog', { name: 'About Onboarding & Alerts' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    expect(screen.getByRole('dialog', { name: 'Help & Legal' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
 
     // Swipe horizontally from Slide 1 -> Slide 2 -> Slide 3 -> Slide 4.
     const viewport = screen.getByTestId('onboarding-viewport');
@@ -97,12 +97,14 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(screen.getByText('Welcome to Qalart')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Terms' }));
-    expect(screen.getByRole('dialog', { name: 'Terms of Use' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    const termsDlg = screen.getByRole('dialog', { name: 'Terms of Use' });
+    expect(termsDlg).toBeInTheDocument();
+    fireEvent.click(within(termsDlg).getByRole('button', { name: 'Back' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Privacy Policy' }));
-    expect(screen.getByRole('dialog', { name: 'Privacy Policy' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    const privacyDlg = screen.getByRole('dialog', { name: 'Privacy Policy' });
+    expect(privacyDlg).toBeInTheDocument();
+    fireEvent.click(within(privacyDlg).getByRole('button', { name: 'Back' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue as Guest' }));
     expect(screen.getByText('No active passes')).toBeInTheDocument();
@@ -230,8 +232,10 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('forest');
     expect(document.documentElement.getAttribute('data-bg')).toBe('cafe');
 
-    // Navigate to full Settings sub-screen via Guest Hub tab (hides top-bar & bottom-nav).
+    // Navigate to Guest Hub -> Settings sub-screen (hides top-bar & bottom-nav).
     fireEvent.click(screen.getByRole('button', { name: 'Hub' }));
+    expect(screen.getByTestId('guest-hub-screen')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Settings/i }));
     expect(screen.getByTestId('settings-screen')).toBeInTheDocument();
     expect(screen.queryByRole('banner')).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).not.toBeInTheDocument();

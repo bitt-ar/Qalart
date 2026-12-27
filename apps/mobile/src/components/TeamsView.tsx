@@ -99,7 +99,7 @@ export function TeamsView({
         <div className="sub-act">
           <button
             type="button"
-            className="btn forest q-solid-forest sm aui-ripple"
+            className="btn forest sm aui-ripple"
             disabled={busy || !canCreate}
             title={!canCreate ? t(locale, 'teams.maxOwnedNotice') : undefined}
             onClick={() => setCreateOpen(true)}
@@ -164,7 +164,7 @@ export function TeamsView({
                   </button>
                   <button
                     type="button"
-                    className="btn forest q-solid-forest sm aui-ripple"
+                    className="btn forest sm aui-ripple"
                     disabled={busy}
                     onClick={() => void onAcceptInvitation(inv.id)}
                   >
@@ -193,7 +193,7 @@ export function TeamsView({
           <div className="empty-text">{t(locale, 'teams.emptyBody')}</div>
           <button
             type="button"
-            className="btn forest q-solid-forest aui-ripple"
+            className="btn forest aui-ripple"
             disabled={busy || !canCreate}
             onClick={() => setCreateOpen(true)}
           >
@@ -398,7 +398,7 @@ export function TeamFormSheet({
           <div className="btn-row" style={{ marginTop: 14 }}>
             <button
               type="submit"
-              className="btn forest q-solid-forest sheet-full aui-ripple"
+              className="btn forest sheet-full aui-ripple"
               disabled={busy || !name.trim()}
             >
               {mode === 'edit' ? t(locale, 'teams.saveChanges') : t(locale, 'teams.createBtn')}

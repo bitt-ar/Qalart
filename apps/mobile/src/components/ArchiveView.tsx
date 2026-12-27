@@ -867,7 +867,7 @@ export function ArchiveView({
               </button>
               <button
                 type="button"
-                className="btn forest q-solid-forest aui-ripple"
+                className="btn forest aui-ripple"
                 data-testid="archive-view-tickets-btn"
                 onClick={() => {
                   const target = inspector.queue;
@@ -913,7 +913,7 @@ export function ArchiveView({
                 padding: 14,
               }}
             >
-              <QQrArt name="counter_stand" size={180} />
+              <QQrArt name="counter_stand" size={180} code={inspector.code} />
               <div
                 className="num"
                 style={{
@@ -1037,7 +1037,7 @@ export function ArchiveView({
             <div className="btn-row" style={{ marginTop: 14 }}>
               <button
                 type="button"
-                className="btn forest q-solid-forest sheet-full aui-ripple"
+                className="btn forest sheet-full aui-ripple"
                 data-testid="archive-print-receipt-btn"
                 disabled={busy}
                 onClick={() => void handlePrintTicket(inspector.ticket)}
@@ -1151,7 +1151,7 @@ export function ArchiveView({
               </button>
               <button
                 type="button"
-                className="btn forest q-solid-forest aui-ripple"
+                className="btn forest aui-ripple"
                 data-testid="archive-guest-print-btn"
                 disabled={busy}
                 onClick={() => void handlePrintGuestPass(inspector.pass)}

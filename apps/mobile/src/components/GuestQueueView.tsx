@@ -1245,7 +1245,7 @@ export function GuestQueueView({
 
             <button
               type="submit"
-              className="btn forest q-solid-forest sheet-full jn-go aui-ripple"
+              className="btn forest sheet-full jn-go aui-ripple"
               disabled={busy || code.length !== 6}
             >
               <QIcon name="ticket" size={17} />
@@ -1392,7 +1392,7 @@ export function GuestQueueView({
               </div>
               <button
                 type="submit"
-                className="btn forest q-solid-forest sheet-full aui-ripple"
+                className="btn forest sheet-full aui-ripple"
                 disabled={busy || switchCode.length !== 6}
               >
                 {pickerEnabled ? t(locale, 'subq.changeBtn') : t(locale, 'subq.switchByCodeBtn')}
@@ -1433,7 +1433,7 @@ export function GuestQueueView({
               </button>
               <button
                 type="button"
-                className="btn forest q-solid-forest aui-ripple"
+                className="btn forest aui-ripple"
                 disabled={busy}
                 onClick={() => void handleConfirmSwitch()}
               >
@@ -1547,7 +1547,7 @@ export function GuestQueueView({
               <div className="empty-title">{t(locale, 'guest.noActivePasses')}</div>
               <button
                 type="button"
-                className="btn forest q-solid-forest aui-ripple"
+                className="btn forest aui-ripple"
                 onClick={() => {
                   setError(null);
                   setJoinSheetOpen(true);
@@ -1890,7 +1890,7 @@ export function GuestQueueView({
               <div className="guest-leave-wrap">
                 <button
                   type="button"
-                  className="btn forest q-solid-forest sheet-full aui-ripple"
+                  className="btn forest sheet-full aui-ripple"
                   onClick={() => {
                     setTicketState(null);
                     setCode('');
@@ -2046,7 +2046,7 @@ export function GuestQueueView({
           <div className="empty-title">{t(locale, 'guest.noActivePasses')}</div>
           <button
             type="button"
-            className="btn forest q-solid-forest aui-ripple"
+            className="btn forest aui-ripple"
             onClick={() => {
               setError(null);
               setJoinSheetOpen(true);

@@ -293,7 +293,7 @@ export function CreateSubQueueSheet({
           </div>
           <button
             type="submit"
-            className="btn forest q-solid-forest sheet-full aui-ripple"
+            className="btn forest sheet-full aui-ripple"
             disabled={busy || !name.trim()}
           >
             {t(locale, 'subq.addBtn')}
@@ -493,7 +493,7 @@ export function SubQueueRenameSheet({
           </div>
           <button
             type="submit"
-            className="btn forest q-solid-forest sheet-full aui-ripple"
+            className="btn forest sheet-full aui-ripple"
             disabled={busy || !name.trim()}
           >
             {t(locale, 'queue.saveChanges')}
@@ -626,7 +626,7 @@ export function SubQueueSettingsSheet({
           </div>
           <button
             type="submit"
-            className="btn forest q-solid-forest sheet-full aui-ripple"
+            className="btn forest sheet-full aui-ripple"
             disabled={busy || !name.trim()}
           >
             {t(locale, 'queue.saveChanges')}

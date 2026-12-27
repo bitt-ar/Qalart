@@ -40,7 +40,7 @@ export function LifecyclePromptCard({
           <span className="row-title">
             {isRating ? t(locale, 'lifecycle.rateTitle') : t(locale, 'lifecycle.supportTitle')}
           </span>
-          <span className="row-sub">
+          <span className="row-sub row-sub-wrap">
             {isRating ? t(locale, 'lifecycle.rateBody') : t(locale, 'lifecycle.supportBody')}
           </span>
         </span>
@@ -56,7 +56,7 @@ export function LifecyclePromptCard({
         </button>
         <button
           type="button"
-          className="btn forest q-solid-forest aui-ripple"
+          className="btn forest aui-ripple"
           data-testid="lifecycle-accept-btn"
           onClick={onAccept}
         >

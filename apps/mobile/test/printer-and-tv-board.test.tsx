@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -351,7 +351,8 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     );
 
     await user.click(screen.getByTestId('counter-sign-subq-TBL001'));
-    expect(screen.getByText('TBL001')).toBeInTheDocument();
+    expect(screen.getAllByText('TBL001').length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText('{{CODE}}')).toBeNull();
 
     await user.click(screen.getByTestId('open-poster-dialog-btn'));
     const dialog = screen.getByRole('dialog');
@@ -409,8 +410,9 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
 
     await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
 
-    // Print receipt straight from ticket row
-    await user.click(screen.getByTestId('print-receipt-#A-001'));
+    // Print receipt from clean Ticket Actions sheet
+    await user.click(screen.getByTestId('ticket-actions-#A-001'));
+    await user.click(await screen.findByTestId('print-receipt-#A-001'));
     await waitFor(() => {
       expect(printer.printReceipt).toHaveBeenCalledWith(
         expect.objectContaining({ ticketCode: '#A-001', subQueueName: 'Table 1' }),
@@ -452,10 +454,8 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     // Go back home and call ticket -> announceCall invoked with Caller Identity & 10s duration
     await user.click(screen.getByRole('button', { name: /back/i }));
     await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
-    const callButtons = screen.getByTestId('ticket-row-#A-002').querySelectorAll('button');
-    const callBtn = Array.from(callButtons).find((b) => /call/i.test(b.textContent ?? ''));
-    expect(callBtn).toBeTruthy();
-    await user.click(callBtn!);
+    await user.click(screen.getByTestId('ticket-actions-#A-002'));
+    await user.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: 'Call' }));
 
     await waitFor(() => {
       expect(tvBoard.announceCall).toHaveBeenCalledWith(

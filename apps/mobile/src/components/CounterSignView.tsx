@@ -127,7 +127,7 @@ export function CounterSignView({
           {onOpenCreateQueue && (
             <button
               type="button"
-              className="btn forest q-solid-forest aui-ripple"
+              className="btn forest aui-ripple"
               onClick={onOpenCreateQueue}
             >
               {t(locale, 'queue.createBtn')}
@@ -186,15 +186,7 @@ export function CounterSignView({
                 boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22)',
               }}
             >
-              <div
-                style={{
-                  background: '#FFFFFF',
-                  borderRadius: 18,
-                  padding: 14,
-                  textAlign: 'center',
-                  border: '2px solid #F0E7D8',
-                }}
-              >
+              <div className="cs-paper-card">
                 <div className="row-between" style={{ marginBottom: 4 }}>
                   <span className={`chip ${queue.status === 'paused' ? 'warn' : 'mint'}`}>
                     {queue.status === 'paused'
@@ -216,7 +208,7 @@ export function CounterSignView({
                   )}
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'center', margin: '2px 0' }}>
-                  <QQrArt name="counter_stand" size={210} />
+                  <QQrArt name="counter_stand" size={210} code={displayCode} />
                 </div>
                 <button
                   type="button"
@@ -275,7 +267,7 @@ export function CounterSignView({
             </div>
             <div className="card" style={{ padding: 12, marginBottom: 12, textAlign: 'center', border: '1px solid var(--line)' }}>
               <div style={{ display: 'flex', justifyContent: 'center' }}>
-                <QQrArt name="counter_stand" size={138} />
+                <QQrArt name="counter_stand" size={138} code={displayCode} />
               </div>
               <div
                 className="num"

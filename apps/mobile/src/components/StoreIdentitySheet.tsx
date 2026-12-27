@@ -433,7 +433,7 @@ export function StoreIdentitySheet({
 
           <button
             type="submit"
-            className="btn forest q-solid-forest sheet-full aui-ripple"
+            className="btn forest sheet-full aui-ripple"
             disabled={saving || !displayName.trim()}
           >
             {t(locale, 'operator.saveStore')}

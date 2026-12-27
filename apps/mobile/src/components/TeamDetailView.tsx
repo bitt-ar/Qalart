@@ -151,7 +151,7 @@ export function TeamDetailView({
             <QScene name="empty_teams" />
           </div>
           <div className="empty-title">{t(locale, 'teams.notFound')}</div>
-          <button type="button" className="btn forest q-solid-forest aui-ripple" onClick={onBack}>
+          <button type="button" className="btn forest aui-ripple" onClick={onBack}>
             {t(locale, 'teams.backToTeams')}
           </button>
         </div>
@@ -412,7 +412,7 @@ export function TeamDetailView({
           {isOwner ? (
             <button
               type="button"
-              className="btn forest q-solid-forest aui-ripple block"
+              className="btn forest aui-ripple block"
               disabled={busy}
               onClick={() => onOpenNewTeamQueue(team.id, team.name)}
             >
@@ -447,7 +447,7 @@ export function TeamDetailView({
             />
             <button
               type="submit"
-              className="btn forest q-solid-forest aui-ripple"
+              className="btn forest aui-ripple"
               disabled={busy || members.length + invitations.length >= TEAM_LIMITS.maxMembersPerTeam}
             >
               <QIcon name="plus" size={15} /> {t(locale, 'teams.inviteBtn')}
@@ -792,7 +792,7 @@ function MemberProfileSheet({
           <div className="btn-row" style={{ marginTop: 14 }}>
             <button
               type="submit"
-              className="btn forest q-solid-forest sheet-full aui-ripple"
+              className="btn forest sheet-full aui-ripple"
               disabled={busy}
             >
               {t(locale, 'teams.saveProfile')}

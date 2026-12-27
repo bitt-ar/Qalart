@@ -409,7 +409,7 @@ export function GuestMenuView({
             </span>
             <button
               type="button"
-              className="btn forest q-solid-forest q-dock-main aui-ripple"
+              className="btn forest q-dock-main aui-ripple"
               data-testid="guest-menu-confirm-btn"
               disabled={busy}
               onClick={handleConfirm}

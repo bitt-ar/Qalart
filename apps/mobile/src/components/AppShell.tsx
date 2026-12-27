@@ -33,6 +33,13 @@ import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
 import { getApiBaseUrl } from '@/lib/config';
 import { D1AdapterError } from '@/lib/d1-adapter';
 import {
+  ScreenStage,
+  triggerThemeWave,
+  useDelayedPresence,
+  useDrawerSwipeDismiss,
+  useGlobalRipple,
+} from '@/lib/motion';
+import {
   buildReceiptOptionsFromTicket,
   capacitorPrinterBridge,
   type QalartPrinterBridge,
@@ -143,6 +150,7 @@ type ActiveTab = 'home' | 'store' | 'account';
 type OperatorSubScreen =
   | 'queues'
   | 'settings'
+  | 'guest_hub'
   | 'archive'
   | 'teams'
   | 'team_detail'
@@ -236,6 +244,9 @@ export function AppShell({
       ? initialTab
       : null,
   );
+  const [navDirection, setNavDirection] = useState<'tab' | 'forward' | 'back'>('tab');
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  useGlobalRipple(shellRef);
   const [guestView, setGuestView] = useState<'home' | 'menu' | 'pass'>(
     guestTicketSeed ? 'pass' : 'home',
   );
@@ -1276,6 +1287,7 @@ export function AppShell({
     : t(locale, 'operator.badge');
 
   const navigateOperatorTab = (next: ActiveTab) => {
+    setNavDirection('tab');
     setSubScreen(null);
     setMobileOrderOpen(false);
     setArcOpen(false);
@@ -1284,8 +1296,44 @@ export function AppShell({
     setTab(next);
   };
 
+  const pushSubScreen = (next: Exclude<OperatorSubScreen, null>) => {
+    setNavDirection('forward');
+    setSubScreen(next);
+  };
+
+  const popSubScreen = (fallback: OperatorSubScreen = null) => {
+    setNavDirection('back');
+    setSubScreen(fallback);
+  };
+
+  const drawerPresence = useDelayedPresence(drawerOpen, 260);
+  const arcPresence = useDelayedPresence(arcOpen, 220);
+  const drawerSwipe = useDrawerSwipeDismiss(isRtl, () => setDrawerOpen(false));
+
+  const lowStockCount = operatorCatalog.items.filter(
+    (it) =>
+      it.trackStock &&
+      it.stock !== null &&
+      it.lowStockThreshold !== null &&
+      it.stock <= it.lowStockThreshold,
+  ).length;
+  const completedTickets = (queueState?.tickets ?? []).filter((tk) => tk.status === 'completed');
+  const todayServedCount = completedTickets.length;
+  const todaySalesMinor = completedTickets.reduce(
+    (sum, tk) => sum + (Number(tk.orderTotalMinor) || 0),
+    0,
+  );
+
+  const stageKey = subScreen
+    ? `sub:${subScreen}`
+    : isGuest
+      ? 'guest:root'
+      : mobileOrderOpen
+        ? 'op:order'
+        : `op:${tab}`;
+
   return (
-    <div className={`q-app-shell ${isRoot ? 'has-nav' : 'no-nav'}`}>
+    <div ref={shellRef} className={`q-app-shell ${isRoot ? 'has-nav' : 'no-nav'}`}>
       {/* Exact 1:1 .top-bar — rendered strictly on ROOT screens (hidden on sub-screens!) */}
       {isRoot && (
         <header className="top-bar">
@@ -1342,7 +1390,7 @@ export function AppShell({
               type="button"
               className="q-store"
               aria-label={t(locale, 'queue.allQueues')}
-              onClick={() => setSubScreen('queues')}
+              onClick={() => pushSubScreen('queues')}
             >
               <strong>
                 <b>{store?.displayName || t(locale, 'app.name')}</b>
@@ -1411,22 +1459,120 @@ export function AppShell({
       )}
 
       <main className="q-scroll">
-        {subScreen === 'settings' ? (
+        <ScreenStage stageKey={stageKey} direction={navDirection}>
+        {subScreen === 'guest_hub' ? (
+          <div className="screen" id="screen-guest-hub" data-testid="guest-hub-screen">
+            <div className="sub-top">
+              <button
+                type="button"
+                className="icon-btn flat aui-ripple"
+                aria-label={t(locale, 'common.back')}
+                onClick={() => popSubScreen(null)}
+              >
+                <QIcon name="back" size={18} className="q-flip-rtl" />
+              </button>
+              <div className="sub-title">{t(locale, 'nav.hub')}</div>
+              <div className="sub-act">
+                <span className="sub-spacer" />
+              </div>
+            </div>
+
+            <div className="q-hub-hero aui-stagger">
+              <div className="q-hub-avatar" aria-hidden="true">
+                <QIcon name="user" size={26} />
+              </div>
+              <div className="q-hub-txt">
+                <div className="q-hub-name">{t(locale, 'drawer.guest')}</div>
+                <div className="q-hub-sub">{t(locale, 'drawer.guestMode')}</div>
+              </div>
+            </div>
+
+            <div className="card-group aui-stagger">
+              <button
+                type="button"
+                className="set-row aui-ripple"
+                onClick={() => pushSubScreen('archive')}
+              >
+                <span className="row-sq bg-mint">
+                  <QIcon name="archive" size={18} />
+                </span>
+                <span className="row-txt">
+                  <span className="row-title">{t(locale, 'drawer.archive')}</span>
+                </span>
+                <span className="chev">
+                  <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
+                </span>
+              </button>
+              <button
+                type="button"
+                className="set-row aui-ripple"
+                onClick={() => setSheet('bell')}
+              >
+                <span className="row-sq bg-butter">
+                  <QIcon name="bell" size={18} />
+                </span>
+                <span className="row-txt">
+                  <span className="row-title">{t(locale, 'common.notifications')}</span>
+                </span>
+                <span className="chev">
+                  <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
+                </span>
+              </button>
+              <button
+                type="button"
+                className="set-row aui-ripple"
+                onClick={() => pushSubScreen('settings')}
+              >
+                <span className="row-sq bg-lav">
+                  <QIcon name="settings" size={18} />
+                </span>
+                <span className="row-txt">
+                  <span className="row-title">{t(locale, 'settings.title')}</span>
+                  <span className="row-sub">{LOCALE_META[locale].nativeName}</span>
+                </span>
+                <span className="chev">
+                  <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
+                </span>
+              </button>
+              <button
+                type="button"
+                className="set-row aui-ripple"
+                onClick={() => onSwitchRole('signed_out')}
+              >
+                <span className="row-sq bg-sky">
+                  <QIcon name="login" size={18} />
+                </span>
+                <span className="row-txt">
+                  <span className="row-title">{t(locale, 'drawer.logIn')}</span>
+                </span>
+                <span className="chev">
+                  <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
+                </span>
+              </button>
+            </div>
+          </div>
+        ) : subScreen === 'settings' ? (
           <SettingsView
             role={role}
             locale={locale}
             isDark={isDarkTheme}
             theme={theme}
             bg={bg}
-            onBack={() => setSubScreen(null)}
+            onBack={() => popSubScreen(isGuest ? null : null)}
             onChangeLocale={onChangeLocale}
-            onChangeTheme={onChangePalette}
+            onChangeTheme={(nextPalette) => {
+              triggerThemeWave();
+              onChangePalette(nextPalette);
+            }}
             onChangeBg={onChangeBg}
-            onToggleDarkMode={(dark) => onChangeTheme(dark ? 'dark' : 'light')}
+            onToggleDarkMode={(dark) => {
+              triggerThemeWave(dark ? '#121814' : '#FAF7F0');
+              onChangeTheme(dark ? 'dark' : 'light');
+            }}
             onOpenNotifications={() => setSheet('bell')}
             onOpenStoreIdentity={openStoreEditor}
             onReplayWalkthrough={() => {
-              setSubScreen(null);
+              popSubScreen(null);
               onReplayOnboarding();
             }}
             onOpenLegal={(kind) => setLegalKind(kind)}
@@ -1442,7 +1588,7 @@ export function AppShell({
             receiptFooter={store?.receiptFooter}
             archiveRepository={archiveRepository}
             printerBridge={printerBridge}
-            onBack={() => setSubScreen(null)}
+            onBack={() => popSubScreen(null)}
           />
         ) : !isGuest ? (
           subScreen === 'teams' ? (
@@ -1456,7 +1602,7 @@ export function AppShell({
               busy={teamsBusy}
               notice={teamsNotice}
               error={teamsError}
-              onBack={() => setSubScreen(null)}
+              onBack={() => popSubScreen(null)}
               onOpenTeam={(teamId) => void openTeamDetail(teamId)}
               onCreateTeam={async (input) => {
                 if (!teamRepository) return;
@@ -1467,7 +1613,7 @@ export function AppShell({
                   setTeamDetail(detail);
                   setActiveTeamId(detail.team.id);
                   await loadTeams();
-                  setSubScreen('team_detail');
+                  pushSubScreen('team_detail');
                 } catch (err) {
                   setTeamsError(
                     err instanceof D1AdapterError && err.status === 409
@@ -1487,7 +1633,7 @@ export function AppShell({
                   setTeamDetail(detail);
                   setActiveTeamId(detail.team.id);
                   await loadTeams();
-                  setSubScreen('team_detail');
+                  pushSubScreen('team_detail');
                 } catch (err) {
                   setTeamsError(
                     err instanceof D1AdapterError && err.status === 409
@@ -1524,7 +1670,7 @@ export function AppShell({
               busy={teamsBusy || queueBusy}
               error={teamsError}
               onBack={() => {
-                setSubScreen('teams');
+                popSubScreen('teams');
                 void loadTeams();
               }}
               onUpdateTeam={async (teamId, patch) => {
@@ -1691,7 +1837,7 @@ export function AppShell({
               }}
               onOpenTeamQueue={(q) => {
                 setActiveQueueId(q.id);
-                setSubScreen(null);
+                popSubScreen(null);
                 setTab('home');
                 void refreshQueueState(q.id);
               }}
@@ -1717,7 +1863,7 @@ export function AppShell({
               queue={activeQueue}
               subQueues={queueState?.subQueues ?? []}
               printerBridge={printerBridge}
-              onBack={() => setSubScreen(null)}
+              onBack={() => popSubScreen(null)}
               onOpenCreateQueue={() => setSheet('create_queue')}
               onOpenQueueMenu={(q) => setQueueSheet({ kind: 'options', queue: q })}
             />
@@ -1731,7 +1877,7 @@ export function AppShell({
               isOffline={sseOffline || storeStatus === 'offline'}
               session={tvSession}
               lastAnnouncement={lastTvAnnouncement}
-              onBack={() => setSubScreen(null)}
+              onBack={() => popSubScreen(null)}
               onToggleBroadcast={() => void handleToggleTvBroadcast()}
               onOpenCreateQueue={() => setSheet('create_queue')}
               onOpenQueueMenu={(q) => setQueueSheet({ kind: 'options', queue: q })}
@@ -1743,7 +1889,7 @@ export function AppShell({
               activeQueueId={activeQueue?.id ?? null}
               onSelectQueue={(q) => {
                 setActiveQueueId(q.id);
-                setSubScreen(null);
+                popSubScreen(null);
                 setTab('home');
                 void refreshQueueState(q.id);
               }}
@@ -1752,7 +1898,7 @@ export function AppShell({
                 setQueueSheet({ kind: 'qr', queue: q, rotatedNotice: false })
               }
               onOpenCreate={() => setSheet('create_queue')}
-              onBack={() => setSubScreen(null)}
+              onBack={() => popSubScreen(null)}
             />
           ) : mobileOrderOpen && activeQueue ? (
             <TicketOrderTray
@@ -1853,7 +1999,7 @@ export function AppShell({
                   <button
                     type="button"
                     className="set-row"
-                    onClick={() => setSubScreen('queues')}
+                    onClick={() => pushSubScreen('queues')}
                   >
                     <span className="row-sq bg-mint">
                       <QIcon name="users" size={18} />
@@ -1884,7 +2030,7 @@ export function AppShell({
                   <button
                     type="button"
                     className="set-row"
-                    onClick={() => setSubScreen('settings')}
+                    onClick={() => pushSubScreen('settings')}
                   >
                     <span className="row-sq bg-lav">
                       <QIcon name="settings" size={18} />
@@ -1933,7 +2079,13 @@ export function AppShell({
                     currency={store?.currency ?? 'USD'}
                     busy={queueBusy}
                     errorMessage={queueError}
+                    searchQuery={searchQuery}
+                    lowStockCount={lowStockCount}
+                    servedCount={todayServedCount}
+                    salesTotalMinor={todaySalesMinor}
                     selectedOrderTicketId={selectedOrderTicketId}
+                    onOpenReports={() => navigateOperatorTab('account')}
+                    onOpenStore={() => navigateOperatorTab('store')}
                     onSelectQueue={(q) => {
                       setActiveQueueId(q.id);
                       void refreshQueueState(q.id);
@@ -2053,7 +2205,7 @@ export function AppShell({
                     <button
                       type="button"
                       className="set-row"
-                      onClick={() => setSubScreen('queues')}
+                      onClick={() => pushSubScreen('queues')}
                     >
                       <span className="row-sq bg-mint">
                         <QIcon name="users" size={18} />
@@ -2073,7 +2225,7 @@ export function AppShell({
                         data-testid="open-teams-row"
                         onClick={() => {
                           setTeamsNotice(null);
-                          setSubScreen('teams');
+                          pushSubScreen('teams');
                           void loadTeams();
                         }}
                       >
@@ -2092,7 +2244,7 @@ export function AppShell({
                     <button
                       type="button"
                       className="set-row"
-                      onClick={() => setSubScreen('settings')}
+                      onClick={() => pushSubScreen('settings')}
                     >
                       <span className="row-sq bg-lav">
                         <QIcon name="settings" size={18} />
@@ -2188,20 +2340,24 @@ export function AppShell({
             openScanRequestSeq={guestScanSeq}
             onViewChange={handleGuestViewChange}
             onSwitchToOperator={() => onSwitchRole('signed_out')}
-            onOpenSettings={() => setSubScreen('settings')}
+            onOpenSettings={() => pushSubScreen('settings')}
             onTicketCompleted={onTicketCompleted}
             onGuestActivityChange={setGuestActivity}
             lifecycleSlot={lifecycleCard}
           />
         )}
+        </ScreenStage>
       </main>
 
-      {/* Curved Radial + Arc Menu (1:1 arc-fab) */}
-      {arcOpen && (
+      {/* Curved Radial + Arc Menu (1:1 arc-fab with smooth mount/exit transition) */}
+      {arcPresence.mounted && (
         <>
-          <div className="arc-scrim open" onClick={() => setArcOpen(false)} />
           <div
-            className="arc-menu open"
+            className={`arc-scrim${arcPresence.shown ? ' open' : ''}`}
+            onClick={() => setArcOpen(false)}
+          />
+          <div
+            className={`arc-menu${arcPresence.shown ? ' open' : ''}`}
             role="menu"
             aria-label={t(locale, 'nav.quickActions')}
           >
@@ -2245,7 +2401,7 @@ export function AppShell({
                       if (role === 'guest') setGuestJoinSeq((n) => n + 1);
                       else onSwitchRole('guest');
                     } else {
-                      setSubScreen('settings');
+                      pushSubScreen('settings');
                     }
                   }}
                 >
@@ -2306,7 +2462,7 @@ export function AppShell({
               <button
                 type="button"
                 className="bn-item"
-                onClick={() => setSubScreen('settings')}
+                onClick={() => pushSubScreen('guest_hub')}
               >
                 <QIcon name="user" size={21} />
                 <span>{t(locale, 'nav.hub')}</span>
@@ -2324,10 +2480,16 @@ export function AppShell({
               </button>
               <button
                 type="button"
-                className="bn-item"
+                className={`bn-item${mobileOrderOpen ? ' on' : ''}`}
                 onClick={() => {
                   setArcOpen(false);
-                  setSubScreen('queues');
+                  if (activeQueue) {
+                    setNavDirection('forward');
+                    setSubScreen(null);
+                    setMobileOrderOpen(true);
+                  } else {
+                    setSheet('create_queue');
+                  }
                 }}
               >
                 <QIcon name="ticket" size={21} />
@@ -2387,10 +2549,10 @@ export function AppShell({
         </nav>
       )}
 
-      {/* Exact 1:1 Slide-In .q-drawer Navigation (qalart-app.html buildDrawerHtml L3232–3274) */}
-      {drawerOpen && (
+      {/* Exact 1:1 Slide-In .q-drawer Navigation with smooth enter/exit & swipe-to-dismiss */}
+      {drawerPresence.mounted && (
         <div
-          className="q-drawer-scrim open"
+          className={`q-drawer-scrim${drawerPresence.shown ? ' open' : ''}`}
           role="dialog"
           aria-modal="true"
           aria-label={t(locale, 'nav.menu')}
@@ -2399,7 +2561,11 @@ export function AppShell({
             if (e.target === e.currentTarget) setDrawerOpen(false);
           }}
         >
-          <aside className="q-drawer open">
+          <aside
+            className={`q-drawer${drawerPresence.shown ? ' open' : ''}${drawerSwipe.dragging ? ' dragging' : ''}`}
+            style={drawerSwipe.style}
+            {...drawerSwipe.handlers}
+          >
             <div className="q-drawer-head">
               <div className="q-drawer-greet">
                 <div className="q-drawer-hello">
@@ -2421,7 +2587,7 @@ export function AppShell({
                 className="q-drawer-item"
                 onClick={() => {
                   setDrawerOpen(false);
-                  setSubScreen('archive');
+                  pushSubScreen('archive');
                 }}
               >
                 <span className="qd-ico">
@@ -2459,7 +2625,7 @@ export function AppShell({
                     onClick={() => {
                       setDrawerOpen(false);
                       setTeamsNotice(null);
-                      setSubScreen('teams');
+                      pushSubScreen('teams');
                       void loadTeams();
                     }}
                   >
@@ -2477,7 +2643,7 @@ export function AppShell({
                     data-testid="drawer-tv-board-item"
                     onClick={() => {
                       setDrawerOpen(false);
-                      setSubScreen('tv_board');
+                      pushSubScreen('tv_board');
                     }}
                   >
                     <span className="qd-ico">
@@ -2513,7 +2679,7 @@ export function AppShell({
                 className="q-drawer-item"
                 onClick={() => {
                   setDrawerOpen(false);
-                  setSubScreen('settings');
+                  pushSubScreen('settings');
                 }}
               >
                 <span className="qd-ico">
@@ -2621,13 +2787,13 @@ export function AppShell({
           onTv={() => {
             setActiveQueueId(queueSheet.queue.id);
             setQueueSheet(null);
-            setSubScreen('tv_board');
+            pushSubScreen('tv_board');
           }}
           onTogglePause={() => void handleTogglePause(queueSheet.queue)}
           onSettings={() => setQueueSheet({ kind: 'settings', queue: queueSheet.queue })}
           onAllQueues={() => {
             setQueueSheet(null);
-            setSubScreen('queues');
+            pushSubScreen('queues');
           }}
           onCloseQueue={() =>
             setQueueSheet({ kind: 'confirm_close', queue: queueSheet.queue })
@@ -2646,7 +2812,7 @@ export function AppShell({
           onOpenCounterSign={() => {
             setActiveQueueId(queueSheet.queue.id);
             setQueueSheet(null);
-            setSubScreen('counter_sign');
+            pushSubScreen('counter_sign');
           }}
         />
       )}

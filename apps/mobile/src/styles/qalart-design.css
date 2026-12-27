@@ -2473,26 +2473,25 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
   padding-top: env(safe-area-inset-top);
   padding-bottom: calc(18px + env(safe-area-inset-bottom));
 }
-.q-root .guest-tour-next.btn.block,
-.q-root .guest-login-google.btn.block {
-  width: 100%;
-}
 .q-root .guest-login-main {
   max-width: 360px;
 }
-/* Full-width primary action inside sheets & dialogs */
-.q-root .q-sheet .btn.sheet-full,
-.q-root .btn.sheet-full {
-  display: flex;
-  width: 100%;
-}
-/* Full-width onboarding CTA on footer (right-aligned pill or clean block) */
+/* Onboarding CTA stays a compact calm pill matching qalart-app.html */
 .q-root .guest-tour-foot {
   gap: 14px;
 }
 .q-root .guest-tour-foot .guest-tour-next {
-  min-height: 44px;
-  padding: 0 26px;
+  width: auto;
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 0 22px;
+  border-radius: 999px;
+}
+/* Calm sheet primary buttons match qalart-app.html pill sizing */
+.q-root .q-sheet .btn.sheet-full {
+  display: flex;
+  width: 100%;
+  border-radius: 999px;
 }
 /* RTL mirroring for icons, chips, stepper, tear line, and slide control */
 .q-root[dir="rtl"] .guest-tour-track {
@@ -2766,14 +2765,20 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
   pointer-events: auto;
   transform: translate(calc(-50% + var(--ax)), calc(-50% + var(--ay))) scale(1);
 }
-/* Dark mode fixes for primary mint buttons */
-.q-root .btn.forest.q-solid-forest {
-  background: linear-gradient(180deg, var(--t277449, #277449) 0%, var(--t1F603B, #1F603B) 100%);
-  color: #FFFFFF;
+/* Dark mode calm mint pills use CSS tokens directly (1:1 qalart-app.html) */
+.q-root .btn.forest,
+.q-root .btn.primary {
+  background: var(--mint);
+  color: var(--forest-deep);
+  border: none;
+  box-shadow: none;
 }
-.q-root.q-dark .btn.forest.q-solid-forest {
-  background: linear-gradient(180deg, var(--t2E8B57, #2E8B57) 0%, var(--t236B43, #236B43) 100%);
-  color: #FFFFFF;
+.q-root.q-dark .btn.forest,
+.q-root.q-dark .btn.primary {
+  background: var(--mint);
+  color: var(--forest-deep);
+  border: none;
+  box-shadow: none;
 }
 /* Bottom nav active icon color + raised FAB */
 .q-root .bottom-nav {
@@ -2867,10 +2872,10 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
 /* High-contrast OEM Fix settings button */
 .q-root .guest-danger-card .btn.danger,
 .q-root.q-dark .guest-danger-card .btn.danger {
-  background: linear-gradient(180deg, #C54336 0%, #A83226 100%);
-  color: #FFFFFF;
+  background: var(--danger-bg);
+  color: var(--danger);
   border: none;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  box-shadow: none;
 }
 /* Allow Notification Settings / Loud Alarm subtitles to wrap cleanly */
 .q-root .notif-settings-sheet .row-sub {
@@ -3033,14 +3038,11 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
 .q-root .q-scrim.deeplink-scrim {
   z-index: 960;
 }
-.q-root .guest-danger-card .btn.danger {
-  background: var(--danger);
-  color: #FFFFFF;
-  box-shadow: none;
-}
+.q-root .guest-danger-card .btn.danger,
 .q-root.q-dark .guest-danger-card .btn.danger {
-  background: #C54336;
-  color: #FFFFFF;
+  background: var(--danger-bg);
+  color: var(--danger);
+  box-shadow: none;
 }
 .q-root .row-sub-wrap {
   white-space: normal;
@@ -3073,5 +3075,484 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
   #screen-guest-menu .guest-cart-dock.q-dock {
     max-width: 860px;
     border-radius: 20px 20px 0 0;
+  }
+}
+
+/* ==========================================================================
+   Smooth Native Motion Engine (screen transitions, RTL drawer, swipe rows,
+   theme circular wave, tactile micro-interactions, reduced-motion safety)
+   IMPORTANT: Do NOT keep `will-change: transform` or `forwards` transform on
+   `.q-stage`, otherwise CSS creates a containing block that traps nested
+   `position: fixed` bottom sheets, full-page modals, and pinned cart docks!
+   ========================================================================== */
+.q-stage {
+  min-height: 100%;
+}
+.q-stage-tab {
+  animation: qStageTabIn 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.q-stage-forward {
+  animation: qStageForwardIn 290ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.q-stage-back {
+  animation: qStageBackIn 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.q-root[dir="rtl"] .q-stage-forward {
+  animation-name: qStageForwardInRtl;
+}
+.q-root[dir="rtl"] .q-stage-back {
+  animation-name: qStageBackInRtl;
+}
+
+@keyframes qStageTabIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes qStageForwardIn {
+  from {
+    opacity: 0.35;
+    transform: translateX(26px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes qStageBackIn {
+  from {
+    opacity: 0.35;
+    transform: translateX(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes qStageForwardInRtl {
+  from {
+    opacity: 0.35;
+    transform: translateX(-26px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes qStageBackInRtl {
+  from {
+    opacity: 0.35;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Smooth circular wave when switching theme palette or dark mode (fxWave) */
+.q-theme-wave {
+  position: fixed;
+  inset: 0;
+  z-index: 990;
+  pointer-events: none;
+  background: var(--fx-color, var(--mint));
+  opacity: 0.24;
+  animation: fxWave 460ms cubic-bezier(0.22, 1, 0.36, 1) both, qWaveFade 460ms ease-out both;
+}
+@keyframes qWaveFade {
+  0% { opacity: 0.26; }
+  65% { opacity: 0.14; }
+  100% { opacity: 0; }
+}
+
+/* Smooth RTL slide-in drawer */
+.q-root[dir="rtl"] .q-drawer {
+  border-right: none;
+  border-left: 1px solid rgba(var(--t1B241Ergb, 27, 36, 30), 0.08);
+  border-radius: 22px 0 0 22px;
+  box-shadow: -12px 0 36px rgba(var(--t111813rgb, 17, 24, 19), 0.16);
+  transform: translateX(100%);
+}
+.q-root[dir="rtl"] .q-drawer-scrim.open .q-drawer,
+.q-root[dir="rtl"] .q-drawer.open {
+  transform: translateX(0);
+}
+.q-root[dir="rtl"] .q-drawer-item {
+  text-align: right;
+}
+
+/* Smooth bottom-nav active spring indicator */
+.bottom-nav .bn-item {
+  transition: color 200ms ease, transform 220ms cubic-bezier(0.22, 1.15, 0.36, 1);
+}
+.bottom-nav .bn-item:active {
+  transform: scale(0.91);
+}
+.bottom-nav .bn-item.on {
+  transform: translateY(-1px);
+}
+.bottom-nav .bn-fab {
+  transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1), background 200ms ease, box-shadow 220ms ease;
+}
+.bottom-nav .bn-fab.arc-open {
+  transform: rotate(45deg) scale(1.04);
+}
+.q-root .card-group .set-row,
+.q-root .qp-card,
+.q-root .row-card.q-wait {
+  transition: transform 180ms cubic-bezier(0.22, 1.15, 0.36, 1), background 160ms ease, border-color 180ms ease;
+}
+.q-root .card-group .set-row:active,
+.q-root .qp-card:active {
+  transform: scale(0.985);
+}
+
+/* Exact 1:1 Swipe-to-Act Waiting Queue Rows (.swipe-row.q-swipe) */
+.q-swipe-body {
+  position: relative;
+  z-index: 1;
+  background: var(--card);
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  will-change: transform;
+}
+.swipe-row.q-swipe > .swipe-call {
+  padding-inline-start: 22px;
+  padding-left: 22px;
+  justify-content: flex-start;
+  transition: opacity 140ms ease;
+}
+.swipe-row.q-swipe > .swipe-del {
+  padding-inline-end: 22px;
+  padding-right: 22px;
+  justify-content: flex-end;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 13px;
+  transition: opacity 140ms ease;
+}
+.q-root[dir="rtl"] .swipe-row.q-swipe > .swipe-call {
+  padding-left: 0;
+  padding-right: 22px;
+  justify-content: flex-end;
+}
+.q-root[dir="rtl"] .swipe-row.q-swipe > .swipe-del {
+  padding-right: 0;
+  padding-left: 22px;
+  justify-content: flex-start;
+}
+.swipe-row.q-swipe .row-card.q-wait {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  box-shadow: none;
+  border-radius: 18px;
+  cursor: pointer;
+}
+.swipe-row.q-swipe .row-card.q-wait:active {
+  background: var(--well);
+}
+.q-wait-subline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.q-wait-more-btn {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 160ms ease, transform 160ms ease;
+}
+.q-wait-more-btn:active {
+  background: var(--well);
+  transform: scale(0.92);
+}
+.q-tk-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.q-tk-lines .q-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.q-tk-lines .q-line-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.q-tk-lines .q-line-name b {
+  color: var(--forest-deep);
+}
+.q-root.q-dark .q-tk-lines .q-line-name b {
+  color: var(--tA7E3BF, #A7E3BF);
+}
+.q-day button {
+  transition: background 160ms ease, transform 160ms ease;
+}
+.q-day button:active {
+  background: var(--well);
+  transform: scale(0.97);
+}
+.q-root[dir="rtl"] .q-day button + button {
+  border-left: none;
+  border-right: 1px solid var(--line);
+}
+
+/* Fix subtle bottom sheet / dialog grip handle visual affordance */
+.sheet-grip {
+  cursor: grab;
+  transition: background 160ms ease, width 160ms ease;
+}
+.sheet-grip:active {
+  cursor: grabbing;
+  background: var(--muted);
+  width: 48px;
+}
+
+/* Guest Hub header card matching qalart-app.html card-group style */
+.q-hub-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  background: var(--card);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+  margin-bottom: 14px;
+}
+.q-hub-avatar {
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+  border-radius: 16px;
+  background: var(--mint);
+  color: var(--forest-deep);
+  display: grid;
+  place-items: center;
+}
+.q-hub-txt {
+  flex: 1;
+  min-width: 0;
+}
+.q-hub-name {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 18px;
+  line-height: 1.2;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.q-hub-sub {
+  margin-top: 3px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+/* Calm pill consistency for custom ticket action bars */
+.q-wait-actions {
+  border-top: 1px solid var(--line);
+}
+.q-wait-actions .btn.q-act-call,
+.q-root.q-dark .q-wait-actions .btn.q-act-call {
+  background: var(--forest);
+  color: #FFFFFF;
+  border-radius: 999px;
+}
+.q-wait-actions .btn.q-act-complete {
+  background: var(--mint);
+  color: var(--forest-deep);
+  border-radius: 999px;
+}
+.q-wait-actions .btn.q-act-move {
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+}
+.q-wait-actions .btn.q-act-ban {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-radius: 999px;
+}
+
+/* Calm pill buttons across v2 business modules (1:1 qalart-app.html L11871–11874) */
+.q-root .btn.deep,
+.q-root .btn.soft,
+.q-root.q-dark .btn.soft,
+.q-root .bm-new-btn,
+.q-root .act-circle,
+.q-root .toast-act,
+.q-root .hub-pill-on {
+  background: var(--mint);
+  color: var(--forest-deep);
+  border: none;
+  box-shadow: none;
+}
+.q-root .btn.ghost,
+.q-root .btn.well,
+.q-root .btn.outline,
+.q-root.q-dark .btn.ghost,
+.q-root.q-dark .btn.well,
+.q-root.q-dark .btn.outline {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  box-shadow: none;
+}
+.q-root .btn.danger,
+.q-root.q-dark .btn.danger {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border: none;
+  box-shadow: none;
+}
+.q-root .btn.danger-soft,
+.q-root.q-dark .btn.danger-soft {
+  background: transparent;
+  color: var(--danger);
+  border: none;
+  box-shadow: none;
+}
+
+/* TV Board & Counter Sign dark-mode safe classes (replaces HTML attribute selectors) */
+.q-root .tv-preview-card {
+  background: var(--card);
+  border: 2px solid var(--t236B43, #236B43);
+  border-radius: 22px;
+  padding: 18px;
+  box-shadow: none;
+  margin-bottom: 14px;
+}
+.q-root.q-dark .tv-preview-card {
+  background: var(--t1B241E, #1B241E);
+  border-color: var(--t2F7A52, #2F7A52);
+}
+.q-root .tv-accent {
+  color: var(--t236B43, #236B43);
+}
+.q-root.q-dark .tv-accent {
+  color: var(--t7FD1A1, #7FD1A1);
+}
+.q-root .cs-paper-card {
+  background: #FFFFFF;
+  border-radius: 18px;
+  padding: 14px;
+  text-align: center;
+  border: 2px solid #F0E7D8;
+}
+.q-root.q-dark .cs-paper-card {
+  background: #FFFDF8;
+  color: #1B241E;
+}
+.q-root.q-dark .cs-paper-card .row-sub {
+  color: #5B6259;
+}
+
+/* Smooth entrance animations for mounted bottom sheets, dialogs & full-page modals */
+.q-root .q-scrim.open {
+  animation: qScrimIn 210ms ease-out backwards;
+}
+.q-root .q-scrim.open .q-sheet:not(.full),
+.q-root .q-sheet.open:not(.full) {
+  animation: qSheetSlideUp 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.q-root .q-scrim.open .q-sheet.full,
+.q-root .q-sheet.full.open {
+  animation: qSheetSlideIn 290ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.q-root[dir="rtl"] .q-scrim.open .q-sheet.full,
+.q-root[dir="rtl"] .q-sheet.full.open {
+  animation-name: qSheetSlideInRtl;
+}
+.q-root .q-scrim.open .q-dialog,
+.q-root .q-dialog.open {
+  animation: qSheetSlideUp 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes qScrimIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes qSheetSlideUp {
+  from {
+    opacity: 0.5;
+    transform: translateY(34px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes qSheetSlideIn {
+  from {
+    opacity: 0.65;
+    transform: translateX(36px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes qSheetSlideInRtl {
+  from {
+    opacity: 0.65;
+    transform: translateX(-36px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Reduced-motion safety */
+@media (prefers-reduced-motion: reduce) {
+  .q-stage-tab,
+  .q-stage-forward,
+  .q-stage-back,
+  .is-entering .aui-stagger > *,
+  .aui-pop,
+  .q-theme-wave,
+  .q-scrim.open,
+  .q-scrim.open .q-sheet,
+  .q-sheet.open,
+  .q-scrim.open .q-dialog,
+  .q-dialog.open {
+    animation: none !important;
+  }
+  .q-drawer,
+  .q-drawer-scrim,
+  .q-sheet,
+  .q-scrim,
+  .arc-menu,
+  .arc-item,
+  .bottom-nav .bn-item,
+  .bottom-nav .bn-fab {
+    transition: none !important;
   }
 }

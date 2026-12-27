@@ -4,6 +4,7 @@ import { getLocaleDirection, t, type LocaleCode } from '@qalart/shared';
 import { useRef, useState } from 'react';
 import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
 import { QIcon } from './QalartArt';
+import { LegalModal } from './LegalModal';
 
 interface OnboardingFlowProps {
   locale: LocaleCode;
@@ -245,7 +246,7 @@ export function OnboardingFlow({
         <button
           type="button"
           id="tourNextBtn"
-          className="btn forest q-solid-forest guest-tour-next aui-ripple"
+          className="btn forest guest-tour-next aui-ripple"
           onClick={() => {
             if (isLastSlide) {
               onComplete(notificationsEnabled);
@@ -259,35 +260,7 @@ export function OnboardingFlow({
       </div>
 
       {helpOpen && (
-        <div
-          className="q-scrim open"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t(locale, 'onboarding.help.title')}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setHelpOpen(false);
-          }}
-        >
-          <div className="q-sheet open">
-            <div className="sheet-grip" />
-            <div className="sheet-head">
-              <div className="sheet-head-left">
-                <h2 className="sheet-title">{t(locale, 'onboarding.help.title')}</h2>
-              </div>
-            </div>
-            <div className="legal-block">
-              <p className="legal-p">{t(locale, 'onboarding.help.body')}</p>
-              <p className="legal-p">{t(locale, 'onboarding.help.noBattery')}</p>
-            </div>
-            <button
-              type="button"
-              className="btn forest q-solid-forest sheet-full aui-ripple"
-              onClick={() => setHelpOpen(false)}
-            >
-              {t(locale, 'common.ok')}
-            </button>
-          </div>
-        </div>
+        <LegalModal kind="faq" locale={locale} onClose={() => setHelpOpen(false)} />
       )}
     </div>
   );

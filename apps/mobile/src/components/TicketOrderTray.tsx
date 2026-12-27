@@ -369,7 +369,7 @@ export function TicketOrderTray({
           <div className="empty-title">{t(locale, 'order.noTicketSelected')}</div>
           <div className="empty-text">{t(locale, 'order.noTicketSelectedHint')}</div>
           {!embedded && onBack && (
-            <button type="button" className="btn forest q-solid-forest aui-ripple" onClick={onBack}>
+            <button type="button" className="btn forest aui-ripple" onClick={onBack}>
               {t(locale, 'order.backToCounters')}
             </button>
           )}
@@ -581,7 +581,7 @@ export function TicketOrderTray({
             </span>
             <button
               type="button"
-              className="btn forest q-solid-forest q-dock-main aui-ripple"
+              className="btn forest q-dock-main aui-ripple"
               data-testid="pos-save-order-btn"
               disabled={busy || !dirty}
               onClick={() => void handleSave()}

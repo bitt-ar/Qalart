@@ -12,6 +12,7 @@ import {
   type Ticket,
 } from '@qalart/shared';
 import { useEffect, useRef, useState } from 'react';
+import { RollingTicketCode, SwipeQueueRow } from '@/lib/motion';
 import { getSpecialtyMeta } from '@/lib/specialty';
 import { QIcon, QQrArt, QScene, QTicketArt } from './QalartArt';
 import { SubQueueListSection } from './SubQueueSheets';
@@ -54,6 +55,74 @@ const UP_NEXT_LABEL: Record<LocaleCode, string> = {
   de: 'Als Nächstes',
   tr: 'Sıradakiler',
 };
+
+const TODAY_LABEL: Record<LocaleCode, string> = {
+  en: 'Today',
+  ar: 'اليوم',
+  fr: "Aujourd'hui",
+  es: 'Hoy',
+  de: 'Heute',
+  tr: 'Bugün',
+};
+
+const SERVED_LABEL: Record<LocaleCode, string> = {
+  en: 'Served',
+  ar: 'تمت خدمته',
+  fr: 'Servis',
+  es: 'Atendidos',
+  de: 'Bedient',
+  tr: 'Hizmet',
+};
+
+const SALES_LABEL: Record<LocaleCode, string> = {
+  en: 'Sales',
+  ar: 'المبيعات',
+  fr: 'Ventes',
+  es: 'Ventas',
+  de: 'Umsatz',
+  tr: 'Satış',
+};
+
+const LOW_STOCK_LABEL: Record<LocaleCode, string> = {
+  en: 'Low stock',
+  ar: 'مخزون منخفض',
+  fr: 'Stock bas',
+  es: 'Stock bajo',
+  de: 'Niedrig',
+  tr: 'Az stok',
+};
+
+const SWIPE_HINT_LABEL: Record<LocaleCode, string> = {
+  en: 'Swipe to call or remove · hold for actions',
+  ar: 'اسحب للنداء أو الإزالة · اضغط مطولاً للخيارات',
+  fr: 'Glisser pour appeler ou retirer · maintenir pour options',
+  es: 'Desliza para llamar o quitar · mantén para opciones',
+  de: 'Wischen zum Rufen/Entfernen · halten für Aktionen',
+  tr: 'Çağır veya sil için kaydır · seçenekler için basılı tut',
+};
+
+const ALL_LABEL: Record<LocaleCode, string> = {
+  en: 'All',
+  ar: 'الكل',
+  fr: 'Tous',
+  es: 'Todos',
+  de: 'Alle',
+  tr: 'Tümü',
+};
+
+const NO_ORDER_YET_LABEL: Record<LocaleCode, string> = {
+  en: 'No order yet',
+  ar: 'بلا طلب بعد',
+  fr: 'Sans commande',
+  es: 'Sin pedido',
+  de: 'Keine Bestellung',
+  tr: 'Sipariş yok',
+};
+
+function waitMinutes(createdAtMs: number): number | null {
+  if (!Number.isFinite(createdAtMs) || createdAtMs <= 0) return null;
+  return Math.max(0, Math.floor((Date.now() - createdAtMs) / 60_000));
+}
 
 function queueToneClass(status: string): string {
   if (status === 'paused') return 'warn';
@@ -221,7 +290,7 @@ export function QueuesDirectory({
           <p className="empty-text">{t(locale, 'queue.noQueuesBody')}</p>
           <button
             type="button"
-            className="btn forest q-solid-forest aui-ripple"
+            className="btn forest aui-ripple"
             onClick={onOpenCreate}
           >
             <QIcon name="plus" size={16} />
@@ -247,7 +316,7 @@ export function QueuesDirectory({
           <div className="qs-save">
             <button
               type="button"
-              className="btn forest q-solid-forest aui-ripple block"
+              className="btn forest aui-ripple block"
               onClick={onOpenCreate}
             >
               <QIcon name="plus" size={16} />
@@ -389,7 +458,13 @@ export interface ActiveQueueLivePanelProps {
   currency?: CurrencyCode;
   busy: boolean;
   errorMessage: string | null;
+  searchQuery?: string;
+  lowStockCount?: number;
+  servedCount?: number;
+  salesTotalMinor?: number;
   selectedOrderTicketId?: string | null;
+  onOpenReports?: () => void;
+  onOpenStore?: () => void;
   onSelectQueue?: (queue: MainQueue) => void;
   onOpenQueueMenu: (queue: MainQueue) => void;
   onOpenCreate: () => void;
@@ -416,7 +491,13 @@ export function ActiveQueueLivePanel({
   currency = 'USD',
   busy,
   errorMessage,
+  searchQuery = '',
+  lowStockCount = 0,
+  servedCount = 0,
+  salesTotalMinor = 0,
   selectedOrderTicketId = null,
+  onOpenReports,
+  onOpenStore,
   onSelectQueue,
   onOpenQueueMenu,
   onOpenCreate,
@@ -434,6 +515,13 @@ export function ActiveQueueLivePanel({
   onOpenSubQueueQr,
 }: ActiveQueueLivePanelProps) {
   const specMeta = getSpecialtyMeta(specialty);
+  const isRtl = getLocaleDirection(locale) === 'rtl';
+  const [subFilterId, setSubFilterId] = useState<string>('all');
+  const [actionTicket, setActionTicket] = useState<Ticket | null>(null);
+
+  useEffect(() => {
+    setSubFilterId('all');
+  }, [activeQueue?.id]);
 
   if (!activeQueue) {
     return (
@@ -450,7 +538,7 @@ export function ActiveQueueLivePanel({
         <div className="empty-text">{t(locale, 'operator.emptyQueueBody')}</div>
         <button
           type="button"
-          className="btn forest q-solid-forest aui-ripple"
+          className="btn forest aui-ripple"
           onClick={onOpenCreate}
         >
           <QIcon name="plus" size={16} />
@@ -469,7 +557,20 @@ export function ActiveQueueLivePanel({
   );
   const servingTicket =
     activeTickets.find((tk) => tk.status === 'called' || tk.status === 'en_route') ?? null;
-  const waitingList = activeTickets;
+  const needle = searchQuery.trim().toLowerCase();
+  const waitingList = activeTickets.filter((tk) => {
+    if (subFilterId !== 'all' && tk.subQueueId !== subFilterId) return false;
+    if (needle) {
+      const sqName = tk.subQueueId ? (subQueueById.get(tk.subQueueId)?.name ?? '') : '';
+      const hay = `${tk.code} ${tk.guestName ?? ''} ${sqName}`.toLowerCase();
+      if (!hay.includes(needle)) return false;
+    }
+    return true;
+  });
+  const activeSubFilter =
+    subFilterId !== 'all' ? (subQueueById.get(subFilterId) ?? null) : null;
+  const formatMoney = (minor: number) =>
+    new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(minor / 100);
   const waitingCount = queueState?.waitingCount ?? activeQueue.waitingCount ?? 0;
   const statusLabel =
     activeQueue.status === 'open'
@@ -560,7 +661,7 @@ export function ActiveQueueLivePanel({
           <div className="btn-row" style={{ marginTop: 12 }}>
             <button
               type="button"
-              className="btn forest q-solid-forest aui-ripple"
+              className="btn forest aui-ripple"
               onClick={() => onOpenQueueMenu(activeQueue)}
             >
               <QIcon name="play" size={16} />
@@ -590,9 +691,7 @@ export function ActiveQueueLivePanel({
               </span>
             </div>
             <div className="q-tk-code">
-              <span className="aui-num num" id="homeServingNum">
-                {servingTicket.code}
-              </span>
+              <RollingTicketCode code={servingTicket.code} id="homeServingNum" />
             </div>
             <div className="q-tk-name" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
               <span>{servingTicket.guestName || activeQueue.name}</span>
@@ -611,6 +710,12 @@ export function ActiveQueueLivePanel({
           </div>
           <div className="q-tk-tear" aria-hidden="true" />
           <div className="q-tk-body">
+            {servingTicket.orderTotalMinor > 0 && (
+              <div className="q-line-total" style={{ marginTop: 0, marginBottom: 12, borderTop: 'none', paddingTop: 0 }}>
+                <span>{t(locale, 'order.openOrderBtn')}</span>
+                <span className="num">{formatMoney(servingTicket.orderTotalMinor)}</span>
+              </div>
+            )}
             <div className="q-tk-actions">
               <SlideToComplete
                 locale={locale}
@@ -704,7 +809,7 @@ export function ActiveQueueLivePanel({
               <div className="btn-row">
                 <button
                   type="button"
-                  className="btn forest q-solid-forest sheet-full aui-ripple"
+                  className="btn forest sheet-full aui-ripple"
                   disabled={busy}
                   onClick={() => onCallTicket(firstWaiting)}
                 >
@@ -729,7 +834,7 @@ export function ActiveQueueLivePanel({
         />
       )}
 
-      {/* Up Next Section (1:1 renderHome .q-line-list) */}
+      {/* Up Next Section (1:1 renderHome .q-line-list + .swipe-row.q-swipe) */}
       <div className="section-head up-head">
         <h3 className="section-title">
           {UP_NEXT_LABEL[locale]}
@@ -737,7 +842,23 @@ export function ActiveQueueLivePanel({
             <span className="up-count num">{waitingList.length}</span>
           )}
         </h3>
-        <span className="chip num">v{activeQueue.version}</span>
+        {subQueues.length > 0 ? (
+          <button
+            type="button"
+            className="qm-btn aui-ripple"
+            aria-label={activeSubFilter ? activeSubFilter.name : ALL_LABEL[locale]}
+            onClick={() => {
+              const ids = ['all', ...subQueues.map((sq) => sq.id)];
+              const idx = ids.indexOf(subFilterId);
+              setSubFilterId(ids[(idx + 1) % ids.length] ?? 'all');
+            }}
+          >
+            <span>{activeSubFilter ? activeSubFilter.name : ALL_LABEL[locale]}</span>
+            <QIcon name="chevron_down" size={14} />
+          </button>
+        ) : (
+          <span className="chip num">v{activeQueue.version}</span>
+        )}
       </div>
 
       {waitingList.length === 0 ? (
@@ -748,56 +869,84 @@ export function ActiveQueueLivePanel({
           <div>{t(locale, 'queue.noTicketsBody')}</div>
         </div>
       ) : (
-        <div className="q-line-list aui-stagger" id="homeWaitingList" data-testid="operator-ticket-list">
-          {waitingList.map((tk, idx) => {
-            const statusText =
-              tk.status === 'called'
-                ? t(locale, 'guest.statusCalled')
-                : tk.status === 'en_route'
-                  ? t(locale, 'guest.statusEnRoute')
-                  : t(locale, 'guest.statusWaiting');
-            const tone = ticketToneClass(tk.status);
-            return (
-              <div className="q-wait-wrap" key={tk.id}>
-                <article
-                  className={`row-card q-wait${idx === 0 ? ' first' : ''}`}
-                  data-testid={`ticket-row-${tk.code}`}
-                  data-specialty={specMeta.id}
-                  data-specialty-art={specMeta.bizKey}
-                >
-                  <div className="q-wait-head">
-                    <span className="q-stub num">{tk.code.replace('#', '')}</span>
-                    <span
-                      className="row-txt"
-                      style={onOpenTicketOrder ? { cursor: 'pointer' } : undefined}
-                      onClick={onOpenTicketOrder ? () => onOpenTicketOrder(tk) : undefined}
+        <>
+          <div className="q-line-list aui-stagger" id="homeWaitingList" data-testid="operator-ticket-list">
+            {waitingList.map((tk, idx) => {
+              const statusText =
+                tk.status === 'called'
+                  ? t(locale, 'guest.statusCalled')
+                  : tk.status === 'en_route'
+                    ? t(locale, 'guest.statusEnRoute')
+                    : t(locale, 'guest.statusWaiting');
+              const tone = ticketToneClass(tk.status);
+              const subQueue = tk.subQueueId ? subQueueById.get(tk.subQueueId) : undefined;
+              const mins = waitMinutes(tk.createdAtMs);
+              const isSelectedOrder = selectedOrderTicketId === tk.id;
+              return (
+                <div key={tk.id} data-testid={`ticket-row-${tk.code}`}>
+                  <SwipeQueueRow
+                    id={tk.id}
+                    isRtl={isRtl}
+                    disabled={busy}
+                    callLabel={t(locale, 'queue.callBtn')}
+                    removeLabel={t(locale, 'queue.banBtn')}
+                    onTap={onOpenTicketOrder ? () => onOpenTicketOrder(tk) : () => setActionTicket(tk)}
+                    onHold={() => setActionTicket(tk)}
+                    onSwipeCall={() => onCallTicket(tk)}
+                    onSwipeRemove={() => onRequestBanTicket(tk)}
+                  >
+                    <article
+                      className={`row-card q-wait${idx === 0 ? ' first' : ''}${isSelectedOrder ? ' on' : ''}`}
+                      data-specialty={specMeta.id}
+                      data-specialty-art={specMeta.bizKey}
                     >
-                      <span className="row-title">
-                        {tk.guestName || tk.code}
+                      <span className="q-stub num">{tk.code.replace('#', '')}</span>
+                      <span className="row-txt">
+                        <span className="row-title">
+                          {tk.guestName || tk.code}
+                          {subQueue && (
+                            <span className="subq-tag light">{subQueue.name}</span>
+                          )}
+                        </span>
+                        <span className="q-order num q-wait-subline">
+                          {tk.pendingChange ? (
+                            <span className="chip warn" style={{ fontSize: 10.5, padding: '2px 7px' }}>
+                              {t(locale, 'order.changeRequestLabel')}
+                            </span>
+                          ) : tk.orderTotalMinor > 0 ? (
+                            <span>{formatMoney(tk.orderTotalMinor)}</span>
+                          ) : (
+                            <span>{NO_ORDER_YET_LABEL[locale]}</span>
+                          )}
+                        </span>
                       </span>
-                      <span
-                        className="q-order num"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}
+                      <span className={`q-time num${tk.status === 'called' ? ' is-called' : ''}`}>
+                        {tk.status === 'called' || tk.status === 'en_route' ? (
+                          <span className={`chip${tone ? ` ${tone}` : ''}`}>{statusText}</span>
+                        ) : mins !== null ? (
+                          <>
+                            <b>{mins}</b>
+                            <small>min</small>
+                          </>
+                        ) : (
+                          <span className="chip">{statusText}</span>
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        className="q-wait-more-btn aui-ripple"
+                        aria-label={`${t(locale, 'queue.menuTitle')} ${tk.code}`}
+                        data-testid={`ticket-actions-${tk.code}`}
+                        disabled={busy}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActionTicket(tk);
+                        }}
                       >
-                        <span>{tk.code}</span>
-                        {tk.subQueueId && subQueueById.get(tk.subQueueId) && (
-                          <span className="chip mint" style={{ padding: '2px 7px', fontSize: 10.5 }}>
-                            {subQueueById.get(tk.subQueueId)!.name}
-                          </span>
-                        )}
-                        {tk.orderTotalMinor > 0 && (
-                          <span className="chip butter" style={{ padding: '2px 7px', fontSize: 10.5 }}>
-                            {new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(
-                              tk.orderTotalMinor / 100,
-                            )}
-                          </span>
-                        )}
-                      </span>
-                    </span>
-                    <span className={`chip${tone ? ` ${tone}` : ''}`}>
-                      {statusText}
-                    </span>
-                  </div>
+                        <QIcon name="chevron_right" size={16} className="q-flip-rtl" />
+                      </button>
+                    </article>
+                  </SwipeQueueRow>
                   {onApproveChange && onDeclineChange && tk.pendingChange && (
                     <ChangeRequestDiffCard
                       locale={locale}
@@ -808,72 +957,169 @@ export function ActiveQueueLivePanel({
                       onDecline={onDeclineChange}
                     />
                   )}
-                  <div className="q-wait-actions">
-                    {onOpenTicketOrder && (
-                      <button
-                        type="button"
-                        className={`btn sm aui-ripple${selectedOrderTicketId === tk.id ? ' forest' : ' well'}`}
-                        data-testid={`open-order-${tk.code}`}
-                        disabled={busy}
-                        onClick={() => onOpenTicketOrder(tk)}
-                      >
-                        <QIcon name="store" size={14} />
-                        <span>{t(locale, 'order.openOrderBtn')}</span>
-                      </button>
-                    )}
-                    {onPrintReceipt && (
-                      <button
-                        type="button"
-                        className="btn sm well aui-ripple"
-                        data-testid={`print-receipt-${tk.code}`}
-                        aria-label={t(locale, 'printer.printReceipt')}
-                        disabled={busy}
-                        onClick={() => onPrintReceipt(tk)}
-                      >
-                        <QIcon name="printer" size={14} />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="btn sm q-act-call aui-ripple"
-                      disabled={busy}
-                      onClick={() => onCallTicket(tk)}
-                    >
-                      <QIcon name="bell" size={14} />
-                      <span>{t(locale, 'queue.callBtn')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn sm q-act-complete aui-ripple"
-                      disabled={busy}
-                      onClick={() => onCompleteTicket(tk)}
-                    >
-                      <QIcon name="check" size={14} />
-                      <span>{t(locale, 'queue.completeBtn')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn sm q-act-move aui-ripple"
-                      disabled={busy}
-                      onClick={() => onMoveBackTicket(tk)}
-                    >
-                      <QIcon name="refresh" size={14} />
-                      <span>{t(locale, 'queue.moveBackBtn')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn sm q-act-ban aui-ripple"
-                      disabled={busy}
-                      onClick={() => onRequestBanTicket(tk)}
-                    >
-                      <QIcon name="trash" size={14} />
-                      <span>{t(locale, 'queue.banBtn')}</span>
-                    </button>
-                  </div>
-                </article>
-              </div>
-            );
-          })}
+                </div>
+              );
+            })}
+          </div>
+          <p className="q-hint">{SWIPE_HINT_LABEL[locale]}</p>
+        </>
+      )}
+
+      {/* Exact 1:1 Today summary strip (qalart-app.html L7495–7500) */}
+      <div className="section-head" style={{ marginTop: 18 }}>
+        <h3 className="section-title">{TODAY_LABEL[locale]}</h3>
+      </div>
+      <div className="q-day" data-testid="operator-day-summary">
+        <button type="button" className="aui-ripple" onClick={onOpenReports}>
+          <b className="num">{servedCount}</b>
+          <span>{SERVED_LABEL[locale]}</span>
+        </button>
+        <button type="button" className="aui-ripple" onClick={onOpenReports}>
+          <b className="num">{formatMoney(salesTotalMinor)}</b>
+          <span>{SALES_LABEL[locale]}</span>
+        </button>
+        <button
+          type="button"
+          className={`aui-ripple${lowStockCount > 0 ? ' warn' : ''}`}
+          onClick={onOpenStore}
+        >
+          <b className="num">{lowStockCount}</b>
+          <span>{LOW_STOCK_LABEL[locale]}</span>
+        </button>
+      </div>
+
+      {/* Clean Ticket Actions Bottom Sheet (replaces cluttered 6-button bar) */}
+      {actionTicket && (
+        <div
+          className="q-scrim open"
+          role="dialog"
+          aria-modal="true"
+          aria-label={actionTicket.code}
+          data-testid="ticket-actions-sheet"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setActionTicket(null);
+          }}
+        >
+          <div className="q-sheet open">
+            <div className="sheet-grip" />
+            <div className="sheet-head">
+              <h3 className="sheet-title num">
+                {actionTicket.code} · {actionTicket.guestName || t(locale, 'drawer.guest')}
+              </h3>
+            </div>
+            <div className="sheet-list">
+              <button
+                type="button"
+                className="sheet-opt aui-ripple"
+                disabled={busy}
+                onClick={() => {
+                  const tk = actionTicket;
+                  setActionTicket(null);
+                  onCallTicket(tk);
+                }}
+              >
+                <span className="row-sq bg-mint">
+                  <QIcon name="bell" size={18} />
+                </span>
+                <span className="row-txt">
+                  <span className="row-title">{t(locale, 'queue.callBtn')}</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="sheet-opt aui-ripple"
+                disabled={busy}
+                onClick={() => {
+                  const tk = actionTicket;
+                  setActionTicket(null);
+                  onCompleteTicket(tk);
+                }}
+              >
+                <span className="row-sq bg-mint">
+                  <QIcon name="check" size={18} />
+                </span>
+                <span className="row-txt">
+                  <span className="row-title">{t(locale, 'queue.completeBtn')}</span>
+                </span>
+              </button>
+              {onOpenTicketOrder && (
+                <button
+                  type="button"
+                  className="sheet-opt aui-ripple"
+                  disabled={busy}
+                  data-testid={`open-order-${actionTicket.code}`}
+                  onClick={() => {
+                    const tk = actionTicket;
+                    setActionTicket(null);
+                    onOpenTicketOrder(tk);
+                  }}
+                >
+                  <span className="row-sq bg-butter">
+                    <QIcon name="bag" size={18} />
+                  </span>
+                  <span className="row-txt">
+                    <span className="row-title">{t(locale, 'order.openOrderBtn')}</span>
+                  </span>
+                </button>
+              )}
+              {onPrintReceipt && (
+                <button
+                  type="button"
+                  className="sheet-opt aui-ripple"
+                  disabled={busy}
+                  data-testid={`print-receipt-${actionTicket.code}`}
+                  onClick={() => {
+                    const tk = actionTicket;
+                    setActionTicket(null);
+                    onPrintReceipt(tk);
+                  }}
+                >
+                  <span className="row-sq bg-sky">
+                    <QIcon name="printer" size={18} />
+                  </span>
+                  <span className="row-txt">
+                    <span className="row-title">{t(locale, 'printer.printReceipt')}</span>
+                  </span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="sheet-opt aui-ripple"
+                disabled={busy}
+                onClick={() => {
+                  const tk = actionTicket;
+                  setActionTicket(null);
+                  onMoveBackTicket(tk);
+                }}
+              >
+                <span className="row-sq bg-lav">
+                  <QIcon name="refresh" size={18} />
+                </span>
+                <span className="row-txt">
+                  <span className="row-title">{t(locale, 'queue.moveBackBtn')}</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="sheet-opt aui-ripple"
+                disabled={busy}
+                onClick={() => {
+                  const tk = actionTicket;
+                  setActionTicket(null);
+                  onRequestBanTicket(tk);
+                }}
+              >
+                <span className="row-sq bg-peach">
+                  <QIcon name="trash" size={18} />
+                </span>
+                <span className="row-txt">
+                  <span className="row-title" style={{ color: 'var(--danger)' }}>
+                    {t(locale, 'queue.banBtn')}
+                  </span>
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
@@ -960,7 +1206,7 @@ export function CreateQueueSheet({
           </div>
           <button
             type="submit"
-            className="btn forest q-solid-forest sheet-full aui-ripple"
+            className="btn forest sheet-full aui-ripple"
             disabled={busy || !name.trim()}
           >
             {t(locale, 'queue.createBtn')}
@@ -1134,7 +1380,7 @@ export function QueueQrSheet({
         {onOpenCounterSign && (
           <button
             type="button"
-            className="btn forest q-solid-forest sheet-full aui-ripple"
+            className="btn forest sheet-full aui-ripple"
             style={{ marginBottom: 8 }}
             data-testid="open-counter-sign-btn"
             onClick={onOpenCounterSign}
@@ -1279,7 +1525,7 @@ export function QueueSettingsSheet({
           </div>
           <button
             type="submit"
-            className="btn forest q-solid-forest sheet-full aui-ripple"
+            className="btn forest sheet-full aui-ripple"
             disabled={busy || !name.trim()}
           >
             {t(locale, 'queue.saveChanges')}

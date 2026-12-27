@@ -131,7 +131,7 @@ export function TvBoardView({
           {onOpenCreateQueue && (
             <button
               type="button"
-              className="btn forest q-solid-forest aui-ripple"
+              className="btn forest aui-ripple"
               onClick={onOpenCreateQueue}
             >
               {t(locale, 'queue.createBtn')}
@@ -170,20 +170,12 @@ export function TvBoardView({
           )}
 
           <div
-            className="card"
-            style={{
-              marginTop: 12,
-              background: '#FFFFFF',
-              border: '2px solid var(--t236B43,#236B43)',
-              borderRadius: 22,
-              padding: 18,
-              boxShadow: 'none',
-              marginBottom: 14,
-            }}
+            className="card tv-preview-card"
+            style={{ marginTop: 12 }}
           >
             <div>
               <div className="row-between tv-top">
-                <div className="tk-label" style={{ color: 'var(--t236B43,#236B43)', fontSize: 12 }}>
+                <div className="tk-label tv-accent" style={{ fontSize: 12 }}>
                   {t(locale, 'tv.nowServing')}
                 </div>
                 {onOpenQueueMenu ? (
@@ -201,7 +193,7 @@ export function TvBoardView({
                 )}
               </div>
               <div
-                className="aui-num num"
+                className="aui-num num tv-accent"
                 id="tvServingNum"
                 style={{
                   fontFamily: 'var(--font-display)',
@@ -209,7 +201,6 @@ export function TvBoardView({
                   fontSize: 46,
                   lineHeight: 1.04,
                   letterSpacing: '-0.03em',
-                  color: 'var(--t236B43,#236B43)',
                   whiteSpace: 'nowrap',
                 }}
               >
@@ -346,7 +337,7 @@ export function TvBoardView({
                     style={{ borderRadius: 12, background: '#fff', padding: 6 }}
                   />
                 ) : (
-                  <QQrArt name="counter_stand" size={148} />
+                  <QQrArt name="counter_stand" size={148} code={queue.code} />
                 )}
               </div>
               <div className="row-sub" style={{ marginTop: 6 }}>

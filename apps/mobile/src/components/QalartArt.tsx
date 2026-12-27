@@ -10,8 +10,12 @@ export type SvgNode =
       children?: readonly SvgNode[],
     ];
 
-function renderSvgNode(node: SvgNode, key: string | number): React.ReactNode {
-  if (typeof node === 'string') return node;
+function renderSvgNode(
+  node: SvgNode,
+  key: string | number,
+  replaceText?: (text: string) => string,
+): React.ReactNode {
+  if (typeof node === 'string') return replaceText ? replaceText(node) : node;
   const [tag, attrs, children] = node;
   const props: Record<string, unknown> = { ...attrs, key };
   if (!children || children.length === 0) {
@@ -20,13 +24,14 @@ function renderSvgNode(node: SvgNode, key: string | number): React.ReactNode {
   return React.createElement(
     tag,
     props,
-    children.map((child, idx) => renderSvgNode(child, idx)),
+    children.map((child, idx) => renderSvgNode(child, idx, replaceText)),
   );
 }
 
 function renderRootSvg(
   ast: SvgNode,
   overrides: Record<string, unknown> = {},
+  replaceText?: (text: string) => string,
 ): React.ReactElement {
   if (typeof ast === 'string') {
     throw new Error('Expected SVG root tuple');
@@ -39,7 +44,7 @@ function renderRootSvg(
   return React.createElement(
     tag,
     props,
-    children.map((child, idx) => renderSvgNode(child, idx)),
+    children.map((child, idx) => renderSvgNode(child, idx, replaceText)),
   );
 }
 
@@ -8858,16 +8863,23 @@ export function QQrArt({
   name,
   size = 120,
   className,
+  code,
 }: {
   name: QalartQrName;
   size?: number;
   className?: string;
+  code?: string;
 }) {
-  return renderRootSvg(QALART_QR_AST[name], {
-    width: size,
-    height: size,
-    ...(className ? { className } : {}),
-  });
+  const safeCode = (code ?? '').trim() || 'QALART';
+  return renderRootSvg(
+    QALART_QR_AST[name],
+    {
+      width: size,
+      height: size,
+      ...(className ? { className } : {}),
+    },
+    (text) => (text === '{{CODE}}' ? safeCode : text),
+  );
 }
 
 export function QTicketArt({ bizType = 'cafe' }: { bizType?: string }) {

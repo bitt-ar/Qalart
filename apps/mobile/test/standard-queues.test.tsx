@@ -362,14 +362,16 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
       />,
     );
 
-    const row5 = await screen.findByTestId('ticket-row-#005');
-    fireEvent.click(within(row5).getByRole('button', { name: 'Call' }));
+    await screen.findByTestId('ticket-row-#005');
+    fireEvent.click(screen.getByTestId('ticket-actions-#005'));
+    fireEvent.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: 'Call' }));
     await waitFor(() => {
       expect(queueRepo.callTicket).toHaveBeenCalledWith('q_main_1', 'tk_5');
     });
 
     // Complete #005 directly while #001 & #002 remain waiting in order.
-    fireEvent.click(within(await screen.findByTestId('ticket-row-#005')).getByRole('button', { name: 'Complete' }));
+    fireEvent.click(screen.getByTestId('ticket-actions-#005'));
+    fireEvent.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: 'Complete' }));
     await waitFor(() => {
       expect(queueRepo.completeTicket).toHaveBeenCalledWith('q_main_1', 'tk_5');
       expect(screen.queryByTestId('ticket-row-#005')).not.toBeInTheDocument();
@@ -378,13 +380,15 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     expect(screen.getByTestId('ticket-row-#002')).toBeInTheDocument();
 
     // Move #001 to back.
-    fireEvent.click(within(screen.getByTestId('ticket-row-#001')).getByRole('button', { name: 'Move to Back' }));
+    fireEvent.click(screen.getByTestId('ticket-actions-#001'));
+    fireEvent.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: 'Move to Back' }));
     await waitFor(() => {
       expect(queueRepo.moveTicketToBack).toHaveBeenCalledWith('q_main_1', 'tk_1');
     });
 
     // Ban #002 with confirmation.
-    fireEvent.click(within(screen.getByTestId('ticket-row-#002')).getByRole('button', { name: 'Ban Device' }));
+    fireEvent.click(screen.getByTestId('ticket-actions-#002'));
+    fireEvent.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: 'Ban Device' }));
     const banDialog = await screen.findByRole('dialog', { name: 'Remove and ban device?' });
     fireEvent.click(within(banDialog).getByRole('button', { name: 'Ban Device' }));
     await waitFor(() => {

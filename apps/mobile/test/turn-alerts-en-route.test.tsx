@@ -402,6 +402,7 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
 
     await waitFor(() => expect(alerts.setStatusBarStyle).toHaveBeenCalledWith(false));
     await user.click(screen.getByRole('button', { name: 'Hub' }));
+    await user.click(screen.getByRole('button', { name: /Settings/i }));
     await user.click(screen.getByRole('checkbox', { name: 'Dark Mode' }));
     await waitFor(() => expect(alerts.setStatusBarStyle).toHaveBeenCalledWith(true));
     unmount();
