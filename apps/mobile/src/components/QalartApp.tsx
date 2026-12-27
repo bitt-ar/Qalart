@@ -352,6 +352,7 @@ export function QalartApp({
 
     if (deepLinkDetails && (needsSubQueuePicker || needsProductMenu)) {
       deepLinkReqIdRef.current += 1;
+      setGuestTicketSeed(null);
       setPendingDeepLinkJoin({
         details: deepLinkDetails,
         ...(verifiedPayload.inviteToken ? { inviteToken: verifiedPayload.inviteToken } : {}),
@@ -560,6 +561,9 @@ export function QalartApp({
   const handleSwitchRole = (nextRole: 'operator' | 'guest' | 'signed_out') => {
     if (nextRole !== 'operator') {
       stopAnyActiveTvBoard();
+    }
+    if (nextRole !== 'guest') {
+      setGuestTicketSeed(null);
     }
     if (nextRole === 'signed_out') {
       void authBridge.signOut();

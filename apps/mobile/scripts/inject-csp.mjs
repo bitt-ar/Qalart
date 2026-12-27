@@ -186,13 +186,16 @@ export function parseEnvValue(contents, key) {
   return '';
 }
 
+const MOBILE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
 export function resolveApiBaseUrl({
   env = process.env,
-  envFilePath = resolve(process.cwd(), '.env.local'),
+  envFilePath = resolve(MOBILE_ROOT, '.env.local'),
   fallbackEnvFilePath = null,
 } = {}) {
-  const fromEnv = (env.NEXT_PUBLIC_API_BASE_URL ?? '').trim();
-  if (fromEnv) return fromEnv;
+  if (Object.hasOwn(env, 'NEXT_PUBLIC_API_BASE_URL')) {
+    return (env.NEXT_PUBLIC_API_BASE_URL ?? '').trim();
+  }
   for (const candidate of [envFilePath, fallbackEnvFilePath]) {
     if (candidate && existsSync(candidate)) {
       const value = parseEnvValue(readFileSync(candidate, 'utf8'), 'NEXT_PUBLIC_API_BASE_URL');
@@ -204,11 +207,9 @@ export function resolveApiBaseUrl({
 
 function runCli() {
   const outDir = resolve(process.cwd(), process.argv[2] ?? 'out');
-  const scriptDir = dirname(fileURLToPath(import.meta.url));
   const results = injectCspInDirectory(outDir, {
     apiBaseUrl: resolveApiBaseUrl({
-      envFilePath: resolve(process.cwd(), '.env.local'),
-      fallbackEnvFilePath: resolve(scriptDir, '..', '.env.local'),
+      envFilePath: resolve(MOBILE_ROOT, '.env.local'),
     }),
   });
   const totalHashes = results.reduce((sum, item) => sum + item.hashCount, 0);

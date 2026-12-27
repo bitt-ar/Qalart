@@ -154,6 +154,12 @@ describe('inject-csp.mjs & CSP hardening', () => {
           envFilePath: envFile,
         }),
       ).toBe('https://override.example.test');
+      expect(
+        resolveApiBaseUrl({
+          env: { NEXT_PUBLIC_API_BASE_URL: '' },
+          envFilePath: envFile,
+        }),
+      ).toBe('');
       expect(resolveApiBaseUrl({ env: {}, envFilePath: join(tempDir, 'missing.env') })).toBe('');
     } finally {
       rmSync(tempDir, { recursive: true, force: true });

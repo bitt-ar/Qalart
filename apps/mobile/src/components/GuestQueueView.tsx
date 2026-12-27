@@ -1987,7 +1987,7 @@ export function GuestQueueView({
 
           <div className="aui-stagger">
             <article
-              className={`ticket-card guest-ticket-btn${activeTicket.status === 'completed' ? ' is-done' : ''}`}
+              className="ticket-card guest-ticket-btn"
               role="button"
               tabIndex={0}
               data-testid="guest-ticket-card"
@@ -2002,15 +2002,9 @@ export function GuestQueueView({
               <div className="tk-head">
                 <div className="tk-code num">{activeTicket.code}</div>
                 <div className="guest-tk-side">
-                  {activeTicket.status === 'completed' ? (
-                    <span className="pass-done">
-                      <QIcon name="check" size={15} /> {statusText}
-                    </span>
-                  ) : (
-                    <span className={`chip ${statusChipTone(activeTicket.status)}`}>
-                      {statusText}
-                    </span>
-                  )}
+                  <span className={`chip ${statusChipTone(activeTicket.status)}`}>
+                    {statusText}
+                  </span>
                 </div>
               </div>
               <div className="tk-name" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -2031,10 +2025,7 @@ export function GuestQueueView({
               <div className="guest-tk-foot">
                 <div className="guest-tk-meta">
                   <span className="tk-ico">
-                    <QIcon
-                      name={activeTicket.status === 'completed' ? 'check' : 'clock'}
-                      size={14}
-                    />
+                    <QIcon name="clock" size={14} />
                     <span className="num">
                       {aheadCount} {t(locale, 'guest.aheadLabel')}
                     </span>

@@ -266,6 +266,17 @@ export function AppShell({
   const [queueSheet, setQueueSheet] = useState<QueueSheetState>(null);
   const [subQueueSheet, setSubQueueSheet] = useState<SubQueueSheetState>(null);
   const [undoToast, setUndoToast] = useState<UndoToastState>(null);
+
+  useEffect(() => {
+    if (!pendingDeepLinkJoin) return;
+    setSubScreen(null);
+    setDrawerOpen(false);
+    setSheet(null);
+    setQueueSheet(null);
+    setSubQueueSheet(null);
+    setArcOpen(false);
+    setLegalKind(null);
+  }, [pendingDeepLinkJoin]);
   const [searchQuery, setSearchQuery] = useState('');
   const [guestJoinSeq, setGuestJoinSeq] = useState(0);
   const [guestMenuSeq, setGuestMenuSeq] = useState(0);

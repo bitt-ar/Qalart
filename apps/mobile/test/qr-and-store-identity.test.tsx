@@ -663,6 +663,109 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     });
   });
 
+  it('closes Settings and opens Sub-Queue Picker / Menu when a product_menu deep link is confirmed while on Settings', async () => {
+    const deepLink: ParsedJoinPayload = {
+      code: 'MNU789',
+      inviteToken: 'inv_SettingsLink_7',
+      rawPayload: 'qalart://join?code=MNU789&t=inv_SettingsLink_7',
+    };
+
+    const joinQueueAsGuest = vi.fn().mockResolvedValue(makeTicketResponse('cafe_bakery', 'Roast Lab'));
+    const getPublicCatalogByQueueCode = vi.fn().mockResolvedValue({
+      operatorId: 'op_mnu2',
+      categories: [{ id: 'cat_1', name: 'Drinks', sortOrder: 1 }],
+      items: [
+        {
+          id: 'item_matcha',
+          categoryId: 'cat_1',
+          name: 'Matcha Latte',
+          price: 6.0,
+          foodArt: 'matcha_cup',
+          imagePath: null,
+          trackStock: false,
+          stock: null,
+          variants: [],
+        },
+      ],
+    });
+    const lookupPublicQueueDetails = vi.fn().mockResolvedValue({
+      queue: {
+        id: 'q_mnu_2',
+        name: 'Matcha Bar',
+        code: 'MNU789',
+        status: 'open',
+        capacity: null,
+        version: 1,
+        nowServingSeq: 0,
+        createdAtMs: 1_766_000_000_000,
+      },
+      store: {
+        id: 'store_mnu2',
+        displayName: 'Roast Lab',
+        specialty: 'cafe_bakery',
+        locale: 'en',
+        currency: 'USD',
+        openingHours: '07:00 - 19:00',
+        queueMode: 'product_menu',
+        subQueuePickerEnabled: true,
+        allowGuestOrders: true,
+        allowJoinWithoutOrdering: true,
+      },
+      matchedSubQueue: null,
+      subQueuePickerEnabled: true,
+      availableSubQueues: [
+        { id: 'sq_tbl_a', code: 'TBLAAA', name: 'Counter A' },
+      ],
+    });
+
+    const warmLinkHolder: { emit: ((p: ParsedJoinPayload) => void) | null } = { emit: null };
+    const scanner = makeScannerBridge({
+      onPendingExternalJoin: vi.fn().mockImplementation((listener) => {
+        warmLinkHolder.emit = listener;
+        return () => undefined;
+      }),
+    });
+
+    render(
+      <QalartApp
+        skipPreferencesLoad
+        initialOnboardingDone
+        initialRole="guest"
+        queueRepository={makeQueueRepo({
+          lookupPublicQueueDetails,
+          getPublicCatalogByQueueCode,
+          joinQueueAsGuest,
+        })}
+        qrScannerBridge={scanner}
+      />,
+    );
+
+    // Navigate to Settings (GuestQueueView unmounts).
+    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Menu' }));
+    const drawer = screen.getByTestId('app-drawer');
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Settings' }));
+    expect(screen.queryByTestId('app-drawer')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('settings-screen')).toBeInTheDocument();
+
+    // Emit warm deep link while on Settings and confirm.
+    warmLinkHolder.emit?.(deepLink);
+    const modal = await screen.findByTestId('deeplink-confirm-modal');
+    expect(await within(modal).findByText('Roast Lab')).toBeInTheDocument();
+    fireEvent.click(within(modal).getByRole('button', { name: 'Confirm & Join' }));
+
+    // Settings must close and GuestQueueView must mount directly into Sub-Queue Picker -> Menu.
+    const pickerList = await screen.findByTestId('subqueue-picker-list');
+    expect(screen.queryByTestId('settings-screen')).not.toBeInTheDocument();
+    expect(within(pickerList).getByText('Counter A')).toBeInTheDocument();
+    expect(screen.queryByTestId('deeplink-confirm-modal')).not.toBeInTheDocument();
+    expect(joinQueueAsGuest).not.toHaveBeenCalled();
+
+    fireEvent.click(within(pickerList).getByText('Counter A'));
+    const menuView = await screen.findByTestId('guest-menu-view');
+    expect(await within(menuView).findByText('Matcha Latte')).toBeInTheDocument();
+    expect(joinQueueAsGuest).not.toHaveBeenCalled();
+  });
+
   it('hides completed and cancelled tickets from Active passes on Guest Home', async () => {
     const completedState: GuestTicketStateResponse = {
       ...makeTicketResponse('cafe_bakery', 'Roast Lab'),
