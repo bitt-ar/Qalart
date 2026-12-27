@@ -214,9 +214,12 @@ describe('Catalog v2 & CSV import UI seam (Ticket #22)', () => {
     await user.type(screen.getByLabelText('Price'), '4.80');
     await user.click(screen.getByRole('button', { name: 'Save & add another' }));
     await waitFor(() => expect(repo.items.some((i) => i.name === 'Matcha')).toBe(true));
-    // Editor stays open with blank name
+    // Editor stays open with blank name; dismiss via scrim click (no × close button).
     expect((screen.getByLabelText('Item name') as HTMLInputElement).value).toBe('');
-    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    const scrim = document.querySelector('.q-scrim.open');
+    expect(scrim).toBeTruthy();
+    await user.click(scrim!);
 
     // Multi-select bulk toggle availability
     await user.click(screen.getByRole('button', { name: 'Select' }));

@@ -271,15 +271,9 @@ export function OnboardingFlow({
           <div className="q-sheet open">
             <div className="sheet-grip" />
             <div className="sheet-head">
-              <h2 className="sheet-title">{t(locale, 'onboarding.help.title')}</h2>
-              <button
-                type="button"
-                className="icon-btn flat"
-                aria-label={t(locale, 'common.close')}
-                onClick={() => setHelpOpen(false)}
-              >
-                <QIcon name="close" size={18} />
-              </button>
+              <div className="sheet-head-left">
+                <h2 className="sheet-title">{t(locale, 'onboarding.help.title')}</h2>
+              </div>
             </div>
             <div className="legal-block">
               <p className="legal-p">{t(locale, 'onboarding.help.body')}</p>

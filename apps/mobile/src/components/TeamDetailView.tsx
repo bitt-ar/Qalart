@@ -120,6 +120,17 @@ export function TeamDetailView({
     };
   }, []);
 
+  useEffect(() => {
+    if (!kickTarget && !leaveOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (kickTarget) setKickTarget(null);
+      else if (leaveOpen) setLeaveOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [kickTarget, leaveOpen]);
+
   if (!detail) {
     return (
       <section className="screen" id="screen-team-detail" data-testid="team-detail-screen">
@@ -611,15 +622,9 @@ export function TeamDetailView({
           <div className="q-sheet open">
             <div className="sheet-grip" />
             <div className="sheet-head">
-              <h3 className="sheet-title">{t(locale, 'teams.kickConfirmTitle')}</h3>
-              <button
-                type="button"
-                className="icon-btn flat"
-                aria-label={t(locale, 'common.close')}
-                onClick={() => setKickTarget(null)}
-              >
-                <QIcon name="close" size={18} />
-              </button>
+              <div className="sheet-head-left">
+                <h3 className="sheet-title">{t(locale, 'teams.kickConfirmTitle')}</h3>
+              </div>
             </div>
             <p className="dlg-text" style={{ marginBottom: 14 }}>
               {kickTarget.displayName || kickTarget.email} — {t(locale, 'teams.kickConfirmBody')}
@@ -663,15 +668,9 @@ export function TeamDetailView({
           <div className="q-sheet open">
             <div className="sheet-grip" />
             <div className="sheet-head">
-              <h3 className="sheet-title">{t(locale, 'teams.leaveConfirmTitle')}</h3>
-              <button
-                type="button"
-                className="icon-btn flat"
-                aria-label={t(locale, 'common.close')}
-                onClick={() => setLeaveOpen(false)}
-              >
-                <QIcon name="close" size={18} />
-              </button>
+              <div className="sheet-head-left">
+                <h3 className="sheet-title">{t(locale, 'teams.leaveConfirmTitle')}</h3>
+              </div>
             </div>
             <p className="dlg-text" style={{ marginBottom: 14 }}>
               {t(locale, 'teams.leaveConfirmBody')}
@@ -723,6 +722,14 @@ function MemberProfileSheet({
   const [displayName, setDisplayName] = useState(member.displayName);
   const [callerIdentity, setCallerIdentity] = useState(member.callerIdentity);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     await onSave({
@@ -744,18 +751,12 @@ function MemberProfileSheet({
       <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
-          <div>
-            <h3 className="sheet-title">{t(locale, 'teams.editMemberTitle')}</h3>
-            <span className="row-sub">{teamName}</span>
+          <div className="sheet-head-left">
+            <div>
+              <h3 className="sheet-title">{t(locale, 'teams.editMemberTitle')}</h3>
+              <span className="row-sub">{teamName}</span>
+            </div>
           </div>
-          <button
-            type="button"
-            className="icon-btn flat"
-            aria-label={t(locale, 'common.close')}
-            onClick={onClose}
-          >
-            <QIcon name="close" size={18} />
-          </button>
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)}>

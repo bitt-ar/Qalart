@@ -1,7 +1,6 @@
 'use client';
 
 import { t, type LocaleCode } from '@qalart/shared';
-import { QIcon } from './QalartArt';
 
 export type LegalKind = 'terms' | 'privacy' | 'faq';
 
@@ -74,15 +73,9 @@ export function LegalModal({ kind, locale, onClose }: LegalModalProps) {
       <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
-          <h2 className="sheet-title">{title}</h2>
-          <button
-            type="button"
-            className="icon-btn flat"
-            aria-label={t(locale, 'common.close')}
-            onClick={onClose}
-          >
-            <QIcon name="close" size={18} />
-          </button>
+          <div className="sheet-head-left">
+            <h2 className="sheet-title">{title}</h2>
+          </div>
         </div>
         <div className="legal-body">
           {sections.map((sec) => (

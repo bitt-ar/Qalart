@@ -196,6 +196,44 @@ export function CatalogView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addItemRequestSeq]);
 
+  const hasOpenSheet =
+    !showCsvImport &&
+    (bulkDeleteConfirm || moveSheetOpen || newCatOpen || editorDraft !== null);
+
+  useEffect(() => {
+    if (!hasOpenSheet) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || saving || uploadingPhoto) return;
+      if (bulkDeleteConfirm) {
+        setBulkDeleteConfirm(false);
+      } else if (moveSheetOpen) {
+        setMoveSheetOpen(false);
+      } else if (newCatOpen) {
+        setNewCatOpen(false);
+      } else if (editorDraft) {
+        if (confirmDeleteItem) {
+          setConfirmDeleteItem(false);
+        } else if (inlineCatOpen) {
+          setInlineCatOpen(false);
+        } else {
+          setEditorDraft(null);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    bulkDeleteConfirm,
+    confirmDeleteItem,
+    editorDraft,
+    hasOpenSheet,
+    inlineCatOpen,
+    moveSheetOpen,
+    newCatOpen,
+    saving,
+    uploadingPhoto,
+  ]);
+
   if (showCsvImport) {
     return (
       <CsvImportView
@@ -876,17 +914,11 @@ export function CatalogView({
           <div className="q-sheet open" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-grip" />
             <div className="sheet-head">
-              <h3 className="sheet-title">
-                {editorDraft.id ? t(locale, 'catalog.editItem') : t(locale, 'catalog.newItem')}
-              </h3>
-              <button
-                type="button"
-                className="icon-btn flat"
-                aria-label={t(locale, 'common.close')}
-                onClick={() => setEditorDraft(null)}
-              >
-                <QIcon name="close" size={18} />
-              </button>
+              <div className="sheet-head-left">
+                <h3 className="sheet-title">
+                  {editorDraft.id ? t(locale, 'catalog.editItem') : t(locale, 'catalog.newItem')}
+                </h3>
+              </div>
             </div>
 
             {/* Art & Photo Picker */}

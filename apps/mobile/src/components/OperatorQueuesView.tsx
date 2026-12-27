@@ -598,7 +598,6 @@ export function ActiveQueueLivePanel({
                 <button
                   type="button"
                   className="btn sm well"
-                  style={{ minHeight: 28, padding: '0 10px', fontSize: 11.5 }}
                   data-testid={`open-order-${servingTicket.code}`}
                   onClick={() => onOpenTicketOrder(servingTicket)}
                 >
@@ -910,15 +909,9 @@ export function CreateQueueSheet({
       <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
-          <h2 className="sheet-title">{t(locale, 'queue.createTitle')}</h2>
-          <button
-            type="button"
-            className="icon-btn flat"
-            aria-label={t(locale, 'common.close')}
-            onClick={onClose}
-          >
-            <QIcon name="close" size={18} />
-          </button>
+          <div className="sheet-head-left">
+            <h2 className="sheet-title">{t(locale, 'queue.createTitle')}</h2>
+          </div>
         </div>
         <form onSubmit={(e) => void handleSubmit(e)}>
           <div className="field">
@@ -1000,20 +993,14 @@ export function QueueOptionsSheet({
       <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
-          <div>
-            <h2 className="sheet-title">{queue.name}</h2>
-            <span className="code-chip num" style={{ marginTop: 4 }}>
-              {queue.code}
-            </span>
+          <div className="sheet-head-left">
+            <div>
+              <h2 className="sheet-title">{queue.name}</h2>
+              <span className="code-chip num" style={{ marginTop: 4 }}>
+                {queue.code}
+              </span>
+            </div>
           </div>
-          <button
-            type="button"
-            className="icon-btn flat"
-            aria-label={t(locale, 'common.close')}
-            onClick={onClose}
-          >
-            <QIcon name="close" size={18} />
-          </button>
         </div>
 
         <div className="card-group">
@@ -1107,15 +1094,9 @@ export function QueueQrSheet({
       <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
-          <h2 className="sheet-title">{t(locale, 'queue.qrCode')}</h2>
-          <button
-            type="button"
-            className="icon-btn flat"
-            aria-label={t(locale, 'common.close')}
-            onClick={onClose}
-          >
-            <QIcon name="close" size={18} />
-          </button>
+          <div className="sheet-head-left">
+            <h2 className="sheet-title">{t(locale, 'queue.qrCode')}</h2>
+          </div>
         </div>
         <div className="qr-preview-box">
           <QQrArt name="qr_badge" size={126} />
@@ -1172,15 +1153,9 @@ export function QueueTvSheet({
       <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
-          <h2 className="sheet-title">{t(locale, 'queue.tvDisplay')}</h2>
-          <button
-            type="button"
-            className="icon-btn flat"
-            aria-label={t(locale, 'common.close')}
-            onClick={onClose}
-          >
-            <QIcon name="close" size={18} />
-          </button>
+          <div className="sheet-head-left">
+            <h2 className="sheet-title">{t(locale, 'queue.tvDisplay')}</h2>
+          </div>
         </div>
         <div className="tv-board-preview">
           <div className="tv-board-label">{queue.name}</div>
@@ -1240,15 +1215,9 @@ export function QueueSettingsSheet({
       <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
-          <h2 className="sheet-title">{queue.name}</h2>
-          <button
-            type="button"
-            className="icon-btn flat"
-            aria-label={t(locale, 'common.close')}
-            onClick={onClose}
-          >
-            <QIcon name="close" size={18} />
-          </button>
+          <div className="sheet-head-left">
+            <h2 className="sheet-title">{queue.name}</h2>
+          </div>
         </div>
         <form onSubmit={(e) => void handleSubmit(e)}>
           <div className="field">
@@ -1334,15 +1303,9 @@ export function ConfirmActionSheet({
       <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
-          <h2 className="sheet-title">{title}</h2>
-          <button
-            type="button"
-            className="icon-btn flat"
-            aria-label={t(locale, 'common.close')}
-            onClick={onClose}
-          >
-            <QIcon name="close" size={18} />
-          </button>
+          <div className="sheet-head-left">
+            <h2 className="sheet-title">{title}</h2>
+          </div>
         </div>
         <p className="dlg-text" style={{ marginBottom: 14 }}>
           {body}

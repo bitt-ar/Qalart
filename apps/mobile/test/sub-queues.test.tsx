@@ -486,9 +486,10 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
       );
     });
 
-    // Live waiting Ticket shows Sub-Queue badge and Change Sub-Queue button
+    // Live waiting Ticket shows Sub-Queue badge and Change Sub-Queue row INSIDE .pass-ticket card
     expect(await screen.findByTestId('guest-subqueue-badge')).toHaveTextContent('Table 1');
     const changeBtn = screen.getByTestId('guest-change-subq-btn');
+    expect(screen.getByTestId('guest-ticket-card').contains(changeBtn)).toBe(true);
     fireEvent.click(changeBtn);
 
     const switchDlg = await screen.findByRole('dialog', { name: 'Switch Sub-Queue' });
@@ -587,9 +588,10 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
     fireEvent.click(switchBtn);
 
     const switchDlg = await screen.findByRole('dialog', { name: 'Switch Sub-Queue' });
-    // Picker list is NOT rendered when Picker is OFF
+    // Picker list is NOT rendered when Picker is OFF; dismiss via scrim click (no × close button).
     expect(within(switchDlg).queryByTestId('switch-subqueue-list')).not.toBeInTheDocument();
-    fireEvent.click(within(switchDlg).getByRole('button', { name: 'Close' }));
+    expect(within(switchDlg).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    fireEvent.click(switchDlg);
 
     // Guest Pass is a sub-screen: go back to Guest Home to reopen Join sheet via center + FAB.
     expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).not.toBeInTheDocument();
