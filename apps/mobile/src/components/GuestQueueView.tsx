@@ -2054,7 +2054,7 @@ export function GuestQueueView({
       ) : (
         <div className="empty-state guest-empty-hero aui-stagger">
           <div className="empty-art">
-            <QScene name="empty_tickets" />
+            <QScene name="tour_queue" />
           </div>
           <div className="empty-title">{t(locale, 'guest.noActivePasses')}</div>
           <button
