@@ -17,6 +17,7 @@ import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
+import org.json.JSONObject
 import java.lang.ref.WeakReference
 
 /**
@@ -222,6 +223,7 @@ class QalartAlertsPlugin : Plugin() {
     companion object {
         const val EVENT_EN_ROUTE_FROM_NOTIFICATION = "enRouteFromNotification"
         const val EVENT_FCM_TOKEN_REFRESHED = "fcmTokenRefreshed"
+        const val EVENT_TICKET_STREAM_EVENT = "ticketStreamEvent"
 
         @Volatile
         private var activeInstance: WeakReference<QalartAlertsPlugin>? = null
@@ -240,6 +242,24 @@ class QalartAlertsPlugin : Plugin() {
             plugin.notifyListeners(
                 EVENT_FCM_TOKEN_REFRESHED,
                 JSObject().put("token", token),
+                false,
+            )
+        }
+
+        fun emitTicketStreamEvent(json: JSONObject) {
+            val plugin = activeInstance?.get() ?: return
+            val payload = JSObject()
+            val keys = json.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = json.opt(key)
+                if (value != null && value !== JSONObject.NULL) {
+                    payload.put(key, value)
+                }
+            }
+            plugin.notifyListeners(
+                EVENT_TICKET_STREAM_EVENT,
+                payload,
                 false,
             )
         }

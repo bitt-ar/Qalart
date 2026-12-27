@@ -18,6 +18,15 @@ export interface FcmTokenRefreshedEvent {
   token: string;
 }
 
+export interface TicketStreamEvent {
+  type: string;
+  queueId?: string;
+  ticketId?: string;
+  version?: number;
+  eventSeq?: number;
+  reason?: 'reconnected';
+}
+
 interface QalartAlertsNativePlugin {
   initChannels(): Promise<{ channels: string[] }>;
   getFcmToken(): Promise<{ token: string | null }>;
@@ -37,11 +46,16 @@ interface QalartAlertsNativePlugin {
     eventName: 'fcmTokenRefreshed',
     listenerFunc: (event: FcmTokenRefreshedEvent) => void,
   ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'ticketStreamEvent',
+    listenerFunc: (event: TicketStreamEvent) => void,
+  ): Promise<PluginListenerHandle>;
 }
 
 const NativeAlerts = registerPlugin<QalartAlertsNativePlugin>('QalartAlerts');
 
 export interface QalartAlertsBridge {
+  isNativeAndroid(): boolean;
   initChannels(): Promise<string[]>;
   getFcmToken(): Promise<string | null>;
   requestNotificationPermission(): Promise<boolean>;
@@ -54,6 +68,7 @@ export interface QalartAlertsBridge {
   setStatusBarStyle(dark: boolean): Promise<boolean>;
   onEnRouteFromNotification(listener: (event: EnRouteNotificationEvent) => void): () => void;
   onFcmTokenRefreshed(listener: (event: FcmTokenRefreshedEvent) => void): () => void;
+  onTicketStreamEvent(listener: (event: TicketStreamEvent) => void): () => void;
   playChimePreview(options?: { sound?: boolean; vibration?: boolean }): void;
   stopAlertFeedback(): void;
 }
@@ -103,6 +118,10 @@ function playWebChime(): void {
 }
 
 export const capacitorAlertsBridge: QalartAlertsBridge = {
+  isNativeAndroid(): boolean {
+    return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+  },
+
   async initChannels(): Promise<string[]> {
     if (!Capacitor.isNativePlatform()) return [];
     try {
@@ -223,6 +242,30 @@ export const capacitorAlertsBridge: QalartAlertsBridge = {
     void NativeAlerts.addListener('fcmTokenRefreshed', (event) => {
       if (!disposed && typeof event.token === 'string' && event.token.trim().length > 0) {
         listener({ token: event.token.trim() });
+      }
+    }).then((attached) => {
+      if (disposed) {
+        void attached.remove();
+      } else {
+        handle = attached;
+      }
+    });
+    return () => {
+      disposed = true;
+      if (handle) {
+        void handle.remove();
+        handle = null;
+      }
+    };
+  },
+
+  onTicketStreamEvent(listener: (event: TicketStreamEvent) => void): () => void {
+    if (!Capacitor.isNativePlatform()) return () => undefined;
+    let disposed = false;
+    let handle: PluginListenerHandle | null = null;
+    void NativeAlerts.addListener('ticketStreamEvent', (event) => {
+      if (!disposed && event && typeof event.type === 'string') {
+        listener(event);
       }
     }).then((attached) => {
       if (disposed) {

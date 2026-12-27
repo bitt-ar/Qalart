@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type {
@@ -18,8 +18,9 @@ import { NotificationSettingsSheet } from '@/components/NotificationSettingsShee
 import { OnboardingFlow } from '@/components/OnboardingFlow';
 import { ActiveQueueLivePanel } from '@/components/OperatorQueuesView';
 import { QalartApp } from '@/components/QalartApp';
-import type { QalartAlertsBridge } from '@/lib/alerts';
+import type { QalartAlertsBridge, TicketStreamEvent } from '@/lib/alerts';
 import { D1Adapter } from '@/lib/d1-adapter';
+import * as sseClientModule from '@/lib/sse-client';
 
 function makeStubCatalogRepo(): CatalogRepository {
   return {
@@ -45,6 +46,7 @@ function makeAlertsBridge(
   overrides: Partial<QalartAlertsBridge> = {},
 ): QalartAlertsBridge {
   return {
+    isNativeAndroid: vi.fn(() => false),
     initChannels: vi.fn(async () => []),
     getFcmToken: vi.fn(async () => null),
     requestNotificationPermission: vi.fn(async () => true),
@@ -56,6 +58,7 @@ function makeAlertsBridge(
     setStatusBarStyle: vi.fn(async () => true),
     onEnRouteFromNotification: vi.fn(() => () => undefined),
     onFcmTokenRefreshed: vi.fn(() => () => undefined),
+    onTicketStreamEvent: vi.fn(() => () => undefined),
     playChimePreview: vi.fn(),
     stopAlertFeedback: vi.fn(),
     ...overrides,
@@ -599,5 +602,99 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
     expect(headers.get('X-Qalart-Fcm-Token')).toBe('fcm_header_token_123456');
     expect(headers.get('X-Qalart-Alarm-Mode')).toBe('1');
     expect(headers.get('X-Qalart-Locale')).toBe('ar');
+  });
+
+  it('uses native Android FGS as SOLE Guest SSE owner (zero duplicate WebView streams) and reacts to ticketStreamEvent', async () => {
+    const sseSpy = vi.spyOn(sseClientModule, 'createSseClient');
+    let emitStreamEvent: ((ev: TicketStreamEvent) => void) | null = null;
+
+    const nativeAlerts = makeAlertsBridge(undefined, {
+      isNativeAndroid: vi.fn(() => true),
+      onTicketStreamEvent: vi.fn((cb) => {
+        emitStreamEvent = cb;
+        return () => undefined;
+      }),
+    });
+
+    const waitingState = makeCalledGuestState();
+    waitingState.ticket.status = 'waiting';
+    waitingState.queue.version = 3;
+
+    const qRepo = makeStubQueueRepo({
+      getGuestTicketState: vi.fn(async () => ({
+        ...waitingState,
+        queue: { ...waitingState.queue, version: 4 },
+      })),
+    });
+
+    render(
+      <GuestQueueView
+        locale="en"
+        notificationsEnabled
+        queueRepository={qRepo}
+        alertsBridge={nativeAlerts}
+        initialTicketState={waitingState}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(nativeAlerts.onTicketStreamEvent).toHaveBeenCalledTimes(1);
+    });
+    expect(sseSpy).not.toHaveBeenCalled();
+
+    // Duplicate/stale version (<= 3) must be ignored.
+    act(() => {
+      emitStreamEvent?.({
+        type: 'queue_updated',
+        queueId: 'q_1',
+        ticketId: 'tk_7',
+        version: 3,
+      });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(qRepo.getGuestTicketState).not.toHaveBeenCalled();
+
+    // Sequential delta (version 4) schedules a 300ms debounced refresh.
+    act(() => {
+      emitStreamEvent?.({
+        type: 'queue_updated',
+        queueId: 'q_1',
+        ticketId: 'tk_7',
+        version: 4,
+      });
+    });
+    await waitFor(() => {
+      expect(qRepo.getGuestTicketState).toHaveBeenCalledTimes(1);
+    });
+
+    // Version gap (version 7 > 4 + 1) triggers immediate self-heal refresh.
+    act(() => {
+      emitStreamEvent?.({
+        type: 'ticket_called',
+        queueId: 'q_1',
+        ticketId: 'tk_7',
+        version: 7,
+        eventSeq: 4,
+      });
+    });
+    await waitFor(() => {
+      expect(qRepo.getGuestTicketState).toHaveBeenCalledTimes(2);
+    });
+
+    // Reconnect signal triggers immediate self-heal refresh.
+    act(() => {
+      emitStreamEvent?.({
+        type: 'queue_updated',
+        ticketId: 'tk_7',
+        reason: 'reconnected',
+      });
+    });
+    await waitFor(() => {
+      expect(qRepo.getGuestTicketState).toHaveBeenCalledTimes(3);
+    });
+
+    // Still ZERO WebView SSE streams opened.
+    expect(sseSpy).not.toHaveBeenCalled();
+    sseSpy.mockRestore();
   });
 });

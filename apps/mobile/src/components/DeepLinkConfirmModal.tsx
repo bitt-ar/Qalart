@@ -44,7 +44,7 @@ export function DeepLinkConfirmModal({
 
   return (
     <div
-      className="q-scrim open"
+      className="q-scrim deeplink-scrim open"
       role="dialog"
       aria-modal="true"
       aria-label={t(locale, 'deeplink.title')}

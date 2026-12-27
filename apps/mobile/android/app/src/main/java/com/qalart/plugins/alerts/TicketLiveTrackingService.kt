@@ -38,6 +38,7 @@ class TrackingSessionCoordinator {
     private val running = AtomicBoolean(false)
     private val loopEpoch = AtomicInteger(0)
     private val reconnectScheduled = AtomicBoolean(false)
+    private val hasConnectedOnce = AtomicBoolean(false)
 
     @Volatile
     var activeTicketId: String? = null
@@ -58,6 +59,7 @@ class TrackingSessionCoordinator {
         running.set(true)
         activeTicketId = ticketId
         reconnectScheduled.set(false)
+        hasConnectedOnce.set(false)
         return StartDecision(shouldRestartLoop = true, epoch = loopEpoch.incrementAndGet())
     }
 
@@ -66,8 +68,12 @@ class TrackingSessionCoordinator {
         running.set(false)
         activeTicketId = null
         reconnectScheduled.set(false)
+        hasConnectedOnce.set(false)
         loopEpoch.incrementAndGet()
     }
+
+    /** Marks a stream open; returns `true` if this is a reconnect for the same ticket session. */
+    fun markStreamConnected(): Boolean = hasConnectedOnce.getAndSet(true)
 
     fun tryScheduleReconnect(hasActiveCall: Boolean): Boolean =
         running.get() && !hasActiveCall && reconnectScheduled.compareAndSet(false, true)
@@ -231,6 +237,14 @@ class TicketLiveTrackingService : Service() {
                             throw IllegalStateException("SSE HTTP ${response.code}")
                         }
                         backoffMs = 1_000L
+                        if (session.markStreamConnected()) {
+                            QalartAlertsPlugin.emitTicketStreamEvent(
+                                JSONObject()
+                                    .put("type", "queue_updated")
+                                    .put("ticketId", ticketId)
+                                    .put("reason", "reconnected"),
+                            )
+                        }
                         val body = response.body ?: return@use
                         val reader = BufferedReader(InputStreamReader(body.byteStream(), Charsets.UTF_8))
                         val dataLines = StringBuilder()
@@ -276,6 +290,9 @@ class TicketLiveTrackingService : Service() {
         } catch (_: Exception) {
             return
         }
+        // Forward every valid SSE frame to JS so WebView never opens a duplicate SSE stream.
+        QalartAlertsPlugin.emitTicketStreamEvent(json)
+
         val type = json.optString("type", "")
         val eventTicketId = json.optString("ticketId", activeTicketId ?: "")
         val eventSeq = json.optLong("eventSeq", 0L)

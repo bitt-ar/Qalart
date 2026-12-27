@@ -199,7 +199,7 @@ export function NotificationSettingsSheet({
             </span>
             <span className="row-txt">
               <span className="row-title">{t(locale, 'notif.loudAlarm')}</span>
-              <span className="row-sub">{t(locale, 'notif.loudAlarmSub')}</span>
+              <span className="row-sub row-sub-wrap">{t(locale, 'notif.loudAlarmSub')}</span>
             </span>
             <label className="q-sw">
               <input

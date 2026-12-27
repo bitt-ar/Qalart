@@ -113,6 +113,7 @@ export function GuestQueueView({
   } | null>(null);
   const ticketTokenRef = useRef<string | null>(initialTicketState?.ticketToken ?? null);
   const sseRef = useRef<SseClientHandle | null>(null);
+  const lastSeenVersionRef = useRef<number | null>(initialTicketState?.queue.version ?? null);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const localeRef = useRef<LocaleCode>(locale);
   const alarmModeRef = useRef<boolean>(alarmMode);
@@ -171,6 +172,15 @@ export function GuestQueueView({
     }
   }, []);
 
+  const updateLastSeenVersion = useCallback((version: number) => {
+    if (typeof version === 'number' && Number.isFinite(version)) {
+      if (lastSeenVersionRef.current === null || version > lastSeenVersionRef.current) {
+        lastSeenVersionRef.current = version;
+      }
+    }
+    sseRef.current?.updateLastSeenVersion(version);
+  }, []);
+
   const silentRefreshGuestTicket = useCallback(
     async (ticketId: string) => {
       const token = ticketTokenRef.current;
@@ -183,7 +193,7 @@ export function GuestQueueView({
               locale: localeRef.current,
             })
           : await queueRepository.getGuestTicketState(ticketId, token);
-        sseRef.current?.updateLastSeenVersion(refreshed.queue.version);
+        updateLastSeenVersion(refreshed.queue.version);
         ticketTokenRef.current = refreshed.ticketToken;
         setTicketState(refreshed);
         void saveGuestTicketSession({
@@ -195,6 +205,7 @@ export function GuestQueueView({
           cancelScheduledRefresh();
           sseRef.current?.close();
           sseRef.current = null;
+          lastSeenVersionRef.current = null;
           ticketTokenRef.current = null;
           setTicketState(null);
           setView('home');
@@ -203,7 +214,7 @@ export function GuestQueueView({
         }
       }
     },
-    [cancelScheduledRefresh, queueRepository],
+    [cancelScheduledRefresh, queueRepository, updateLastSeenVersion],
   );
 
   const scheduleSilentRefresh = useCallback(
@@ -279,7 +290,7 @@ export function GuestQueueView({
         locale,
       });
       ticketTokenRef.current = joined.ticketToken;
-      sseRef.current?.updateLastSeenVersion(joined.queue.version);
+      updateLastSeenVersion(joined.queue.version);
       setTicketState(joined);
       await saveGuestTicketSession({
         ticketId: joined.ticket.id,
@@ -321,7 +332,7 @@ export function GuestQueueView({
       });
       setPickerState(null);
       ticketTokenRef.current = joined.ticketToken;
-      sseRef.current?.updateLastSeenVersion(joined.queue.version);
+      updateLastSeenVersion(joined.queue.version);
       setTicketState(joined);
       await saveGuestTicketSession({
         ticketId: joined.ticket.id,
@@ -399,7 +410,7 @@ export function GuestQueueView({
         pendingSwitch.input,
       );
       ticketTokenRef.current = switched.ticketToken;
-      sseRef.current?.updateLastSeenVersion(switched.queue.version);
+      updateLastSeenVersion(switched.queue.version);
       setTicketState(switched);
       await saveGuestTicketSession({
         ticketId: switched.ticket.id,
@@ -429,7 +440,7 @@ export function GuestQueueView({
         ticketState.ticketToken,
       );
       ticketTokenRef.current = refreshed.ticketToken;
-      sseRef.current?.updateLastSeenVersion(refreshed.queue.version);
+      updateLastSeenVersion(refreshed.queue.version);
       setTicketState(refreshed);
       await saveGuestTicketSession({
         ticketId: refreshed.ticket.id,
@@ -575,7 +586,7 @@ export function GuestQueueView({
           ticketState.ticketToken,
         );
         ticketTokenRef.current = updated.ticketToken;
-        sseRef.current?.updateLastSeenVersion(updated.queue.version);
+        updateLastSeenVersion(updated.queue.version);
         setTicketState(updated);
         await saveGuestTicketSession({
           ticketId: updated.ticket.id,
@@ -616,8 +627,50 @@ export function GuestQueueView({
   // Self-healing Guest SSE stream while Ticket is active (zero /api polling).
   const activeStreamTicketId = activeTicket && !isTerminal ? activeTicket.id : null;
   useEffect(() => {
+    if (!activeStreamTicketId) {
+      lastSeenVersionRef.current = null;
+      return;
+    }
+
+    lastSeenVersionRef.current = activeQueue?.version ?? null;
+
+    // On native Android, TicketLiveTrackingService is the SOLE Guest SSE owner.
+    // Opening a second WebView SSE stream would trigger SseHub's 1-connection-per-ticketId
+    // mutual-eviction reconnect storm.
+    if (alertsBridge.isNativeAndroid()) {
+      const unsubscribe = alertsBridge.onTicketStreamEvent((event) => {
+        if (event.ticketId && event.ticketId !== activeStreamTicketId) {
+          return;
+        }
+        if (event.reason === 'reconnected') {
+          cancelScheduledRefresh();
+          void silentRefreshGuestTicket(activeStreamTicketId);
+          return;
+        }
+        if (typeof event.version === 'number' && Number.isFinite(event.version)) {
+          const last = lastSeenVersionRef.current;
+          if (last !== null && event.version <= last) {
+            return;
+          }
+          if (last !== null && event.version > last + 1) {
+            lastSeenVersionRef.current = event.version;
+            cancelScheduledRefresh();
+            void silentRefreshGuestTicket(activeStreamTicketId);
+            return;
+          }
+          lastSeenVersionRef.current = event.version;
+        }
+        scheduleSilentRefresh(activeStreamTicketId);
+      });
+
+      return () => {
+        cancelScheduledRefresh();
+        unsubscribe();
+      };
+    }
+
     const baseUrl = getApiBaseUrl();
-    if (!activeStreamTicketId || !baseUrl) {
+    if (!baseUrl) {
       return;
     }
 
@@ -626,7 +679,10 @@ export function GuestQueueView({
       initialVersion: activeQueue?.version ?? null,
       skipInitialSync: true,
       getToken: async () => ticketTokenRef.current,
-      onEvent: () => {
+      onEvent: (event) => {
+        if (typeof event.version === 'number' && Number.isFinite(event.version)) {
+          lastSeenVersionRef.current = event.version;
+        }
         scheduleSilentRefresh(activeStreamTicketId);
       },
       onSyncRequired: () => {
@@ -645,7 +701,7 @@ export function GuestQueueView({
     };
     // Keep stream open across sliding token refreshes & state updates for the same active ticket.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeStreamTicketId, cancelScheduledRefresh, scheduleSilentRefresh, silentRefreshGuestTicket]);
+  }, [activeStreamTicketId, alertsBridge, cancelScheduledRefresh, scheduleSilentRefresh, silentRefreshGuestTicket]);
 
   const statusText = activeTicket
     ? activeTicket.status === 'called'

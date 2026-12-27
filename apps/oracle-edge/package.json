@@ -5,7 +5,7 @@
   "type": "module",
   "main": "./dist/index.js",
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --platform=node --target=node20 --format=esm --external:sharp --outfile=dist/index.js",
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node20 --format=esm --external:sharp --external:busboy --outfile=dist/index.js",
     "start": "node --max-old-space-size=256 dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

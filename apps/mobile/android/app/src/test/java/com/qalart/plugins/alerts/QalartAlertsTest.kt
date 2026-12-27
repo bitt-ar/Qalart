@@ -187,6 +187,17 @@ class QalartAlertsTest {
         assertFalse("markEnRoute must not fire duplicate native HTTP request (D1)", pluginSrc.contains("sendEnRouteRequest"))
         assertTrue(pluginSrc.contains("fun getFcmToken("))
         assertTrue(pluginSrc.contains("fun requestNotificationPermission("))
+        assertTrue(pluginSrc.contains("EVENT_TICKET_STREAM_EVENT = \"ticketStreamEvent\""))
+        assertTrue(pluginSrc.contains("fun emitTicketStreamEvent("))
+
+        val qrPluginFile = findProjectFile("src/main/java/com/qalart/plugins/QalartQrScannerPlugin.kt")
+        assertNotNull(qrPluginFile)
+        val qrPluginSrc = qrPluginFile!!.readText()
+        assertTrue(
+            "Cold-start deep links must queue when no JS listener is registered yet",
+            qrPluginSrc.contains("hasExternalJoinListeners()"),
+        )
+        assertTrue(qrPluginSrc.contains("hasListeners(EVENT_PENDING_EXTERNAL_JOIN)"))
 
         val keepXml = findProjectFile("src/main/res/raw/keep.xml")
         assertNotNull(keepXml)
@@ -207,18 +218,25 @@ class QalartAlertsTest {
         assertEquals(1, first.epoch)
         assertTrue(coordinator.shouldContinue(first.epoch))
 
+        // First stream open returns false; subsequent reconnect returns true.
+        assertFalse(coordinator.markStreamConnected())
+        assertTrue(coordinator.markStreamConnected())
+
         // Same-ticket update (aheadCount / alarmMode / token refresh) MUST NOT bump epoch or restart SSE.
         val updateSame = coordinator.onStart("tk_alpha")
         assertFalse(updateSame.shouldRestartLoop)
         assertEquals(1, updateSame.epoch)
         assertTrue(coordinator.shouldContinue(first.epoch))
+        // Still the same ticket session, so a subsequent reconnect stays true.
+        assertTrue(coordinator.markStreamConnected())
 
-        // Switching to a different ticket MUST bump epoch and invalidate the old loop.
+        // Switching to a different ticket MUST bump epoch, reset reconnect flag, and invalidate old loop.
         val switchTicket = coordinator.onStart("tk_beta")
         assertTrue(switchTicket.shouldRestartLoop)
         assertEquals(2, switchTicket.epoch)
         assertFalse(coordinator.shouldContinue(first.epoch))
         assertTrue(coordinator.shouldContinue(switchTicket.epoch))
+        assertFalse(coordinator.markStreamConnected())
 
         // Reconnect guard prevents duplicate Runnables and refuses reconnect when a call is active.
         assertFalse(coordinator.tryScheduleReconnect(hasActiveCall = true))
