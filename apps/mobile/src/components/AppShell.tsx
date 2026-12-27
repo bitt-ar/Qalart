@@ -7,9 +7,11 @@ import {
   getLocaleDirection,
   t,
   type CatalogRepository,
+  type CatalogSnapshot,
   type GuestTicketStateResponse,
   type LocaleCode,
   type MainQueue,
+  type OrderItemInput,
   type QueueRepository,
   type CreateSubQueueInput,
   type QueueStateResponse,
@@ -42,6 +44,7 @@ import {
 import { getSpecialtyMeta } from '@/lib/specialty';
 import { QalartBrandLogo, QBizArt, QIcon, type QalartIconName } from './QalartArt';
 import { StoreIdentitySheet } from './StoreIdentitySheet';
+import { TicketOrderTray } from './TicketOrderTray';
 import {
   CreateSubQueueSheet,
   SubQueueOptionsSheet,
@@ -143,6 +146,12 @@ export function AppShell({
   const [queueState, setQueueState] = useState<QueueStateResponse | null>(null);
   const [queueBusy, setQueueBusy] = useState(false);
   const [queueError, setQueueError] = useState<string | null>(null);
+  const [operatorCatalog, setOperatorCatalog] = useState<CatalogSnapshot>({
+    categories: [],
+    items: [],
+  });
+  const [selectedOrderTicketId, setSelectedOrderTicketId] = useState<string | null>(null);
+  const [mobileOrderOpen, setMobileOrderOpen] = useState(false);
   const sseRef = useRef<SseClientHandle | null>(null);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -232,6 +241,12 @@ export function AppShell({
   useEffect(() => {
     if (role !== 'operator') return;
     void loadOperatorQueues();
+    void catalogRepository
+      .getCatalog()
+      .then((snap) => setOperatorCatalog(snap))
+      .catch(() => {
+        // Non-fatal offline.
+      });
     // Load once when entering Operator role (no polling).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role]);
@@ -611,6 +626,48 @@ export function AppShell({
               onOpenCreate={() => setSheet('create_queue')}
               onBack={() => setTab('home')}
             />
+          ) : mobileOrderOpen && activeQueue ? (
+            <TicketOrderTray
+              locale={locale}
+              currency={store?.currency ?? 'USD'}
+              ticket={
+                queueState?.tickets.find((tk) => tk.id === selectedOrderTicketId) ??
+                queueState?.tickets.find((tk) => tk.status === 'called' || tk.status === 'en_route') ??
+                queueState?.tickets.find((tk) => tk.status === 'waiting') ??
+                null
+              }
+              queueName={activeQueue.name}
+              subQueueName={
+                (() => {
+                  const tk = queueState?.tickets.find((x) => x.id === selectedOrderTicketId);
+                  return tk?.subQueueId
+                    ? (queueState?.subQueues?.find((sq) => sq.id === tk.subQueueId)?.name ?? null)
+                    : null;
+                })()
+              }
+              categories={operatorCatalog.categories}
+              catalogItems={operatorCatalog.items}
+              busy={queueBusy}
+              onSaveOrder={async (ticketId, items: OrderItemInput[]) => {
+                if (typeof queueRepository.updateTicketOrder !== 'function') return;
+                await runTicketMutation(() =>
+                  queueRepository.updateTicketOrder!(activeQueue.id, ticketId, items),
+                );
+              }}
+              onApproveChange={(tk) => {
+                if (typeof queueRepository.approveTicketChangeRequest !== 'function') return;
+                void runTicketMutation(() =>
+                  queueRepository.approveTicketChangeRequest!(activeQueue.id, tk.id),
+                );
+              }}
+              onDeclineChange={(tk) => {
+                if (typeof queueRepository.declineTicketChangeRequest !== 'function') return;
+                void runTicketMutation(() =>
+                  queueRepository.declineTicketChangeRequest!(activeQueue.id, tk.id),
+                );
+              }}
+              onBack={() => setMobileOrderOpen(false)}
+            />
           ) : (
             <div className="screen">
               {storeStatus !== 'idle' && (
@@ -631,16 +688,18 @@ export function AppShell({
                 </div>
               )}
 
-              <div className="q-split-pane">
-                <div>
+              <div className="proto-split-wrap" data-testid="operator-split-pane">
+                <div className="proto-pane-left">
                   <ActiveQueueLivePanel
                     locale={locale}
                     queues={queues}
                     activeQueue={activeQueue}
                     queueState={queueState}
                     specialty={store?.specialty ?? 'cafe_bakery'}
+                    currency={store?.currency ?? 'USD'}
                     busy={queueBusy}
                     errorMessage={queueError}
+                    selectedOrderTicketId={selectedOrderTicketId}
                     onSelectQueue={(q) => {
                       setActiveQueueId(q.id);
                       void refreshQueueState(q.id);
@@ -673,6 +732,34 @@ export function AppShell({
                       if (!activeQueue) return;
                       setQueueSheet({ kind: 'confirm_ban', queue: activeQueue, ticket: tk });
                     }}
+                    onOpenTicketOrder={(tk) => {
+                      setSelectedOrderTicketId(tk.id);
+                      if (typeof window !== 'undefined' && window.innerWidth < 1100) {
+                        setMobileOrderOpen(true);
+                      }
+                    }}
+                    onApproveChange={(tk) => {
+                      if (
+                        !activeQueue ||
+                        typeof queueRepository.approveTicketChangeRequest !== 'function'
+                      ) {
+                        return;
+                      }
+                      void runTicketMutation(() =>
+                        queueRepository.approveTicketChangeRequest!(activeQueue.id, tk.id),
+                      );
+                    }}
+                    onDeclineChange={(tk) => {
+                      if (
+                        !activeQueue ||
+                        typeof queueRepository.declineTicketChangeRequest !== 'function'
+                      ) {
+                        return;
+                      }
+                      void runTicketMutation(() =>
+                        queueRepository.declineTicketChangeRequest!(activeQueue.id, tk.id),
+                      );
+                    }}
                     onAddSubQueue={() => {
                       if (!activeQueue) return;
                       setSubQueueSheet({ kind: 'create', queueId: activeQueue.id });
@@ -683,11 +770,8 @@ export function AppShell({
                     }}
                     onOpenSubQueueQr={(sq) => setSubQueueSheet({ kind: 'qr', subQueue: sq })}
                   />
-                </div>
 
-                {/* Day Summary & Quick Store Actions */}
-                <div>
-                  <div className="section-head">
+                  <div className="section-head" style={{ marginTop: 18 }}>
                     <h2 className="section-title">{t(locale, 'settings.storeProfile')}</h2>
                     <button
                       type="button"
@@ -750,6 +834,84 @@ export function AppShell({
                       </span>
                     </button>
                   </div>
+                </div>
+
+                {/* 1100px Landscape Tablet Split-Pane POS Order Tray */}
+                <div className="proto-pane-right" data-testid="operator-split-pane-right">
+                  <div className="proto-pane-head">
+                    <span className="proto-pane-title">{t(locale, 'order.splitPaneTitle')}</span>
+                    <span className="chip mint">{t(locale, 'order.splitPaneBadge')}</span>
+                  </div>
+                  <TicketOrderTray
+                    embedded
+                    locale={locale}
+                    currency={store?.currency ?? 'USD'}
+                    ticket={
+                      queueState?.tickets.find(
+                        (tk) =>
+                          tk.id === selectedOrderTicketId &&
+                          (tk.status === 'waiting' ||
+                            tk.status === 'called' ||
+                            tk.status === 'en_route'),
+                      ) ??
+                      queueState?.tickets.find(
+                        (tk) => tk.status === 'called' || tk.status === 'en_route',
+                      ) ??
+                      queueState?.tickets.find((tk) => tk.status === 'waiting') ??
+                      null
+                    }
+                    queueName={activeQueue?.name ?? ''}
+                    subQueueName={
+                      (() => {
+                        const target =
+                          queueState?.tickets.find((x) => x.id === selectedOrderTicketId) ??
+                          queueState?.tickets.find(
+                            (x) => x.status === 'called' || x.status === 'en_route',
+                          ) ??
+                          queueState?.tickets.find((x) => x.status === 'waiting');
+                        return target?.subQueueId
+                          ? (queueState?.subQueues?.find((sq) => sq.id === target.subQueueId)?.name ??
+                              null)
+                          : null;
+                      })()
+                    }
+                    categories={operatorCatalog.categories}
+                    catalogItems={operatorCatalog.items}
+                    busy={queueBusy}
+                    onSaveOrder={async (ticketId, items: OrderItemInput[]) => {
+                      if (
+                        !activeQueue ||
+                        typeof queueRepository.updateTicketOrder !== 'function'
+                      ) {
+                        return;
+                      }
+                      await runTicketMutation(() =>
+                        queueRepository.updateTicketOrder!(activeQueue.id, ticketId, items),
+                      );
+                    }}
+                    onApproveChange={(tk) => {
+                      if (
+                        !activeQueue ||
+                        typeof queueRepository.approveTicketChangeRequest !== 'function'
+                      ) {
+                        return;
+                      }
+                      void runTicketMutation(() =>
+                        queueRepository.approveTicketChangeRequest!(activeQueue.id, tk.id),
+                      );
+                    }}
+                    onDeclineChange={(tk) => {
+                      if (
+                        !activeQueue ||
+                        typeof queueRepository.declineTicketChangeRequest !== 'function'
+                      ) {
+                        return;
+                      }
+                      void runTicketMutation(() =>
+                        queueRepository.declineTicketChangeRequest!(activeQueue.id, tk.id),
+                      );
+                    }}
+                  />
                 </div>
               </div>
             </div>

@@ -34,6 +34,7 @@ const SAMPLE_STORE: Store = {
   themeMode: 'light',
   subQueuePickerEnabled: false,
   allowGuestOrders: false,
+  allowJoinWithoutOrdering: true,
   printerIp: null,
   printerPort: 9100,
   receiptFooter: '',

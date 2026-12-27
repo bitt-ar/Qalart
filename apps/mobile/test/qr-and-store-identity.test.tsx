@@ -27,6 +27,7 @@ const BASE_STORE: Store = {
   themeMode: 'light',
   subQueuePickerEnabled: false,
   allowGuestOrders: false,
+  allowJoinWithoutOrdering: true,
   printerIp: null,
   printerPort: 9100,
   receiptFooter: 'Thanks!',
@@ -119,6 +120,7 @@ function makeTicketResponse(specialty: Store['specialty'], storeName = 'Oak Clin
       queueMode: 'standard',
       subQueuePickerEnabled: false,
       allowGuestOrders: false,
+  allowJoinWithoutOrdering: true,
     },
     aheadCount: 2,
     ticketToken: 'tok_dl_1',
@@ -160,6 +162,7 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
         queueMode: 'standard',
         subQueuePickerEnabled: false,
         allowGuestOrders: false,
+  allowJoinWithoutOrdering: true,
       },
       matchedSubQueue: null,
       subQueuePickerEnabled: false,
@@ -314,6 +317,7 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
         queueMode: 'standard',
         subQueuePickerEnabled: false,
         allowGuestOrders: false,
+  allowJoinWithoutOrdering: true,
       },
     });
 
@@ -342,6 +346,7 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
         queueMode: 'standard',
         subQueuePickerEnabled: false,
         allowGuestOrders: false,
+  allowJoinWithoutOrdering: true,
       },
     });
 

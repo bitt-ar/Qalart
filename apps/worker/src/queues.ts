@@ -51,6 +51,12 @@ import type { VerifiedFirebaseUser } from './auth.js';
 import { scheduleDispatch, type QueueDeltaDispatcher } from './dispatch.js';
 import { scheduleFcmNotification, type FcmDispatcher } from './fcm.js';
 import { errorResponse, isJsonContentType, jsonResponse } from './http.js';
+import {
+  hasCatalogItemsTable,
+  parsePendingChangeJson,
+  parseTicketOrderJson,
+  resolveAuthoritativeOrder,
+} from './orders.js';
 import type {
   OperatorDeviceRow,
   PublicQueueRow,
@@ -73,7 +79,7 @@ export const MAX_ACTIVE_TICKETS_PER_QUEUE = 1000;
 const TERMINAL_HISTORY_LIMIT = 50;
 const textEncoder = new TextEncoder();
 
-function rowToQueue(row: QueueRow): MainQueue {
+export function rowToQueue(row: QueueRow): MainQueue {
   const queue: MainQueue = {
     id: row.id,
     operatorId: row.operator_id,
@@ -166,7 +172,7 @@ function rowToPublicSubQueue(row: PublicSubQueueRow): PublicSubQueue {
   };
 }
 
-async function hasSubQueuesTable(db: D1Database): Promise<boolean> {
+export async function hasSubQueuesTable(db: D1Database): Promise<boolean> {
   const row = await db
     .prepare(
       "SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'sub_queues' LIMIT 1",
@@ -261,7 +267,7 @@ async function mintUndoSubQueueToken(
   return signToken(payload, env.HMAC_SECRET);
 }
 
-function rowToTicket(row: TicketRow): Ticket {
+export function rowToTicket(row: TicketRow): Ticket {
   return {
     id: row.id,
     queueId: row.queue_id,
@@ -275,7 +281,9 @@ function rowToTicket(row: TicketRow): Ticket {
     locale: row.locale as LocaleCode,
     alarmMode: row.alarm_mode === 1,
     calledByIdentity: row.called_by_identity,
+    orderItems: parseTicketOrderJson(row.order_json),
     orderTotalMinor: row.order_total,
+    pendingChange: parsePendingChangeJson(row.pending_change_json),
     sortOrder: row.sort_order,
     createdAtMs: row.created_at,
     calledAtMs: row.called_at,
@@ -297,6 +305,9 @@ function rowToPublicTicket(row: TicketRow): PublicTicket {
     guestName: row.guest_name,
     locale: row.locale as LocaleCode,
     calledByIdentity: row.called_by_identity,
+    orderItems: parseTicketOrderJson(row.order_json),
+    orderTotalMinor: row.order_total,
+    pendingChange: parsePendingChangeJson(row.pending_change_json),
     sortOrder: row.sort_order,
     createdAtMs: row.created_at,
     calledAtMs: row.called_at,
@@ -326,7 +337,7 @@ function generateInviteToken(): string {
   return `inv_${btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
 }
 
-async function readJsonBody(
+export async function readJsonBody(
   request: Request,
   env: WorkerEnv,
 ): Promise<{ ok: true; value: unknown } | { ok: false; response: Response }> {
@@ -395,7 +406,7 @@ async function mintTicketToken(
   return signToken(payload, env.HMAC_SECRET);
 }
 
-async function verifyGuestTicketToken(
+export async function verifyGuestTicketToken(
   request: Request,
   env: WorkerEnv,
   expectedTicketId: string,
@@ -443,7 +454,7 @@ async function verifyGuestTicketToken(
   return { ok: true, payload: result.payload };
 }
 
-async function isDeviceBanned(
+export async function isDeviceBanned(
   db: D1Database,
   queueId: string,
   guestDeviceId: string,
@@ -482,7 +493,7 @@ async function computeAheadCount(
   return Number(row?.cnt ?? 0);
 }
 
-async function loadOwnedQueue(
+export async function loadOwnedQueue(
   db: D1Database,
   queueId: string,
   operatorId: string,
@@ -521,7 +532,7 @@ async function loadPublicStoreByQueueId(
   return storeRow ? rowToPublicStore(storeRow) : null;
 }
 
-async function buildGuestStateResponse(
+export async function buildGuestStateResponse(
   db: D1Database,
   env: WorkerEnv,
   ticketRow: TicketRow,
@@ -840,7 +851,7 @@ export async function handleRotateInvite(
 // Operator Ticket actions (atomic batch() with queues.version bump)
 // ---------------------------------------------------------------------------
 
-async function loadQueueAndTicket(
+export async function loadQueueAndTicket(
   db: D1Database,
   queueId: string,
   ticketId: string,
@@ -950,7 +961,59 @@ export async function handleCompleteTicket(
 
   const nowMs = Date.now();
   const subQueuesSupported = await hasSubQueuesTable(env.DB);
-  const statements: D1PreparedStatement[] = [
+  const catalogSupported = await hasCatalogItemsTable(env.DB);
+
+  // Aggregate tracked-item qty decrements per itemId before running the atomic batch().
+  // Every pre-completion UPDATE runs BEFORE setting status = 'completed' and checks
+  // EXISTS(active ticket in non-closed queue) so multiple items never clobber changes(),
+  // untracked items (track_stock = 0) stay untouched, and replays NEVER double-decrement.
+  const orderItems = parseTicketOrderJson(found.ticket.order_json);
+  const qtyByItemId = new Map<string, number>();
+  for (const line of orderItems) {
+    qtyByItemId.set(line.itemId, (qtyByItemId.get(line.itemId) ?? 0) + line.qty);
+  }
+
+  const statements: D1PreparedStatement[] = [];
+  if (catalogSupported && qtyByItemId.size > 0) {
+    for (const [itemId, qty] of qtyByItemId.entries()) {
+      if (qty <= 0) continue;
+      statements.push(
+        env.DB.prepare(
+          `UPDATE catalog_items
+           SET stock = MAX(0, stock - ?), updated_at = ?
+           WHERE id = ? AND operator_id = ?
+             AND track_stock = 1 AND stock IS NOT NULL
+             AND EXISTS (
+               SELECT 1 FROM tickets t
+               WHERE t.id = ? AND t.queue_id = ?
+                 AND t.status IN ('waiting', 'called', 'en_route')
+                 AND EXISTS (SELECT 1 FROM queues q WHERE q.id = t.queue_id AND q.status != 'closed')
+             )`,
+        ).bind(qty, nowMs, itemId, user.uid, ticketId, queueId),
+      );
+    }
+  }
+  if (subQueuesSupported) {
+    statements.push(
+      env.DB.prepare(
+        `UPDATE sub_queues
+         SET availability = 'occupied', updated_at = ?
+         WHERE id = (SELECT sub_queue_id FROM tickets WHERE id = ? AND queue_id = ?)
+           AND queue_id = ?
+           AND manual_release = 1
+           AND deleted_at IS NULL
+           AND availability = 'open'
+           AND EXISTS (
+             SELECT 1 FROM tickets t
+             WHERE t.id = ? AND t.queue_id = ?
+               AND t.status IN ('waiting', 'called', 'en_route')
+               AND EXISTS (SELECT 1 FROM queues q WHERE q.id = t.queue_id AND q.status != 'closed')
+           )`,
+      ).bind(nowMs, ticketId, queueId, queueId, ticketId, queueId),
+    );
+  }
+  const ticketUpdateIdx = statements.length;
+  statements.push(
     env.DB.prepare(
       `UPDATE tickets
        SET status = 'completed', event_seq = event_seq + 1, completed_at = ?
@@ -963,24 +1026,10 @@ export async function handleCompleteTicket(
        SET version = version + 1
        WHERE id = ? AND operator_id = ? AND changes() > 0`,
     ).bind(queueId, user.uid),
-  ];
-  if (subQueuesSupported) {
-    statements.push(
-      env.DB.prepare(
-        `UPDATE sub_queues
-         SET availability = 'occupied', updated_at = ?
-         WHERE id = (SELECT sub_queue_id FROM tickets WHERE id = ? AND queue_id = ?)
-           AND queue_id = ?
-           AND manual_release = 1
-           AND deleted_at IS NULL
-           AND availability = 'open'
-           AND changes() > 0`,
-      ).bind(nowMs, ticketId, queueId, queueId),
-    );
-  }
+  );
   const batchResults = await env.DB.batch(statements);
 
-  if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
+  if ((batchResults[ticketUpdateIdx]?.meta?.changes ?? 0) === 0) {
     return errorResponse(409, 'Ticket is no longer active.', request, env);
   }
 
@@ -1141,6 +1190,7 @@ function rowToPublicStore(row: PublicStoreRow): PublicStore {
     queueMode: row.queue_mode as QueueMode,
     subQueuePickerEnabled: row.sub_queue_picker_enabled === 1,
     allowGuestOrders: row.allow_guest_orders === 1,
+    allowJoinWithoutOrdering: (row.allow_join_without_ordering ?? 1) === 1,
   };
 }
 
@@ -1233,7 +1283,8 @@ export async function handleGuestJoinQueue(
   if (!validated.ok) {
     return errorResponse(400, validated.error, request, env);
   }
-  const { code, guestDeviceId, guestName, inviteToken, locale, subQueueId } = validated.value;
+  const { code, guestDeviceId, guestName, inviteToken, locale, subQueueId, orderItems } =
+    validated.value;
   const subQueuesSupported = await hasSubQueuesTable(env.DB);
 
   let queue = await env.DB.prepare('SELECT * FROM queues WHERE code = ? LIMIT 1')
@@ -1324,6 +1375,33 @@ export async function handleGuestJoinQueue(
   const safeLocale: LocaleCode = locale ?? 'en';
   const targetSubQueueId = resolvedSubQueue?.id ?? null;
 
+  // Enforce Product Menu Mode entry rule + authoritative server-side pricing from D1.
+  const storePolicy = await loadPublicStoreByQueueId(env.DB, queue.id);
+  const requestedItems = orderItems ?? [];
+  if (
+    storePolicy &&
+    storePolicy.queueMode === 'product_menu' &&
+    !storePolicy.allowJoinWithoutOrdering &&
+    requestedItems.length === 0
+  ) {
+    return errorResponse(
+      400,
+      'Please add at least one item from the menu before joining this queue.',
+      request,
+      env,
+    );
+  }
+  const resolvedOrder = await resolveAuthoritativeOrder(
+    env.DB,
+    queue.operator_id,
+    requestedItems,
+  );
+  if (!resolvedOrder.ok) {
+    return errorResponse(resolvedOrder.status, resolvedOrder.error, request, env);
+  }
+  const initialOrderJson = resolvedOrder.value.orderJson;
+  const initialOrderTotal = resolvedOrder.value.totalMinor;
+
   try {
     const subGuard = targetSubQueueId
       ? ` AND EXISTS (
@@ -1392,7 +1470,7 @@ export async function handleGuestJoinQueue(
            WHEN q.next_ticket_seq < 100 THEN '0' || q.next_ticket_seq
            ELSE CAST(q.next_ticket_seq AS TEXT)
          END,
-         'waiting', ?, ?, ?, NULL, 0, NULL, NULL, NULL, 0,
+         'waiting', ?, ?, ?, NULL, 0, NULL, ?, NULL, ?,
          ?, NULL, NULL, NULL, NULL,
          COALESCE((SELECT MAX(sort_order) FROM tickets WHERE queue_id = q.id), 0) + 1
        FROM queues q
@@ -1408,12 +1486,14 @@ export async function handleGuestJoinQueue(
 
     const insertStmt = targetSubQueueId
       ? env.DB.prepare(insertSql).bind(
-          ticketId, targetSubQueueId, guestDeviceId, safeName, safeLocale, nowMs,
+          ticketId, targetSubQueueId, guestDeviceId, safeName, safeLocale,
+          initialOrderJson, initialOrderTotal, nowMs,
           queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE,
           targetSubQueueId, MAX_ACTIVE_TICKETS_PER_QUEUE,
         )
       : env.DB.prepare(insertSql).bind(
-          ticketId, targetSubQueueId, guestDeviceId, safeName, safeLocale, nowMs,
+          ticketId, targetSubQueueId, guestDeviceId, safeName, safeLocale,
+          initialOrderJson, initialOrderTotal, nowMs,
           queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE,
         );
 

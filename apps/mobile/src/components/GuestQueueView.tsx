@@ -6,6 +6,8 @@ import {
   t,
   type GuestTicketStateResponse,
   type LocaleCode,
+  type OrderItemInput,
+  type PublicCatalogResponse,
   type PublicQueueLookupResponse,
   type PublicSubQueue,
   type QueueRepository,
@@ -24,8 +26,36 @@ import {
   saveGuestTicketSession,
 } from '@/lib/storage';
 import { getSpecialtyMeta } from '@/lib/specialty';
-import { QFxCounter, QIcon, QScene, QTicketArt } from './QalartArt';
+import { GuestMenuView } from './GuestMenuView';
+import { QFoodArt as QFood, QFxCounter, QIcon, QScene, QTicketArt, type QalartFoodName } from './QalartArt';
 import { TurnAlertOverlay } from './TurnAlertOverlay';
+
+function formatGuestMoney(minorUnits: number, currency = 'USD'): string {
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency,
+    }).format(minorUnits / 100);
+  } catch {
+    return `${(minorUnits / 100).toFixed(2)} ${currency}`;
+  }
+}
+
+const VALID_GUEST_FOODS = new Set<string>([
+  'matcha_cup',
+  'coffee_cup',
+  'tea_pot',
+  'croissant',
+  'bread_loaf',
+  'baguette',
+  'burger',
+  'layer_cake',
+  'juice_glass',
+]);
+
+function resolveGuestFood(art: string | null | undefined): QalartFoodName {
+  return art && VALID_GUEST_FOODS.has(art) ? (art as QalartFoodName) : 'coffee_cup';
+}
 
 export interface GuestQueueViewProps {
   locale: LocaleCode;
@@ -89,8 +119,16 @@ export function GuestQueueView({
   openJoinRequestSeq = 0,
   openPassRequestSeq = 0,
 }: GuestQueueViewProps) {
-  const [view, setView] = useState<'home' | 'pass'>(initialTicketState ? 'pass' : 'home');
+  const [view, setView] = useState<'home' | 'menu' | 'pass'>(initialTicketState ? 'pass' : 'home');
   const [joinSheetOpen, setJoinSheetOpen] = useState(false);
+  const [pendingMenu, setPendingMenu] = useState<{
+    mode: 'join' | 'change_request';
+    lookup: PublicQueueLookupResponse | null;
+    targetCode: string;
+    subQueue: PublicSubQueue | null;
+    catalog: PublicCatalogResponse;
+    inviteToken?: string;
+  } | null>(null);
   const [code, setCode] = useState('');
   const [guestName, setGuestName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -270,6 +308,25 @@ export function GuestQueueView({
 
     setBusy(true);
     try {
+      const details =
+        typeof queueRepository.lookupPublicQueueDetails === 'function'
+          ? await queueRepository.lookupPublicQueueDetails(result.code)
+          : null;
+
+      if (details?.store?.queueMode === 'product_menu') {
+        if (
+          !details.matchedSubQueue &&
+          details.subQueuePickerEnabled &&
+          details.availableSubQueues.length > 0
+        ) {
+          setJoinSheetOpen(false);
+          setPickerState(details);
+          return;
+        }
+        await openJoinMenu(details, result.code, details.matchedSubQueue ?? null, result.inviteToken);
+        return;
+      }
+
       const guestDeviceId = await getOrCreateGuestDeviceId();
       const joined = await queueRepository.joinQueueAsGuest({
         code: result.code,
@@ -307,7 +364,12 @@ export function GuestQueueView({
     }
   }, [openPassRequestSeq, ticketState]);
 
-  const completeJoin = async (targetCode: string, subQueueId?: string) => {
+  const completeJoin = async (
+    targetCode: string,
+    subQueueId?: string,
+    orderItems?: OrderItemInput[],
+    inviteToken?: string,
+  ) => {
     setBusy(true);
     setError(null);
     try {
@@ -315,11 +377,14 @@ export function GuestQueueView({
       const joined = await queueRepository.joinQueueAsGuest({
         code: targetCode,
         guestDeviceId,
+        ...(inviteToken ? { inviteToken } : {}),
         ...(guestName.trim() ? { guestName: guestName.trim() } : {}),
         ...(subQueueId ? { subQueueId } : {}),
+        ...(orderItems && orderItems.length > 0 ? { orderItems } : {}),
         locale,
       });
       setPickerState(null);
+      setPendingMenu(null);
       ticketTokenRef.current = joined.ticketToken;
       sseRef.current?.updateLastSeenVersion(joined.queue.version);
       setTicketState(joined);
@@ -331,6 +396,103 @@ export function GuestQueueView({
       setView('pass');
     } catch (err) {
       setPickerState(null);
+      setError(mapGuestError(locale, err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Browse Catalog first in Product Menu Mode — creates ZERO ghost tickets until confirmed. */
+  const openJoinMenu = async (
+    details: PublicQueueLookupResponse,
+    targetCode: string,
+    subQueue: PublicSubQueue | null,
+    inviteToken?: string,
+  ) => {
+    const fetchCatalog = queueRepository.getPublicCatalogByQueueCode?.bind(queueRepository);
+    const catalog = fetchCatalog
+      ? ((await fetchCatalog(targetCode)) ?? {
+          operatorId: details.queue.code,
+          categories: [],
+          items: [],
+        })
+      : { operatorId: details.queue.code, categories: [], items: [] };
+    setPickerState(null);
+    setJoinSheetOpen(false);
+    setPendingMenu({
+      mode: 'join',
+      lookup: details,
+      targetCode,
+      subQueue,
+      catalog,
+      inviteToken,
+    });
+    setView('menu');
+  };
+
+  const openChangeRequestMenu = async () => {
+    if (!ticketState) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const fetchCatalog = queueRepository.getPublicCatalogByQueueCode?.bind(queueRepository);
+      const catalog = fetchCatalog
+        ? ((await fetchCatalog(ticketState.queue.code)) ?? {
+            operatorId: ticketState.queue.code,
+            categories: [],
+            items: [],
+          })
+        : { operatorId: ticketState.queue.code, categories: [], items: [] };
+      setPendingMenu({
+        mode: 'change_request',
+        lookup: null,
+        targetCode: ticketState.queue.code,
+        subQueue: ticketState.subQueue ?? null,
+        catalog,
+      });
+      setView('menu');
+    } catch (err) {
+      setError(mapGuestError(locale, err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSubmitChangeRequest = async (items: OrderItemInput[]) => {
+    if (!ticketState || typeof queueRepository.submitTicketChangeRequest !== 'function') return;
+    setError(null);
+    setBusy(true);
+    try {
+      const updated = await queueRepository.submitTicketChangeRequest(
+        ticketState.ticket.id,
+        ticketState.ticketToken,
+        items,
+      );
+      ticketTokenRef.current = updated.ticketToken;
+      sseRef.current?.updateLastSeenVersion(updated.queue.version);
+      setTicketState(updated);
+      setPendingMenu(null);
+      setView('pass');
+    } catch (err) {
+      setError(mapGuestError(locale, err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCancelChangeRequest = async () => {
+    if (!ticketState || typeof queueRepository.cancelTicketChangeRequest !== 'function') return;
+    setError(null);
+    setBusy(true);
+    try {
+      const updated = await queueRepository.cancelTicketChangeRequest(
+        ticketState.ticket.id,
+        ticketState.ticketToken,
+      );
+      ticketTokenRef.current = updated.ticketToken;
+      sseRef.current?.updateLastSeenVersion(updated.queue.version);
+      setTicketState(updated);
+    } catch (err) {
       setError(mapGuestError(locale, err));
     } finally {
       setBusy(false);
@@ -377,6 +539,11 @@ export function GuestQueueView({
       ) {
         setJoinSheetOpen(false);
         setPickerState(details);
+        return;
+      }
+
+      if (details?.store?.queueMode === 'product_menu') {
+        await openJoinMenu(details, normalized, details.matchedSubQueue ?? null);
         return;
       }
 
@@ -833,7 +1000,13 @@ export function GuestQueueView({
                   type="button"
                   className="set-row"
                   disabled={busy}
-                  onClick={() => void completeJoin(pickerState.queue.code, sq.id)}
+                  onClick={() => {
+                    if (pickerState.store?.queueMode === 'product_menu') {
+                      void openJoinMenu(pickerState, pickerState.queue.code, sq);
+                    } else {
+                      void completeJoin(pickerState.queue.code, sq.id);
+                    }
+                  }}
                 >
                   <span className="row-sq bg-mint">
                     <QIcon name="ticket" size={18} />
@@ -998,6 +1171,77 @@ export function GuestQueueView({
       )}
     </>
   );
+
+  // ---------- GUEST MENU SUB-VIEW (1:1 renderGuestMenu, ZERO ghost tickets) ----------
+  if (view === 'menu' && pendingMenu) {
+    const isJoin = pendingMenu.mode === 'join';
+    const menuCurrency =
+      (isJoin ? pendingMenu.lookup?.store?.currency : activeStore?.currency) ?? 'USD';
+    const menuQueueName = isJoin
+      ? (pendingMenu.lookup?.queue.name ?? pendingMenu.targetCode)
+      : (activeQueue?.name ?? pendingMenu.targetCode);
+    const allowEmptyJoin = pendingMenu.lookup?.store?.allowJoinWithoutOrdering !== false;
+    const canEditSubQueue =
+      isJoin &&
+      Boolean(pendingMenu.lookup?.subQueuePickerEnabled) &&
+      (pendingMenu.lookup?.availableSubQueues.length ?? 0) > 0;
+
+    return (
+      <>
+        <GuestMenuView
+          mode={pendingMenu.mode}
+          locale={locale}
+          currency={menuCurrency}
+          queueName={menuQueueName}
+          subQueueName={pendingMenu.subQueue?.name ?? null}
+          categories={pendingMenu.catalog.categories}
+          items={pendingMenu.catalog.items}
+          initialOrderItems={isJoin ? [] : (activeTicket?.orderItems ?? [])}
+          allowJoinWithoutOrdering={allowEmptyJoin}
+          busy={busy}
+          error={error}
+          onEditSubQueue={
+            canEditSubQueue && pendingMenu.lookup
+              ? () => {
+                  const lookup = pendingMenu.lookup!;
+                  setView('home');
+                  setPickerState(lookup);
+                }
+              : undefined
+          }
+          onConfirm={(orderItems) => {
+            if (isJoin) {
+              void completeJoin(
+                pendingMenu.targetCode,
+                pendingMenu.subQueue?.id,
+                orderItems,
+                pendingMenu.inviteToken,
+              );
+            } else {
+              void handleSubmitChangeRequest(orderItems);
+            }
+          }}
+          onJoinWithoutOrdering={
+            isJoin && allowEmptyJoin
+              ? () =>
+                  void completeJoin(
+                    pendingMenu.targetCode,
+                    pendingMenu.subQueue?.id,
+                    undefined,
+                    pendingMenu.inviteToken,
+                  )
+              : undefined
+          }
+          onBack={() => {
+            setPendingMenu(null);
+            setError(null);
+            setView(isJoin ? 'home' : 'pass');
+          }}
+        />
+        {renderSubQueueSheets()}
+      </>
+    );
+  }
 
   // ---------- GUEST PASS SUB-VIEW (1:1 renderGuestPass) ----------
   if (view === 'pass' && ticketState && activeTicket && activeQueue) {
@@ -1245,6 +1489,93 @@ export function GuestQueueView({
                 )}
               </div>
             </div>
+
+            {((activeTicket.orderItems?.length ?? 0) > 0 ||
+              activeTicket.pendingChange ||
+              (activeTicket.status === 'waiting' && activeStore?.queueMode === 'product_menu')) && (
+              <>
+                <div className="section-head">
+                  <h3 className="section-title">{t(locale, 'order.yourOrder')}</h3>
+                  {(activeTicket.orderItems?.length ?? 0) > 0 && (
+                    <span className="q-total num">
+                      {formatGuestMoney(
+                        activeTicket.orderTotalMinor ?? 0,
+                        activeStore?.currency ?? 'USD',
+                      )}
+                    </span>
+                  )}
+                </div>
+
+                {activeTicket.pendingChange && (
+                  <div
+                    className="chg-card"
+                    style={{ marginTop: 0, marginBottom: 10, display: 'block' }}
+                    data-testid="guest-pending-change-banner"
+                  >
+                    <div className="chg-head">
+                      <span>{t(locale, 'order.pendingBannerTitle')}</span>
+                      <span className="num">
+                        {formatGuestMoney(
+                          activeTicket.pendingChange.totalMinor,
+                          activeStore?.currency ?? 'USD',
+                        )}
+                      </span>
+                    </div>
+                    <div className="row-sub" style={{ marginBottom: 8 }}>
+                      {t(locale, 'order.pendingBannerBody')}
+                    </div>
+                    {activeTicket.status === 'waiting' && (
+                      <button
+                        type="button"
+                        className="btn soft sm"
+                        disabled={busy}
+                        onClick={() => void handleCancelChangeRequest()}
+                      >
+                        {t(locale, 'order.cancelRequest')}
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div className="card-group" data-testid="guest-order-items">
+                  {(activeTicket.orderItems ?? []).map((it, idx) => (
+                    <div className="row-card" key={`${it.itemId}::${it.variantId ?? ''}::${idx}`}>
+                      <span
+                        className={`row-sq ${['bg-butter', 'bg-peach', 'bg-mint', 'bg-sky'][idx % 4]}`}
+                      >
+                        <QFood name={resolveGuestFood(it.foodArt)} size={28} />
+                      </span>
+                      <span className="row-txt">
+                        <span className="row-title">
+                          {it.variantLabel ? `${it.name} (${it.variantLabel})` : it.name}
+                        </span>
+                        <span className="row-sub num">
+                          {it.qty} ×{' '}
+                          {formatGuestMoney(it.unitPriceMinor, activeStore?.currency ?? 'USD')}
+                        </span>
+                      </span>
+                      <span className="guest-tray-price num">
+                        {formatGuestMoney(it.lineTotalMinor, activeStore?.currency ?? 'USD')}
+                      </span>
+                    </div>
+                  ))}
+                  {activeTicket.status === 'waiting' && (
+                    <button
+                      type="button"
+                      className="row-card q-add-row"
+                      data-testid="guest-request-change-btn"
+                      disabled={busy}
+                      onClick={() => void openChangeRequestMenu()}
+                    >
+                      <QIcon name="edit" size={16} />{' '}
+                      {(activeTicket.orderItems?.length ?? 0) > 0
+                        ? t(locale, 'order.requestChange')
+                        : t(locale, 'order.requestAddItems')}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
 
