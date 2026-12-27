@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh firewalld Cloudflare IP ipsets for Qalart origin lockdown
+After=network-online.target firewalld.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/update-cf-ipset.sh
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=qalart-cf-ipset

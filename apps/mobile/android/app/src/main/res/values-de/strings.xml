@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="qalart_turn_title">Du bist dran!</string>
+    <string name="qalart_turn_body">Ticket %1$s ist jetzt dran.</string>
+    <string name="qalart_turn_body_caller">Ticket %1$s — bitte zu %2$s.</string>
+    <string name="qalart_operator_alert_title">Qalart-Hinweis</string>
+    <string name="qalart_operator_alert_body">Öffne Qalart für das neueste Schalter-Update.</string>
+    <string name="qalart_live_title">Ticket %1$s</string>
+    <string name="qalart_live_body">%1$d vor dir · Live-Verfolgung</string>
+    <string name="qalart_action_en_route">Bin unterwegs</string>
+    <string name="qalart_action_stop_tracking">Live-Tracking stoppen</string>
+    <string name="qalart_channel_live_name">Live-Ticket-Tracking</string>
+    <string name="qalart_channel_live_desc">Zeigt deinen Platz in der Warteschlange während du wartest.</string>
+    <string name="qalart_channel_turn_name">Aufruf-Hinweise</string>
+    <string name="qalart_channel_turn_desc">Ton und Vibration, wenn dein Ticket aufgerufen wird.</string>
+    <string name="qalart_channel_alarm_name">Lauter Aufruf-Alarm</string>
+    <string name="qalart_channel_alarm_desc">Optionaler Alarmton mit Wecker-Lautstärke.</string>
+    <string name="qalart_channel_operator_name">Schalter- &amp; Team-Hinweise</string>
+    <string name="qalart_channel_operator_desc">Updates für Betreiber und Teammitglieder.</string>
+</resources>

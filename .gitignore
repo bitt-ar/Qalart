@@ -1,0 +1,38 @@
+# Currently existing local files & folders (kept local only)
+/design-system/
+/ORACLE_SERVER.md
+/PRODUCT_IDEAS.md
+/qalart-app.html
+/qalart-app.original.backup.html
+/prototype-*.html
+/qalart_signing_backup.zip
+
+# Signing keys, certificates, Firebase secrets & local env files (never commit)
+*.jks
+*.keystore
+*.der
+*.p12
+*.pem
+key.properties
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+.env
+.env.*
+!.env.example
+
+# Tooling & build artifacts
+.wrangler/
+node_modules/
+.next/
+out/
+dist/
+coverage/
+.turbo/
+apps/mobile/android/.gradle/
+apps/mobile/android/build/
+apps/mobile/android/app/build/
+apps/mobile/android/local.properties
+*.apk
+*.aab
+*.tsbuildinfo

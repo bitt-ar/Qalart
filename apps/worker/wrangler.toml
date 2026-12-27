@@ -1,0 +1,18 @@
+name = "qalart-api-worker"
+main = "src/index.ts"
+compatibility_date = "2025-02-01"
+account_id = "145a23409d1dc9ac5258307a23aa857d"
+
+routes = [
+  { pattern = "qalart-22edwadwq134r.quantomatter.uk/api/*", zone_name = "quantomatter.uk" }
+]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "qalart-v2-db"
+database_id = "e8a190f1-8621-47e3-8321-ca928e6d6d0b"
+migrations_dir = "migrations"
+
+[vars]
+PUBLIC_BASE_URL = "https://qalart-22edwadwq134r.quantomatter.uk"
+FIREBASE_PROJECT_ID = "queue-alert-flutter-1234"

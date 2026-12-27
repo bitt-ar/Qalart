@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="qalart_turn_title">¡Es tu turno!</string>
+    <string name="qalart_turn_body">El ticket %1$s está listo.</string>
+    <string name="qalart_turn_body_caller">Ticket %1$s — acércate a %2$s.</string>
+    <string name="qalart_operator_alert_title">Actualización de Qalart</string>
+    <string name="qalart_operator_alert_body">Abre Qalart para ver la última actualización.</string>
+    <string name="qalart_live_title">Ticket %1$s</string>
+    <string name="qalart_live_body">%1$d delante · seguimiento en vivo</string>
+    <string name="qalart_action_en_route">Voy en camino</string>
+    <string name="qalart_action_stop_tracking">Detener seguimiento</string>
+    <string name="qalart_channel_live_name">Seguimiento en vivo</string>
+    <string name="qalart_channel_live_desc">Muestra tu posición activa mientras esperas.</string>
+    <string name="qalart_channel_turn_name">Alertas de turno</string>
+    <string name="qalart_channel_turn_desc">Sonido y vibración cuando llamen tu ticket.</string>
+    <string name="qalart_channel_alarm_name">Alarma fuerte de turno</string>
+    <string name="qalart_channel_alarm_desc">Alerta opcional con volumen de alarma.</string>
+    <string name="qalart_channel_operator_name">Alertas de mostrador y equipo</string>
+    <string name="qalart_channel_operator_desc">Actualizaciones para operadores y equipo.</string>
+</resources>

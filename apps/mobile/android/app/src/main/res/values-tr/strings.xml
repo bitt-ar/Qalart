@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="qalart_turn_title">Sıra sizde!</string>
+    <string name="qalart_turn_body">%1$s numaralı bilet hazır.</string>
+    <string name="qalart_turn_body_caller">%1$s — %2$s noktasına geçin.</string>
+    <string name="qalart_operator_alert_title">Qalart Güncellemesi</string>
+    <string name="qalart_operator_alert_body">Son gişe güncellemesini görmek için Qalart’ı açın.</string>
+    <string name="qalart_live_title">Bilet %1$s</string>
+    <string name="qalart_live_body">Önünüzde %1$d · canlı takip</string>
+    <string name="qalart_action_en_route">Geliyorum</string>
+    <string name="qalart_action_stop_tracking">Canlı takibi durdur</string>
+    <string name="qalart_channel_live_name">Canlı Bilet Takibi</string>
+    <string name="qalart_channel_live_desc">Beklerken aktif sıra biletinizin konumunu gösterir.</string>
+    <string name="qalart_channel_turn_name">Sıra Uyarıları</string>
+    <string name="qalart_channel_turn_desc">Biletiniz çağrıldığında ses ve titreşim uyarıları.</string>
+    <string name="qalart_channel_alarm_name">Yüksek Sıra Alarmı</string>
+    <string name="qalart_channel_alarm_desc">Biletiniz çağrıldığında isteğe bağlı alarm sesli uyarı.</string>
+    <string name="qalart_channel_operator_name">Gişe ve Ekip Uyarıları</string>
+    <string name="qalart_channel_operator_desc">Operatörler ve ekip üyeleri için güncellemeler.</string>
+</resources>

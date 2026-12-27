@@ -1,0 +1,32 @@
+[Unit]
+Description=Nightly Cloudflare D1 Backup & 90-Day Closed-Ticket Pruning for Qalart
+Documentation=https://github.com/bitt-ar/Qalart
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/qalart/d1-backup.env
+ExecStart=/usr/local/sbin/qalart-d1-backup.sh
+
+# Security hardening (reads secrets solely from /etc/qalart/d1-backup.env, writes strictly to /var/backups/qalart-d1 and its CacheDirectory)
+CacheDirectory=qalart-d1-backup
+Environment=HOME=/var/cache/qalart-d1-backup
+Environment=npm_config_cache=/var/cache/qalart-d1-backup/.npm
+Environment=XDG_CONFIG_HOME=/var/cache/qalart-d1-backup/.config
+Environment=WRANGLER_LOG_PATH=/var/cache/qalart-d1-backup/wrangler.log
+ProtectSystem=strict
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ReadWritePaths=/var/backups/qalart-d1
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=qalart-d1-backup

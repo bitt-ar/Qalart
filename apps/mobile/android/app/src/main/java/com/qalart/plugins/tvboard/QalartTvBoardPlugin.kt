@@ -1,0 +1,225 @@
+package com.qalart.plugins.tvboard
+
+import android.view.WindowManager
+import com.getcapacitor.JSArray
+import com.getcapacitor.JSObject
+import com.getcapacitor.Plugin
+import com.getcapacitor.PluginCall
+import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.CapacitorPlugin
+import com.qalart.plugins.printer.QrCodeMatrix
+
+/**
+ * Native Kotlin Capacitor plugin (`QalartTvBoard`):
+ * - `start`: binds active Wi-Fi IPv4 across ports `2000..2010` with per-start `SecureRandom`
+ *   token path `/board/<token>/` and keeps the in-app screen awake via `FLAG_KEEP_SCREEN_ON`.
+ * - `stop`: cleanly closes SSE streams + socket and clears `FLAG_KEEP_SCREEN_ON`.
+ * - `pushState`: updates thread-safe board snapshot and fans out SSE `state` event.
+ * - `announceCall`: sends 10-second live call-out banner event with Caller Identity.
+ */
+@CapacitorPlugin(name = "QalartTvBoard")
+class QalartTvBoardPlugin : Plugin() {
+    @Volatile
+    private var server: TvBoardHttpServer? = null
+
+    override fun handleOnDestroy() {
+        stopInternal()
+        super.handleOnDestroy()
+    }
+
+    @PluginMethod
+    fun start(call: PluginCall) {
+        val lanIps = TvBoardHttpServer.discoverLanIpv4Addresses()
+        val chosenIp = lanIps.firstOrNull()
+        if (chosenIp == null) {
+            call.resolve(
+                JSObject()
+                    .put("ok", false)
+                    .put("error", "Connect to a local Wi-Fi network to start the TV Board."),
+            )
+            return
+        }
+
+        stopInternal()
+
+        try {
+            val token = TvBoardHttpServer.generateSessionToken()
+            val instance = TvBoardHttpServer(
+                bindAddress = chosenIp,
+                portRange = TvBoardHttpServer.DEFAULT_PORT_RANGE,
+                sessionToken = token,
+            )
+            val url = instance.start()
+            server = instance
+
+            // Optional initial state passed to start().
+            val initialState = parseStateFromCall(call, currentVersion = 0L)
+            if (initialState != null) {
+                instance.pushState(initialState)
+            }
+
+            setKeepScreenOn(true)
+
+            val detected = JSArray()
+            for (addr in lanIps) {
+                addr.hostAddress?.let { detected.put(it) }
+            }
+
+            val setupQrSvg = try {
+                QrCodeMatrix.renderSvg(url, sizePx = 240)
+            } catch (_: Exception) {
+                null
+            }
+
+            val res = JSObject()
+                .put("ok", true)
+                .put("url", url)
+                .put("token", token)
+                .put("ip", instance.boundIp)
+                .put("port", instance.boundPort)
+                .put("detectedIps", detected)
+            if (setupQrSvg != null) {
+                res.put("setupQrSvg", setupQrSvg)
+            }
+            call.resolve(res)
+        } catch (e: Exception) {
+            stopInternal()
+            call.resolve(
+                JSObject()
+                    .put("ok", false)
+                    .put("error", e.message ?: "Failed to start TV Board server."),
+            )
+        }
+    }
+
+    @PluginMethod
+    fun stop(call: PluginCall) {
+        stopInternal()
+        call.resolve(JSObject().put("ok", true))
+    }
+
+    @PluginMethod
+    fun pushState(call: PluginCall) {
+        val instance = server
+        if (instance == null || !instance.isRunning) {
+            call.resolve(JSObject().put("ok", false).put("error", "TV Board is not running."))
+            return
+        }
+        val state = parseStateFromCall(call, currentVersion = instance.getState().version)
+        if (state != null) {
+            instance.pushState(state)
+        }
+        call.resolve(
+            JSObject()
+                .put("ok", true)
+                .put("clients", instance.currentSseCount()),
+        )
+    }
+
+    @PluginMethod
+    fun announceCall(call: PluginCall) {
+        val instance = server
+        if (instance == null || !instance.isRunning) {
+            call.resolve(JSObject().put("ok", false).put("error", "TV Board is not running."))
+            return
+        }
+        val ticketCode = call.getString("ticketCode")?.trim().orEmpty()
+        if (ticketCode.isEmpty()) {
+            call.resolve(JSObject().put("ok", false).put("error", "ticketCode is required."))
+            return
+        }
+        val subQueueName = call.getString("subQueueName")?.trim()?.ifEmpty { null }
+        val calledByIdentity = call.getString("calledByIdentity")?.trim()?.ifEmpty { null }
+        val counterName = call.getString("counterName")?.trim()?.ifEmpty { null }
+        val durationMs = call.getInt("durationMs", TvBoardCallAnnouncement.DEFAULT_DURATION_MS.toInt())
+            ?.toLong() ?: TvBoardCallAnnouncement.DEFAULT_DURATION_MS
+
+        val announcement = instance.announceCall(
+            ticketCode = ticketCode,
+            subQueueName = subQueueName,
+            calledByIdentity = calledByIdentity,
+            counterName = counterName,
+            durationMs = durationMs,
+        )
+        call.resolve(
+            JSObject()
+                .put("ok", true)
+                .put("expiresAtMs", announcement.expiresAtMs)
+                .put("clients", instance.currentSseCount()),
+        )
+    }
+
+    private fun stopInternal() {
+        val current = server
+        server = null
+        current?.stop()
+        setKeepScreenOn(false)
+    }
+
+    private fun setKeepScreenOn(enabled: Boolean) {
+        val hostActivity = activity ?: return
+        hostActivity.runOnUiThread {
+            val window = hostActivity.window ?: return@runOnUiThread
+            if (enabled) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+    }
+
+    private fun parseStateFromCall(call: PluginCall, currentVersion: Long): TvBoardState? {
+        val storeName = call.getString("storeName")?.trim()
+        val queueName = call.getString("queueName")?.trim()
+        val queueCode = call.getString("queueCode")?.trim()
+        val hasAny = storeName != null || queueName != null || queueCode != null || call.data.has("waitingList")
+        if (!hasAny) return null
+
+        val waiting = ArrayList<TvBoardWaitingEntry>()
+        val rawWaiting: JSArray? = call.getArray("waitingList")
+        if (rawWaiting != null) {
+            val count = minOf(rawWaiting.length(), 200)
+            for (i in 0 until count) {
+                val obj = rawWaiting.optJSONObject(i) ?: continue
+                val code = obj.optString("ticketCode").trim()
+                if (code.isEmpty()) continue
+                waiting.add(
+                    TvBoardWaitingEntry(
+                        ticketCode = code,
+                        guestName = obj.optString("guestName").trim(),
+                        subQueueName = obj.optString("subQueueName").trim().ifEmpty { null },
+                        status = obj.optString("status", "waiting").trim().ifEmpty { "waiting" },
+                    ),
+                )
+            }
+        }
+
+        val joinUrl = call.getString("joinUrl")?.trim().orEmpty().ifEmpty {
+            if (!queueCode.isNullOrBlank()) {
+                try {
+                    QrCodeMatrix.buildJoinPayload(queueCode)
+                } catch (_: Exception) {
+                    ""
+                }
+            } else {
+                ""
+            }
+        }
+
+        return TvBoardState(
+            storeName = storeName?.ifEmpty { "Qalart" } ?: "Qalart",
+            queueName = queueName.orEmpty(),
+            queueCode = queueCode.orEmpty(),
+            joinUrl = joinUrl,
+            locale = call.getString("locale")?.trim().orEmpty().ifEmpty { "en" },
+            isOffline = call.getBoolean("isOffline", false) == true,
+            isPaused = call.getBoolean("isPaused", false) == true,
+            nowServingCode = call.getString("nowServingCode")?.trim()?.ifEmpty { null },
+            nowServingGuest = call.getString("nowServingGuest")?.trim()?.ifEmpty { null },
+            nowServingSubQueue = call.getString("nowServingSubQueue")?.trim()?.ifEmpty { null },
+            calledByIdentity = call.getString("calledByIdentity")?.trim()?.ifEmpty { null },
+            waitingList = waiting,
+            version = call.getInt("version")?.toLong() ?: (currentVersion + 1L),
+        )
+    }
+}
