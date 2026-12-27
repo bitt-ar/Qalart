@@ -55,7 +55,6 @@ interface QalartAlertsNativePlugin {
 const NativeAlerts = registerPlugin<QalartAlertsNativePlugin>('QalartAlerts');
 
 export interface QalartAlertsBridge {
-  isNativePlatform(): boolean;
   isNativeAndroid(): boolean;
   initChannels(): Promise<string[]>;
   getFcmToken(): Promise<string | null>;
@@ -119,10 +118,6 @@ function playWebChime(): void {
 }
 
 export const capacitorAlertsBridge: QalartAlertsBridge = {
-  isNativePlatform(): boolean {
-    return Capacitor.isNativePlatform();
-  },
-
   isNativeAndroid(): boolean {
     return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
   },

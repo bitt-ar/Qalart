@@ -242,7 +242,10 @@ export function createOracleServer(
   const LOOPBACK_ORIGIN_RE = /^http:\/\/(?:127\.0\.0\.1|10\.0\.2\.2)(?::\d+)?$/;
 
   function isAllowedOrigin(origin: string): boolean {
-    return allowedOrigins.has(origin) || LOOPBACK_ORIGIN_RE.test(origin);
+    return (
+      allowedOrigins.has(origin) ||
+      (!config.trustCfHeader && LOOPBACK_ORIGIN_RE.test(origin))
+    );
   }
 
   function normalizeOrigin(raw: string): string | null {

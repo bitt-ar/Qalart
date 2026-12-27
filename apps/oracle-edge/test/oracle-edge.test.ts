@@ -728,15 +728,16 @@ describe('Oracle Edge (qalart-api) HTTP/SSE seam', () => {
     g2Stream.close();
   });
 
-  it('handles OPTIONS preflight and attaches CORS headers to all /v2/stream/* responses', async () => {
+  it('handles OPTIONS preflight and attaches CORS headers to all /v2/stream/* responses in local dev (trustCfHeader: false)', async () => {
     const { instance, baseUrl, port } = await startServer({
       publicBaseUrl: 'https://app.qalart.test',
+      trustCfHeader: false,
       sseMaxGuest: 1,
     });
     servers.push(instance);
 
     // Allowed origins mirror: PUBLIC_BASE_URL, https://localhost, http://localhost, capacitor://localhost,
-    // http://127.0.0.1:*, http://10.0.2.2:*
+    // plus any-port http://127.0.0.1:* and http://10.0.2.2:* when trustCfHeader is false.
     const allowedOrigins = [
       'https://app.qalart.test',
       'https://localhost',
@@ -820,5 +821,37 @@ describe('Oracle Edge (qalart-api) HTTP/SSE seam', () => {
     res503.close();
 
     res200.close();
+  });
+
+  it('rejects arbitrary-port loopback origins when trustCfHeader is true while keeping allowlisted origins', async () => {
+    const { instance, baseUrl, port } = await startServer({
+      publicBaseUrl: 'https://app.qalart.test',
+      trustCfHeader: true,
+    });
+    servers.push(instance);
+
+    for (const origin of ['https://app.qalart.test', 'https://localhost', 'capacitor://localhost']) {
+      const preflight = await fetch(`${baseUrl}/v2/stream/tickets/tk_cors`, {
+        method: 'OPTIONS',
+        headers: { Origin: origin },
+      });
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get('access-control-allow-origin')).toBe(origin);
+    }
+
+    const deniedPreflight = await fetch(`${baseUrl}/v2/stream/tickets/tk_cors`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'http://127.0.0.1:4173' },
+    });
+    expect(deniedPreflight.status).toBe(204);
+    expect(deniedPreflight.headers.get('access-control-allow-origin')).toBeNull();
+
+    const deniedSse = await openRawSse(port, '/v2/stream/tickets/tk_cors', {
+      Origin: 'http://127.0.0.1:4173',
+      'CF-Connecting-IP': '198.51.100.82',
+    });
+    expect(deniedSse.status).toBe(401);
+    expect(deniedSse.headers['access-control-allow-origin']).toBeUndefined();
+    deniedSse.close();
   });
 });

@@ -46,7 +46,6 @@ function makeAlertsBridge(
   overrides: Partial<QalartAlertsBridge> = {},
 ): QalartAlertsBridge {
   return {
-    isNativePlatform: vi.fn(() => false),
     isNativeAndroid: vi.fn(() => false),
     initChannels: vi.fn(async () => []),
     getFcmToken: vi.fn(async () => null),
@@ -610,7 +609,6 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
     let emitStreamEvent: ((ev: TicketStreamEvent) => void) | null = null;
 
     const nativeAlerts = makeAlertsBridge(undefined, {
-      isNativePlatform: vi.fn(() => true),
       isNativeAndroid: vi.fn(() => true),
       onTicketStreamEvent: vi.fn((cb) => {
         emitStreamEvent = cb;
