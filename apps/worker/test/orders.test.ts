@@ -558,4 +558,168 @@ describe('Worker Product Menu Mode, POS Orders & Change Requests (Ticket #23)', 
     });
     expect(lateReq.status).toBe(409);
   });
+
+  it('rejects banned guest Change Requests, supports guest cancellation, 1-char variant IDs, PUT /order clearing pendingChange, and concurrent approve conflict', async () => {
+    const opToken = await signJwt('op_edges_1', privateKey);
+    const { queue, category, coffee, pastry } = await seedStoreAndCatalog(opToken);
+
+    // Item with 1-char and 2-char variant IDs ("S", "M", "lg")
+    const teaRes = await api('/api/catalog/items', {
+      method: 'POST',
+      token: opToken,
+      body: {
+        categoryId: category.id,
+        name: 'Matcha Tea',
+        price: 3.5,
+        trackStock: false,
+        variants: [
+          { id: 'S', label: 'Small', price: 3.5 },
+          { id: 'M', label: 'Medium', price: 4.5 },
+          { id: 'lg', label: 'Large', price: 5.5 },
+        ],
+      },
+    });
+    expect(teaRes.status).toBe(201);
+    const tea = (await teaRes.json()) as CatalogItem;
+
+    // 1. Order a 1-char variant ID ("S") end-to-end
+    const joinRes = await api('/api/public/queues/join', {
+      method: 'POST',
+      body: {
+        code: queue.code,
+        guestDeviceId: 'guest_edge_001',
+        orderItems: [{ itemId: tea.id, variantId: 'S', qty: 2 }],
+      },
+    });
+    expect(joinRes.status).toBe(201);
+    const joined = (await joinRes.json()) as GuestTicketStateResponse;
+    expect(joined.ticket.orderItems?.[0]).toMatchObject({
+      itemId: tea.id,
+      variantId: 'S',
+      variantLabel: 'Small',
+      qty: 2,
+      unitPriceMinor: 350,
+      lineTotalMinor: 700,
+    });
+    expect(joined.ticket.orderTotalMinor).toBe(700);
+
+    // 2. Guest submits a Change Request and then cancels it via DELETE
+    const submitRes = await api(`/api/tickets/${joined.ticket.id}/change-request`, {
+      method: 'POST',
+      token: joined.ticketToken,
+      body: { items: [{ itemId: coffee.id, variantId: 'v_lg', qty: 1 }] },
+    });
+    expect(submitRes.status).toBe(200);
+
+    dispatchedEvents = [];
+    const cancelRes = await api(`/api/tickets/${joined.ticket.id}/change-request`, {
+      method: 'DELETE',
+      token: joined.ticketToken,
+    });
+    expect(cancelRes.status).toBe(200);
+    const cancelled = (await cancelRes.json()) as GuestTicketStateResponse;
+    expect(cancelled.ticket.pendingChange).toBeNull();
+    expect(
+      dispatchedEvents.some(
+        (e) =>
+          e.type === 'change_request_resolved' &&
+          (e.payload as { decision?: string } | undefined)?.decision === 'cancelled',
+      ),
+    ).toBe(true);
+
+    // 3. Operator PUT /order clears any stale pending Change Request (F4)
+    await api(`/api/tickets/${joined.ticket.id}/change-request`, {
+      method: 'POST',
+      token: joined.ticketToken,
+      body: { items: [{ itemId: pastry.id, qty: 2 }] },
+    });
+    const putOrderRes = await api(`/api/queues/${queue.id}/tickets/${joined.ticket.id}/order`, {
+      method: 'PUT',
+      token: opToken,
+      body: { items: [{ itemId: coffee.id, variantId: 'v_sm', qty: 1 }] },
+    });
+    expect(putOrderRes.status).toBe(200);
+    const afterPut = (await putOrderRes.json()) as TicketMutationResponse;
+    expect(afterPut.ticket.pendingChange).toBeNull();
+    expect(afterPut.ticket.orderTotalMinor).toBe(450);
+
+    // 4. Concurrent guest resubmission conflict (409) on approve (F1)
+    await api(`/api/tickets/${joined.ticket.id}/change-request`, {
+      method: 'POST',
+      token: joined.ticketToken,
+      body: { items: [{ itemId: pastry.id, qty: 1 }] },
+    });
+    // Intercept the atomic batch() update to simulate a concurrent resubmission changing
+    // pending_change_json between the initial SELECT and the batch UPDATE.
+    const realPrepare = db.prepare.bind(db);
+    let injected = false;
+    const origDb = env.DB;
+    const raceDb = new Proxy(origDb, {
+      get(target, prop) {
+        if (prop === 'batch') {
+          return async (stmts: D1PreparedStatement[]) => {
+            if (!injected) {
+              injected = true;
+              await realPrepare(
+                'UPDATE tickets SET pending_change_json = ? WHERE id = ?',
+              )
+                .bind(
+                  JSON.stringify({
+                    items: [
+                      {
+                        itemId: coffee.id,
+                        variantId: 'v_lg',
+                        variantLabel: 'Large',
+                        name: coffee.name,
+                        foodArt: null,
+                        imagePath: null,
+                        qty: 3,
+                        unitPriceMinor: 625,
+                        lineTotalMinor: 1875,
+                      },
+                    ],
+                    totalMinor: 1875,
+                    submittedAtMs: Date.now() + 1,
+                  }),
+                  joined.ticket.id,
+                )
+                .run();
+            }
+            return target.batch(stmts);
+          };
+        }
+        const value = Reflect.get(target, prop);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    env.DB = raceDb as D1Database;
+    try {
+      const conflictApprove = await api(
+        `/api/queues/${queue.id}/tickets/${joined.ticket.id}/change-request/approve`,
+        { method: 'POST', token: opToken },
+      );
+      expect(conflictApprove.status).toBe(409);
+    } finally {
+      env.DB = origDb;
+    }
+
+    // 5. Banned guest submitting a Change Request -> 403
+    await db
+      .prepare(
+        'INSERT INTO queue_bans (queue_id, guest_device_id, reason, created_at) VALUES (?, ?, ?, ?)',
+      )
+      .bind(queue.id, 'guest_edge_001', 'test ban', Date.now())
+      .run();
+    const bannedSubmit = await api(`/api/tickets/${joined.ticket.id}/change-request`, {
+      method: 'POST',
+      token: joined.ticketToken,
+      body: { items: [{ itemId: coffee.id, variantId: 'v_sm', qty: 1 }] },
+    });
+    expect(bannedSubmit.status).toBe(403);
+    const bannedCancel = await api(`/api/tickets/${joined.ticket.id}/change-request`, {
+      method: 'DELETE',
+      token: joined.ticketToken,
+    });
+    expect(bannedCancel.status).toBe(403);
+  });
 });

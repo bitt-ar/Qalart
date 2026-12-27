@@ -274,6 +274,7 @@ const ALLOWED_SWITCH_SUB_QUEUE_KEYS = new Set<string>([
   'targetSubQueueCode',
 ]);
 const ENTITY_ID_RE = /^[A-Za-z0-9_-]{3,80}$/;
+export const VARIANT_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const DEVICE_ID_RE = /^[A-Za-z0-9._:-]+$/;
 const MAX_QUEUE_CAPACITY = 100_000;
 
@@ -552,7 +553,7 @@ export function validateOrderItemsInput(
       }
       const trimmedVar = rec.variantId.trim();
       if (trimmedVar.length > 0) {
-        if (!ENTITY_ID_RE.test(trimmedVar)) {
+        if (!VARIANT_ID_RE.test(trimmedVar)) {
           return { ok: false, error: `orderItems[${i}].variantId is invalid.` };
         }
         variantId = trimmedVar;
@@ -977,7 +978,7 @@ function validateVariantsArray(
       return { ok: false, error: `Variant "${label}" price must be zero or more.` };
     }
     const rawId = typeof obj.id === 'string' ? obj.id.trim() : '';
-    const id = /^[A-Za-z0-9_-]{1,40}$/.test(rawId) ? rawId : `var_${i + 1}`;
+    const id = VARIANT_ID_RE.test(rawId) ? rawId : `var_${i + 1}`;
     out.push({ id, label, price: roundCatalogMoney(obj.price) });
   }
   return { ok: true, value: out };

@@ -22,6 +22,9 @@ export interface CatalogViewProps {
   currency: CurrencyCode;
   searchQuery: string;
   catalogRepository: CatalogRepository;
+  addItemRequestSeq?: number;
+  onConsumeAddItemRequest?: () => void;
+  onCsvImportOpenChange?: (open: boolean) => void;
 }
 
 const PASTEL_BG = ['bg-butter', 'bg-peach', 'bg-mint', 'bg-sky'] as const;
@@ -122,6 +125,9 @@ export function CatalogView({
   currency,
   searchQuery,
   catalogRepository,
+  addItemRequestSeq = 0,
+  onConsumeAddItemRequest,
+  onCsvImportOpenChange,
 }: CatalogViewProps) {
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
   const [items, setItems] = useState<CatalogItem[]>([]);
@@ -167,6 +173,28 @@ export function CatalogView({
   useEffect(() => {
     void loadCatalog();
   }, [loadCatalog]);
+
+  useEffect(() => {
+    onCsvImportOpenChange?.(showCsvImport);
+    return () => {
+      onCsvImportOpenChange?.(false);
+    };
+  }, [onCsvImportOpenChange, showCsvImport]);
+
+  useEffect(() => {
+    if (addItemRequestSeq <= 0 || showCsvImport) return;
+    const defaultCat =
+      activeCatId !== 'all' && categories.some((c) => c.id === activeCatId)
+        ? activeCatId
+        : categories[0]?.id ?? '';
+    setEditorError(null);
+    setConfirmDeleteItem(false);
+    setInlineCatOpen(false);
+    setEditorDraft(emptyDraft(defaultCat));
+    onConsumeAddItemRequest?.();
+    // Trigger strictly when parent increments addItemRequestSeq.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addItemRequestSeq]);
 
   if (showCsvImport) {
     return (

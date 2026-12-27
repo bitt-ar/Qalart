@@ -195,6 +195,8 @@ export async function resolveAuthoritativeOrder(
 
     let effectiveQty = line.qty;
     if (row.track_stock === 1) {
+      // Tracked stock is decremented at completion (MAX(0, stock - ?)) rather than reserved at
+      // join so abandoned/no-show walk-up tickets never lock shelf stock.
       const currentRemaining = remainingStockByItem.has(row.id)
         ? remainingStockByItem.get(row.id)!
         : Math.max(0, Math.floor(row.stock ?? 0));
@@ -376,7 +378,7 @@ export async function handleUpdateTicketOrder(
   const batchResults = await env.DB.batch([
     env.DB.prepare(
       `UPDATE tickets
-       SET order_json = ?, order_total = ?, event_seq = event_seq + 1
+       SET order_json = ?, order_total = ?, pending_change_json = NULL, event_seq = event_seq + 1
        WHERE id = ? AND queue_id = ?
          AND status IN ('waiting', 'called', 'en_route')
          AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed')`,
@@ -588,7 +590,12 @@ export async function handleGuestCancelChangeRequest(
        SET pending_change_json = NULL, event_seq = event_seq + 1
        WHERE id = ? AND queue_id = ? AND guest_device_id = ?
          AND status = 'waiting'
-         AND pending_change_json IS NOT NULL`,
+         AND pending_change_json IS NOT NULL
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed')
+         AND NOT EXISTS (
+           SELECT 1 FROM queue_bans qb
+           WHERE qb.queue_id = tickets.queue_id AND qb.guest_device_id = tickets.guest_device_id
+         )`,
     ).bind(ticketId, verified.payload.queueId, verified.payload.guestDeviceId),
     env.DB.prepare(
       `UPDATE queues
@@ -642,8 +649,9 @@ export async function handleApproveChangeRequest(
   if (found.ticket.status === 'completed' || found.ticket.status === 'cancelled') {
     return errorResponse(409, 'Ticket is no longer active.', request, env);
   }
-  const pending = parsePendingChangeJson(found.ticket.pending_change_json);
-  if (!pending) {
+  const rawPendingJson = found.ticket.pending_change_json;
+  const pending = parsePendingChangeJson(rawPendingJson);
+  if (!rawPendingJson || !pending) {
     return errorResponse(409, 'No pending change request on this ticket.', request, env);
   }
 
@@ -655,10 +663,10 @@ export async function handleApproveChangeRequest(
       `UPDATE tickets
        SET order_json = ?, order_total = ?, pending_change_json = NULL, event_seq = event_seq + 1
        WHERE id = ? AND queue_id = ?
-         AND pending_change_json IS NOT NULL
+         AND pending_change_json = ?
          AND status IN ('waiting', 'called', 'en_route')
          AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed')`,
-    ).bind(promotedJson, promotedTotal, ticketId, queueId),
+    ).bind(promotedJson, promotedTotal, ticketId, queueId, rawPendingJson),
     env.DB.prepare(
       `UPDATE queues
        SET version = version + 1
@@ -667,7 +675,7 @@ export async function handleApproveChangeRequest(
   ]);
 
   if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
-    return errorResponse(409, 'No pending change request on this ticket.', request, env);
+    return errorResponse(409, 'Pending change request was modified or removed.', request, env);
   }
 
   const refreshed = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
@@ -723,7 +731,8 @@ export async function handleDeclineChangeRequest(
   if (found.queue.status === 'closed') {
     return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
   }
-  if (!found.ticket.pending_change_json) {
+  const rawPendingJson = found.ticket.pending_change_json;
+  if (!rawPendingJson) {
     return errorResponse(409, 'No pending change request on this ticket.', request, env);
   }
 
@@ -732,10 +741,10 @@ export async function handleDeclineChangeRequest(
       `UPDATE tickets
        SET pending_change_json = NULL, event_seq = event_seq + 1
        WHERE id = ? AND queue_id = ?
-         AND pending_change_json IS NOT NULL
+         AND pending_change_json = ?
          AND status IN ('waiting', 'called', 'en_route')
          AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed')`,
-    ).bind(ticketId, queueId),
+    ).bind(ticketId, queueId, rawPendingJson),
     env.DB.prepare(
       `UPDATE queues
        SET version = version + 1
@@ -744,7 +753,7 @@ export async function handleDeclineChangeRequest(
   ]);
 
   if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
-    return errorResponse(409, 'No pending change request on this ticket.', request, env);
+    return errorResponse(409, 'Pending change request was modified or removed.', request, env);
   }
 
   const refreshed = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);

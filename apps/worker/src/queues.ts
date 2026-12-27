@@ -968,6 +968,7 @@ export async function handleCompleteTicket(
   // EXISTS(active ticket in non-closed queue) so multiple items never clobber changes(),
   // untracked items (track_stock = 0) stay untouched, and replays NEVER double-decrement.
   const orderItems = parseTicketOrderJson(found.ticket.order_json);
+  const expectedEventSeq = found.ticket.event_seq;
   const qtyByItemId = new Map<string, number>();
   for (const line of orderItems) {
     qtyByItemId.set(line.itemId, (qtyByItemId.get(line.itemId) ?? 0) + line.qty);
@@ -986,10 +987,11 @@ export async function handleCompleteTicket(
              AND EXISTS (
                SELECT 1 FROM tickets t
                WHERE t.id = ? AND t.queue_id = ?
+                 AND t.event_seq = ?
                  AND t.status IN ('waiting', 'called', 'en_route')
                  AND EXISTS (SELECT 1 FROM queues q WHERE q.id = t.queue_id AND q.status != 'closed')
              )`,
-        ).bind(qty, nowMs, itemId, user.uid, ticketId, queueId),
+        ).bind(qty, nowMs, itemId, user.uid, ticketId, queueId, expectedEventSeq),
       );
     }
   }
@@ -1018,9 +1020,10 @@ export async function handleCompleteTicket(
       `UPDATE tickets
        SET status = 'completed', event_seq = event_seq + 1, completed_at = ?
        WHERE id = ? AND queue_id = ?
+         AND event_seq = ?
          AND status IN ('waiting', 'called', 'en_route')
          AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed')`,
-    ).bind(nowMs, ticketId, queueId),
+    ).bind(nowMs, ticketId, queueId, expectedEventSeq),
     env.DB.prepare(
       `UPDATE queues
        SET version = version + 1

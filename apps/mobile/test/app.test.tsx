@@ -157,12 +157,34 @@ describe('Qalart v2.0 mobile client seams', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect((await screen.findAllByText('Garden Bistro')).length).toBeGreaterThanOrEqual(1);
 
-    // Operator top bar strictly contains Search and Notifications only (no QR button).
+    // Operator top bar strictly matches qalart-app.html: Menu + Store selector + Search + Notifications (no QR button).
     const header = screen.getByRole('banner');
     const headerButtons = header.querySelectorAll('button');
-    expect(headerButtons).toHaveLength(2);
+    expect(headerButtons).toHaveLength(4);
+    expect(screen.getByRole('button', { name: 'Menu' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All queues' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Scan QR' })).not.toBeInTheDocument();
+
+    // Exact Operator bottom-nav tabs: Home | Order | + | Store | Reports.
+    const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
+    expect(nav.querySelectorAll('button')).toHaveLength(5);
+    expect(nav).toHaveTextContent('Home');
+    expect(nav).toHaveTextContent('Order');
+    expect(nav).toHaveTextContent('Store');
+    expect(nav).toHaveTextContent('Reports');
+
+    // Slide-in .q-drawer opens from Menu button with greeting and footer links.
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    const drawer = screen.getByTestId('app-drawer');
+    expect(drawer).toHaveTextContent('Hello, Garden');
+    expect(drawer).toHaveTextContent('Garden Bistro');
+    expect(drawer).toHaveTextContent('FAQ');
+    expect(drawer).toHaveTextContent('Terms');
+    expect(drawer).toHaveTextContent('Privacy');
+    fireEvent.click(drawer.querySelector('.q-drawer-close')!);
+    expect(screen.queryByTestId('app-drawer')).not.toBeInTheDocument();
 
     // Open curved radial + arc menu.
     fireEvent.click(screen.getByRole('button', { name: 'Quick actions' }));

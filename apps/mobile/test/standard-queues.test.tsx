@@ -160,9 +160,10 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
       />,
     );
 
-    // Top bar has ONLY Search and Notifications (no QR button).
+    // Top bar strictly matches qalart-app.html: Menu + Store selector + Search + Notifications (no QR button).
     const header = screen.getByRole('banner');
-    expect(header.querySelectorAll('button')).toHaveLength(2);
+    expect(header.querySelectorAll('button')).toHaveLength(4);
+    expect(within(header).queryByRole('button', { name: 'Scan QR' })).not.toBeInTheDocument();
 
     // Create Main Queue via curved radial + arc menu.
     fireEvent.click(screen.getByRole('button', { name: 'Quick actions' }));
@@ -244,11 +245,14 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
       />,
     );
 
-    // Navigate to Queues directory tab via primary dock.
-    const nav = await screen.findByRole('navigation', { name: 'Primary navigation' });
-    fireEvent.click(within(nav).getByRole('button', { name: 'Queues' }));
+    // Navigate to Queues directory sub-screen via top-bar store button (.q-store).
+    fireEvent.click(await screen.findByRole('button', { name: 'All queues' }));
     const card1 = await screen.findByTestId('queue-card-BAK123');
     const card2 = screen.getByTestId('queue-card-PCK456');
+
+    // Sub-screen MUST hide .top-bar and .bottom-nav (only .sub-top is visible!).
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).not.toBeInTheDocument();
 
     // Assert zero 3-dots buttons anywhere in Queues directory.
     expect(container.textContent).not.toContain('⋯');
@@ -476,25 +480,30 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     fireEvent.click(within(joinDialog).getByRole('button', { name: 'Join Queue' }));
 
     const pass = await screen.findByTestId('guest-ticket-card');
-    expect(within(pass).getByText('#003')).toBeInTheDocument();
+    // Guest pass is a sub-screen: .top-bar and .bottom-nav must be completely hidden.
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).not.toBeInTheDocument();
+    expect(within(pass).getAllByText('#003').length).toBeGreaterThanOrEqual(1);
     const aheadStat = within(pass).getByText('Ahead of you').parentElement!;
     expect(within(aheadStat).getByText('2')).toBeInTheDocument();
-    expect(within(pass).getByText('#001')).toBeInTheDocument();
+    expect(within(pass).getByText('Wait time')).toBeInTheDocument();
+    expect(within(pass).getByText('4 min')).toBeInTheDocument();
+    expect(within(pass).getByText('Sound chime')).toBeInTheDocument();
     await waitFor(() => {
       expect(window.localStorage.getItem('qalart.v2.activeTicketToken')).toBe('tok_sliding_1');
     });
 
-    // Explicit refresh rotates sliding ticketToken and shows Called banner.
-    fireEvent.click(within(pass).getByRole('button', { name: 'Refresh' }));
+    // Explicit refresh via status chip rotates sliding ticketToken and shows Called banner.
+    fireEvent.click(within(pass).getByRole('button', { name: /Waiting — Refresh/i }));
     expect(await screen.findByText('It is your turn! Please head to the counter.')).toBeInTheDocument();
     await waitFor(() => {
       expect(window.localStorage.getItem('qalart.v2.activeTicketToken')).toBe('tok_sliding_2');
     });
 
-    // Cancel with confirmation clears saved session.
-    fireEvent.click(within(pass).getByRole('button', { name: 'Cancel Ticket' }));
+    // Leave queue (quiet danger button below card) with confirmation clears saved session.
+    fireEvent.click(screen.getByRole('button', { name: 'Leave queue' }));
     const confirmDialog = await screen.findByRole('dialog', { name: 'Cancel your ticket?' });
-    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Cancel Ticket' }));
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Leave queue' }));
 
     expect((await screen.findAllByText('Cancelled')).length).toBeGreaterThanOrEqual(1);
     await waitFor(() => {
