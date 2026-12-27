@@ -261,6 +261,11 @@ export function AppShell({
     hasActiveSubQueuePicker: false,
     hasTurnAlert: false,
     hasOpenOverlay: false,
+    hasActivePass: Boolean(guestTicketSeed),
+    canOrderMenu: Boolean(
+      guestTicketSeed?.ticket.status === 'waiting' &&
+        guestTicketSeed.store?.queueMode === 'product_menu',
+    ),
   });
   const [lifecycleToast, setLifecycleToast] = useState<string | null>(null);
   const lifecycleToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1349,17 +1354,21 @@ export function AppShell({
           </button>
 
           {isGuest ? (
-            <div className="search-pill">
-              <QIcon name="search" size={18} />
-              <input
-                type="text"
-                autoComplete="off"
-                spellCheck={false}
-                placeholder={t(locale, 'nav.searchPasses')}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
+            guestActivity.hasActivePass ? (
+              <div className="search-pill">
+                <QIcon name="search" size={18} />
+                <input
+                  type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={t(locale, 'nav.searchPasses')}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+            ) : (
+              <div className="qs-title">{t(locale, 'app.name')}</div>
+            )
           ) : tab === 'account' ? (
             <div className="qs-title">{t(locale, 'nav.reports')}</div>
           ) : tab === 'store' ? (
@@ -2343,6 +2352,8 @@ export function AppShell({
             onViewChange={handleGuestViewChange}
             onSwitchToOperator={() => onSwitchRole('signed_out')}
             onOpenSettings={() => pushSubScreen('settings')}
+            onOpenArchive={() => pushSubScreen('archive')}
+            onOpenHelp={() => setLegalKind('faq')}
             onTicketCompleted={onTicketCompleted}
             onGuestActivityChange={setGuestActivity}
             lifecycleSlot={lifecycleCard}
@@ -2418,12 +2429,16 @@ export function AppShell({
         </>
       )}
 
-      {/* Floating Bottom Navigation with Raised Center + FAB (1:1 renderBottomNav — hidden on sub-screens!) */}
+      {/* Floating Bottom Navigation with Raised Center + FAB (zero duplicate tabs!) */}
       {isRoot && (
-        <nav className="bottom-nav" aria-label="Primary navigation">
+        <nav
+          className={`bottom-nav${isGuest && !guestActivity.hasActivePass ? ' guest-compact' : ''}`}
+          aria-label="Primary navigation"
+        >
           {isGuest ? (
             <>
               <button
+                key="guest-home"
                 type="button"
                 className={`bn-item${guestView === 'home' ? ' on' : ''}`}
                 onClick={() => {
@@ -2433,15 +2448,18 @@ export function AppShell({
                 <QIcon name="home" size={21} />
                 <span>{t(locale, 'nav.home')}</span>
               </button>
-              <button
-                type="button"
-                className="bn-item"
-                onClick={() => setGuestPassSeq((n) => n + 1)}
-              >
-                <QIcon name="ticket" size={21} />
-                <span>{t(locale, 'nav.pass')}</span>
-              </button>
-              <div className="bn-center">
+              {guestActivity.hasActivePass && (
+                <button
+                  key="guest-pass"
+                  type="button"
+                  className={`bn-item${guestView === 'pass' ? ' on' : ''}`}
+                  onClick={() => setGuestPassSeq((n) => n + 1)}
+                >
+                  <QIcon name="ticket" size={21} />
+                  <span>{t(locale, 'nav.pass')}</span>
+                </button>
+              )}
+              <div key="guest-fab" className="bn-center">
                 <div className="fab-wrap">
                   <button
                     type="button"
@@ -2453,15 +2471,30 @@ export function AppShell({
                   </button>
                 </div>
               </div>
+              {guestActivity.hasActivePass &&
+                (guestActivity.canOrderMenu ? (
+                  <button
+                    key="guest-order"
+                    type="button"
+                    className={`bn-item${guestView === 'menu' ? ' on' : ''}`}
+                    onClick={() => setGuestMenuSeq((n) => n + 1)}
+                  >
+                    <QIcon name="bag" size={21} />
+                    <span>{t(locale, 'nav.order')}</span>
+                  </button>
+                ) : (
+                  <button
+                    key="guest-archive"
+                    type="button"
+                    className="bn-item"
+                    onClick={() => pushSubScreen('archive')}
+                  >
+                    <QIcon name="archive" size={21} />
+                    <span>{t(locale, 'drawer.archive')}</span>
+                  </button>
+                ))}
               <button
-                type="button"
-                className="bn-item"
-                onClick={() => setGuestMenuSeq((n) => n + 1)}
-              >
-                <QIcon name="bag" size={21} />
-                <span>{t(locale, 'nav.menu')}</span>
-              </button>
-              <button
+                key="guest-hub"
                 type="button"
                 className="bn-item"
                 onClick={() => pushSubScreen('guest_hub')}

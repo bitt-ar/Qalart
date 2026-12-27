@@ -2226,6 +2226,9 @@ html[data-bg="dots"] .q-bg > i{background-image:url("data:image/svg+xml,%3Csvg%2
 .qs-rephistory .section-head{justify-content:flex-end;}
 .qs-reptop .bm-top-sort{width:100%;}
 .bottom-nav.qs-actions{display:grid;grid-template-columns:repeat(3,1fr);}
+.bottom-nav.guest-compact{display:grid;grid-template-columns:repeat(3,1fr);}
+.empty-sub{margin:4px 0 6px;max-width:260px;font-size:13px;font-weight:600;line-height:1.45;color:var(--muted);text-align:center;}
+.guest-home-links{margin-top:14px;}
 .qs-repqueue em{display:none;}
 #sheetBody:has(.bm-exp-tabs) :is(.bm-presets-head,.bm-opt,.bm-switch-rows .row-sub,.bm-switch-rows .row-sq,.field:has(#expNote)){display:none;}
 #sheetBody:has(#expAmount) .exp-total{display:none;}
