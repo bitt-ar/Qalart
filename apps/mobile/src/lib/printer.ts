@@ -89,6 +89,11 @@ export function formatMoneyText(minorUnits: number, currency: CurrencyCode): str
   }
 }
 
+export function formatLocalReceiptTimestamp(date: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export function buildReceiptOptionsFromTicket(input: {
   storeName: string;
   storePhone?: string;
@@ -101,6 +106,7 @@ export function buildReceiptOptionsFromTicket(input: {
   ticket: Ticket;
   printerIp?: string;
   printerPort?: number;
+  now?: Date;
 }): PrintReceiptOptions {
   const { ticket, currency } = input;
   const items: ReceiptLineItemPayload[] = (ticket.orderItems ?? []).map((line) => ({
@@ -120,7 +126,7 @@ export function buildReceiptOptionsFromTicket(input: {
     ...(input.subQueueName ? { subQueueName: input.subQueueName } : {}),
     ticketCode: ticket.code,
     ...(ticket.guestName ? { guestName: ticket.guestName } : {}),
-    timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+    timestamp: formatLocalReceiptTimestamp(input.now),
     items,
     ...(totalMinor > 0
       ? {

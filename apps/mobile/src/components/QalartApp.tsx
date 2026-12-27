@@ -4,6 +4,7 @@ import {
   getLocaleDirection,
   parseJoinPayload,
   t,
+  type BgPattern,
   type CatalogRepository,
   type GuestTicketStateResponse,
   type LocaleCode,
@@ -16,12 +17,14 @@ import {
   type StoreUpdateInput,
   type TeamRepository,
   type ThemeMode,
+  type ThemePalette,
 } from '@qalart/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
 import { capacitorAuthBridge, type AuthBridge } from '@/lib/auth';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
 import { capacitorQrScannerBridge, type QrScannerBridge } from '@/lib/qr-scanner';
+import { stopAnyActiveTvBoard } from '@/lib/tv-board';
 import {
   DEFAULT_PREFERENCES,
   getOrCreateGuestDeviceId,
@@ -46,6 +49,8 @@ export interface QalartAppProps {
   initialRole?: 'signed_out' | 'operator' | 'guest';
   initialLocale?: LocaleCode;
   initialThemeMode?: ThemeMode;
+  initialTheme?: ThemePalette;
+  initialBg?: BgPattern;
   skipPreferencesLoad?: boolean;
 }
 
@@ -70,6 +75,8 @@ export function QalartApp({
   initialRole,
   initialLocale,
   initialThemeMode,
+  initialTheme,
+  initialBg,
   skipPreferencesLoad = false,
 }: QalartAppProps) {
   const [ready, setReady] = useState(skipPreferencesLoad);
@@ -87,6 +94,12 @@ export function QalartApp({
   );
   const [themeMode, setThemeMode] = useState<ThemeMode>(
     initialThemeMode ?? DEFAULT_PREFERENCES.themeMode,
+  );
+  const [theme, setTheme] = useState<ThemePalette>(
+    initialTheme ?? DEFAULT_PREFERENCES.theme,
+  );
+  const [bg, setBg] = useState<BgPattern>(
+    initialBg ?? DEFAULT_PREFERENCES.bg,
   );
   const [role, setRole] = useState<'signed_out' | 'operator' | 'guest'>(
     initialRole ?? DEFAULT_PREFERENCES.role,
@@ -259,6 +272,8 @@ export function QalartApp({
       setAlarmMode(prefs.alarmMode);
       setLocale(prefs.locale);
       setThemeMode(prefs.themeMode);
+      setTheme(prefs.theme);
+      setBg(prefs.bg);
       setRole(prefs.role);
       setReady(true);
     });
@@ -278,10 +293,11 @@ export function QalartApp({
     if (typeof document !== 'undefined') {
       document.documentElement.lang = locale;
       document.documentElement.dir = dir;
-      document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.setAttribute('data-bg', bg);
     }
     void alertsBridge.setStatusBarStyle(isDark);
-  }, [alertsBridge, dir, isDark, locale]);
+  }, [alertsBridge, bg, dir, isDark, locale, theme]);
 
   const syncMyStore = async () => {
     setStoreStatus('syncing');
@@ -291,6 +307,7 @@ export function QalartApp({
       setStoreStatus('synced');
     } catch (err) {
       if (err instanceof D1AdapterError && err.status === 401) {
+        stopAnyActiveTvBoard();
         void authBridge.signOut();
         setStore(null);
         setStoreStatus('idle');
@@ -347,6 +364,16 @@ export function QalartApp({
     void savePreference('themeMode', nextTheme);
   };
 
+  const handleChangePalette = (nextPalette: ThemePalette) => {
+    setTheme(nextPalette);
+    void savePreference('theme', nextPalette);
+  };
+
+  const handleChangeBg = (nextBg: BgPattern) => {
+    setBg(nextBg);
+    void savePreference('bg', nextBg);
+  };
+
   const handleGoogleSignIn = async () => {
     setAuthError(null);
     setSigningIn(true);
@@ -374,6 +401,9 @@ export function QalartApp({
   };
 
   const handleSwitchRole = (nextRole: 'operator' | 'guest' | 'signed_out') => {
+    if (nextRole !== 'operator') {
+      stopAnyActiveTvBoard();
+    }
     if (nextRole === 'signed_out') {
       void authBridge.signOut();
       setStore(null);
@@ -401,6 +431,9 @@ export function QalartApp({
       lang={locale}
       data-testid="qalart-root"
     >
+      <div className="q-bg" aria-hidden="true">
+        <i />
+      </div>
       {!ready ? null : !onboardingDone ? (
         <OnboardingFlow
           locale={locale}
@@ -423,6 +456,8 @@ export function QalartApp({
           role={role}
           locale={locale}
           themeMode={themeMode}
+          theme={theme}
+          bg={bg}
           notificationsEnabled={notificationsEnabled}
           notifSound={notifSound}
           notifVib={notifVib}
@@ -438,6 +473,8 @@ export function QalartApp({
           guestTicketSeed={guestTicketSeed}
           onChangeLocale={handleChangeLocale}
           onChangeTheme={handleChangeTheme}
+          onChangePalette={handleChangePalette}
+          onChangeBg={handleChangeBg}
           onToggleNotifications={handleToggleNotifications}
           onToggleNotifSound={handleToggleNotifSound}
           onToggleNotifVib={handleToggleNotifVib}

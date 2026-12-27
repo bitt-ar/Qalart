@@ -281,8 +281,9 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     }
   });
 
-  it('builds localized 80mm receipt payload from a Ticket', () => {
+  it('builds localized 80mm receipt payload from a Ticket with local wall-clock timestamp', () => {
     const ticket = makeTickets()[0]!;
+    const sampleDate = new Date(2026, 4, 15, 9, 7); // 2026-05-15 09:07 local time
     const opts = buildReceiptOptionsFromTicket({
       storeName: 'Forest Cafe',
       receiptFooter: 'Thanks!',
@@ -293,10 +294,12 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
       ticket,
       printerIp: '192.168.1.50',
       printerPort: 9100,
+      now: sampleDate,
     });
     expect(opts.ticketCode).toBe('#A-001');
     expect(opts.subQueueName).toBe('Table 1');
     expect(opts.locale).toBe('ar');
+    expect(opts.timestamp).toBe('2026-05-15 09:07');
     expect(opts.items).toHaveLength(1);
     expect(opts.items?.[0]?.qty).toBe(2);
     expect(opts.printerIp).toBe('192.168.1.50');
@@ -476,5 +479,184 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     await waitFor(() => {
       expect(tvBoard.stop).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('D1: tracks hosted teamId across personal -> Team B switch, ignores unrelated Team A eviction, and stops on Team B kick', async () => {
+    const user = userEvent.setup();
+    const personalQueue = makeQueue({ id: 'q_personal', teamId: null, name: 'Personal Bar', code: 'PRS001' });
+    const teamBQueue = makeQueue({ id: 'q_team_b', teamId: 'team_B', name: 'Team B Bar', code: 'TMB002' });
+    const stateById: Record<string, QueueStateResponse> = {
+      q_personal: {
+        queue: personalQueue,
+        tickets: makeTickets().map((tk) => ({ ...tk, queueId: 'q_personal' })),
+        subQueues: [],
+        waitingCount: 1,
+        servingCount: 1,
+      },
+      q_team_b: {
+        queue: teamBQueue,
+        tickets: makeTickets().map((tk) => ({ ...tk, queueId: 'q_team_b' })),
+        subQueues: [],
+        waitingCount: 1,
+        servingCount: 1,
+      },
+    };
+    const queueRepo: QueueRepository = {
+      ...makeQueueRepo(stateById.q_personal!),
+      listQueues: vi.fn(async () => [personalQueue, teamBQueue]),
+      getQueueState: vi.fn(async (id: string) => stateById[id] ?? stateById.q_personal!),
+    };
+    const tvBoard = makeMockTvBoardBridge();
+
+    render(
+      <AppShell
+        role="operator"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled
+        store={makeStore()}
+        storeStatus="synced"
+        queueRepository={queueRepo}
+        catalogRepository={makeCatalogRepo()}
+        tvBoardBridge={tvBoard}
+        onChangeLocale={() => undefined}
+        onChangeTheme={() => undefined}
+        onToggleNotifications={() => undefined}
+        onUpdateStore={async () => undefined}
+        onSwitchRole={() => undefined}
+        onReplayOnboarding={() => undefined}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
+
+    // Start TV Board while on Personal queue (teamId: null)
+    await user.click(screen.getByRole('button', { name: /menu/i }));
+    await user.click(screen.getByTestId('drawer-tv-board-item'));
+    await user.click(screen.getByTestId('tv-broadcast-toggle'));
+    await waitFor(() => expect(tvBoard.start).toHaveBeenCalledTimes(1));
+
+    // Switch active queue to Team B mid-broadcast
+    await user.click(screen.getByRole('button', { name: /back/i }));
+    await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: /all queues/i }));
+    await user.click(screen.getByText('Team B Bar'));
+    await waitFor(() => {
+      expect(tvBoard.pushState).toHaveBeenCalledWith(expect.objectContaining({ queueCode: 'TMB002' }));
+    });
+
+    // Eviction from unrelated Team A MUST NOT stop Team B's broadcast or clear UI!
+    sseHandlers.onEvent?.({
+      type: 'team_kicked',
+      queueId: 'q_team_a',
+      teamId: 'team_A',
+      version: 10,
+    });
+    expect(tvBoard.stop).not.toHaveBeenCalled();
+
+    // Eviction from Team B MUST stop QalartTvBoard AND show stopped toggle in UI!
+    sseHandlers.onEvent?.({
+      type: 'team_kicked',
+      queueId: 'q_team_b',
+      teamId: 'team_B',
+      version: 11,
+    });
+    await waitFor(() => expect(tvBoard.stop).toHaveBeenCalledTimes(1));
+
+    // Eviction from Team B navigates to Teams sub-screen; go back home to open Drawer -> TV Board and verify stopped UI
+    await user.click(screen.getByRole('button', { name: /back/i }));
+    await user.click(screen.getByRole('button', { name: /menu/i }));
+    await user.click(screen.getByTestId('drawer-tv-board-item'));
+    expect(screen.getByTestId('tv-broadcast-toggle')).not.toBeChecked();
+  });
+
+  it('D3: stops active TV Board on AppShell unmount and when switching role away from operator', async () => {
+    const user = userEvent.setup();
+    const state: QueueStateResponse = {
+      queue: makeQueue({ teamId: null }),
+      tickets: makeTickets(),
+      subQueues: [],
+      waitingCount: 1,
+      servingCount: 1,
+    };
+    const queueRepo = makeQueueRepo(state);
+    const tvBoard = makeMockTvBoardBridge();
+
+    // Case 1: unmount while broadcasting
+    const first = render(
+      <AppShell
+        role="operator"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled
+        store={makeStore()}
+        storeStatus="synced"
+        queueRepository={queueRepo}
+        catalogRepository={makeCatalogRepo()}
+        tvBoardBridge={tvBoard}
+        onChangeLocale={() => undefined}
+        onChangeTheme={() => undefined}
+        onToggleNotifications={() => undefined}
+        onUpdateStore={async () => undefined}
+        onSwitchRole={() => undefined}
+        onReplayOnboarding={() => undefined}
+      />,
+    );
+    await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: /menu/i }));
+    await user.click(screen.getByTestId('drawer-tv-board-item'));
+    await user.click(screen.getByTestId('tv-broadcast-toggle'));
+    await waitFor(() => expect(tvBoard.start).toHaveBeenCalledTimes(1));
+
+    first.unmount();
+    expect(tvBoard.stop).toHaveBeenCalledTimes(1);
+
+    // Case 2: role switches from operator -> guest while broadcasting
+    const tvBoard2 = makeMockTvBoardBridge();
+    const second = render(
+      <AppShell
+        role="operator"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled
+        store={makeStore()}
+        storeStatus="synced"
+        queueRepository={queueRepo}
+        catalogRepository={makeCatalogRepo()}
+        tvBoardBridge={tvBoard2}
+        onChangeLocale={() => undefined}
+        onChangeTheme={() => undefined}
+        onToggleNotifications={() => undefined}
+        onUpdateStore={async () => undefined}
+        onSwitchRole={() => undefined}
+        onReplayOnboarding={() => undefined}
+      />,
+    );
+    await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: /menu/i }));
+    await user.click(screen.getByTestId('drawer-tv-board-item'));
+    await user.click(screen.getByTestId('tv-broadcast-toggle'));
+    await waitFor(() => expect(tvBoard2.start).toHaveBeenCalledTimes(1));
+
+    second.rerender(
+      <AppShell
+        role="guest"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled
+        store={makeStore()}
+        storeStatus="synced"
+        queueRepository={queueRepo}
+        catalogRepository={makeCatalogRepo()}
+        tvBoardBridge={tvBoard2}
+        onChangeLocale={() => undefined}
+        onChangeTheme={() => undefined}
+        onToggleNotifications={() => undefined}
+        onUpdateStore={async () => undefined}
+        onSwitchRole={() => undefined}
+        onReplayOnboarding={() => undefined}
+      />,
+    );
+    await waitFor(() => expect(tvBoard2.stop).toHaveBeenCalledTimes(1));
   });
 });

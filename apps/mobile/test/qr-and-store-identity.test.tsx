@@ -198,7 +198,10 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     expect(modal.querySelector('[data-specialty-art="clinic"]')).toBeTruthy();
     expect(joinQueueAsGuest).not.toHaveBeenCalled();
 
-    // Cancel must dismiss without joining.
+    // Cancel must dismiss without joining (and sheet has no × close button, primary CTA is full-width block).
+    expect(within(modal).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    expect(within(modal).getByRole('button', { name: 'Confirm & Join' }).className).toContain('block');
+    expect(within(modal).getByRole('button', { name: 'Cancel' }).className).toContain('link-btn');
     fireEvent.click(within(modal).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => {
       expect(screen.queryByTestId('deeplink-confirm-modal')).not.toBeInTheDocument();

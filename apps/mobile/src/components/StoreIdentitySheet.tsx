@@ -133,30 +133,25 @@ export function StoreIdentitySheet({
 
   return (
     <div
-      className="q-scrim open"
+      className="q-scrim full open"
       role="dialog"
       aria-modal="true"
       aria-label={t(locale, 'storeIdentity.title')}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
     >
-      <div className="q-sheet open">
-        <div className="sheet-grip" />
-        <div className="sheet-head">
-          <div>
-            <h2 className="sheet-title">{t(locale, 'storeIdentity.title')}</h2>
-            <p className="sheet-sub">{t(locale, 'storeIdentity.subtitle')}</p>
-          </div>
+      <div className="q-sheet full open">
+        <div className="sub-top full-top" data-page="store">
           <button
             type="button"
             className="icon-btn flat"
-            aria-label={t(locale, 'common.close')}
+            aria-label={t(locale, 'common.back')}
             onClick={onClose}
           >
-            <QIcon name="close" size={18} />
+            <QIcon name="back" size={18} className="q-flip-rtl" />
           </button>
+          <h3 className="sub-title">{t(locale, 'storeIdentity.title')}</h3>
+          <span className="sub-spacer" />
         </div>
+        <p className="qj-sub">{t(locale, 'storeIdentity.subtitle')}</p>
 
         {error && (
           <div className="info-banner danger" role="alert">

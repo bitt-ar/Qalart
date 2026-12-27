@@ -17,9 +17,13 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.Collections
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -37,7 +41,11 @@ import java.util.concurrent.atomic.AtomicReference
  *   `socket.soTimeout` on every read; closes stalled sockets with `408 Request Timeout`.
  * - Header size cap: `<= 4 KiB` (4096 bytes) total request line + headers; rejects with `431`.
  * - DNS rebinding guard: `Host` header must match `<boundIp>:<boundPort>` exactly -> `403`.
- * - Connection caps: `<= 5` total concurrent SSE streams AND `<= 1` per client IP -> `503`.
+ * - Connection caps: bounded worker pool (`<= maxConcurrentConnections` with semaphore gate -> `503`),
+ *   `<= 5` total concurrent SSE streams AND `<= 1` per client IP -> `503`.
+ * - Non-blocking SSE broadcast: per-client bounded outbound queue drained on the client's own
+ *   thread with a per-write stall watchdog; headers + initial state are sent BEFORE registering
+ *   a client for broadcast.
  * - Strict CSP (`script-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'none'`),
  *   `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`.
  */
@@ -49,20 +57,27 @@ class TvBoardHttpServer(
     val maxHeaderBytes: Int = MAX_HEADER_BYTES,
     val maxSseTotal: Int = MAX_SSE_TOTAL,
     val maxSsePerIp: Int = MAX_SSE_PER_IP,
+    val maxConcurrentConnections: Int = DEFAULT_MAX_CONNECTIONS,
+    private val sseQueueCapacity: Int = DEFAULT_SSE_QUEUE_CAPACITY,
+    private val sseWriteTimeoutMs: Long = DEFAULT_SSE_WRITE_TIMEOUT_MS,
     private val keepaliveIntervalMs: Long = DEFAULT_KEEPALIVE_INTERVAL_MS,
     private val clockMs: () -> Long = System::currentTimeMillis,
 ) {
     private val running = AtomicBoolean(false)
     private val stateRef = AtomicReference(TvBoardState())
     private val tokenBytes = sessionToken.toByteArray(Charsets.UTF_8)
+    private val connectionSlots = Semaphore(maxConcurrentConnections.coerceAtLeast(1))
 
     private var serverSocket: ServerSocket? = null
     private var acceptExecutor: ExecutorService? = null
     private var clientExecutor: ExecutorService? = null
+    private var writeWatchdog: ScheduledExecutorService? = null
 
     private val sseLock = Any()
     private val sseClients = CopyOnWriteArrayList<SseClient>()
+    private val allSseClients = HashSet<SseClient>()
     private val sseCountByIp = HashMap<String, Int>()
+    private var activeSseTotal: Int = 0
 
     @Volatile
     var boundPort: Int = -1
@@ -80,7 +95,7 @@ class TvBoardHttpServer(
     val isRunning: Boolean
         get() = running.get()
 
-    fun currentSseCount(): Int = synchronized(sseLock) { sseClients.size }
+    fun currentSseCount(): Int = synchronized(sseLock) { activeSseTotal }
 
     fun start(): String {
         if (running.get()) return boardUrl
@@ -107,8 +122,11 @@ class TvBoardHttpServer(
         acceptExecutor = Executors.newSingleThreadExecutor { r ->
             Thread(r, "qalart-tvboard-accept").apply { isDaemon = true }
         }
-        clientExecutor = Executors.newCachedThreadPool { r ->
+        clientExecutor = Executors.newFixedThreadPool(maxConcurrentConnections.coerceAtLeast(1)) { r ->
             Thread(r, "qalart-tvboard-client").apply { isDaemon = true }
+        }
+        writeWatchdog = Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "qalart-tvboard-watchdog").apply { isDaemon = true }
         }
 
         acceptExecutor?.execute { acceptLoop(opened) }
@@ -125,9 +143,14 @@ class TvBoardHttpServer(
         serverSocket = null
 
         val snapshotClients = synchronized(sseLock) {
-            val copy = ArrayList(sseClients)
+            val copy = ArrayList(allSseClients)
             sseClients.clear()
+            allSseClients.clear()
             sseCountByIp.clear()
+            activeSseTotal = 0
+            for (c in copy) {
+                c.slotReleased.set(true)
+            }
             copy
         }
         for (client in snapshotClients) {
@@ -136,8 +159,10 @@ class TvBoardHttpServer(
 
         acceptExecutor?.shutdownNow()
         clientExecutor?.shutdownNow()
+        writeWatchdog?.shutdownNow()
         acceptExecutor = null
         clientExecutor = null
+        writeWatchdog = null
     }
 
     fun getState(): TvBoardState = stateRef.get()
@@ -202,7 +227,22 @@ class TvBoardHttpServer(
                 closeQuietly(socket)
                 break
             }
-            exec.execute { handleConnection(socket) }
+            if (!connectionSlots.tryAcquire()) {
+                rejectBusySocket(socket)
+                continue
+            }
+            try {
+                exec.execute {
+                    try {
+                        handleConnection(socket)
+                    } finally {
+                        connectionSlots.release()
+                    }
+                }
+            } catch (_: RejectedExecutionException) {
+                connectionSlots.release()
+                rejectBusySocket(socket)
+            }
         }
     }
 
@@ -387,16 +427,25 @@ class TvBoardHttpServer(
         val clientIp = socket.inetAddress?.hostAddress ?: "unknown"
         val client: SseClient
 
+        // D2: Reserve slot under sseLock WITHOUT adding to sseClients yet,
+        // so concurrent broadcastSse calls cannot emit frames before HTTP 200 OK headers.
         synchronized(sseLock) {
             val ipCount = sseCountByIp[clientIp] ?: 0
-            if (sseClients.size >= maxSseTotal || ipCount >= maxSsePerIp) {
+            if (activeSseTotal >= maxSseTotal || ipCount >= maxSsePerIp) {
                 trySendError(socket, 503, "Service Unavailable", "Too many TV Board streams")
                 closeQuietly(socket)
                 return
             }
-            client = SseClient(clientIp, socket, BufferedOutputStream(socket.getOutputStream()))
-            sseClients.add(client)
+            client = SseClient(
+                clientIp = clientIp,
+                socket = socket,
+                out = BufferedOutputStream(socket.getOutputStream()),
+                queueCapacity = sseQueueCapacity.coerceAtLeast(1),
+                ownerThread = Thread.currentThread(),
+            )
+            allSseClients.add(client)
             sseCountByIp[clientIp] = ipCount + 1
+            activeSseTotal += 1
         }
 
         try {
@@ -409,29 +458,70 @@ class TvBoardHttpServer(
                 appendSecurityHeaders(this)
                 append("\r\n")
             }
-            client.writeRaw(header.toByteArray(Charsets.UTF_8))
-            // Immediately emit initial snapshot.
+            writeWithWatchdog(client, header.toByteArray(Charsets.UTF_8))
+            // Immediately emit initial snapshot before joining broadcast fan-out.
             val initialEvent = formatSseEvent("state", stateRef.get().toJson(clockMs()))
-            client.writeRaw(initialEvent)
+            writeWithWatchdog(client, initialEvent)
+
+            // Only register for broadcast AFTER HTTP 200 OK headers + initial state are flushed.
+            val registered = synchronized(sseLock) {
+                if (running.get() && !client.closed.get() && !socket.isClosed) {
+                    sseClients.add(client)
+                    true
+                } else {
+                    false
+                }
+            }
+            if (!registered) return
 
             while (running.get() && !client.closed.get() && !socket.isClosed) {
-                Thread.sleep(keepaliveIntervalMs)
+                val frame = client.pollNext(keepaliveIntervalMs)
                 if (!running.get() || client.closed.get() || socket.isClosed) break
-                client.writeRaw(KEEPALIVE_BYTES)
+                writeWithWatchdog(client, frame ?: KEEPALIVE_BYTES)
             }
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
         } catch (_: IOException) {
-            // Normal TV disconnect.
+            // Normal TV disconnect or write-stall watchdog termination.
         } finally {
-            removeSseClient(client)
+            client.clearOwnerThread()
+            releaseSseClient(client)
             client.close()
         }
     }
 
-    private fun removeSseClient(client: SseClient) {
+    private fun writeWithWatchdog(client: SseClient, bytes: ByteArray) {
+        val watchdog = writeWatchdog
+        val timeoutTask = if (watchdog != null && !watchdog.isShutdown && sseWriteTimeoutMs > 0L) {
+            try {
+                watchdog.schedule(
+                    { client.close() },
+                    sseWriteTimeoutMs,
+                    TimeUnit.MILLISECONDS,
+                )
+            } catch (_: RejectedExecutionException) {
+                null
+            }
+        } else {
+            null
+        }
+        try {
+            client.writeRaw(bytes)
+        } finally {
+            timeoutTask?.cancel(false)
+        }
+    }
+
+    private fun detachFromBroadcast(client: SseClient) {
+        sseClients.remove(client)
+    }
+
+    private fun releaseSseClient(client: SseClient) {
         synchronized(sseLock) {
-            if (sseClients.remove(client)) {
+            sseClients.remove(client)
+            allSseClients.remove(client)
+            if (client.slotReleased.compareAndSet(false, true)) {
+                activeSseTotal = (activeSseTotal - 1).coerceAtLeast(0)
                 val current = sseCountByIp[client.clientIp] ?: 1
                 if (current <= 1) {
                     sseCountByIp.remove(client.clientIp)
@@ -445,10 +535,8 @@ class TvBoardHttpServer(
     private fun broadcastSse(eventName: String, jsonPayload: String) {
         val frame = formatSseEvent(eventName, jsonPayload)
         for (client in sseClients) {
-            try {
-                client.writeRaw(frame)
-            } catch (_: IOException) {
-                removeSseClient(client)
+            if (!client.enqueue(frame)) {
+                detachFromBroadcast(client)
                 client.close()
             }
         }
@@ -457,6 +545,17 @@ class TvBoardHttpServer(
     private fun formatSseEvent(eventName: String, jsonPayload: String): ByteArray {
         val cleanData = jsonPayload.replace("\r", "").replace("\n", "")
         return "event: $eventName\ndata: $cleanData\n\n".toByteArray(Charsets.UTF_8)
+    }
+
+    private fun rejectBusySocket(socket: Socket) {
+        try {
+            socket.soTimeout = BUSY_REJECT_TIMEOUT_MS
+            sendText(socket.getOutputStream(), 503, "Service Unavailable", "Server busy")
+        } catch (_: IOException) {
+            // Ignore write errors during LAN flood rejection.
+        } finally {
+            closeQuietly(socket)
+        }
     }
 
     private fun trySendError(socket: Socket, status: Int, reason: String, body: String) {
@@ -520,9 +619,30 @@ class TvBoardHttpServer(
         val clientIp: String,
         private val socket: Socket,
         private val out: BufferedOutputStream,
+        queueCapacity: Int,
+        @Volatile private var ownerThread: Thread? = null,
     ) {
         val closed = AtomicBoolean(false)
+        val slotReleased = AtomicBoolean(false)
         private val writeLock = Any()
+        private val threadLock = Any()
+        private val outboundQueue = ArrayBlockingQueue<ByteArray>(queueCapacity)
+
+        fun enqueue(frame: ByteArray): Boolean {
+            if (closed.get()) return false
+            return outboundQueue.offer(frame)
+        }
+
+        fun pollNext(timeoutMs: Long): ByteArray? {
+            if (closed.get()) return null
+            return outboundQueue.poll(timeoutMs, TimeUnit.MILLISECONDS)
+        }
+
+        fun clearOwnerThread() {
+            synchronized(threadLock) {
+                ownerThread = null
+            }
+        }
 
         fun writeRaw(bytes: ByteArray) {
             if (closed.get()) throw IOException("SSE client closed")
@@ -534,10 +654,15 @@ class TvBoardHttpServer(
 
         fun close() {
             if (!closed.compareAndSet(false, true)) return
+            outboundQueue.clear()
             try {
                 socket.close()
             } catch (_: Exception) {
                 // Ignore.
+            }
+            val t = synchronized(threadLock) { ownerThread }
+            if (t != null && t !== Thread.currentThread()) {
+                t.interrupt()
             }
         }
     }
@@ -548,7 +673,11 @@ class TvBoardHttpServer(
         const val MAX_HEADER_BYTES: Int = 4096
         const val MAX_SSE_TOTAL: Int = 5
         const val MAX_SSE_PER_IP: Int = 1
+        const val DEFAULT_MAX_CONNECTIONS: Int = 16
+        const val DEFAULT_SSE_QUEUE_CAPACITY: Int = 32
+        const val DEFAULT_SSE_WRITE_TIMEOUT_MS: Long = 5_000L
         const val DEFAULT_KEEPALIVE_INTERVAL_MS: Long = 15_000L
+        private const val BUSY_REJECT_TIMEOUT_MS: Int = 250
         const val CSP_HEADER: String =
             "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
 

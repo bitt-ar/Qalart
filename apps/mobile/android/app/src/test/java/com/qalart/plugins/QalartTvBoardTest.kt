@@ -14,6 +14,10 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.InetAddress
 import java.net.Socket
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 class QalartTvBoardTest {
     private lateinit var server: TvBoardHttpServer
@@ -235,5 +239,209 @@ class QalartTvBoardTest {
         server.stop()
         assertEquals(0, server.currentSseCount())
         assertFalse(server.isRunning)
+    }
+
+    @Test
+    fun rejectsConnectionsBeyondMaxConcurrentConnectionsWith503() {
+        val cappedToken = TvBoardHttpServer.generateSessionToken()
+        val cappedServer = TvBoardHttpServer(
+            bindAddress = InetAddress.getLoopbackAddress(),
+            portRange = 0..0,
+            sessionToken = cappedToken,
+            headerDeadlineMs = 1_500L,
+            maxConcurrentConnections = 2,
+            maxSseTotal = 2,
+            maxSsePerIp = 2,
+        )
+        cappedServer.start()
+        val cappedHost = "${cappedServer.boundIp}:${cappedServer.boundPort}"
+        val s1 = Socket(cappedServer.boundIp, cappedServer.boundPort)
+        val s2 = Socket(cappedServer.boundIp, cappedServer.boundPort)
+        try {
+            // Occupy both worker slots with incomplete requests.
+            s1.getOutputStream().write("GET /board/$cappedToken/ HTTP/1.1\r\nHost: $cappedHost\r\n".toByteArray(Charsets.ISO_8859_1))
+            s1.getOutputStream().flush()
+            s2.getOutputStream().write("GET /board/$cappedToken/ HTTP/1.1\r\nHost: $cappedHost\r\n".toByteArray(Charsets.ISO_8859_1))
+            s2.getOutputStream().flush()
+            Thread.sleep(150)
+
+            // 3rd connection MUST be rejected immediately with 503 without spawning extra threads.
+            val startNs = System.nanoTime()
+            Socket(cappedServer.boundIp, cappedServer.boundPort).use { overflow ->
+                overflow.soTimeout = 1_000
+                overflow.getOutputStream().write(
+                    "GET /board/$cappedToken/ HTTP/1.1\r\nHost: $cappedHost\r\n\r\n"
+                        .toByteArray(Charsets.ISO_8859_1),
+                )
+                overflow.getOutputStream().flush()
+                val res = overflow.getInputStream().bufferedReader(Charsets.UTF_8).readText()
+                val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+                assertTrue("Expected 503 on overflow connection, got: $res", res.startsWith("HTTP/1.1 503"))
+                assertTrue("Expected fast rejection (<500ms), took ${elapsedMs}ms", elapsedMs < 500L)
+            }
+
+            val clientThreads = Thread.getAllStackTraces().keys.count { it.name.startsWith("qalart-tvboard-client") }
+            assertTrue("Expected bounded client thread count, saw $clientThreads", clientThreads <= 16)
+        } finally {
+            s1.close()
+            s2.close()
+            cappedServer.stop()
+        }
+    }
+
+    @Test
+    fun slowSseClientDoesNotBlockPushStateOrHealthyClient() {
+        val sseToken = TvBoardHttpServer.generateSessionToken()
+        val sseServer = TvBoardHttpServer(
+            bindAddress = InetAddress.getLoopbackAddress(),
+            portRange = 0..0,
+            sessionToken = sseToken,
+            headerDeadlineMs = 1_500L,
+            maxConcurrentConnections = 8,
+            maxSseTotal = 5,
+            maxSsePerIp = 5,
+            sseQueueCapacity = 8,
+            sseWriteTimeoutMs = 5_000L,
+            keepaliveIntervalMs = 5_000L,
+        )
+        sseServer.start()
+        val sseHost = "${sseServer.boundIp}:${sseServer.boundPort}"
+        val slow = Socket(sseServer.boundIp, sseServer.boundPort)
+        val healthy = Socket(sseServer.boundIp, sseServer.boundPort)
+        slow.receiveBufferSize = 4096
+        slow.soTimeout = 3_000
+        healthy.soTimeout = 3_000
+
+        val receivedSentinel = CountDownLatch(1)
+        val readerThread = Thread {
+            try {
+                val reader = BufferedReader(InputStreamReader(healthy.getInputStream(), Charsets.UTF_8))
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (line.contains("HEALTHY_SENTINEL")) {
+                        receivedSentinel.countDown()
+                        break
+                    }
+                }
+            } catch (_: Exception) {
+                // Closed at teardown.
+            }
+        }
+
+        try {
+            val req = "GET /board/$sseToken/events HTTP/1.1\r\nHost: $sseHost\r\nAccept: text/event-stream\r\n\r\n"
+                .toByteArray(Charsets.ISO_8859_1)
+
+            slow.getOutputStream().write(req)
+            slow.getOutputStream().flush()
+            // Read only headers from slow client, then stop reading completely.
+            val slowReader = BufferedReader(InputStreamReader(slow.getInputStream(), Charsets.UTF_8))
+            assertEquals("HTTP/1.1 200 OK", slowReader.readLine())
+            while (true) {
+                val line = slowReader.readLine() ?: break
+                if (line.isEmpty()) break
+            }
+
+            healthy.getOutputStream().write(req)
+            healthy.getOutputStream().flush()
+            readerThread.start()
+            Thread.sleep(100)
+
+            val pad = "X".repeat(8000)
+            var maxPushMs = 0L
+            for (i in 1..150) {
+                val t0 = System.nanoTime()
+                sseServer.pushState(
+                    TvBoardState(
+                        storeName = "Forest Cafe $i $pad",
+                        queueName = "Main Bar",
+                        queueCode = "FOR123",
+                        version = i.toLong(),
+                    ),
+                )
+                val dt = (System.nanoTime() - t0) / 1_000_000L
+                if (dt > maxPushMs) maxPushMs = dt
+            }
+            val tAnn = System.nanoTime()
+            sseServer.announceCall(ticketCode = "HEALTHY_SENTINEL", calledByIdentity = "Counter 1")
+            val annMs = (System.nanoTime() - tAnn) / 1_000_000L
+
+            assertTrue("Expected pushState to return immediately (<200ms), max was ${maxPushMs}ms", maxPushMs < 200L)
+            assertTrue("Expected announceCall to return immediately (<200ms), took ${annMs}ms", annMs < 200L)
+            assertTrue("Healthy SSE client should still receive call announcement", receivedSentinel.await(3, TimeUnit.SECONDS))
+        } finally {
+            slow.close()
+            healthy.close()
+            sseServer.stop()
+            readerThread.join(1_000)
+        }
+    }
+
+    @Test
+    fun concurrentBroadcastDuringSseConnectNeverWritesFrameBeforeHttp200() {
+        val raceToken = TvBoardHttpServer.generateSessionToken()
+        val raceServer = TvBoardHttpServer(
+            bindAddress = InetAddress.getLoopbackAddress(),
+            portRange = 0..0,
+            sessionToken = raceToken,
+            headerDeadlineMs = 2_000L,
+            maxConcurrentConnections = 16,
+            maxSseTotal = 5,
+            maxSsePerIp = 5,
+            keepaliveIntervalMs = 5_000L,
+        )
+        raceServer.start()
+        val raceHost = "${raceServer.boundIp}:${raceServer.boundPort}"
+        val stopFlood = AtomicBoolean(false)
+        val floodError = AtomicReference<Throwable?>(null)
+        val flooder = Thread {
+            var seq = 1L
+            try {
+                while (!stopFlood.get()) {
+                    raceServer.pushState(
+                        TvBoardState(
+                            storeName = "Race Cafe",
+                            queueName = "Main Bar",
+                            queueCode = "RAC001",
+                            version = seq++,
+                        ),
+                    )
+                    raceServer.announceCall(ticketCode = "#R-$seq", calledByIdentity = "Staff")
+                    Thread.yield()
+                }
+            } catch (t: Throwable) {
+                floodError.set(t)
+            }
+        }
+        flooder.start()
+        try {
+            val req = "GET /board/$raceToken/events HTTP/1.1\r\nHost: $raceHost\r\nAccept: text/event-stream\r\n\r\n"
+                .toByteArray(Charsets.ISO_8859_1)
+            for (attempt in 1..15) {
+                Socket(raceServer.boundIp, raceServer.boundPort).use { s ->
+                    s.soTimeout = 2_000
+                    s.getOutputStream().write(req)
+                    s.getOutputStream().flush()
+                    val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
+                    val status = reader.readLine()
+                    assertEquals("Attempt $attempt: expected HTTP/1.1 200 OK first, got $status", "HTTP/1.1 200 OK", status)
+                    while (true) {
+                        val headerLine = reader.readLine() ?: throw AssertionError("EOF during headers on attempt $attempt")
+                        if (headerLine.isEmpty()) break
+                        assertFalse(
+                            "Attempt $attempt: SSE frame leaked into headers: $headerLine",
+                            headerLine.startsWith("event:") || headerLine.startsWith("data:"),
+                        )
+                    }
+                    val firstEvent = reader.readLine()
+                    assertEquals("Attempt $attempt: expected initial state event first", "event: state", firstEvent)
+                }
+            }
+            assertEquals(null, floodError.get())
+        } finally {
+            stopFlood.set(true)
+            flooder.join(2_000)
+            raceServer.stop()
+        }
     }
 }

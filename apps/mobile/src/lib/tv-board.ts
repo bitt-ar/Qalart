@@ -159,6 +159,23 @@ export function registerLocalTvBoardStopHandler(
   };
 }
 
+export function getActiveTvBoardHost(): string | null {
+  return activeHostedTeamId;
+}
+
+export function stopAnyActiveTvBoard(): void {
+  const evictedTeamId = activeHostedTeamId;
+  activeHostedTeamId = null;
+  void activeBridge.stop();
+  for (const handler of [...handlers]) {
+    try {
+      handler(evictedTeamId ?? '');
+    } catch {
+      // Never block shutdown cleanup if a TV board listener throws.
+    }
+  }
+}
+
 export function stopLocalTvBoardIfHosting(teamId: string): void {
   if (!teamId) return;
   if (activeHostedTeamId === teamId) {
