@@ -1004,15 +1004,41 @@ select.input{padding-right:32px;background-image:linear-gradient(45deg,transpare
 @media (min-width:768px){.top-bar,.sub-top{padding-inline:22px;}}
 
 /* Tablet Split-Pane Host (Operator Home + Live Ticket Order side-by-side on 1100px) */
-.proto-split-wrap{display:grid;grid-template-columns:minmax(0,46%) minmax(0,54%);gap:18px;padding:0 22px 28px;align-items:start;}
-.proto-split-wrap > .proto-pane-left > .screen,
-.proto-split-wrap > .proto-pane-right > .screen{padding:0;}
-.proto-pane-right{background:var(--card);border-radius:22px;box-shadow:var(--shadow);padding:14px 16px 16px;position:sticky;top:64px;max-height:calc(100% - 12px);overflow-y:auto;scrollbar-width:none;}
-.proto-pane-right::-webkit-scrollbar{display:none;}
-.proto-pane-right .sub-top{display:none;}
-.proto-pane-right #screen-ticket-order .op-tray-dock{position:sticky;bottom:0;margin:12px -16px -16px;padding:10px 16px 14px;}
+.proto-split-wrap{display:block;}
+.proto-pane-right{display:none;}
+@media (min-width:1100px){
+  .proto-split-wrap{display:grid;grid-template-columns:minmax(0,46%) minmax(0,54%);gap:18px;padding:0 22px 28px;align-items:start;}
+  .proto-split-wrap > .proto-pane-left > .screen,
+  .proto-split-wrap > .proto-pane-right > .screen{padding:0;}
+  .proto-pane-right{display:block;background:var(--card);border-radius:22px;box-shadow:var(--shadow);padding:14px 16px 16px;position:sticky;top:64px;max-height:calc(100% - 12px);overflow-y:auto;scrollbar-width:none;}
+  .proto-pane-right::-webkit-scrollbar{display:none;}
+  .proto-pane-right .sub-top{display:none;}
+  .proto-pane-right #screen-ticket-order .op-tray-dock{position:sticky;bottom:0;margin:12px -16px -16px;padding:10px 16px 14px;}
+}
 .proto-pane-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--line);}
 .proto-pane-title{font-family:var(--font-display);font-weight:800;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;}
+
+/* Ticket Order Tray (1:1 renderTicketOrder) */
+#screen-ticket-order{padding-bottom:0;overflow-x:clip;}
+#screen-ticket-order .sub-top{border-bottom:1px solid rgba(var(--t1B241Ergb,27,36,30),0.06);}
+#screen-ticket-order .row-txt{min-width:0;flex:1;overflow:hidden;}
+#screen-ticket-order #quickMenuList{padding-bottom:16px;}
+#screen-ticket-order .op-tray-dock{position:sticky;bottom:0;z-index:35;margin:14px -16px 0;}
+#screen-ticket-order .op-tray-bar{background:var(--card);border-radius:20px;padding:10px 12px;border:1px solid var(--edge-deep,rgba(var(--t1B241Ergb,27,36,30),0.08));box-shadow:0 8px 24px rgba(var(--t1B241Ergb,27,36,30),0.10);display:flex;flex-direction:column;gap:8px;}
+#screen-ticket-order .op-tray-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 2px;}
+#screen-ticket-order .op-tray-bar .btn-row{gap:8px;margin:0;}
+#screen-ticket-order .op-tray-bar .btn.sm{min-height:40px;padding:0 12px;font-size:12.5px;}
+
+/* Quiet join-without-ordering link & editable Sub-Queue badge in Guest Menu */
+.guest-menu-quiet-wrap{display:flex;justify-content:center;margin:10px 0 6px;}
+.guest-menu-subq-badge{display:inline-flex;align-items:center;gap:6px;margin-bottom:8px;padding:4px 10px;border-radius:999px;background:var(--mint);color:var(--forest-deep);border:none;font-family:var(--font-display);font-weight:800;font-size:12px;cursor:pointer;}
+.q-root.q-dark .guest-menu-subq-badge{background:rgba(var(--t7FD1A1rgb,127,209,161),0.16);color:var(--tD6EFE0,#D6EFE0);}
+.q-variant-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;}
+.q-variant-pill{height:24px;padding:0 8px;border-radius:999px;border:1px solid var(--edge);background:var(--well);color:var(--ink);font-family:var(--font-display);font-weight:700;font-size:10.5px;cursor:pointer;}
+.q-variant-pill.on{background:var(--forest);border-color:var(--forest);color:#FFFFFF;}
+.q-root.q-dark .q-variant-pill.on{background:var(--t7FD1A1,#7FD1A1);border-color:var(--t7FD1A1,#7FD1A1);color:#10201A;}
+.chg-txt{text-align:start;}
+.q-root .chg-card{text-align:start;}
 
 /* Approved Variant C — Floating Pill Bottom Dock + Arc FAB + Centered Tablet Sheets */
 @media (min-width:768px){.bottom-nav{

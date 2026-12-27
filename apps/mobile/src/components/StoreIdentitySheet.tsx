@@ -271,6 +271,50 @@ export function StoreIdentitySheet({
             </label>
           </div>
 
+          <div className="sw-row" style={{ marginBottom: 14 }}>
+            <span className="row-sq bg-butter">
+              <QIcon name="store" size={18} />
+            </span>
+            <span className="sw-txt">
+              <span className="row-title">{t(locale, 'storeIdentity.productMenuMode')}</span>
+            </span>
+            <label className="q-sw">
+              <input
+                type="checkbox"
+                data-testid="toggle-product-menu-mode"
+                aria-label={t(locale, 'storeIdentity.productMenuMode')}
+                checked={store?.queueMode === 'product_menu'}
+                onChange={(e) => {
+                  void onSave({
+                    queueMode: e.target.checked ? 'product_menu' : 'standard',
+                  });
+                }}
+              />
+              <span />
+            </label>
+          </div>
+
+          <div className="sw-row" style={{ marginBottom: 14 }}>
+            <span className="row-sq bg-sky">
+              <QIcon name="ticket" size={18} />
+            </span>
+            <span className="sw-txt">
+              <span className="row-title">{t(locale, 'storeIdentity.allowJoinWithoutOrder')}</span>
+            </span>
+            <label className="q-sw">
+              <input
+                type="checkbox"
+                data-testid="toggle-allow-join-without-order"
+                aria-label={t(locale, 'storeIdentity.allowJoinWithoutOrder')}
+                checked={store?.allowJoinWithoutOrdering !== false}
+                onChange={(e) => {
+                  void onSave({ allowJoinWithoutOrdering: e.target.checked });
+                }}
+              />
+              <span />
+            </label>
+          </div>
+
           <button
             type="submit"
             className="btn forest q-solid-forest sheet-full aui-ripple"

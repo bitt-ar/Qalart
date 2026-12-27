@@ -47,6 +47,14 @@ import {
   type FcmDispatcherOptions,
 } from './fcm.js';
 import {
+  handleApproveChangeRequest,
+  handleDeclineChangeRequest,
+  handleGetPublicCatalogByQueueCode,
+  handleGuestCancelChangeRequest,
+  handleGuestSubmitChangeRequest,
+  handleUpdateTicketOrder,
+} from './orders.js';
+import {
   handleBanTicketDevice,
   handleCallTicket,
   handleCompleteTicket,
@@ -113,6 +121,7 @@ function rowToStore(row: StoreRow): Store {
     themeMode: row.theme_mode as ThemeMode,
     subQueuePickerEnabled: row.sub_queue_picker_enabled === 1,
     allowGuestOrders: row.allow_guest_orders === 1,
+    allowJoinWithoutOrdering: (row.allow_join_without_ordering ?? 1) === 1,
     printerIp: row.printer_ip,
     printerPort: row.printer_port,
     receiptFooter: row.receipt_footer,
@@ -235,6 +244,10 @@ async function handlePatchStoreMe(
   if (patch.allowGuestOrders !== undefined) {
     sets.push('allow_guest_orders = ?');
     params.push(patch.allowGuestOrders ? 1 : 0);
+  }
+  if (patch.allowJoinWithoutOrdering !== undefined) {
+    sets.push('allow_join_without_ordering = ?');
+    params.push(patch.allowJoinWithoutOrdering ? 1 : 0);
   }
   if (patch.receiptFooter !== undefined) {
     sets.push('receipt_footer = ?');
@@ -360,6 +373,21 @@ export function createWorkerHandler(
         return handlePublicQueueLookup(request, env, url);
       }
 
+      // Privacy-safe public catalog lookup by Main Queue or Sub-Queue join code (no Firebase UID leaked)
+      const publicQueueCatalogMatch = /^\/api\/public\/queues\/([^/]+)\/catalog$/.exec(pathname);
+      if (publicQueueCatalogMatch?.[1]) {
+        if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
+        const limit = lookupLimiter.check(getClientIp(request));
+        if (!limit.allowed) {
+          return errorResponse(429, 'Too many requests.', request, env, {
+            'Retry-After': String(limit.retryAfterSeconds),
+          });
+        }
+        const code = safeDecodeSegment(publicQueueCatalogMatch[1]);
+        if (!code) return errorResponse(400, 'Invalid queue code.', request, env);
+        return handleGetPublicCatalogByQueueCode(request, env, code);
+      }
+
       if (pathname === '/api/public/queues/join') {
         if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
         const limit = joinLimiter.check(getClientIp(request));
@@ -414,6 +442,19 @@ export function createWorkerHandler(
         const ticketId = safeDecodeSegment(guestCancelMatch[1]);
         if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
         return handleGuestCancelTicket(request, env, ticketId, dispatchHooks);
+      }
+
+      const guestChangeRequestMatch = /^\/api\/tickets\/([^/]+)\/change-request$/.exec(pathname);
+      if (guestChangeRequestMatch?.[1]) {
+        const ticketId = safeDecodeSegment(guestChangeRequestMatch[1]);
+        if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
+        if (method === 'POST') {
+          return handleGuestSubmitChangeRequest(request, env, ticketId, dispatchHooks);
+        }
+        if (method === 'DELETE') {
+          return handleGuestCancelChangeRequest(request, env, ticketId, dispatchHooks);
+        }
+        return errorResponse(405, 'Method not allowed.', request, env);
       }
 
       const guestSwitchMatch = /^\/api\/tickets\/([^/]+)\/switch-sub-queue$/.exec(pathname);
@@ -550,6 +591,53 @@ export function createWorkerHandler(
           const queueId = safeDecodeSegment(rotateInviteMatch[1]);
           if (!queueId) return errorResponse(400, 'Invalid queue identifier.', request, env);
           return handleRotateInvite(request, env, authResult.user, queueId, dispatchHooks);
+        }
+
+        const ticketOrderMatch =
+          /^\/api\/queues\/([^/]+)\/tickets\/([^/]+)\/order$/.exec(pathname);
+        if (ticketOrderMatch?.[1] && ticketOrderMatch[2]) {
+          if (method !== 'PUT') return errorResponse(405, 'Method not allowed.', request, env);
+          const queueId = safeDecodeSegment(ticketOrderMatch[1]);
+          const ticketId = safeDecodeSegment(ticketOrderMatch[2]);
+          if (!queueId || !ticketId) {
+            return errorResponse(400, 'Invalid queue or ticket identifier.', request, env);
+          }
+          return handleUpdateTicketOrder(request, env, authResult.user, queueId, ticketId, dispatchHooks);
+        }
+
+        const changeRequestActionMatch =
+          /^\/api\/queues\/([^/]+)\/tickets\/([^/]+)\/change-request\/(approve|decline)$/.exec(
+            pathname,
+          );
+        if (
+          changeRequestActionMatch?.[1] &&
+          changeRequestActionMatch[2] &&
+          changeRequestActionMatch[3]
+        ) {
+          if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+          const queueId = safeDecodeSegment(changeRequestActionMatch[1]);
+          const ticketId = safeDecodeSegment(changeRequestActionMatch[2]);
+          if (!queueId || !ticketId) {
+            return errorResponse(400, 'Invalid queue or ticket identifier.', request, env);
+          }
+          if (changeRequestActionMatch[3] === 'approve') {
+            return handleApproveChangeRequest(
+              request,
+              env,
+              authResult.user,
+              queueId,
+              ticketId,
+              dispatchHooks,
+            );
+          }
+          return handleDeclineChangeRequest(
+            request,
+            env,
+            authResult.user,
+            queueId,
+            ticketId,
+            dispatchHooks,
+          );
         }
 
         const ticketActionMatch =

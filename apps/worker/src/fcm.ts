@@ -41,7 +41,21 @@ export interface FcmOperatorAlertInput {
   data?: Record<string, string>;
 }
 
-export type FcmNotificationInput = FcmTurnCalledInput | FcmOperatorAlertInput;
+export interface FcmChangeRequestResolvedInput {
+  type: 'change_request_resolved';
+  ticketId: string;
+  queueId: string;
+  eventSeq: number;
+  ticketCode: string;
+  decision: 'approved' | 'declined';
+  fcmToken: string;
+  locale: LocaleCode;
+}
+
+export type FcmNotificationInput =
+  | FcmTurnCalledInput
+  | FcmOperatorAlertInput
+  | FcmChangeRequestResolvedInput;
 
 export interface FcmSendResult {
   ok: boolean;
@@ -278,6 +292,42 @@ const OP_ALERT_BODY_FALLBACK: Record<LocaleCode, string> = {
   tr: 'Yeni bir güncelleme için gişenizi kontrol edin.',
 };
 
+const CHANGE_APPROVED_TITLE_FALLBACK: Record<LocaleCode, string> = {
+  en: 'Order change approved',
+  ar: 'تمت الموافقة على تعديل الطلب',
+  fr: 'Modification approuvée',
+  es: 'Cambio aprobado',
+  de: 'Änderung bestätigt',
+  tr: 'Değişiklik onaylandı',
+};
+
+const CHANGE_DECLINED_TITLE_FALLBACK: Record<LocaleCode, string> = {
+  en: 'Order change declined',
+  ar: 'تم رفض تعديل الطلب',
+  fr: 'Modification refusée',
+  es: 'Cambio rechazado',
+  de: 'Änderung abgelehnt',
+  tr: 'Değişiklik reddedildi',
+};
+
+const CHANGE_APPROVED_BODY_FALLBACK: Record<LocaleCode, string> = {
+  en: 'Ticket %1$s order was updated.',
+  ar: 'تم تحديث طلب التذكرة %1$s.',
+  fr: 'La commande du ticket %1$s a été mise à jour.',
+  es: 'El pedido del ticket %1$s se actualizó.',
+  de: 'Die Bestellung für Ticket %1$s wurde aktualisiert.',
+  tr: '%1$s numaralı biletin siparişi güncellendi.',
+};
+
+const CHANGE_DECLINED_BODY_FALLBACK: Record<LocaleCode, string> = {
+  en: 'Ticket %1$s kept the original order.',
+  ar: 'احتفظت التذكرة %1$s بالطلب الأصلي.',
+  fr: 'Le ticket %1$s conserve la commande initiale.',
+  es: 'El ticket %1$s mantiene el pedido original.',
+  de: 'Ticket %1$s behält die ursprüngliche Bestellung.',
+  tr: '%1$s numaralı bilet ilk siparişi korudu.',
+};
+
 /** Build a zero-PII FCM HTTP v1 payload for turn_called or operator_alert. */
 export function buildFcmV1Payload(input: FcmNotificationInput): {
   message: Record<string, unknown>;
@@ -333,6 +383,49 @@ export function buildFcmV1Payload(input: FcmNotificationInput): {
             sound: 'turn_alert',
             notification_priority: 'PRIORITY_MAX',
             visibility: 'PUBLIC',
+          },
+        },
+      },
+    };
+  }
+
+  if (input.type === 'change_request_resolved') {
+    const tag = `qalart_${input.ticketId}_${input.eventSeq}`;
+    const approved = input.decision === 'approved';
+    const fallbackTitle = approved
+      ? (CHANGE_APPROVED_TITLE_FALLBACK[input.locale] ?? CHANGE_APPROVED_TITLE_FALLBACK.en)
+      : (CHANGE_DECLINED_TITLE_FALLBACK[input.locale] ?? CHANGE_DECLINED_TITLE_FALLBACK.en);
+    const fallbackBody = (
+      approved
+        ? (CHANGE_APPROVED_BODY_FALLBACK[input.locale] ?? CHANGE_APPROVED_BODY_FALLBACK.en)
+        : (CHANGE_DECLINED_BODY_FALLBACK[input.locale] ?? CHANGE_DECLINED_BODY_FALLBACK.en)
+    ).replace('%1$s', input.ticketCode);
+    return {
+      message: {
+        token: input.fcmToken,
+        notification: {
+          title: fallbackTitle,
+          body: fallbackBody,
+        },
+        data: {
+          type: 'change_request_resolved',
+          decision: input.decision,
+          ticketId: input.ticketId,
+          queueId: input.queueId,
+          eventSeq: String(input.eventSeq),
+          ticketCode: input.ticketCode,
+          channelId: FCM_CHANNEL_TICKET_LIVE,
+          tag,
+        },
+        android: {
+          priority: 'HIGH',
+          ttl: '300s',
+          notification: {
+            channel_id: FCM_CHANNEL_TICKET_LIVE,
+            tag,
+            title_loc_key: approved ? 'qalart_change_approved_title' : 'qalart_change_declined_title',
+            body_loc_key: approved ? 'qalart_change_approved_body' : 'qalart_change_declined_body',
+            body_loc_args: [input.ticketCode],
           },
         },
       },
@@ -400,7 +493,7 @@ async function pruneUnregisteredToken(
 ): Promise<boolean> {
   if (!db) return false;
   try {
-    if (input.type === 'turn_called') {
+    if (input.type === 'turn_called' || input.type === 'change_request_resolved') {
       const res = await db
         .prepare('UPDATE tickets SET fcm_token = NULL WHERE id = ? AND fcm_token = ?')
         .bind(input.ticketId, input.fcmToken)
