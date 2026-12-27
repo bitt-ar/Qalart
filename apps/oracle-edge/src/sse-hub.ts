@@ -1,5 +1,5 @@
 import type { ServerResponse } from 'node:http';
-import type { QueueDeltaEvent } from '@qalart/shared';
+import { STREAM_TOKEN_TTL_MS, type QueueDeltaEvent } from '@qalart/shared';
 
 export interface SseHubOptions {
   maxGuest: number;
@@ -8,6 +8,9 @@ export interface SseHubOptions {
   heartbeatMs: number;
   maxWritableBytes: number;
   retryAfterSeconds: number;
+  revocationTtlMs?: number;
+  maxRevocationEntries?: number;
+  nowMs?: () => number;
 }
 
 interface StreamClient {
@@ -15,6 +18,7 @@ interface StreamClient {
   role: 'guest' | 'operator';
   queueId: string;
   ticketId?: string;
+  memberUid?: string;
   clientIp: string;
   res: ServerResponse;
   closed: boolean;
@@ -26,6 +30,7 @@ export type RegisterStreamResult =
 
 const KEEPALIVE_FRAME = ': keepalive\n\n';
 const CONNECTED_FRAME = ': connected\n\n';
+const DEFAULT_MAX_REVOCATION_ENTRIES = 10_000;
 
 function getBufferedBytes(res: ServerResponse): number {
   const socketBytes = res.socket?.writableLength ?? 0;
@@ -43,6 +48,10 @@ export class SseHub {
   private readonly guestsByQueue = new Map<string, Set<StreamClient>>();
   private readonly operatorsByQueue = new Map<string, Set<StreamClient>>();
   private readonly countByIp = new Map<string, number>();
+  private readonly revokedMembers = new Map<string, number>();
+  private readonly revocationTtlMs: number;
+  private readonly maxRevocationEntries: number;
+  private readonly nowMs: () => number;
   private guestCount = 0;
   private operatorCount = 0;
   private nextId = 1;
@@ -50,7 +59,55 @@ export class SseHub {
 
   constructor(options: SseHubOptions) {
     this.options = options;
+    this.revocationTtlMs = options.revocationTtlMs ?? STREAM_TOKEN_TTL_MS;
+    this.maxRevocationEntries = options.maxRevocationEntries ?? DEFAULT_MAX_REVOCATION_ENTRIES;
+    this.nowMs = options.nowMs ?? (() => Date.now());
     this.startHeartbeat();
+  }
+
+  private revocationKey(queueId: string, memberUid: string): string {
+    return `${queueId}:${memberUid}`;
+  }
+
+  private pruneExpiredRevocations(now: number): void {
+    for (const [key, revokedAt] of this.revokedMembers) {
+      if (now - revokedAt > this.revocationTtlMs) {
+        this.revokedMembers.delete(key);
+      }
+    }
+  }
+
+  private recordRevocation(queueId: string, memberUid: string): void {
+    const now = this.nowMs();
+    this.pruneExpiredRevocations(now);
+    const key = this.revocationKey(queueId, memberUid);
+    if (this.revokedMembers.has(key)) {
+      this.revokedMembers.delete(key);
+    }
+    while (this.revokedMembers.size >= this.maxRevocationEntries) {
+      const oldestKey = this.revokedMembers.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.revokedMembers.delete(oldestKey);
+    }
+    this.revokedMembers.set(key, now);
+  }
+
+  /**
+   * Returns true if `(queueId, memberUid)` was kicked/left within the stream-token TTL window
+   * AND the presented `streamToken` was issued at or before the revocation timestamp.
+   * A freshly minted token issued after revocation (e.g. re-invited member) is allowed immediately.
+   */
+  isMemberRevoked(queueId: string, memberUid: string, tokenIssuedAtMs: number): boolean {
+    const key = this.revocationKey(queueId, memberUid);
+    const revokedAt = this.revokedMembers.get(key);
+    if (revokedAt === undefined) return false;
+    const now = this.nowMs();
+    if (now - revokedAt > this.revocationTtlMs) {
+      this.revokedMembers.delete(key);
+      return false;
+    }
+    if (!Number.isFinite(tokenIssuedAtMs)) return true;
+    return tokenIssuedAtMs <= revokedAt;
   }
 
   get activeGuestStreams(): number {
@@ -70,6 +127,7 @@ export class SseHub {
   }
 
   private sendHeartbeat(): void {
+    this.pruneExpiredRevocations(this.nowMs());
     if (this.clientsById.size === 0) return;
     for (const client of [...this.clientsById.values()]) {
       this.writeFrame(client, KEEPALIVE_FRAME);
@@ -244,6 +302,7 @@ export class SseHub {
   registerOperatorStream(params: {
     res: ServerResponse;
     queueId: string;
+    memberUid?: string;
     clientIp: string;
     corsHeaders?: Record<string, string>;
   }): RegisterStreamResult {
@@ -269,6 +328,7 @@ export class SseHub {
       id: this.nextId++,
       role: 'operator',
       queueId: params.queueId,
+      ...(params.memberUid ? { memberUid: params.memberUid } : {}),
       clientIp: params.clientIp,
       res: params.res,
       closed: false,
@@ -292,12 +352,29 @@ export class SseHub {
   /**
    * Fans out a queue/ticket delta event to all matching Operator and Guest SSE streams.
    * Guest streams NEVER receive another Guest's ticketId or payload (only sanitized version bumps).
+   * `team_kicked` delivers ONLY to matching `(queueId, targetUid)` Operator streams and immediately evicts them.
    */
   broadcast(event: QueueDeltaEvent): number {
     let delivered = 0;
 
     const fullFrame = `data: ${JSON.stringify(event)}\n\n`;
     const operators = this.operatorsByQueue.get(event.queueId);
+
+    if (event.type === 'team_kicked' && event.targetUid) {
+      this.recordRevocation(event.queueId, event.targetUid);
+      if (operators) {
+        for (const client of [...operators]) {
+          if (client.memberUid === event.targetUid) {
+            if (this.writeFrame(client, fullFrame)) {
+              delivered += 1;
+            }
+            this.evictClient(client, false);
+          }
+        }
+      }
+      return delivered;
+    }
+
     if (operators) {
       for (const client of [...operators]) {
         if (this.writeFrame(client, fullFrame)) {

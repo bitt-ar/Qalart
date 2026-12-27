@@ -28,7 +28,8 @@ import {
   buildGuestStateResponse,
   hasSubQueuesTable,
   isDeviceBanned,
-  loadQueueAndTicket,
+  loadAuthorizedQueue,
+  loadAuthorizedQueueAndTicket,
   readJsonBody,
   rowToQueue,
   rowToTicket,
@@ -344,9 +345,9 @@ export async function handleUpdateTicketOrder(
   ticketId: string,
   hooks?: QueueHandlerContext,
 ): Promise<Response> {
-  const found = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
-  if (!found) {
-    return errorResponse(404, 'Queue or ticket not found.', request, env);
+  const found = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
+  if (!found.ok) {
+    return errorResponse(found.status, found.error, request, env);
   }
   if (found.queue.status === 'closed') {
     return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
@@ -370,10 +371,15 @@ export async function handleUpdateTicketOrder(
     return errorResponse(400, validated.error, request, env);
   }
 
-  const resolved = await resolveAuthoritativeOrder(env.DB, user.uid, validated.value);
+  const resolved = await resolveAuthoritativeOrder(env.DB, found.queue.operator_id, validated.value);
   if (!resolved.ok) {
     return errorResponse(resolved.status, resolved.error, request, env);
   }
+
+  const teamGuard = found.queue.team_id
+    ? ' AND EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = q.team_id AND tm.member_uid = ?)'
+    : '';
+  const teamGuardBind: string[] = found.queue.team_id ? [user.uid] : [];
 
   const batchResults = await env.DB.batch([
     env.DB.prepare(
@@ -381,22 +387,28 @@ export async function handleUpdateTicketOrder(
        SET order_json = ?, order_total = ?, pending_change_json = NULL, event_seq = event_seq + 1
        WHERE id = ? AND queue_id = ?
          AND status IN ('waiting', 'called', 'en_route')
-         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed')`,
-    ).bind(resolved.value.orderJson, resolved.value.totalMinor, ticketId, queueId),
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed'${teamGuard})`,
+    ).bind(resolved.value.orderJson, resolved.value.totalMinor, ticketId, queueId, ...teamGuardBind),
     env.DB.prepare(
       `UPDATE queues
        SET version = version + 1
-       WHERE id = ? AND operator_id = ? AND changes() > 0`,
-    ).bind(queueId, user.uid),
+       WHERE id = ? AND changes() > 0`,
+    ).bind(queueId),
   ]);
 
   if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
+    if (found.queue.team_id) {
+      const recheck = await loadAuthorizedQueue(env.DB, queueId, user.uid);
+      if (!recheck.ok) {
+        return errorResponse(recheck.status, recheck.error, request, env);
+      }
+    }
     return errorResponse(409, 'Ticket is no longer active.', request, env);
   }
 
-  const refreshed = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
-  if (!refreshed) {
-    return errorResponse(500, 'Failed to read updated ticket.', request, env);
+  const refreshed = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
+  if (!refreshed.ok) {
+    return errorResponse(refreshed.status, refreshed.error, request, env);
   }
 
   const response: TicketMutationResponse = {
@@ -639,9 +651,9 @@ export async function handleApproveChangeRequest(
   ticketId: string,
   hooks?: QueueHandlerContext,
 ): Promise<Response> {
-  const found = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
-  if (!found) {
-    return errorResponse(404, 'Queue or ticket not found.', request, env);
+  const found = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
+  if (!found.ok) {
+    return errorResponse(found.status, found.error, request, env);
   }
   if (found.queue.status === 'closed') {
     return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
@@ -657,6 +669,10 @@ export async function handleApproveChangeRequest(
 
   const promotedJson = pending.items.length > 0 ? JSON.stringify(pending.items) : null;
   const promotedTotal = pending.items.reduce((sum, it) => sum + it.lineTotalMinor, 0);
+  const teamGuard = found.queue.team_id
+    ? ' AND EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = q.team_id AND tm.member_uid = ?)'
+    : '';
+  const teamGuardBind: string[] = found.queue.team_id ? [user.uid] : [];
 
   const batchResults = await env.DB.batch([
     env.DB.prepare(
@@ -665,22 +681,28 @@ export async function handleApproveChangeRequest(
        WHERE id = ? AND queue_id = ?
          AND pending_change_json = ?
          AND status IN ('waiting', 'called', 'en_route')
-         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed')`,
-    ).bind(promotedJson, promotedTotal, ticketId, queueId, rawPendingJson),
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed'${teamGuard})`,
+    ).bind(promotedJson, promotedTotal, ticketId, queueId, rawPendingJson, ...teamGuardBind),
     env.DB.prepare(
       `UPDATE queues
        SET version = version + 1
-       WHERE id = ? AND operator_id = ? AND changes() > 0`,
-    ).bind(queueId, user.uid),
+       WHERE id = ? AND changes() > 0`,
+    ).bind(queueId),
   ]);
 
   if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
+    if (found.queue.team_id) {
+      const recheck = await loadAuthorizedQueue(env.DB, queueId, user.uid);
+      if (!recheck.ok) {
+        return errorResponse(recheck.status, recheck.error, request, env);
+      }
+    }
     return errorResponse(409, 'Pending change request was modified or removed.', request, env);
   }
 
-  const refreshed = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
-  if (!refreshed) {
-    return errorResponse(500, 'Failed to read updated ticket.', request, env);
+  const refreshed = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
+  if (!refreshed.ok) {
+    return errorResponse(refreshed.status, refreshed.error, request, env);
   }
 
   const response: TicketMutationResponse = {
@@ -724,9 +746,9 @@ export async function handleDeclineChangeRequest(
   ticketId: string,
   hooks?: QueueHandlerContext,
 ): Promise<Response> {
-  const found = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
-  if (!found) {
-    return errorResponse(404, 'Queue or ticket not found.', request, env);
+  const found = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
+  if (!found.ok) {
+    return errorResponse(found.status, found.error, request, env);
   }
   if (found.queue.status === 'closed') {
     return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
@@ -736,6 +758,11 @@ export async function handleDeclineChangeRequest(
     return errorResponse(409, 'No pending change request on this ticket.', request, env);
   }
 
+  const teamGuard = found.queue.team_id
+    ? ' AND EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = q.team_id AND tm.member_uid = ?)'
+    : '';
+  const teamGuardBind: string[] = found.queue.team_id ? [user.uid] : [];
+
   const batchResults = await env.DB.batch([
     env.DB.prepare(
       `UPDATE tickets
@@ -743,22 +770,28 @@ export async function handleDeclineChangeRequest(
        WHERE id = ? AND queue_id = ?
          AND pending_change_json = ?
          AND status IN ('waiting', 'called', 'en_route')
-         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed')`,
-    ).bind(ticketId, queueId, rawPendingJson),
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed'${teamGuard})`,
+    ).bind(ticketId, queueId, rawPendingJson, ...teamGuardBind),
     env.DB.prepare(
       `UPDATE queues
        SET version = version + 1
-       WHERE id = ? AND operator_id = ? AND changes() > 0`,
-    ).bind(queueId, user.uid),
+       WHERE id = ? AND changes() > 0`,
+    ).bind(queueId),
   ]);
 
   if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
+    if (found.queue.team_id) {
+      const recheck = await loadAuthorizedQueue(env.DB, queueId, user.uid);
+      if (!recheck.ok) {
+        return errorResponse(recheck.status, recheck.error, request, env);
+      }
+    }
     return errorResponse(409, 'Pending change request was modified or removed.', request, env);
   }
 
-  const refreshed = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
-  if (!refreshed) {
-    return errorResponse(500, 'Failed to read updated ticket.', request, env);
+  const refreshed = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
+  if (!refreshed.ok) {
+    return errorResponse(refreshed.status, refreshed.error, request, env);
   }
 
   const response: TicketMutationResponse = {

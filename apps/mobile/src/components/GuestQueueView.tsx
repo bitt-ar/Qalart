@@ -1508,7 +1508,17 @@ export function GuestQueueView({
               {note ? (
                 <div className={`pass-note${note[1] ? ` ${note[1]}` : ''}`}>
                   <QIcon name={note[0]} size={20} />
-                  <span>{note[2]}</span>
+                  <span>
+                    {note[2]}
+                    {isCalled && activeTicket.calledByIdentity?.trim() ? (
+                      <>
+                        {' · '}
+                        <strong data-testid="guest-caller-identity">
+                          {t(locale, 'guest.calledByLabel')}: {activeTicket.calledByIdentity.trim()}
+                        </strong>
+                      </>
+                    ) : null}
+                  </span>
                 </div>
               ) : (
                 <>
