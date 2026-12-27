@@ -12,7 +12,7 @@ import {
   type QueueRepository,
   type SwitchSubQueueInput,
 } from '@qalart/shared';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
 import { getApiBaseUrl } from '@/lib/config';
 import { D1AdapterError } from '@/lib/d1-adapter';
@@ -22,6 +22,7 @@ import {
   clearGuestTicketSession,
   getOrCreateGuestDeviceId,
   loadGuestTicketSession,
+  saveGuestArchivedPass,
   saveGuestTicketSession,
 } from '@/lib/storage';
 import { getSpecialtyMeta } from '@/lib/specialty';
@@ -76,6 +77,15 @@ export interface GuestQueueViewProps {
   onViewChange?: (view: 'home' | 'menu' | 'pass') => void;
   onSwitchToOperator?: () => void;
   onOpenSettings?: () => void;
+  onTicketCompleted?: () => void;
+  onGuestActivityChange?: (activity: {
+    isScanning: boolean;
+    isJoining: boolean;
+    hasActiveSubQueuePicker: boolean;
+    hasTurnAlert: boolean;
+    hasOpenOverlay: boolean;
+  }) => void;
+  lifecycleSlot?: ReactNode;
 }
 
 function formatJoinedTime(ms: number): string {
@@ -137,6 +147,9 @@ export function GuestQueueView({
   openPassRequestSeq = 0,
   openScanRequestSeq = 0,
   onViewChange,
+  onTicketCompleted,
+  onGuestActivityChange,
+  lifecycleSlot,
 }: GuestQueueViewProps) {
   const [view, setViewState] = useState<'home' | 'menu' | 'pass'>(
     initialTicketState ? 'pass' : 'home',
@@ -327,16 +340,26 @@ export function GuestQueueView({
     };
   }, [initialTicketState, queueRepository]);
 
+  const [isScanning, setIsScanning] = useState(false);
+  const completedRecordedRef = useRef<Set<string>>(new Set());
+  const archivedSavedRef = useRef<Set<string>>(new Set());
+
   const handleScanQr = async () => {
     setError(null);
     setScanNotice(null);
-    const result = await qrScannerBridge.scanJoinCode({
-      promptText: t(locale, 'scanner.prompt'),
-      invalidQrText: t(locale, 'scanner.invalidQr'),
-      manualFallbackText: t(locale, 'scanner.manualFallback'),
-      torchText: t(locale, 'scanner.torch'),
-      closeText: t(locale, 'scanner.close'),
-    });
+    setIsScanning(true);
+    let result;
+    try {
+      result = await qrScannerBridge.scanJoinCode({
+        promptText: t(locale, 'scanner.prompt'),
+        invalidQrText: t(locale, 'scanner.invalidQr'),
+        manualFallbackText: t(locale, 'scanner.manualFallback'),
+        torchText: t(locale, 'scanner.torch'),
+        closeText: t(locale, 'scanner.close'),
+      });
+    } finally {
+      setIsScanning(false);
+    }
     if (result.cancelled) return;
     if (result.fallbackToManual) {
       if ('unavailable' in result && result.unavailable) {
@@ -761,6 +784,77 @@ export function GuestQueueView({
   const activeTrackingId = activeTicket && !isTerminal ? activeTicket.id : null;
   const activeTrackingCode = activeTicket?.code ?? '';
   const activeTrackingAhead = ticketState?.aheadCount ?? 0;
+  useEffect(() => {
+    onGuestActivityChange?.({
+      isScanning,
+      isJoining: busy,
+      hasActiveSubQueuePicker: pickerSheetVisible,
+      hasTurnAlert: turnOverlayVisible,
+      hasOpenOverlay: hasOpenSheet,
+    });
+  }, [
+    busy,
+    hasOpenSheet,
+    isScanning,
+    onGuestActivityChange,
+    pickerSheetVisible,
+    turnOverlayVisible,
+  ]);
+
+  // Persist completed/cancelled/closed passes locally for Guest Archive (bounded last 50 passes)
+  // and report completed Tickets once per ID for lifecycle prompt cadence.
+  useEffect(() => {
+    if (!activeTicket || !activeQueue) return;
+    const endedStatus: 'completed' | 'cancelled' | 'closed' | null =
+      activeTicket.status === 'completed'
+        ? 'completed'
+        : activeTicket.status === 'cancelled'
+          ? 'cancelled'
+          : activeQueue.status === 'closed'
+            ? 'closed'
+            : null;
+    if (!endedStatus) return;
+
+    const saveKey = `${activeTicket.id}:${endedStatus}`;
+    if (!archivedSavedRef.current.has(saveKey)) {
+      archivedSavedRef.current.add(saveKey);
+      void saveGuestArchivedPass({
+        id: activeTicket.id,
+        ticketCode: activeTicket.code,
+        queueCode: activeQueue.code,
+        queueName: activeQueue.name,
+        storeName: activeStore?.displayName ?? activeQueue.name,
+        subQueueName: activeSubQueue?.name ?? null,
+        guestName: activeTicket.guestName,
+        status: endedStatus,
+        calledByIdentity: activeTicket.calledByIdentity ?? null,
+        orderItems: activeTicket.orderItems ?? [],
+        orderTotalMinor: activeTicket.orderTotalMinor ?? 0,
+        currency: activeStore?.currency ?? 'USD',
+        createdAtMs: activeTicket.createdAtMs,
+        endedAtMs:
+          activeTicket.completedAtMs ??
+          activeTicket.cancelledAtMs ??
+          Date.now(),
+      });
+    }
+
+    if (
+      endedStatus === 'completed' &&
+      !completedRecordedRef.current.has(activeTicket.id)
+    ) {
+      completedRecordedRef.current.add(activeTicket.id);
+      onTicketCompleted?.();
+    }
+  }, [
+    activeQueue,
+    activeStore?.currency,
+    activeStore?.displayName,
+    activeSubQueue?.name,
+    activeTicket,
+    onTicketCompleted,
+  ]);
+
   useEffect(() => {
     if (!activeTrackingId || !ticketTokenRef.current) {
       void alertsBridge.stopTicketTracking();
@@ -1923,6 +2017,7 @@ export function GuestQueueView({
         </div>
       )}
 
+      {lifecycleSlot}
       {renderSubQueueSheets()}
       {renderJoinSheet()}
       {renderTurnOverlay()}

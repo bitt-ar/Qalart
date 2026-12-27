@@ -4,6 +4,7 @@ import {
   LOCALE_META,
   getLocaleDirection,
   t,
+  type ArchiveRepository,
   type BgPattern,
   type CatalogRepository,
   type CatalogSnapshot,
@@ -46,11 +47,14 @@ import {
   type QalartTvBoardBridge,
   type TvBoardStatePayload,
 } from '@/lib/tv-board';
+import { ArchiveView } from './ArchiveView';
 import { CatalogView } from './CatalogView';
 import { CounterSignView } from './CounterSignView';
 import { GuestQueueView } from './GuestQueueView';
 import { HubView } from './HubView';
 import { LegalModal, type LegalKind } from './LegalModal';
+import { LifecyclePromptCard } from './LifecyclePromptCard';
+import type { LifecyclePromptKind } from '@/lib/lifecycle-prompts';
 import { NotificationSettingsSheet } from './NotificationSettingsSheet';
 import {
   ActiveQueueLivePanel,
@@ -94,6 +98,7 @@ interface AppShellProps {
   catalogRepository: CatalogRepository;
   teamRepository?: TeamRepository;
   ledgerRepository?: LedgerRepository;
+  archiveRepository?: ArchiveRepository;
   currentUserUid?: string | null;
   currentUserEmail?: string | null;
   initialTab?: InitialTabProp;
@@ -114,6 +119,18 @@ interface AppShellProps {
   onUpdateStore: (patch: StoreUpdateInput) => Promise<void>;
   onSwitchRole: (role: 'operator' | 'guest' | 'signed_out') => void;
   onReplayOnboarding: () => void;
+  activeLifecyclePrompt?: LifecyclePromptKind | null;
+  onAcceptLifecyclePrompt?: (kind: LifecyclePromptKind) => void;
+  onDismissLifecyclePrompt?: (kind: LifecyclePromptKind) => void;
+  onTicketCompleted?: () => void;
+  onLifecycleIdleChange?: (ctx: {
+    isIdleHome: boolean;
+    isScanning: boolean;
+    isJoining: boolean;
+    hasActiveSubQueuePicker: boolean;
+    hasTurnAlert: boolean;
+    hasOpenOverlay: boolean;
+  }) => void;
 }
 
 type ActiveTab = 'home' | 'store' | 'account';
@@ -168,6 +185,7 @@ export function AppShell({
   catalogRepository,
   teamRepository,
   ledgerRepository,
+  archiveRepository,
   currentUserUid = null,
   currentUserEmail = null,
   initialTab = 'home',
@@ -188,6 +206,11 @@ export function AppShell({
   onUpdateStore,
   onSwitchRole,
   onReplayOnboarding,
+  activeLifecyclePrompt = null,
+  onAcceptLifecyclePrompt,
+  onDismissLifecyclePrompt,
+  onTicketCompleted,
+  onLifecycleIdleChange,
 }: AppShellProps) {
   const [tab, setTab] = useState<ActiveTab>(
     initialTab === 'teams' ||
@@ -211,6 +234,14 @@ export function AppShell({
   const [csvImportOpen, setCsvImportOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [homeSearchOpen, setHomeSearchOpen] = useState(false);
+  const [guestActivity, setGuestActivity] = useState({
+    isScanning: false,
+    isJoining: false,
+    hasActiveSubQueuePicker: false,
+    hasTurnAlert: false,
+    hasOpenOverlay: false,
+  });
+  const [lifecycleToast, setLifecycleToast] = useState<string | null>(null);
   const [legalKind, setLegalKind] = useState<LegalKind | null>(null);
   const [arcOpen, setArcOpen] = useState(false);
   const [sheet, setSheet] = useState<ActiveSheet>(null);
@@ -1151,6 +1182,53 @@ export function AppShell({
     (isGuest
       ? guestView === 'home'
       : !mobileOrderOpen && !(tab === 'store' && csvImportOpen));
+  const hasShellOverlay =
+    drawerOpen ||
+    Boolean(legalKind) ||
+    arcOpen ||
+    Boolean(sheet) ||
+    Boolean(queueSheet) ||
+    Boolean(subQueueSheet);
+  const isIdleHome = isRoot && (isGuest ? guestView === 'home' : tab === 'home');
+
+  useEffect(() => {
+    onLifecycleIdleChange?.({
+      isIdleHome,
+      isScanning: isGuest ? guestActivity.isScanning : false,
+      isJoining: isGuest ? guestActivity.isJoining : false,
+      hasActiveSubQueuePicker: isGuest ? guestActivity.hasActiveSubQueuePicker : false,
+      hasTurnAlert: isGuest ? guestActivity.hasTurnAlert : false,
+      hasOpenOverlay: hasShellOverlay || (isGuest && guestActivity.hasOpenOverlay),
+    });
+  }, [
+    guestActivity.hasActiveSubQueuePicker,
+    guestActivity.hasOpenOverlay,
+    guestActivity.hasTurnAlert,
+    guestActivity.isJoining,
+    guestActivity.isScanning,
+    hasShellOverlay,
+    isGuest,
+    isIdleHome,
+    onLifecycleIdleChange,
+  ]);
+
+  const lifecycleCard =
+    activeLifecyclePrompt && isIdleHome && !hasShellOverlay ? (
+      <LifecyclePromptCard
+        kind={activeLifecyclePrompt}
+        locale={locale}
+        onAccept={() => {
+          setLifecycleToast(
+            activeLifecyclePrompt === 'rating'
+              ? t(locale, 'lifecycle.rateThanks')
+              : t(locale, 'lifecycle.supportThanks'),
+          );
+          setTimeout(() => setLifecycleToast(null), 3500);
+          onAcceptLifecyclePrompt?.(activeLifecyclePrompt);
+        }}
+        onDismiss={() => onDismissLifecyclePrompt?.(activeLifecyclePrompt)}
+      />
+    ) : null;
   const showHomeSearch = !isGuest && tab === 'home' && (homeSearchOpen || searchQuery.length > 0);
   const isDarkTheme =
     themeMode === 'dark' ||
@@ -1319,29 +1397,18 @@ export function AppShell({
             onOpenLegal={(kind) => setLegalKind(kind)}
           />
         ) : subScreen === 'archive' ? (
-          <div className="screen" id="screen-archive" data-testid="archive-screen">
-            <div className="sub-top">
-              <button
-                type="button"
-                className="icon-btn flat aui-ripple"
-                aria-label={t(locale, 'common.back')}
-                onClick={() => setSubScreen(null)}
-              >
-                <QIcon name="back" size={18} className="q-flip-rtl" />
-              </button>
-              <div className="sub-title">{t(locale, 'drawer.archive')}</div>
-              <div className="sub-act">
-                <span className="sub-spacer" />
-              </div>
-            </div>
-            <div className="empty-state">
-              <div className="empty-art">
-                <QScene name="empty_archive" />
-              </div>
-              <div className="empty-title">{t(locale, 'archive.emptyTitle')}</div>
-              <div className="empty-sub">{t(locale, 'archive.emptyBody')}</div>
-            </div>
-          </div>
+          <ArchiveView
+            role={role}
+            locale={locale}
+            currency={store?.currency ?? 'USD'}
+            storeName={store?.displayName ?? t(locale, 'app.name')}
+            storePhone={store?.phone}
+            storeAddress={store?.address}
+            receiptFooter={store?.receiptFooter}
+            archiveRepository={archiveRepository}
+            printerBridge={printerBridge}
+            onBack={() => setSubScreen(null)}
+          />
         ) : !isGuest ? (
           subScreen === 'teams' ? (
             <TeamsView
@@ -1865,8 +1932,9 @@ export function AppShell({
                     }}
                     onCompleteTicket={(tk) => {
                       if (!activeQueue) return;
-                      void runTicketMutation(() =>
-                        queueRepository.completeTicket(activeQueue.id, tk.id),
+                      void runTicketMutation(
+                        () => queueRepository.completeTicket(activeQueue.id, tk.id),
+                        () => onTicketCompleted?.(),
                       );
                     }}
                     onMoveBackTicket={(tk) => {
@@ -2005,6 +2073,7 @@ export function AppShell({
                       </span>
                     </button>
                   </div>
+                  {lifecycleCard}
                 </div>
 
                 {/* 1100px Landscape Tablet Split-Pane POS Order Tray */}
@@ -2083,6 +2152,9 @@ export function AppShell({
             onViewChange={handleGuestViewChange}
             onSwitchToOperator={() => onSwitchRole('signed_out')}
             onOpenSettings={() => setSubScreen('settings')}
+            onTicketCompleted={onTicketCompleted}
+            onGuestActivityChange={setGuestActivity}
+            lifecycleSlot={lifecycleCard}
           />
         )}
       </main>
@@ -2697,6 +2769,19 @@ export function AppShell({
             handleUpdateSubQueue(subQueueSheet.queueId, subQueueSheet.subQueue.id, patch)
           }
         />
+      )}
+
+      {lifecycleToast && (
+        <div className="toast-host" role="status" aria-live="polite" data-testid="lifecycle-toast">
+          <div className="cozy-toast">
+            <span className="toast-badge" aria-hidden="true">
+              <QIcon name="sparkles" size={16} />
+            </span>
+            <span className="toast-txt">
+              <span className="toast-title">{lifecycleToast}</span>
+            </span>
+          </div>
+        </div>
       )}
 
       {printToast && (

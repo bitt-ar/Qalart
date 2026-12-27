@@ -1,4 +1,8 @@
 import type {
+  ArchiveDeleteResponse,
+  ArchiveQueuesResponse,
+  ArchiveRepository,
+  ArchiveTicketsResponse,
   BurdenEntry,
   BurdenPresetRecord,
   BurdensListResponse,
@@ -80,7 +84,13 @@ export interface D1AdapterOptions {
  * Strictly event-driven (zero background polling timers).
  */
 export class D1Adapter
-  implements StoreRepository, QueueRepository, CatalogRepository, TeamRepository, LedgerRepository
+  implements
+    StoreRepository,
+    QueueRepository,
+    CatalogRepository,
+    TeamRepository,
+    LedgerRepository,
+    ArchiveRepository
 {
   private readonly baseUrl: string;
   private readonly getIdToken: () => Promise<string | null>;
@@ -839,5 +849,58 @@ export class D1Adapter
       qs.set('tzOffsetMinutes', String(Math.trunc(tzOffsetMinutes)));
     }
     return this.request<HubExportResponse>(`/api/hub/export?${qs.toString()}`);
+  }
+
+  async listArchivedQueues(
+    options: { q?: string; limit?: number } = {},
+  ): Promise<ArchiveQueuesResponse> {
+    const qs = new URLSearchParams();
+    if (options.q?.trim()) qs.set('q', options.q.trim());
+    if (typeof options.limit === 'number' && Number.isFinite(options.limit)) {
+      qs.set('limit', String(Math.floor(options.limit)));
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return this.request<ArchiveQueuesResponse>(`/api/archive/queues${suffix}`);
+  }
+
+  async listArchivedTickets(
+    options: { q?: string; limit?: number } = {},
+  ): Promise<ArchiveTicketsResponse> {
+    const qs = new URLSearchParams();
+    if (options.q?.trim()) qs.set('q', options.q.trim());
+    if (typeof options.limit === 'number' && Number.isFinite(options.limit)) {
+      qs.set('limit', String(Math.floor(options.limit)));
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return this.request<ArchiveTicketsResponse>(`/api/archive/tickets${suffix}`);
+  }
+
+  async listArchivedQueueTickets(
+    queueId: string,
+    options: { q?: string; limit?: number } = {},
+  ): Promise<ArchiveTicketsResponse> {
+    const qs = new URLSearchParams();
+    if (options.q?.trim()) qs.set('q', options.q.trim());
+    if (typeof options.limit === 'number' && Number.isFinite(options.limit)) {
+      qs.set('limit', String(Math.floor(options.limit)));
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return this.request<ArchiveTicketsResponse>(
+      `/api/archive/queues/${encodeURIComponent(queueId)}/tickets${suffix}`,
+    );
+  }
+
+  async deleteArchivedQueues(ids: string[]): Promise<ArchiveDeleteResponse> {
+    return this.request<ArchiveDeleteResponse>('/api/archive/queues/delete', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    });
+  }
+
+  async deleteArchivedTickets(ids: string[]): Promise<ArchiveDeleteResponse> {
+    return this.request<ArchiveDeleteResponse>('/api/archive/tickets/delete', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    });
   }
 }

@@ -1,4 +1,7 @@
 import type {
+  ArchiveDeleteResponse,
+  ArchiveQueuesResponse,
+  ArchiveTicketsResponse,
   BurdenEntry,
   BurdenPreset,
   BurdenPresetRecord,
@@ -234,4 +237,15 @@ export interface TeamRepository {
   ): Promise<TeamMember>;
   removeMember(teamId: string, memberUid: string): Promise<void>;
   leaveTeam(teamId: string): Promise<void>;
+}
+
+export interface ArchiveRepository {
+  listArchivedQueues(options?: { q?: string; limit?: number }): Promise<ArchiveQueuesResponse>;
+  listArchivedTickets(options?: { q?: string; limit?: number }): Promise<ArchiveTicketsResponse>;
+  listArchivedQueueTickets(
+    queueId: string,
+    options?: { q?: string; limit?: number },
+  ): Promise<ArchiveTicketsResponse>;
+  deleteArchivedQueues(ids: string[]): Promise<ArchiveDeleteResponse>;
+  deleteArchivedTickets(ids: string[]): Promise<ArchiveDeleteResponse>;
 }
