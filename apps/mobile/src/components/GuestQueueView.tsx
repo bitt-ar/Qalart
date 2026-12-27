@@ -711,6 +711,52 @@ export function GuestQueueView({
   const isTerminal =
     activeTicket?.status === 'completed' || activeTicket?.status === 'cancelled';
 
+  const confirmCancelVisible = Boolean(
+    view === 'pass' && ticketState && activeTicket && activeQueue && confirmCancel,
+  );
+  const pendingSwitchVisible = Boolean(canSwitchSubQueue && pendingSwitch);
+  const switchSheetVisible = Boolean(canSwitchSubQueue && switchOpen && !pendingSwitch);
+  const pickerSheetVisible = Boolean(pickerState);
+  const turnOverlayVisible = Boolean(
+    turnOverlayOpen && activeTicket && activeQueue && activeTicket.status === 'called',
+  );
+  const hasOpenSheet =
+    confirmCancelVisible ||
+    pendingSwitchVisible ||
+    switchSheetVisible ||
+    pickerSheetVisible ||
+    joinSheetOpen;
+
+  useEffect(() => {
+    if (!hasOpenSheet) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || busy || turnOverlayVisible) return;
+      if (confirmCancelVisible) {
+        setConfirmCancel(false);
+      } else if (pendingSwitchVisible) {
+        setPendingSwitch(null);
+      } else if (switchSheetVisible) {
+        setSwitchOpen(false);
+      } else if (pickerSheetVisible) {
+        setPickerState(null);
+        setPickerInviteToken(undefined);
+      } else if (joinSheetOpen) {
+        setJoinSheetOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    busy,
+    confirmCancelVisible,
+    hasOpenSheet,
+    joinSheetOpen,
+    pendingSwitchVisible,
+    pickerSheetVisible,
+    switchSheetVisible,
+    turnOverlayVisible,
+  ]);
+
   // Sync native Kotlin specialUse Foreground Service strictly while Guest holds an active Ticket.
   const activeTrackingId = activeTicket && !isTerminal ? activeTicket.id : null;
   const activeTrackingCode = activeTicket?.code ?? '';

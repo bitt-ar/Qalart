@@ -196,6 +196,44 @@ export function CatalogView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addItemRequestSeq]);
 
+  const hasOpenSheet =
+    !showCsvImport &&
+    (bulkDeleteConfirm || moveSheetOpen || newCatOpen || editorDraft !== null);
+
+  useEffect(() => {
+    if (!hasOpenSheet) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || saving || uploadingPhoto) return;
+      if (bulkDeleteConfirm) {
+        setBulkDeleteConfirm(false);
+      } else if (moveSheetOpen) {
+        setMoveSheetOpen(false);
+      } else if (newCatOpen) {
+        setNewCatOpen(false);
+      } else if (editorDraft) {
+        if (confirmDeleteItem) {
+          setConfirmDeleteItem(false);
+        } else if (inlineCatOpen) {
+          setInlineCatOpen(false);
+        } else {
+          setEditorDraft(null);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    bulkDeleteConfirm,
+    confirmDeleteItem,
+    editorDraft,
+    hasOpenSheet,
+    inlineCatOpen,
+    moveSheetOpen,
+    newCatOpen,
+    saving,
+    uploadingPhoto,
+  ]);
+
   if (showCsvImport) {
     return (
       <CsvImportView
