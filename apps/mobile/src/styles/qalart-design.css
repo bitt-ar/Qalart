@@ -1930,13 +1930,13 @@ html[data-bg="dots"] .q-bg > i{-webkit-mask-image:url("data:image/svg+xml,%3Csvg
 .swipe-call svg{width:20px;height:20px;}
 .swipe-row.swiping.to-right .swipe-call{opacity:1;}
 .swipe-row.swiping.to-right .swipe-del{opacity:0;}
-.turn{position:absolute;inset:0;z-index:950;box-sizing:border-box;border-radius:inherit;display:flex;flex-direction:column;align-items:center;padding:56px 24px calc(28px + env(safe-area-inset-bottom));color:#FFFFFF;text-align:center;overflow:hidden auto;background:radial-gradient(120% 70% at 50% 28%,#2E8354 0%,#236B43 45%,#17432B 100%);animation:turnIn .45s var(--spring) both;}
+.turn{position:absolute;inset:0;z-index:950;box-sizing:border-box;border-radius:inherit;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top, 0px) + 56px) 24px calc(28px + env(safe-area-inset-bottom));color:#FFFFFF;text-align:center;overflow:hidden auto;background:radial-gradient(120% 70% at 50% 28%,#2E8354 0%,#236B43 45%,#17432B 100%);animation:turnIn .45s var(--spring) both;}
 .turn.out{animation:turnOut .25s ease forwards;}
 @media (max-width:959px){.turn{position:fixed;}}
 .turn > .turn-mid,.turn > .turn-foot{position:relative;z-index:1;}
 .turn-mid{flex:1 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;}
-.turn-bunting{position:absolute;left:0;top:30px;width:100%;height:58px;pointer-events:none;}
-@media (max-width:959px){.turn-bunting{top:-4px;}}
+.turn-bunting{position:absolute;left:0;top:0;width:100%;height:58px;padding-top:calc(env(safe-area-inset-top, 0px) + 12px);box-sizing:content-box;pointer-events:none;}
+@media (max-width:959px){.turn-bunting{top:0;padding-top:calc(env(safe-area-inset-top, 0px) + 12px);}}
 .turn-hills{position:absolute;left:0;bottom:0;width:100%;height:210px;pointer-events:none;}
 .turn-art{width:min(250px,76%);height:auto;margin-bottom:6px;flex:0 0 auto;}
 .turn-art .tb-swing{transform-origin:120px 44px;animation:tbSwing 1.5s .3s ease-in-out both;}
@@ -2912,4 +2912,22 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
 }
 .q-root .pass-biz-meta .pass-biz-lbl {
   position: static;
+}
+.deeplink-scrim,
+.q-root .q-scrim.deeplink-scrim {
+  z-index: 960;
+}
+.q-root .guest-danger-card .btn.danger {
+  background: var(--danger);
+  color: #FFFFFF;
+  box-shadow: none;
+}
+.q-root.q-dark .guest-danger-card .btn.danger {
+  background: #C54336;
+  color: #FFFFFF;
+}
+.q-root .row-sub-wrap {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
 }

@@ -727,4 +727,98 @@ describe('Oracle Edge (qalart-api) HTTP/SSE seam', () => {
     g1Stream.close();
     g2Stream.close();
   });
+
+  it('handles OPTIONS preflight and attaches CORS headers to all /v2/stream/* responses', async () => {
+    const { instance, baseUrl, port } = await startServer({
+      publicBaseUrl: 'https://app.qalart.test',
+      sseMaxGuest: 1,
+    });
+    servers.push(instance);
+
+    // Allowed origins mirror: PUBLIC_BASE_URL, https://localhost, http://localhost, capacitor://localhost,
+    // http://127.0.0.1:*, http://10.0.2.2:*
+    const allowedOrigins = [
+      'https://app.qalart.test',
+      'https://localhost',
+      'http://localhost',
+      'capacitor://localhost',
+      'http://127.0.0.1:4173',
+      'http://10.0.2.2:5173',
+    ];
+
+    for (const origin of allowedOrigins) {
+      const preflight = await fetch(`${baseUrl}/v2/stream/tickets/tk_cors`, {
+        method: 'OPTIONS',
+        headers: { Origin: origin },
+      });
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get('access-control-allow-origin')).toBe(origin);
+      expect(preflight.headers.get('access-control-allow-methods')).toBe('GET, OPTIONS');
+      expect(preflight.headers.get('access-control-allow-headers')).toBe(
+        'Authorization, Cache-Control, Last-Event-ID',
+      );
+      expect(preflight.headers.get('vary')).toBe('Origin');
+    }
+
+    // Queue stream preflight also returns 204 + CORS headers.
+    const queuePreflight = await fetch(`${baseUrl}/v2/stream/queues/q_cors`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://localhost' },
+    });
+    expect(queuePreflight.status).toBe(204);
+    expect(queuePreflight.headers.get('access-control-allow-origin')).toBe('https://localhost');
+
+    // Disallowed origin must NOT receive Access-Control-Allow-Origin.
+    const deniedPreflight = await fetch(`${baseUrl}/v2/stream/tickets/tk_cors`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://evil.example.com' },
+    });
+    expect(deniedPreflight.status).toBe(204);
+    expect(deniedPreflight.headers.get('access-control-allow-origin')).toBeNull();
+
+    // 401 unauthorized carries CORS headers.
+    const res401 = await openRawSse(port, '/v2/stream/tickets/tk_cors', {
+      Origin: 'http://10.0.2.2:5173',
+      'CF-Connecting-IP': '198.51.100.80',
+    });
+    expect(res401.status).toBe(401);
+    expect(res401.headers['access-control-allow-origin']).toBe('http://10.0.2.2:5173');
+    expect(res401.headers.vary).toBe('Origin');
+    res401.close();
+
+    // 403 mismatched token carries CORS headers.
+    const gTok = await makeTicketToken('tk_cors', 'q_cors');
+    const res403 = await openRawSse(port, '/v2/stream/tickets/tk_other', {
+      Authorization: `Bearer ${gTok}`,
+      Origin: 'https://localhost',
+      'CF-Connecting-IP': '198.51.100.80',
+    });
+    expect(res403.status).toBe(403);
+    expect(res403.headers['access-control-allow-origin']).toBe('https://localhost');
+    res403.close();
+
+    // 200 text/event-stream carries CORS headers.
+    const res200 = await openRawSse(port, '/v2/stream/tickets/tk_cors', {
+      Authorization: `Bearer ${gTok}`,
+      Origin: 'https://localhost',
+      'CF-Connecting-IP': '198.51.100.80',
+    });
+    expect(res200.status).toBe(200);
+    expect(res200.headers['access-control-allow-origin']).toBe('https://localhost');
+    expect(res200.headers.vary).toBe('Origin');
+
+    // 503 capacity limit carries CORS headers.
+    const gTok2 = await makeTicketToken('tk_cors_2', 'q_cors');
+    const res503 = await openRawSse(port, '/v2/stream/tickets/tk_cors_2', {
+      Authorization: `Bearer ${gTok2}`,
+      Origin: 'capacitor://localhost',
+      'CF-Connecting-IP': '198.51.100.81',
+    });
+    expect(res503.status).toBe(503);
+    expect(res503.headers['access-control-allow-origin']).toBe('capacitor://localhost');
+    expect(res503.headers['retry-after']).toBe('5');
+    res503.close();
+
+    res200.close();
+  });
 });

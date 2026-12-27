@@ -161,13 +161,17 @@ export class SseHub {
     }
   }
 
-  private openSseResponse(res: ServerResponse): void {
+  private openSseResponse(
+    res: ServerResponse,
+    corsHeaders?: Record<string, string>,
+  ): void {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
       'X-Content-Type-Options': 'nosniff',
+      ...corsHeaders,
     });
     res.flushHeaders?.();
   }
@@ -177,6 +181,7 @@ export class SseHub {
     queueId: string;
     ticketId: string;
     clientIp: string;
+    corsHeaders?: Record<string, string>;
   }): RegisterStreamResult {
     const existing = this.guestByTicketId.get(params.ticketId);
 
@@ -230,7 +235,7 @@ export class SseHub {
     params.res.on('close', onClose);
     params.res.on('error', onClose);
 
-    this.openSseResponse(params.res);
+    this.openSseResponse(params.res, params.corsHeaders);
     this.writeFrame(client, CONNECTED_FRAME);
 
     return { ok: true, evictedPrevious };
@@ -240,6 +245,7 @@ export class SseHub {
     res: ServerResponse;
     queueId: string;
     clientIp: string;
+    corsHeaders?: Record<string, string>;
   }): RegisterStreamResult {
     if (this.operatorCount >= this.options.maxOperator) {
       return {
@@ -277,7 +283,7 @@ export class SseHub {
     params.res.on('close', onClose);
     params.res.on('error', onClose);
 
-    this.openSseResponse(params.res);
+    this.openSseResponse(params.res, params.corsHeaders);
     this.writeFrame(client, CONNECTED_FRAME);
 
     return { ok: true, evictedPrevious: false };
