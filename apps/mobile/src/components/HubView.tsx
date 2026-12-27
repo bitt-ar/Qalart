@@ -19,7 +19,7 @@ import {
   type StandardBurdenCategoryKey,
   type SuggestedCostUpdate,
 } from '@qalart/shared';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { downloadHubXlsx } from '@/lib/xlsx-export';
 import { QFoodArt, QIcon, QScene, type QalartIconName } from './QalartArt';
 
@@ -264,15 +264,21 @@ export function HubView({
     trend: true,
   });
 
+  const loadSeqRef = useRef(0);
+
   const loadHub = useCallback(
     async (range: { fromMs: number; toMs: number }) => {
+      const reqSeq = ++loadSeqRef.current;
       setLoading(true);
       setError(null);
       try {
+        const rawOffset = new Date().getTimezoneOffset();
+        const tzOffsetMinutes = rawOffset === 0 ? 0 : -rawOffset;
         const [sumRes, brdRes] = await Promise.all([
-          ledgerRepository.getHubSummary(range.fromMs, range.toMs),
+          ledgerRepository.getHubSummary(range.fromMs, range.toMs, tzOffsetMinutes),
           ledgerRepository.listBurdens(range.fromMs, range.toMs),
         ]);
+        if (reqSeq !== loadSeqRef.current) return;
         setSummary(sumRes);
         setBurdensData(brdRes);
         const peaks = sumRes.queueOps.peakHours;
@@ -284,9 +290,12 @@ export function HubView({
           setSelectedHour(best);
         }
       } catch {
+        if (reqSeq !== loadSeqRef.current) return;
         setError(t(locale, 'hub.loadError'));
       } finally {
-        setLoading(false);
+        if (reqSeq === loadSeqRef.current) {
+          setLoading(false);
+        }
       }
     },
     [ledgerRepository, locale],
@@ -627,10 +636,19 @@ export function HubView({
     setBusy(true);
     setError(null);
     try {
-      const dataset = await ledgerRepository.getHubExport(appliedRange.fromMs, appliedRange.toMs);
+      const rawOffset = new Date().getTimezoneOffset();
+      const tzOffsetMinutes = rawOffset === 0 ? 0 : -rawOffset;
+      const dataset = await ledgerRepository.getHubExport(
+        appliedRange.fromMs,
+        appliedRange.toMs,
+        tzOffsetMinutes,
+      );
       const filename = downloadHubXlsx(dataset, locale, sheets);
       setSheet(null);
-      setNotice(`${t(locale, 'export.downloaded')}: ${filename}`);
+      const baseMsg = `${t(locale, 'export.downloaded')}: ${filename}`;
+      setNotice(
+        dataset.truncated ? `${baseMsg} · ${t(locale, 'export.truncated')}` : baseMsg,
+      );
     } catch {
       setError(t(locale, 'export.error'));
     } finally {

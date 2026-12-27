@@ -447,6 +447,8 @@ describe('Operational Burdens, Stock Purchases, Presets, Hub & Export (Ticket #2
       insTicket.bind('t3', queue.id, null, 3, '#003', 'completed', 'dev_3', 'Sara', null, 0, baseMs + 4 * 3_600_000, baseMs + 4 * 3_600_000 + 60_000, baseMs + 4 * 3_600_000 + 90_000, null, 3),
       insTicket.bind('t4', queue.id, null, 4, '#004', 'cancelled', 'dev_4', null, null, 0, baseMs + 4 * 3_600_000, null, null, baseMs + 4 * 3_600_000 + 30_000, 4),
       insTicket.bind('t5', queue.id, subQueue.id, 5, '#005', 'en_route', 'dev_5', 'Ali', null, 0, baseMs, baseMs + 60_000, null, null, 5),
+      db.prepare('UPDATE tickets SET no_show_count = 1 WHERE id = ?').bind('t5'),
+      // queue_bans must NOT inflate noShowCount (no double-counting with cancelledCount).
       db
         .prepare('INSERT INTO queue_bans (queue_id, guest_device_id, reason, created_at) VALUES (?, ?, ?, ?)')
         .bind(queue.id, 'dev_ban', 'no_show', baseMs),
@@ -553,5 +555,209 @@ describe('Operational Burdens, Stock Purchases, Presets, Hub & Export (Ticket #2
     expect(otherSum.finance.totalSalesMinor).toBe(0);
     expect(otherSum.finance.operationalBurdensMinor).toBe(0);
     expect(otherSum.queueOps.servedCount).toBe(0);
+  });
+
+  it('D1: handles 105 historical queues with constant bound params on summary and export', async () => {
+    const baseMs = Date.UTC(2026, 11, 10, 12, 0, 0);
+    const fromMs = Date.UTC(2026, 11, 1, 0, 0, 0);
+    const toMs = Date.UTC(2026, 11, 31, 23, 59, 59);
+
+    const stmts: D1PreparedStatement[] = [];
+    for (let i = 1; i <= 105; i += 1) {
+      const qId = `q_hist_${i}`;
+      const code = `H${String(i).padStart(5, '0')}`;
+      stmts.push(
+        db
+          .prepare(
+            `INSERT INTO queues (
+              id, operator_id, team_id, name, code, invite_token,
+              status, capacity, version, next_ticket_seq, now_serving_seq, created_at, closed_at
+            ) VALUES (?, ?, NULL, ?, ?, ?, 'closed', NULL, 1, 1, 0, ?, ?)`,
+          )
+          .bind(qId, 'op_owner_1', `Hist Queue ${i}`, code, `inv_hist_token_${String(i).padStart(4, '0')}`, baseMs - i * 1000, baseMs),
+      );
+    }
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO tickets (
+            id, queue_id, sub_queue_id, ticket_seq, event_seq, code, status,
+            guest_device_id, guest_name, locale, called_by_identity,
+            order_json, order_total, created_at, called_at, completed_at, cancelled_at, sort_order, no_show_count
+          ) VALUES (?, ?, NULL, 1, 1, '#001', 'completed', 'dev_h1', 'Guest', 'en', 'Desk 1', NULL, 1500, ?, ?, ?, NULL, 1, 0)`,
+        )
+        .bind('t_hist_105', 'q_hist_105', baseMs, baseMs + 60_000, baseMs + 120_000),
+    );
+    await db.batch(stmts);
+
+    const sumRes = await req(`/api/hub/summary?from=${fromMs}&to=${toMs}`, { method: 'GET' }, ownerToken);
+    expect(sumRes.status).toBe(200);
+    const summary = (await sumRes.json()) as HubSummaryResponse;
+    expect(summary.finance.totalSalesMinor).toBe(1500);
+    expect(summary.queueOps.servedCount).toBe(1);
+
+    const expRes = await req(`/api/hub/export?from=${fromMs}&to=${toMs}`, { method: 'GET' }, ownerToken);
+    expect(expRes.status).toBe(200);
+    const exp = (await expRes.json()) as HubExportResponse;
+    expect(exp.salesLedger).toHaveLength(1);
+    expect(exp.truncated).toBe(false);
+  });
+
+  it('F1: computes multi-month daily fixed overhead as mean of each UTC month rate (100/day across 3 months)', async () => {
+    const fromMs = Date.UTC(2026, 9, 1, 0, 0, 0); // Oct 1 2026
+    const toMs = Date.UTC(2026, 11, 31, 23, 59, 59); // Dec 31 2026 (92 days)
+
+    const entries = [
+      { title: 'Oct Rent', amountMinor: 3100, incurredAtMs: Date.UTC(2026, 9, 5, 12, 0, 0) }, // 3100 / 31 = 100
+      { title: 'Nov Rent', amountMinor: 3000, incurredAtMs: Date.UTC(2026, 10, 5, 12, 0, 0) }, // 3000 / 30 = 100
+      { title: 'Dec Rent', amountMinor: 3100, incurredAtMs: Date.UTC(2026, 11, 5, 12, 0, 0) }, // 3100 / 31 = 100
+    ];
+    for (const e of entries) {
+      const res = await req(
+        '/api/ledger/burdens',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            kind: 'operational',
+            categoryKey: 'rent',
+            title: e.title,
+            amountMinor: e.amountMinor,
+            isFixedMonthly: true,
+            incurredAtMs: e.incurredAtMs,
+          }),
+        },
+        ownerToken,
+      );
+      expect(res.status).toBe(201);
+    }
+
+    const sumRes = await req(`/api/hub/summary?from=${fromMs}&to=${toMs}`, { method: 'GET' }, ownerToken);
+    expect(sumRes.status).toBe(200);
+    const summary = (await sumRes.json()) as HubSummaryResponse;
+    expect(summary.finance.monthlyFixedBurdensMinor).toBe(9200);
+    expect(summary.finance.dailyFixedOverheadMinor).toBe(100);
+  });
+
+  it('F2: move-to-back increments no_show_count without inflating cancelledCount', async () => {
+    const nowMs = Date.now();
+    const fromMs = nowMs - 86_400_000;
+    const toMs = nowMs + 86_400_000;
+
+    const qRes = await req('/api/queues', { method: 'POST', body: JSON.stringify({ name: 'NoShow Line' }) }, ownerToken);
+    expect(qRes.status).toBe(201);
+    const queue = (await qRes.json()) as MainQueue;
+
+    const joinRes = await req(
+      '/api/public/queues/join',
+      {
+        method: 'POST',
+        body: JSON.stringify({ code: queue.code, guestDeviceId: 'guest_ns_1', guestName: 'Late Guest', locale: 'en' }),
+      },
+    );
+    expect(joinRes.status).toBe(201);
+    const joined = (await joinRes.json()) as { ticket: { id: string } };
+
+    const callRes = await req(
+      `/api/queues/${queue.id}/tickets/${joined.ticket.id}/call`,
+      { method: 'POST', body: JSON.stringify({ callerIdentity: 'Counter A' }) },
+      ownerToken,
+    );
+    expect(callRes.status).toBe(200);
+
+    const backRes = await req(
+      `/api/queues/${queue.id}/tickets/${joined.ticket.id}/move-to-back`,
+      { method: 'POST' },
+      ownerToken,
+    );
+    expect(backRes.status).toBe(200);
+
+    const sumRes = await req(`/api/hub/summary?from=${fromMs}&to=${toMs}`, { method: 'GET' }, ownerToken);
+    expect(sumRes.status).toBe(200);
+    const summary = (await sumRes.json()) as HubSummaryResponse;
+    expect(summary.queueOps.noShowCount).toBe(1);
+    expect(summary.queueOps.cancelledCount).toBe(0);
+
+    // Move to back again -> increments to 2
+    const backRes2 = await req(
+      `/api/queues/${queue.id}/tickets/${joined.ticket.id}/move-to-back`,
+      { method: 'POST' },
+      ownerToken,
+    );
+    expect(backRes2.status).toBe(200);
+
+    const sum2 = (await (
+      await req(`/api/hub/summary?from=${fromMs}&to=${toMs}`, { method: 'GET' }, ownerToken)
+    ).json()) as HubSummaryResponse;
+    expect(sum2.queueOps.noShowCount).toBe(2);
+    expect(sum2.queueOps.cancelledCount).toBe(0);
+  });
+
+  it('F4: buckets peak hours using validated tzOffsetMinutes', async () => {
+    const fromMs = Date.UTC(2026, 11, 1, 0, 0, 0);
+    const toMs = Date.UTC(2026, 11, 31, 23, 59, 59);
+    const createdAt = Date.UTC(2026, 11, 10, 22, 30, 0); // 22:30 UTC
+
+    const qRes = await req('/api/queues', { method: 'POST', body: JSON.stringify({ name: 'TZ Line' }) }, ownerToken);
+    const queue = (await qRes.json()) as MainQueue;
+    await db
+      .prepare(
+        `INSERT INTO tickets (
+          id, queue_id, sub_queue_id, ticket_seq, event_seq, code, status,
+          guest_device_id, guest_name, locale, called_by_identity,
+          order_json, order_total, created_at, called_at, completed_at, cancelled_at, sort_order
+        ) VALUES ('t_tz_1', ?, NULL, 1, 1, '#001', 'waiting', 'dev_tz', 'TZ Guest', 'en', NULL, NULL, 0, ?, NULL, NULL, NULL, 1)`,
+      )
+      .bind(queue.id, createdAt)
+      .run();
+
+    // Default UTC -> hour 22
+    const utcSum = (await (
+      await req(`/api/hub/summary?from=${fromMs}&to=${toMs}`, { method: 'GET' }, ownerToken)
+    ).json()) as HubSummaryResponse;
+    expect(utcSum.queueOps.peakHours[22]).toBe(1);
+    expect(utcSum.queueOps.tzOffsetMinutes).toBe(0);
+
+    // UTC+3 (+180 min) -> 22:30 + 3:00 = 01:30 -> hour 1
+    const plus3Sum = (await (
+      await req(`/api/hub/summary?from=${fromMs}&to=${toMs}&tzOffsetMinutes=180`, { method: 'GET' }, ownerToken)
+    ).json()) as HubSummaryResponse;
+    expect(plus3Sum.queueOps.peakHours[1]).toBe(1);
+    expect(plus3Sum.queueOps.peakHours[22]).toBe(0);
+    expect(plus3Sum.queueOps.tzOffsetMinutes).toBe(180);
+
+    // UTC-5 (-300 min) -> 22:30 - 5:00 = 17:30 -> hour 17
+    const minus5Sum = (await (
+      await req(`/api/hub/summary?from=${fromMs}&to=${toMs}&tzOffsetMinutes=-300`, { method: 'GET' }, ownerToken)
+    ).json()) as HubSummaryResponse;
+    expect(minus5Sum.queueOps.peakHours[17]).toBe(1);
+    expect(minus5Sum.queueOps.tzOffsetMinutes).toBe(-300);
+
+    // Out-of-range tzOffsetMinutes -> 400
+    const badTz = await req(
+      `/api/hub/summary?from=${fromMs}&to=${toMs}&tzOffsetMinutes=999`,
+      { method: 'GET' },
+      ownerToken,
+    );
+    expect(badTz.status).toBe(400);
+  });
+
+  it('rejects oversized UTF-8 JSON payloads by byte length rather than UTF-16 code units', async () => {
+    // 6,000 emoji/Arabic 3-byte chars -> JS .length is ~6020 (<16384), UTF-8 byteLength is >18000 (>16384).
+    const bigNote = 'ع'.repeat(9000); // 2 bytes each in UTF-8 -> 18,000 bytes, 9,000 code units
+    const res = await req(
+      '/api/ledger/burdens',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          kind: 'operational',
+          categoryKey: 'other',
+          title: 'UTF8 Test',
+          amountMinor: 100,
+          note: bigNote,
+        }),
+      },
+      ownerToken,
+    );
+    expect(res.status).toBe(413);
   });
 });

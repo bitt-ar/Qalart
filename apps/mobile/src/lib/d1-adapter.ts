@@ -811,19 +811,33 @@ export class D1Adapter
     });
   }
 
-  async getHubSummary(fromMs: number, toMs: number): Promise<HubSummaryResponse> {
+  async getHubSummary(
+    fromMs: number,
+    toMs: number,
+    tzOffsetMinutes?: number,
+  ): Promise<HubSummaryResponse> {
     const qs = new URLSearchParams({
       from: String(Math.floor(fromMs)),
       to: String(Math.floor(toMs)),
     });
+    if (typeof tzOffsetMinutes === 'number' && Number.isFinite(tzOffsetMinutes)) {
+      qs.set('tzOffsetMinutes', String(Math.trunc(tzOffsetMinutes)));
+    }
     return this.request<HubSummaryResponse>(`/api/hub/summary?${qs.toString()}`);
   }
 
-  async getHubExport(fromMs: number, toMs: number): Promise<HubExportResponse> {
+  async getHubExport(
+    fromMs: number,
+    toMs: number,
+    tzOffsetMinutes?: number,
+  ): Promise<HubExportResponse> {
     const qs = new URLSearchParams({
       from: String(Math.floor(fromMs)),
       to: String(Math.floor(toMs)),
     });
+    if (typeof tzOffsetMinutes === 'number' && Number.isFinite(tzOffsetMinutes)) {
+      qs.set('tzOffsetMinutes', String(Math.trunc(tzOffsetMinutes)));
+    }
     return this.request<HubExportResponse>(`/api/hub/export?${qs.toString()}`);
   }
 }

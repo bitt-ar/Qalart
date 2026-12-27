@@ -234,4 +234,15 @@ describe('Hardened 6-sheet RTL-ready .xlsx exporter', () => {
     expect(entries.has('xl/worksheets/sheet2.xml')).toBe(true);
     expect(entries.has('xl/worksheets/sheet3.xml')).toBe(false);
   });
+
+  it('labels Queue Operations hour header with UTC or offset when provided', () => {
+    const utcData = makeSampleExport();
+    const utcEntries = parseZipStoredEntries(buildHubXlsxWorkbook({ data: utcData, locale: 'en' }));
+    expect(utcEntries.get('xl/worksheets/sheet2.xml')).toContain('Hour (UTC)');
+
+    const localData = makeSampleExport();
+    localData.summary.queueOps.tzOffsetMinutes = 330;
+    const localEntries = parseZipStoredEntries(buildHubXlsxWorkbook({ data: localData, locale: 'en' }));
+    expect(localEntries.get('xl/worksheets/sheet2.xml')).toContain('Hour (UTC+05:30)');
+  });
 });

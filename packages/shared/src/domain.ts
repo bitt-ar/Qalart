@@ -961,6 +961,7 @@ export interface HubQueueOpsSummary {
   avgWaitSeconds: number;
   avgServiceSeconds: number;
   peakHours: number[];
+  tzOffsetMinutes?: number;
   subQueueDistribution: HubSubQueueStat[];
   callerIdentityStats: HubCallerIdentityStat[];
 }

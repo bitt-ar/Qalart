@@ -699,6 +699,7 @@ export const EN_MESSAGES = {
   'export.downloaded': 'Workbook downloaded',
   'export.pickOne': 'Pick at least one sheet.',
   'export.error': 'Could not export workbook.',
+  'export.truncated': 'Partial export (first 5,000 rows)',
 } as const;
 
 export type MessageKey = keyof typeof EN_MESSAGES;
@@ -1370,6 +1371,7 @@ const AR_MESSAGES: MessageBundle = {
   'export.downloaded': 'تم تنزيل الملف',
   'export.pickOne': 'اختر ورقة واحدة على الأقل.',
   'export.error': 'تعذر تصدير الملف.',
+  'export.truncated': 'تصدير جزئي (أول 5,000 صف)',
 };
 
 const FR_MESSAGES: MessageBundle = {
@@ -2038,6 +2040,7 @@ const FR_MESSAGES: MessageBundle = {
   'export.downloaded': 'Classeur téléchargé',
   'export.pickOne': 'Choisissez au moins une feuille.',
   'export.error': 'Impossible d’exporter le classeur.',
+  'export.truncated': 'Export partiel (5 000 premières lignes)',
 };
 
 const ES_MESSAGES: MessageBundle = {
@@ -2706,6 +2709,7 @@ const ES_MESSAGES: MessageBundle = {
   'export.downloaded': 'Libro descargado',
   'export.pickOne': 'Elige al menos una hoja.',
   'export.error': 'No se pudo exportar el libro.',
+  'export.truncated': 'Exportación parcial (primeras 5.000 filas)',
 };
 
 const DE_MESSAGES: MessageBundle = {
@@ -3374,6 +3378,7 @@ const DE_MESSAGES: MessageBundle = {
   'export.downloaded': 'Arbeitsmappe geladen',
   'export.pickOne': 'Mindestens ein Blatt wählen.',
   'export.error': 'Export fehlgeschlagen.',
+  'export.truncated': 'Teilexport (erste 5.000 Zeilen)',
 };
 
 const TR_MESSAGES: MessageBundle = {
@@ -4042,6 +4047,7 @@ const TR_MESSAGES: MessageBundle = {
   'export.downloaded': 'Dosya indirildi',
   'export.pickOne': 'En az bir sayfa seçin.',
   'export.error': 'Dosya dışa aktarılamadı.',
+  'export.truncated': 'Kısmi dışa aktarım (ilk 5.000 satır)',
 };
 
 const ALL_MESSAGES: Record<LocaleCode, MessageBundle> = {

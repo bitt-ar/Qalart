@@ -213,8 +213,8 @@ export interface LedgerRepository {
   confirmBurdenPreset(presetId: string): Promise<{ burden: BurdenEntry; preset: BurdenPresetRecord }>;
   dismissBurdenPreset(presetId: string): Promise<BurdenPresetRecord>;
   updateMonthlyGoal(monthlyGoalMinor: number | null): Promise<{ monthlyGoalMinor: number | null }>;
-  getHubSummary(fromMs: number, toMs: number): Promise<HubSummaryResponse>;
-  getHubExport(fromMs: number, toMs: number): Promise<HubExportResponse>;
+  getHubSummary(fromMs: number, toMs: number, tzOffsetMinutes?: number): Promise<HubSummaryResponse>;
+  getHubExport(fromMs: number, toMs: number, tzOffsetMinutes?: number): Promise<HubExportResponse>;
 }
 
 export interface TeamRepository {

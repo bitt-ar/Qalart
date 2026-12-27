@@ -139,6 +139,7 @@ export interface TicketRow {
   completed_at: number | null;
   cancelled_at: number | null;
   sort_order: number;
+  no_show_count?: number;
 }
 
 export interface CatalogCategoryRow {

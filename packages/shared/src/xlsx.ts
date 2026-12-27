@@ -286,6 +286,19 @@ function numCell(value: number, style = 2): XlsxCell {
   return { type: 'n', value: Number.isFinite(value) ? value : 0, style };
 }
 
+function formatHourHeader(baseLabel: string, tzOffsetMinutes: number): string {
+  if (/UTC/i.test(baseLabel)) return baseLabel;
+  if (!Number.isFinite(tzOffsetMinutes) || tzOffsetMinutes === 0) {
+    return `${baseLabel} (UTC)`;
+  }
+  const clamped = Math.max(-840, Math.min(840, Math.trunc(tzOffsetMinutes)));
+  const sign = clamped >= 0 ? '+' : '-';
+  const abs = Math.abs(clamped);
+  const hh = String(Math.floor(abs / 60)).padStart(2, '0');
+  const mm = String(abs % 60).padStart(2, '0');
+  return `${baseLabel} (UTC${sign}${hh}:${mm})`;
+}
+
 function headerRow(values: string[]): XlsxCell[] {
   return values.map((v) => textCell(v, 1));
 }
@@ -552,7 +565,7 @@ export function buildHubXlsxWorkbook(options: BuildHubXlsxOptions): Uint8Array {
       [textCell(L.avgWaitSec), numCell(Math.round(ops.avgWaitSeconds), 2), textCell('')],
       [textCell(L.avgServiceSec), numCell(Math.round(ops.avgServiceSeconds), 2), textCell('')],
       [textCell(''), textCell(''), textCell('')],
-      headerRow([L.hour, L.tickets, '']),
+      headerRow([formatHourHeader(L.hour, ops.tzOffsetMinutes ?? 0), L.tickets, '']),
     ];
     for (let h = 0; h < 24; h += 1) {
       rows.push([

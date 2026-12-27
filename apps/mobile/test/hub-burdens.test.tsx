@@ -293,4 +293,92 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
       expect(repo.getHubExport).toHaveBeenCalled();
     });
   });
+
+  it('shows truncated notice on export toast when dataset.truncated is true', async () => {
+    const user = userEvent.setup();
+    const repo = createMockLedgerRepo();
+    const summary = makeSummary();
+    repo.getHubExport = vi.fn().mockResolvedValue({
+      fromMs: FROM_MS,
+      toMs: TO_MS,
+      currency: 'USD',
+      storeName: 'Forest Cafe',
+      summary,
+      salesLedger: [],
+      burdensLedger: [],
+      customCategories: [],
+      truncated: true,
+    } satisfies HubExportResponse);
+
+    render(
+      <HubView
+        locale="en"
+        currency="USD"
+        storeName="Forest Cafe"
+        ledgerRepository={repo}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Export \.xlsx/i })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /Export \.xlsx/i }));
+    await user.click(screen.getByRole('button', { name: /Download Excel/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/Partial export/i);
+    });
+  });
+
+  it('ignores stale out-of-order period responses via monotonic request sequence', async () => {
+    const user = userEvent.setup();
+    const repo = createMockLedgerRepo();
+    const baseSummary = makeSummary();
+    const freshSummary: HubSummaryResponse = {
+      ...baseSummary,
+      finance: { ...baseSummary.finance, netCashProfitMinor: 99900 },
+    };
+
+    let resolveFirst!: (val: HubSummaryResponse) => void;
+    let resolveSecond!: (val: HubSummaryResponse) => void;
+    repo.getHubSummary = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<HubSummaryResponse>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<HubSummaryResponse>((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+
+    render(
+      <HubView
+        locale="en"
+        currency="USD"
+        storeName="Forest Cafe"
+        ledgerRepository={repo}
+      />,
+    );
+
+    // Trigger a newer period request before the initial one finishes.
+    await user.click(screen.getByRole('button', { name: /^7D$/i }));
+
+    // Fresh response resolves FIRST.
+    resolveSecond(freshSummary);
+    await waitFor(() => {
+      expect(screen.getByText(/\+\$999\.00/)).toBeInTheDocument();
+    });
+
+    // Stale first response resolves AFTER — must NOT overwrite fresh data!
+    resolveFirst(baseSummary);
+    await waitFor(() => {
+      expect(screen.getByText(/\+\$999\.00/)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/\+\$120\.00/)).not.toBeInTheDocument();
+  });
 });

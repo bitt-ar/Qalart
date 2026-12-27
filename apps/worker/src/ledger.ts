@@ -33,12 +33,12 @@ import type {
   BurdenPresetRow,
   BurdenRow,
   StoreRow,
-  TicketRow,
   WorkerEnv,
 } from './types.js';
 
 const MAX_BODY_BYTES = 16 * 1024;
 const STANDARD_CAT_SET = new Set<string>(STANDARD_BURDEN_CATEGORIES);
+const textEncoder = new TextEncoder();
 
 function makeId(prefix: string): string {
   return `${prefix}_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
@@ -54,6 +54,16 @@ function getUtcMonthKey(ms: number): string {
 function getDaysInUtcMonth(ms: number): number {
   const d = new Date(ms);
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+}
+
+function getDaysInUtcMonthKey(monthKey: string): number {
+  const [yStr, mStr] = monthKey.split('-');
+  const y = Number(yStr);
+  const m = Number(mStr);
+  if (!Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) {
+    return 30;
+  }
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
 }
 
 function getUtcDateKey(ms: number): string {
@@ -131,7 +141,7 @@ async function readJsonBody(
     };
   }
   const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) {
+  if (textEncoder.encode(text).byteLength > MAX_BODY_BYTES) {
     return {
       ok: false,
       response: errorResponse(413, 'Request body is too large.', request, env),
@@ -160,6 +170,26 @@ function parseQueryRange(
   const parsed = validateHubDateRange(rawFrom, rawTo);
   if (!parsed.ok) return parsed;
   return { ok: true, fromMs: parsed.value.fromMs, toMs: parsed.value.toMs };
+}
+
+const MIN_TZ_OFFSET_MINUTES = -840;
+const MAX_TZ_OFFSET_MINUTES = 840;
+
+function parseTzOffsetMinutes(
+  url: URL,
+): { ok: true; tzOffsetMinutes: number } | { ok: false; error: string } {
+  const raw = url.searchParams.get('tzOffsetMinutes');
+  if (raw === null || raw.trim() === '') {
+    return { ok: true, tzOffsetMinutes: 0 };
+  }
+  const n = Number(raw);
+  if (!Number.isFinite(n) || !Number.isInteger(n)) {
+    return { ok: false, error: 'tzOffsetMinutes must be an integer between -840 and 840.' };
+  }
+  if (n < MIN_TZ_OFFSET_MINUTES || n > MAX_TZ_OFFSET_MINUTES) {
+    return { ok: false, error: 'tzOffsetMinutes must be between -840 and 840.' };
+  }
+  return { ok: true, tzOffsetMinutes: n };
 }
 
 async function verifyCategoryKeyOwned(
@@ -795,6 +825,19 @@ export async function handleUpdateGoal(
 // Indexed SQL Hub Aggregation & Bounded Export Dataset
 // =========================================================================
 
+interface CompletedTicketLiteRow {
+  id: string;
+  queue_id: string;
+  sub_queue_id: string | null;
+  code: string;
+  guest_name: string;
+  called_by_identity: string | null;
+  completed_at: number | null;
+  created_at: number;
+  order_total: number;
+  order_json: string | null;
+}
+
 interface ComputedHubBundle {
   summary: HubSummaryResponse;
   salesLedger: HubExportSaleRow[];
@@ -809,6 +852,7 @@ async function computeHubBundle(
   fromMs: number,
   toMs: number,
   includeLedgers: boolean,
+  tzOffsetMinutes: number,
 ): Promise<ComputedHubBundle> {
   const storeRow = await db
     .prepare(
@@ -824,45 +868,210 @@ async function computeHubBundle(
       ? storeRow.monthly_goal_minor
       : null;
 
-  const [queuesRes, customCatsRes, burdensRes, catalogRes] = await db.batch([
+  const rowLimit = BURDEN_LIMITS.maxExportRows + 1;
+  const tzOffsetMs = tzOffsetMinutes * 60_000;
+
+  const statements: D1PreparedStatement[] = [
     db.prepare(
       'SELECT id, name, status FROM queues WHERE operator_id = ? ORDER BY created_at DESC',
     ).bind(operatorId),
     db.prepare(
-      'SELECT * FROM burden_custom_categories WHERE operator_id = ? ORDER BY created_at ASC',
+      `SELECT id, operator_id, name, created_at
+       FROM burden_custom_categories
+       WHERE operator_id = ?
+       ORDER BY created_at ASC`,
     ).bind(operatorId),
-    db.prepare(
-      `SELECT * FROM burdens
-       WHERE operator_id = ? AND incurred_at BETWEEN ? AND ?
-       ORDER BY incurred_at DESC, created_at DESC`,
-    ).bind(operatorId, fromMs, toMs),
     db.prepare(
       'SELECT id, name, cost_price, food_art FROM catalog_items WHERE operator_id = ?',
     ).bind(operatorId),
-  ]);
+    db.prepare(
+      `SELECT id, operator_id, kind, category_key, title, amount_minor,
+              quantity, unit_price_minor, catalog_item_id, is_fixed_monthly,
+              incurred_at, note, preset_id, created_at
+       FROM burdens
+       WHERE operator_id = ? AND incurred_at BETWEEN ? AND ?
+       ORDER BY incurred_at DESC, created_at DESC
+       LIMIT ?`,
+    ).bind(operatorId, fromMs, toMs, rowLimit),
+    db.prepare(
+      `SELECT COALESCE(SUM(CASE WHEN kind = 'operational' THEN amount_minor ELSE 0 END), 0) AS op_minor,
+              COALESCE(SUM(CASE WHEN kind = 'stock_purchase' THEN amount_minor ELSE 0 END), 0) AS stock_minor,
+              COALESCE(SUM(CASE WHEN kind = 'operational' AND is_fixed_monthly = 1 THEN amount_minor ELSE 0 END), 0) AS fixed_minor
+       FROM burdens
+       WHERE operator_id = ? AND incurred_at BETWEEN ? AND ?`,
+    ).bind(operatorId, fromMs, toMs),
+    db.prepare(
+      `SELECT category_key,
+              COALESCE(SUM(amount_minor), 0) AS amount_minor,
+              COUNT(*) AS cnt
+       FROM burdens
+       WHERE operator_id = ?
+         AND kind = 'operational'
+         AND incurred_at BETWEEN ? AND ?
+       GROUP BY category_key
+       ORDER BY amount_minor DESC`,
+    ).bind(operatorId, fromMs, toMs),
+    db.prepare(
+      `SELECT strftime('%Y-%m', incurred_at / 1000, 'unixepoch') AS month_key,
+              COALESCE(SUM(amount_minor), 0) AS month_total
+       FROM burdens
+       WHERE operator_id = ?
+         AND kind = 'operational'
+         AND is_fixed_monthly = 1
+         AND incurred_at BETWEEN ? AND ?
+       GROUP BY month_key`,
+    ).bind(operatorId, fromMs, toMs),
+    db.prepare(
+      `SELECT COUNT(*) AS completed_count,
+              COALESCE(SUM(CASE WHEN t.order_total > 0 THEN 1 ELSE 0 END), 0) AS ordered_count,
+              COALESCE(SUM(CASE WHEN t.order_total > 0 THEN 0 ELSE 1 END), 0) AS empty_count,
+              COALESCE(SUM(CASE WHEN t.order_total > 0 THEN t.order_total ELSE 0 END), 0) AS total_sales_minor
+       FROM tickets t
+       INNER JOIN queues q ON q.id = t.queue_id
+       WHERE q.operator_id = ?
+         AND t.status = 'completed'
+         AND t.completed_at BETWEEN ? AND ?`,
+    ).bind(operatorId, fromMs, toMs),
+    db.prepare(
+      `SELECT COALESCE(SUM(CASE WHEN t.status = 'completed' THEN 1 ELSE 0 END), 0) AS served_count,
+              COALESCE(SUM(CASE WHEN t.status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled_count,
+              COALESCE(SUM(CASE WHEN t.status = 'en_route' THEN 1 ELSE 0 END), 0) AS en_route_count,
+              COALESCE(SUM(t.no_show_count), 0) AS no_show_count,
+              AVG(CASE WHEN t.called_at IS NOT NULL AND t.called_at >= t.created_at THEN (t.called_at - t.created_at) / 1000.0 END) AS avg_wait_sec,
+              AVG(CASE WHEN t.status = 'completed' AND t.completed_at IS NOT NULL AND t.called_at IS NOT NULL AND t.completed_at >= t.called_at THEN (t.completed_at - t.called_at) / 1000.0 END) AS avg_service_sec
+       FROM tickets t
+       INNER JOIN queues q ON q.id = t.queue_id
+       WHERE q.operator_id = ?
+         AND t.created_at BETWEEN ? AND ?`,
+    ).bind(operatorId, fromMs, toMs),
+    db.prepare(
+      `SELECT CAST(strftime('%H', (t.created_at + ?) / 1000, 'unixepoch') AS INTEGER) AS hr,
+              COUNT(*) AS cnt
+       FROM tickets t
+       INNER JOIN queues q ON q.id = t.queue_id
+       WHERE q.operator_id = ?
+         AND t.created_at BETWEEN ? AND ?
+       GROUP BY hr`,
+    ).bind(tzOffsetMs, operatorId, fromMs, toMs),
+    db.prepare(
+      `SELECT t.sub_queue_id AS sub_queue_id,
+              COALESCE(sq.name, t.sub_queue_id) AS name,
+              COUNT(*) AS ticket_count,
+              COALESCE(SUM(CASE WHEN t.status = 'completed' THEN 1 ELSE 0 END), 0) AS served_count,
+              AVG(CASE WHEN t.called_at IS NOT NULL AND t.called_at >= t.created_at THEN (t.called_at - t.created_at) / 1000.0 END) AS avg_wait_sec
+       FROM tickets t
+       INNER JOIN queues q ON q.id = t.queue_id
+       LEFT JOIN sub_queues sq ON sq.id = t.sub_queue_id
+       WHERE q.operator_id = ?
+         AND t.created_at BETWEEN ? AND ?
+         AND t.sub_queue_id IS NOT NULL
+       GROUP BY t.sub_queue_id
+       ORDER BY served_count DESC, ticket_count DESC`,
+    ).bind(operatorId, fromMs, toMs),
+    db.prepare(
+      `SELECT TRIM(t.called_by_identity) AS caller_identity,
+              COUNT(*) AS called_count,
+              COALESCE(SUM(CASE WHEN t.status = 'completed' THEN 1 ELSE 0 END), 0) AS served_count,
+              AVG(CASE WHEN t.status = 'completed' AND t.completed_at IS NOT NULL AND t.called_at IS NOT NULL AND t.completed_at >= t.called_at THEN (t.completed_at - t.called_at) / 1000.0 END) AS avg_service_sec
+       FROM tickets t
+       INNER JOIN queues q ON q.id = t.queue_id
+       WHERE q.operator_id = ?
+         AND t.created_at BETWEEN ? AND ?
+         AND t.called_by_identity IS NOT NULL
+         AND TRIM(t.called_by_identity) != ''
+       GROUP BY TRIM(t.called_by_identity)
+       ORDER BY served_count DESC, called_count DESC`,
+    ).bind(operatorId, fromMs, toMs),
+    db.prepare(
+      `SELECT t.id, t.queue_id, t.sub_queue_id, t.code, t.guest_name, t.called_by_identity,
+              t.completed_at, t.created_at, t.order_total, t.order_json
+       FROM tickets t
+       INNER JOIN queues q ON q.id = t.queue_id
+       WHERE q.operator_id = ?
+         AND t.status = 'completed'
+         AND t.completed_at BETWEEN ? AND ?
+       ORDER BY t.completed_at DESC
+       LIMIT ?`,
+    ).bind(operatorId, fromMs, toMs, rowLimit),
+  ];
 
-  const queueRows = (queuesRes?.results ?? []) as Array<{ id: string; name: string; status: string }>;
+  if (includeLedgers) {
+    statements.push(
+      db.prepare(
+        `SELECT sq.id, sq.name
+         FROM sub_queues sq
+         INNER JOIN queues q ON q.id = sq.queue_id
+         WHERE q.operator_id = ?`,
+      ).bind(operatorId),
+    );
+  }
+
+  const results = await db.batch(statements);
+  const queueRows = (results[0]?.results ?? []) as Array<{ id: string; name: string; status: string }>;
+  const customCategories = ((results[1]?.results ?? []) as BurdenCustomCategoryRow[]).map(
+    rowToCustomCategory,
+  );
+  const catalogRows = (results[2]?.results ?? []) as Array<{
+    id: string;
+    name: string;
+    cost_price: number | null;
+    food_art: string | null;
+  }>;
+  const burdenRows = (results[3]?.results ?? []) as BurdenRow[];
+  const burdensAggRow = (results[4]?.results?.[0] ?? null) as {
+    op_minor?: number;
+    stock_minor?: number;
+    fixed_minor?: number;
+  } | null;
+  const burdensCatRows = (results[5]?.results ?? []) as Array<{
+    category_key: string;
+    amount_minor: number;
+    cnt: number;
+  }>;
+  const fixedMonthRows = (results[6]?.results ?? []) as Array<{
+    month_key: string;
+    month_total: number;
+  }>;
+  const financeAggRow = (results[7]?.results?.[0] ?? null) as {
+    completed_count?: number;
+    ordered_count?: number;
+    empty_count?: number;
+    total_sales_minor?: number;
+  } | null;
+  const opsAggRow = (results[8]?.results?.[0] ?? null) as {
+    served_count?: number;
+    cancelled_count?: number;
+    en_route_count?: number;
+    no_show_count?: number;
+    avg_wait_sec?: number | null;
+    avg_service_sec?: number | null;
+  } | null;
+  const peakHourRows = (results[9]?.results ?? []) as Array<{ hr: number; cnt: number }>;
+  const subQueueAggRows = (results[10]?.results ?? []) as Array<{
+    sub_queue_id: string | null;
+    name: string;
+    ticket_count: number;
+    served_count: number;
+    avg_wait_sec: number | null;
+  }>;
+  const callerAggRows = (results[11]?.results ?? []) as Array<{
+    caller_identity: string;
+    called_count: number;
+    served_count: number;
+    avg_service_sec: number | null;
+  }>;
+  const completedRows = (results[12]?.results ?? []) as CompletedTicketLiteRow[];
+
   const queueNameMap = new Map<string, string>();
   for (const q of queueRows) queueNameMap.set(q.id, q.name);
 
-  const customCategories = ((customCatsRes?.results ?? []) as BurdenCustomCategoryRow[]).map(
-    rowToCustomCategory,
-  );
   const customCatLabelMap = new Map<string, string>();
   for (const cc of customCategories) {
     customCatLabelMap.set(`custom:${cc.id}`, cc.name);
   }
 
-  const burdenRows = (burdensRes?.results ?? []) as BurdenRow[];
-  const burdens = burdenRows.map(rowToBurden);
-
   const catalogCostMap = new Map<string, { name: string; costPriceMinor: number | null; foodArt: string | null }>();
-  for (const c of (catalogRes?.results ?? []) as Array<{
-    id: string;
-    name: string;
-    cost_price: number | null;
-    food_art: string | null;
-  }>) {
+  for (const c of catalogRows) {
     catalogCostMap.set(c.id, {
       name: c.name,
       costPriceMinor: c.cost_price !== null && Number.isFinite(c.cost_price) ? toMinorUnits(c.cost_price) : null,
@@ -870,60 +1079,35 @@ async function computeHubBundle(
     });
   }
 
-  // Load tickets, sub-queues, and bans strictly for this operator's queues.
-  let completedTickets: TicketRow[] = [];
-  let opsTickets: TicketRow[] = [];
-  let noShowCount = 0;
   const subQueueNameMap = new Map<string, string>();
-
-  if (queueRows.length > 0) {
-    const qIds = queueRows.map((q) => q.id);
-    const placeholders = qIds.map(() => '?').join(', ');
-
-    const [completedRes, opsRes, subQueuesRes, bansRes] = await db.batch([
-      db.prepare(
-        `SELECT * FROM tickets
-         WHERE queue_id IN (${placeholders})
-           AND status = 'completed'
-           AND COALESCE(completed_at, created_at) BETWEEN ? AND ?
-         ORDER BY COALESCE(completed_at, created_at) DESC`,
-      ).bind(...qIds, fromMs, toMs),
-      db.prepare(
-        `SELECT * FROM tickets
-         WHERE queue_id IN (${placeholders})
-           AND created_at BETWEEN ? AND ?
-         ORDER BY created_at DESC`,
-      ).bind(...qIds, fromMs, toMs),
-      db.prepare(
-        `SELECT id, name FROM sub_queues WHERE queue_id IN (${placeholders})`,
-      ).bind(...qIds),
-      db.prepare(
-        `SELECT COUNT(*) AS cnt FROM queue_bans
-         WHERE queue_id IN (${placeholders})
-           AND created_at BETWEEN ? AND ?`,
-      ).bind(...qIds, fromMs, toMs),
-    ]);
-
-    completedTickets = (completedRes?.results ?? []) as TicketRow[];
-    opsTickets = (opsRes?.results ?? []) as TicketRow[];
-    for (const sq of (subQueuesRes?.results ?? []) as Array<{ id: string; name: string }>) {
+  if (includeLedgers) {
+    for (const sq of (results[13]?.results ?? []) as Array<{ id: string; name: string }>) {
       subQueueNameMap.set(sq.id, sq.name);
     }
-    const banCountRow = (bansRes?.results?.[0] ?? null) as { cnt?: number } | null;
-    noShowCount = Number(banCountRow?.cnt ?? 0) || 0;
   }
 
-  // ---- Finance math (STRICT ANTI-DOUBLE-COUNTING) ----
-  let totalSalesMinor = 0;
-  let operationalBurdensMinor = 0;
-  let stockPurchasesMinor = 0;
-  let monthlyFixedBurdensMinor = 0;
+  const completedTruncated = completedRows.length > BURDEN_LIMITS.maxExportRows;
+  const burdensTruncated = burdenRows.length > BURDEN_LIMITS.maxExportRows;
+  const boundedCompleted = completedTruncated
+    ? completedRows.slice(0, BURDEN_LIMITS.maxExportRows)
+    : completedRows;
+  const boundedBurdens = burdensTruncated
+    ? burdenRows.slice(0, BURDEN_LIMITS.maxExportRows)
+    : burdenRows;
+  const burdens = boundedBurdens.map(rowToBurden);
+
+  // ---- Finance math (STRICT ANTI-DOUBLE-COUNTING, exact SQL headline totals) ----
+  const totalSalesMinor = Math.round(Number(financeAggRow?.total_sales_minor ?? 0));
+  const completedTicketCount = Math.round(Number(financeAggRow?.completed_count ?? 0));
+  const orderedTicketCount = Math.round(Number(financeAggRow?.ordered_count ?? 0));
+  const emptyTicketCount = Math.round(Number(financeAggRow?.empty_count ?? 0));
+  const operationalBurdensMinor = Math.round(Number(burdensAggRow?.op_minor ?? 0));
+  const stockPurchasesMinor = Math.round(Number(burdensAggRow?.stock_minor ?? 0));
+  const monthlyFixedBurdensMinor = Math.round(Number(burdensAggRow?.fixed_minor ?? 0));
+
   let productGrossMarginMinor = 0;
   let costedSalesMinor = 0;
-  let orderedTicketCount = 0;
-  let emptyTicketCount = 0;
 
-  const burdenCatMap = new Map<string, { amountMinor: number; count: number }>();
   const dailyMap = new Map<string, HubDailyTrendPoint>();
   const ensureDay = (dateKey: string): HubDailyTrendPoint => {
     let d = dailyMap.get(dateKey);
@@ -944,17 +1128,8 @@ async function computeHubBundle(
   for (const b of burdens) {
     const day = ensureDay(getUtcDateKey(b.incurredAtMs));
     if (b.kind === 'operational') {
-      operationalBurdensMinor += b.amountMinor;
       day.burdensMinor += b.amountMinor;
-      if (b.isFixedMonthly) {
-        monthlyFixedBurdensMinor += b.amountMinor;
-      }
-      const cat = burdenCatMap.get(b.categoryKey) ?? { amountMinor: 0, count: 0 };
-      cat.amountMinor += b.amountMinor;
-      cat.count += 1;
-      burdenCatMap.set(b.categoryKey, cat);
     } else {
-      stockPurchasesMinor += b.amountMinor;
       day.stockPurchasesMinor += b.amountMinor;
     }
   }
@@ -962,19 +1137,12 @@ async function computeHubBundle(
   const catalogPerfMap = new Map<string, HubTopCatalogItem>();
   const salesLedger: HubExportSaleRow[] = [];
 
-  for (const tk of completedTickets) {
+  for (const tk of boundedCompleted) {
     const ts = tk.completed_at ?? tk.created_at;
     const day = ensureDay(getUtcDateKey(ts));
     const orderTotal = Math.max(0, Math.round(tk.order_total ?? 0));
-    totalSalesMinor += orderTotal;
     day.salesMinor += orderTotal;
     day.servedCount += 1;
-
-    if (orderTotal > 0) {
-      orderedTicketCount += 1;
-    } else {
-      emptyTicketCount += 1;
-    }
 
     const lines = parseTicketOrderJson(tk.order_json);
     for (const line of lines) {
@@ -1010,7 +1178,7 @@ async function computeHubBundle(
       }
     }
 
-    if (includeLedgers && salesLedger.length < BURDEN_LIMITS.maxExportRows) {
+    if (includeLedgers) {
       salesLedger.push({
         ticketId: tk.id,
         ticketCode: tk.code,
@@ -1031,24 +1199,35 @@ async function computeHubBundle(
   // STRICT: Product Gross Margin is analytical ONLY and NEVER subtracted here!
   const netCashProfitMinor = totalSalesMinor - totalCostsMinor;
   const daysInReferenceMonth = getDaysInUtcMonth(toMs);
-  const dailyFixedOverheadMinor = Math.round(monthlyFixedBurdensMinor / daysInReferenceMonth);
+
+  // Multi-month fixed overhead: group by UTC YYYY-MM, divide each month by its calendar days,
+  // and average those monthly daily rates so 3 months of rent -> 1x daily rate (not 3x!).
+  const monthRates = fixedMonthRows
+    .filter((r) => typeof r.month_key === 'string' && r.month_key.length === 7)
+    .map((r) => Number(r.month_total ?? 0) / getDaysInUtcMonthKey(r.month_key));
+  const dailyFixedOverheadMinor =
+    monthRates.length > 0
+      ? Math.round(monthRates.reduce((acc, rate) => acc + rate, 0) / monthRates.length)
+      : 0;
+
   const trueAovMinor =
     orderedTicketCount > 0 ? Math.round(totalSalesMinor / orderedTicketCount) : 0;
   const marginCoverageRatio =
     totalSalesMinor > 0 ? Math.min(1, Math.max(0, costedSalesMinor / totalSalesMinor)) : 0;
 
-  const burdensByCategory: HubCategoryBreakdown[] = Array.from(burdenCatMap.entries())
-    .map(([categoryKey, stat]) => ({
-      categoryKey,
-      label: customCatLabelMap.get(categoryKey) ?? categoryKey,
-      amountMinor: stat.amountMinor,
-      count: stat.count,
+  const burdensByCategory: HubCategoryBreakdown[] = burdensCatRows.map((row) => {
+    const amountMinor = Math.round(Number(row.amount_minor ?? 0));
+    return {
+      categoryKey: row.category_key,
+      label: customCatLabelMap.get(row.category_key) ?? row.category_key,
+      amountMinor,
+      count: Math.round(Number(row.cnt ?? 0)),
       sharePercent:
         operationalBurdensMinor > 0
-          ? Math.round((stat.amountMinor / operationalBurdensMinor) * 100)
+          ? Math.round((amountMinor / operationalBurdensMinor) * 100)
           : 0,
-    }))
-    .sort((a, b) => b.amountMinor - a.amountMinor);
+    };
+  });
 
   const topCatalogItems: HubTopCatalogItem[] = Array.from(catalogPerfMap.values()).sort(
     (a, b) => b.revenueMinor - a.revenueMinor || b.unitsSold - a.unitsSold,
@@ -1074,7 +1253,7 @@ async function computeHubBundle(
     daysInReferenceMonth,
     dailyFixedOverheadMinor,
     monthlyGoalMinor,
-    completedTicketCount: completedTickets.length,
+    completedTicketCount,
     orderedTicketCount,
     emptyTicketCount,
     trueAovMinor,
@@ -1083,119 +1262,53 @@ async function computeHubBundle(
     dailyTrend,
   };
 
-  // ---- Queue Ops math ----
-  let servedCount = 0;
-  let cancelledCount = 0;
-  let enRouteCount = 0;
-  let waitSumSec = 0;
-  let waitCount = 0;
-  let serviceSumSec = 0;
-  let serviceCount = 0;
+  // ---- Queue Ops math (exact SQL aggregates + timezone-aware 24h peak hours) ----
   const peakHours = new Array<number>(24).fill(0);
-
-  const subQueueAgg = new Map<
-    string,
-    { subQueueId: string | null; name: string; ticketCount: number; servedCount: number; waitSumSec: number; waitCount: number }
-  >();
-  const callerAgg = new Map<
-    string,
-    { callerIdentity: string; calledCount: number; servedCount: number; serviceSumSec: number; serviceCount: number }
-  >();
-
-  for (const tk of opsTickets) {
-    const hour = new Date(tk.created_at).getUTCHours();
-    peakHours[hour] = (peakHours[hour] ?? 0) + 1;
-
-    if (tk.status === 'completed') servedCount += 1;
-    else if (tk.status === 'cancelled') cancelledCount += 1;
-    else if (tk.status === 'en_route') enRouteCount += 1;
-
-    let waitSec: number | null = null;
-    if (tk.called_at !== null && tk.called_at >= tk.created_at) {
-      waitSec = (tk.called_at - tk.created_at) / 1000;
-      waitSumSec += waitSec;
-      waitCount += 1;
-    }
-
-    let serviceSec: number | null = null;
-    if (
-      tk.status === 'completed' &&
-      tk.completed_at !== null &&
-      tk.called_at !== null &&
-      tk.completed_at >= tk.called_at
-    ) {
-      serviceSec = (tk.completed_at - tk.called_at) / 1000;
-      serviceSumSec += serviceSec;
-      serviceCount += 1;
-    }
-
-    if (tk.sub_queue_id) {
-      const sqName = subQueueNameMap.get(tk.sub_queue_id) ?? tk.sub_queue_id;
-      const entry = subQueueAgg.get(tk.sub_queue_id) ?? {
-        subQueueId: tk.sub_queue_id,
-        name: sqName,
-        ticketCount: 0,
-        servedCount: 0,
-        waitSumSec: 0,
-        waitCount: 0,
-      };
-      entry.ticketCount += 1;
-      if (tk.status === 'completed') entry.servedCount += 1;
-      if (waitSec !== null) {
-        entry.waitSumSec += waitSec;
-        entry.waitCount += 1;
-      }
-      subQueueAgg.set(tk.sub_queue_id, entry);
-    }
-
-    const identity = tk.called_by_identity?.trim();
-    if (identity) {
-      const entry = callerAgg.get(identity) ?? {
-        callerIdentity: identity,
-        calledCount: 0,
-        servedCount: 0,
-        serviceSumSec: 0,
-        serviceCount: 0,
-      };
-      entry.calledCount += 1;
-      if (tk.status === 'completed') entry.servedCount += 1;
-      if (serviceSec !== null) {
-        entry.serviceSumSec += serviceSec;
-        entry.serviceCount += 1;
-      }
-      callerAgg.set(identity, entry);
+  for (const row of peakHourRows) {
+    const hr = Number(row.hr);
+    if (Number.isInteger(hr) && hr >= 0 && hr < 24) {
+      peakHours[hr] = Math.round(Number(row.cnt ?? 0));
     }
   }
 
-  const subQueueDistribution: HubSubQueueStat[] = Array.from(subQueueAgg.values())
-    .map((s) => ({
-      subQueueId: s.subQueueId,
-      name: s.name,
-      ticketCount: s.ticketCount,
-      servedCount: s.servedCount,
-      avgWaitSeconds: s.waitCount > 0 ? Math.round(s.waitSumSec / s.waitCount) : 0,
-    }))
-    .sort((a, b) => b.servedCount - a.servedCount || b.ticketCount - a.ticketCount);
+  const subQueueDistribution: HubSubQueueStat[] = subQueueAggRows.map((s) => ({
+    subQueueId: s.sub_queue_id,
+    name: s.name,
+    ticketCount: Math.round(Number(s.ticket_count ?? 0)),
+    servedCount: Math.round(Number(s.served_count ?? 0)),
+    avgWaitSeconds:
+      s.avg_wait_sec !== null && s.avg_wait_sec !== undefined
+        ? Math.round(Number(s.avg_wait_sec))
+        : 0,
+  }));
 
-  const callerIdentityStats: HubCallerIdentityStat[] = Array.from(callerAgg.values())
-    .map((c) => ({
-      callerIdentity: c.callerIdentity,
-      calledCount: c.calledCount,
-      servedCount: c.servedCount,
-      avgServiceSeconds: c.serviceCount > 0 ? Math.round(c.serviceSumSec / c.serviceCount) : 0,
-    }))
-    .sort((a, b) => b.servedCount - a.servedCount || b.calledCount - a.calledCount);
+  const callerIdentityStats: HubCallerIdentityStat[] = callerAggRows.map((c) => ({
+    callerIdentity: c.caller_identity,
+    calledCount: Math.round(Number(c.called_count ?? 0)),
+    servedCount: Math.round(Number(c.served_count ?? 0)),
+    avgServiceSeconds:
+      c.avg_service_sec !== null && c.avg_service_sec !== undefined
+        ? Math.round(Number(c.avg_service_sec))
+        : 0,
+  }));
 
   const activeQueue = queueRows.find((q) => q.status === 'open') ?? queueRows[0] ?? null;
   const queueOps: HubQueueOpsSummary = {
     queueName: activeQueue?.name ?? 'Main Queue',
-    servedCount,
-    noShowCount,
-    cancelledCount,
-    enRouteCount,
-    avgWaitSeconds: waitCount > 0 ? Math.round(waitSumSec / waitCount) : 0,
-    avgServiceSeconds: serviceCount > 0 ? Math.round(serviceSumSec / serviceCount) : 0,
+    servedCount: Math.round(Number(opsAggRow?.served_count ?? 0)),
+    noShowCount: Math.round(Number(opsAggRow?.no_show_count ?? 0)),
+    cancelledCount: Math.round(Number(opsAggRow?.cancelled_count ?? 0)),
+    enRouteCount: Math.round(Number(opsAggRow?.en_route_count ?? 0)),
+    avgWaitSeconds:
+      opsAggRow?.avg_wait_sec !== null && opsAggRow?.avg_wait_sec !== undefined
+        ? Math.round(Number(opsAggRow.avg_wait_sec))
+        : 0,
+    avgServiceSeconds:
+      opsAggRow?.avg_service_sec !== null && opsAggRow?.avg_service_sec !== undefined
+        ? Math.round(Number(opsAggRow.avg_service_sec))
+        : 0,
     peakHours,
+    tzOffsetMinutes,
     subQueueDistribution,
     callerIdentityStats,
   };
@@ -1209,15 +1322,12 @@ async function computeHubBundle(
     queueOps,
   };
 
-  const truncated =
-    includeLedgers &&
-    (completedTickets.length > BURDEN_LIMITS.maxExportRows ||
-      burdens.length > BURDEN_LIMITS.maxExportRows);
+  const truncated = includeLedgers && (completedTruncated || burdensTruncated);
 
   return {
     summary,
     salesLedger,
-    burdensLedger: includeLedgers ? burdens.slice(0, BURDEN_LIMITS.maxExportRows) : [],
+    burdensLedger: includeLedgers ? burdens : [],
     customCategories,
     truncated,
   };
@@ -1231,8 +1341,17 @@ export async function handleGetHubSummary(
 ): Promise<Response> {
   const range = parseQueryRange(url, Date.now());
   if (!range.ok) return errorResponse(400, range.error, request, env);
+  const tz = parseTzOffsetMinutes(url);
+  if (!tz.ok) return errorResponse(400, tz.error, request, env);
 
-  const bundle = await computeHubBundle(env.DB, user.uid, range.fromMs, range.toMs, false);
+  const bundle = await computeHubBundle(
+    env.DB,
+    user.uid,
+    range.fromMs,
+    range.toMs,
+    false,
+    tz.tzOffsetMinutes,
+  );
   return jsonResponse(bundle.summary, 200, request, env);
 }
 
@@ -1244,8 +1363,17 @@ export async function handleGetHubExport(
 ): Promise<Response> {
   const range = parseQueryRange(url, Date.now());
   if (!range.ok) return errorResponse(400, range.error, request, env);
+  const tz = parseTzOffsetMinutes(url);
+  if (!tz.ok) return errorResponse(400, tz.error, request, env);
 
-  const bundle = await computeHubBundle(env.DB, user.uid, range.fromMs, range.toMs, true);
+  const bundle = await computeHubBundle(
+    env.DB,
+    user.uid,
+    range.fromMs,
+    range.toMs,
+    true,
+    tz.tzOffsetMinutes,
+  );
   const payload: HubExportResponse = {
     fromMs: range.fromMs,
     toMs: range.toMs,

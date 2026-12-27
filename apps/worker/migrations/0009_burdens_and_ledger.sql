@@ -5,6 +5,9 @@
 ALTER TABLE stores
   ADD COLUMN monthly_goal_minor INTEGER CHECK (monthly_goal_minor IS NULL OR monthly_goal_minor > 0);
 
+ALTER TABLE tickets
+  ADD COLUMN no_show_count INTEGER NOT NULL DEFAULT 0;
+
 CREATE TABLE IF NOT EXISTS burden_custom_categories (
   id TEXT PRIMARY KEY,
   operator_id TEXT NOT NULL,
