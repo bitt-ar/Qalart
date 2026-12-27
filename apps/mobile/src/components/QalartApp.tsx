@@ -12,6 +12,7 @@ import {
   type LocaleCode,
   type ParsedJoinPayload,
   type PublicQueue,
+  type PublicQueueLookupResponse,
   type PublicStore,
   type QueueRepository,
   type Store,
@@ -144,6 +145,15 @@ export function QalartApp({
   const [deepLinkError, setDeepLinkError] = useState<string | null>(null);
   const [deepLinkQueue, setDeepLinkQueue] = useState<PublicQueue | null>(null);
   const [deepLinkStore, setDeepLinkStore] = useState<PublicStore | null>(null);
+  const [deepLinkDetails, setDeepLinkDetails] = useState<PublicQueueLookupResponse | null>(null);
+  const [pendingDeepLinkJoin, setPendingDeepLinkJoin] = useState<{
+    details: PublicQueueLookupResponse;
+    inviteToken?: string;
+  } | null>(null);
+
+  const handleConsumeDeepLinkJoin = useCallback(() => {
+    setPendingDeepLinkJoin(null);
+  }, []);
 
   const defaultAdapter = useMemo(
     () =>
@@ -266,6 +276,7 @@ export function QalartApp({
       setDeepLinkError(null);
       setDeepLinkQueue(null);
       setDeepLinkStore(null);
+      setDeepLinkDetails(null);
 
       try {
         if (qRepo.lookupPublicQueueDetails) {
@@ -279,6 +290,7 @@ export function QalartApp({
           } else {
             setDeepLinkQueue(details.queue);
             setDeepLinkStore(details.store ?? null);
+            setDeepLinkDetails(details);
           }
         } else {
           const queue = await qRepo.lookupPublicQueue(verified.code);
@@ -330,6 +342,34 @@ export function QalartApp({
       return;
     }
 
+    const needsSubQueuePicker = Boolean(
+      deepLinkDetails &&
+        !deepLinkDetails.matchedSubQueue &&
+        deepLinkDetails.subQueuePickerEnabled &&
+        deepLinkDetails.availableSubQueues.length > 0,
+    );
+    const needsProductMenu = deepLinkDetails?.store?.queueMode === 'product_menu';
+
+    if (deepLinkDetails && (needsSubQueuePicker || needsProductMenu)) {
+      deepLinkReqIdRef.current += 1;
+      setGuestTicketSeed(null);
+      setPendingDeepLinkJoin({
+        details: deepLinkDetails,
+        ...(verifiedPayload.inviteToken ? { inviteToken: verifiedPayload.inviteToken } : {}),
+      });
+      setOnboardingDone(true);
+      setRole('guest');
+      void savePreference('onboardingDone', true);
+      void savePreference('role', 'guest');
+      setDeepLinkPayload(null);
+      setDeepLinkQueue(null);
+      setDeepLinkStore(null);
+      setDeepLinkDetails(null);
+      setDeepLinkJoining(false);
+      setDeepLinkLoading(false);
+      return;
+    }
+
     const reqId = deepLinkReqIdRef.current;
     setDeepLinkJoining(true);
     setDeepLinkError(null);
@@ -356,6 +396,7 @@ export function QalartApp({
       setDeepLinkPayload(null);
       setDeepLinkQueue(null);
       setDeepLinkStore(null);
+      setDeepLinkDetails(null);
     } catch {
       if (reqId !== deepLinkReqIdRef.current) return;
       setDeepLinkError(t(localeRef.current, 'queue.errorGeneric'));
@@ -371,6 +412,7 @@ export function QalartApp({
     setDeepLinkPayload(null);
     setDeepLinkQueue(null);
     setDeepLinkStore(null);
+    setDeepLinkDetails(null);
     setDeepLinkError(null);
     setDeepLinkLoading(false);
     setDeepLinkJoining(false);
@@ -520,6 +562,9 @@ export function QalartApp({
     if (nextRole !== 'operator') {
       stopAnyActiveTvBoard();
     }
+    if (nextRole !== 'guest') {
+      setGuestTicketSeed(null);
+    }
     if (nextRole === 'signed_out') {
       void authBridge.signOut();
       setStore(null);
@@ -589,6 +634,8 @@ export function QalartApp({
           qrScannerBridge={qrScannerBridge}
           alertsBridge={alertsBridge}
           guestTicketSeed={guestTicketSeed}
+          pendingDeepLinkJoin={pendingDeepLinkJoin}
+          onConsumeDeepLinkJoin={handleConsumeDeepLinkJoin}
           activeLifecyclePrompt={activeLifecyclePrompt}
           onAcceptLifecyclePrompt={handleAcceptLifecyclePrompt}
           onDismissLifecyclePrompt={handleDismissLifecyclePrompt}

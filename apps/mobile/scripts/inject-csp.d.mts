@@ -10,6 +10,12 @@ export function injectCspIntoHtml(
   html: string,
   options?: { apiBaseUrl?: string },
 ): { html: string; csp: string; scriptHashes: string[] };
+export function parseEnvValue(contents: string, key: string): string;
+export function resolveApiBaseUrl(options?: {
+  env?: Record<string, string | undefined>;
+  envFilePath?: string | null;
+  fallbackEnvFilePath?: string | null;
+}): string;
 export function injectCspInDirectory(
   outDir: string,
   options?: { apiBaseUrl?: string },

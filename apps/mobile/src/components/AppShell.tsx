@@ -13,6 +13,7 @@ import {
   type LocaleCode,
   type MainQueue,
   type OrderItemInput,
+  type PublicQueueLookupResponse,
   type QueueRepository,
   type CreateSubQueueInput,
   type QueueStateResponse,
@@ -108,6 +109,11 @@ interface AppShellProps {
   printerBridge?: QalartPrinterBridge;
   tvBoardBridge?: QalartTvBoardBridge;
   guestTicketSeed?: GuestTicketStateResponse | null;
+  pendingDeepLinkJoin?: {
+    details: PublicQueueLookupResponse;
+    inviteToken?: string;
+  } | null;
+  onConsumeDeepLinkJoin?: () => void;
   onChangeLocale: (locale: LocaleCode) => void;
   onChangeTheme: (mode: ThemeMode) => void;
   onChangePalette?: (theme: ThemePalette) => void;
@@ -195,6 +201,8 @@ export function AppShell({
   printerBridge = capacitorPrinterBridge,
   tvBoardBridge = capacitorTvBoardBridge,
   guestTicketSeed,
+  pendingDeepLinkJoin = null,
+  onConsumeDeepLinkJoin,
   onChangeLocale,
   onChangeTheme,
   onChangePalette = () => undefined,
@@ -258,6 +266,17 @@ export function AppShell({
   const [queueSheet, setQueueSheet] = useState<QueueSheetState>(null);
   const [subQueueSheet, setSubQueueSheet] = useState<SubQueueSheetState>(null);
   const [undoToast, setUndoToast] = useState<UndoToastState>(null);
+
+  useEffect(() => {
+    if (!pendingDeepLinkJoin) return;
+    setSubScreen(null);
+    setDrawerOpen(false);
+    setSheet(null);
+    setQueueSheet(null);
+    setSubQueueSheet(null);
+    setArcOpen(false);
+    setLegalKind(null);
+  }, [pendingDeepLinkJoin]);
   const [searchQuery, setSearchQuery] = useState('');
   const [guestJoinSeq, setGuestJoinSeq] = useState(0);
   const [guestMenuSeq, setGuestMenuSeq] = useState(0);
@@ -2158,6 +2177,8 @@ export function AppShell({
             qrScannerBridge={qrScannerBridge}
             alertsBridge={alertsBridge}
             initialTicketState={guestTicketSeed}
+            pendingDeepLinkJoin={pendingDeepLinkJoin}
+            onConsumeDeepLinkJoin={onConsumeDeepLinkJoin}
             searchQuery={searchQuery}
             onToggleNotifications={onToggleNotifications}
             onToggleSound={onToggleNotifSound}

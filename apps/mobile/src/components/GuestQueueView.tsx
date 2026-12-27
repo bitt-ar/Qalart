@@ -67,6 +67,11 @@ export interface GuestQueueViewProps {
   qrScannerBridge?: QrScannerBridge;
   alertsBridge?: QalartAlertsBridge;
   initialTicketState?: GuestTicketStateResponse | null;
+  pendingDeepLinkJoin?: {
+    details: PublicQueueLookupResponse;
+    inviteToken?: string;
+  } | null;
+  onConsumeDeepLinkJoin?: () => void;
   searchQuery?: string;
   onToggleNotifications?: (enabled: boolean) => void;
   onToggleSound?: (enabled: boolean) => void;
@@ -139,6 +144,8 @@ export function GuestQueueView({
   qrScannerBridge = capacitorQrScannerBridge,
   alertsBridge = capacitorAlertsBridge,
   initialTicketState = null,
+  pendingDeepLinkJoin = null,
+  onConsumeDeepLinkJoin,
   searchQuery = '',
   onToggleNotifications,
   onToggleSound,
@@ -451,6 +458,43 @@ export function GuestQueueView({
     // Trigger strictly when parent increments openScanRequestSeq.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openScanRequestSeq]);
+
+  // Hand off confirmed external deep links requiring Sub-Queue Picker or Product Menu Mode
+  // so Guest completes selection before creating any Ticket (zero ghost tickets).
+  useEffect(() => {
+    if (!pendingDeepLinkJoin) return;
+    const { details, inviteToken } = pendingDeepLinkJoin;
+    onConsumeDeepLinkJoin?.();
+    setError(null);
+    setJoinSheetOpen(false);
+    if (
+      !details.matchedSubQueue &&
+      details.subQueuePickerEnabled &&
+      details.availableSubQueues.length > 0
+    ) {
+      setView('home');
+      setPickerInviteToken(inviteToken);
+      setPickerState(details);
+      return;
+    }
+    if (details.store?.queueMode === 'product_menu') {
+      setBusy(true);
+      void openJoinMenu(
+        details,
+        details.matchedSubQueue?.code ?? details.queue.code,
+        details.matchedSubQueue ?? null,
+        inviteToken,
+      )
+        .catch((err) => {
+          setError(mapGuestError(localeRef.current, err));
+        })
+        .finally(() => {
+          setBusy(false);
+        });
+    }
+    // Trigger strictly when a new pendingDeepLinkJoin handoff arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingDeepLinkJoin, onConsumeDeepLinkJoin]);
 
   const completeJoin = async (
     targetCode: string,
@@ -1911,6 +1955,12 @@ export function GuestQueueView({
   }
 
   // ---------- GUEST HOME (1:1 renderGuestHome) ----------
+  const hasActivePass = Boolean(
+    activeTicket &&
+      (activeTicket.status === 'waiting' ||
+        activeTicket.status === 'called' ||
+        activeTicket.status === 'en_route'),
+  );
   const trimmedSearch = searchQuery.trim().toLowerCase();
   const matchesSearch =
     !trimmedSearch ||
@@ -1928,7 +1978,7 @@ export function GuestQueueView({
         </div>
       )}
 
-      {ticketState && activeTicket && activeQueue && matchesSearch ? (
+      {ticketState && activeTicket && activeQueue && hasActivePass && matchesSearch ? (
         <>
           <div className="section-head">
             <h2 className="section-title">{t(locale, 'guest.activePasses')}</h2>
@@ -1937,7 +1987,7 @@ export function GuestQueueView({
 
           <div className="aui-stagger">
             <article
-              className={`ticket-card guest-ticket-btn${activeTicket.status === 'completed' ? ' is-done' : ''}`}
+              className="ticket-card guest-ticket-btn"
               role="button"
               tabIndex={0}
               data-testid="guest-ticket-card"
@@ -1952,15 +2002,9 @@ export function GuestQueueView({
               <div className="tk-head">
                 <div className="tk-code num">{activeTicket.code}</div>
                 <div className="guest-tk-side">
-                  {activeTicket.status === 'completed' ? (
-                    <span className="pass-done">
-                      <QIcon name="check" size={15} /> {statusText}
-                    </span>
-                  ) : (
-                    <span className={`chip ${statusChipTone(activeTicket.status)}`}>
-                      {statusText}
-                    </span>
-                  )}
+                  <span className={`chip ${statusChipTone(activeTicket.status)}`}>
+                    {statusText}
+                  </span>
                 </div>
               </div>
               <div className="tk-name" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -1981,10 +2025,7 @@ export function GuestQueueView({
               <div className="guest-tk-foot">
                 <div className="guest-tk-meta">
                   <span className="tk-ico">
-                    <QIcon
-                      name={activeTicket.status === 'completed' ? 'check' : 'clock'}
-                      size={14}
-                    />
+                    <QIcon name="clock" size={14} />
                     <span className="num">
                       {aheadCount} {t(locale, 'guest.aheadLabel')}
                     </span>

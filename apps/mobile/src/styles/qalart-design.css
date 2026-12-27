@@ -818,7 +818,7 @@ select.input{padding-right:32px;background-image:linear-gradient(45deg,transpare
 .guest-tk-chev{color:var(--muted);flex:0 0 auto;}
 
 /* ---------- Guest Pass ---------- */
-.guest-pass-body{padding-bottom:14px;}
+.guest-pass-body{padding-bottom:calc(36px + env(safe-area-inset-bottom, 0px));}
 .guest-pass-body .step-bar{margin:10px 0 6px;}
 .guest-pass-body .ticket-card{margin-bottom:10px;padding-top:13px;padding-bottom:13px;}
 .guest-pass-body .tk-grid{margin:10px 0;}
@@ -3046,4 +3046,32 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
   white-space: normal;
   overflow: visible;
   text-overflow: clip;
+}
+/* Pin Guest Menu cart dock cleanly to bottom of viewport even on short menus */
+#screen-guest-menu .screen {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+#screen-guest-menu .guest-cart-dock.q-dock {
+  position: fixed;
+  left: 50%;
+  right: auto;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 430px;
+  margin: 0;
+  z-index: 45;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--cream);
+  border-top: 1px solid var(--line);
+}
+.q-root.q-dark #screen-guest-menu .guest-cart-dock.q-dock {
+  background: var(--t121814, #121814);
+  border-top-color: rgba(243, 245, 242, 0.08);
+}
+@media (min-width: 768px) {
+  #screen-guest-menu .guest-cart-dock.q-dock {
+    max-width: 860px;
+    border-radius: 20px 20px 0 0;
+  }
 }
