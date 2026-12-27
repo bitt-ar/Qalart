@@ -554,4 +554,139 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     expect(ticketRow).toHaveAttribute('data-specialty', 'bank_service');
     expect(ticketRow).toHaveAttribute('data-specialty-art', 'office');
   });
+
+  it('routes confirmed product_menu + subQueuePicker deep links into Sub-Queue Picker -> Menu Mode without calling joinQueueAsGuest prematurely', async () => {
+    const deepLink: ParsedJoinPayload = {
+      code: 'MNU456',
+      inviteToken: 'inv_MenuLink_42',
+      rawPayload: 'qalart://join?code=MNU456&t=inv_MenuLink_42',
+    };
+
+    const joinQueueAsGuest = vi.fn().mockResolvedValue(makeTicketResponse('cafe_bakery', 'Roast Lab'));
+    const getPublicCatalogByQueueCode = vi.fn().mockResolvedValue({
+      operatorId: 'op_mnu',
+      categories: [{ id: 'cat_1', name: 'Drinks', sortOrder: 1 }],
+      items: [
+        {
+          id: 'item_latte',
+          categoryId: 'cat_1',
+          name: 'Oat Latte',
+          price: 5.5,
+          foodArt: 'coffee_cup',
+          imagePath: null,
+          trackStock: false,
+          stock: null,
+          variants: [],
+        },
+      ],
+    });
+    const lookupPublicQueueDetails = vi.fn().mockResolvedValue({
+      queue: {
+        id: 'q_mnu_1',
+        name: 'Espresso Bar',
+        code: 'MNU456',
+        status: 'open',
+        capacity: null,
+        version: 1,
+        nowServingSeq: 0,
+        createdAtMs: 1_766_000_000_000,
+      },
+      store: {
+        id: 'store_mnu',
+        displayName: 'Roast Lab',
+        specialty: 'cafe_bakery',
+        locale: 'en',
+        currency: 'USD',
+        openingHours: '07:00 - 19:00',
+        queueMode: 'product_menu',
+        subQueuePickerEnabled: true,
+        allowGuestOrders: true,
+        allowJoinWithoutOrdering: true,
+      },
+      matchedSubQueue: null,
+      subQueuePickerEnabled: true,
+      availableSubQueues: [
+        { id: 'sq_tbl_1', code: 'TBL111', name: 'Table 1' },
+        { id: 'sq_tbl_2', code: 'TBL222', name: 'Patio 2' },
+      ],
+    });
+
+    const scanner = makeScannerBridge({
+      getPendingDeepLink: vi.fn().mockResolvedValue(deepLink),
+    });
+
+    render(
+      <QalartApp
+        skipPreferencesLoad
+        initialOnboardingDone
+        initialRole="guest"
+        queueRepository={makeQueueRepo({
+          lookupPublicQueueDetails,
+          getPublicCatalogByQueueCode,
+          joinQueueAsGuest,
+        })}
+        qrScannerBridge={scanner}
+      />,
+    );
+
+    // Step 1: Deep-link confirmation sheet opens.
+    const modal = await screen.findByTestId('deeplink-confirm-modal');
+    expect(await within(modal).findByText('Roast Lab')).toBeInTheDocument();
+    expect(joinQueueAsGuest).not.toHaveBeenCalled();
+
+    // Step 2: Confirm & Join hands off to Sub-Queue Picker — STILL zero joinQueueAsGuest call!
+    fireEvent.click(within(modal).getByRole('button', { name: 'Confirm & Join' }));
+    const pickerList = await screen.findByTestId('subqueue-picker-list');
+    expect(within(pickerList).getByText('Table 1')).toBeInTheDocument();
+    expect(within(pickerList).getByText('Patio 2')).toBeInTheDocument();
+    expect(screen.queryByTestId('deeplink-confirm-modal')).not.toBeInTheDocument();
+    expect(joinQueueAsGuest).not.toHaveBeenCalled();
+
+    // Step 3: Selecting a Sub-Queue opens Product Menu Mode — STILL zero ghost ticket!
+    fireEvent.click(within(pickerList).getByText('Table 1'));
+    const menuView = await screen.findByTestId('guest-menu-view');
+    expect(await within(menuView).findByText('Oat Latte')).toBeInTheDocument();
+    expect(within(menuView).getByTestId('guest-menu-subqueue-badge')).toHaveTextContent('Table 1');
+    expect(getPublicCatalogByQueueCode).toHaveBeenCalledWith('MNU456');
+    expect(joinQueueAsGuest).not.toHaveBeenCalled();
+
+    // Step 4: Only tapping "Join queue without ordering" (or confirming an order) creates the ticket.
+    fireEvent.click(within(menuView).getByTestId('join-without-ordering-link'));
+    await waitFor(() => {
+      expect(joinQueueAsGuest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          code: 'MNU456',
+          subQueueId: 'sq_tbl_1',
+          inviteToken: 'inv_MenuLink_42',
+        }),
+      );
+    });
+  });
+
+  it('hides completed and cancelled tickets from Active passes on Guest Home', async () => {
+    const completedState: GuestTicketStateResponse = {
+      ...makeTicketResponse('cafe_bakery', 'Roast Lab'),
+      ticket: {
+        ...makeTicketResponse('cafe_bakery', 'Roast Lab').ticket,
+        status: 'completed',
+        completedAtMs: 1_766_000_050_000,
+      },
+    };
+    const { GuestQueueView } = await import('@/components/GuestQueueView');
+    render(
+      <GuestQueueView
+        locale="en"
+        notificationsEnabled
+        queueRepository={makeQueueRepo()}
+        initialTicketState={completedState}
+      />,
+    );
+
+    // Completed pass is visible on the Pass screen with "Join Another Queue" action.
+    expect(await screen.findByTestId('guest-ticket-card')).toBeInTheDocument();
+    // Navigating back to Guest Home must NOT list the completed ticket under Active passes.
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByText('No active passes')).toBeInTheDocument();
+    expect(screen.queryByText('Active passes')).not.toBeInTheDocument();
+  });
 });

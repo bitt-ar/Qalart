@@ -11,6 +11,8 @@ import {
   deriveApiOrigin,
   injectCspInDirectory,
   injectCspIntoHtml,
+  parseEnvValue,
+  resolveApiBaseUrl,
 } from '../scripts/inject-csp.mjs';
 
 function expectedHash(body: string): string {
@@ -122,6 +124,37 @@ describe('inject-csp.mjs & CSP hardening', () => {
       expect(readFileSync(join(nestedDir, 'index.html'), 'utf8')).toContain(
         expectedHash(nestedScript),
       );
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it('falls back to .env.local NEXT_PUBLIC_API_BASE_URL when process env is unset', () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'qalart-csp-env-'));
+    try {
+      const envFile = join(tempDir, '.env.local');
+      writeFileSync(
+        envFile,
+        [
+          '# comment',
+          'OTHER_VAR=ignored',
+          'NEXT_PUBLIC_API_BASE_URL="https://envfile.example.test/api"',
+        ].join('\n'),
+      );
+
+      expect(parseEnvValue(readFileSync(envFile, 'utf8'), 'NEXT_PUBLIC_API_BASE_URL')).toBe(
+        'https://envfile.example.test/api',
+      );
+      expect(resolveApiBaseUrl({ env: {}, envFilePath: envFile })).toBe(
+        'https://envfile.example.test/api',
+      );
+      expect(
+        resolveApiBaseUrl({
+          env: { NEXT_PUBLIC_API_BASE_URL: 'https://override.example.test' },
+          envFilePath: envFile,
+        }),
+      ).toBe('https://override.example.test');
+      expect(resolveApiBaseUrl({ env: {}, envFilePath: join(tempDir, 'missing.env') })).toBe('');
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }

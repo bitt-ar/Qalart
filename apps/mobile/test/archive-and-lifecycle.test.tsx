@@ -150,6 +150,7 @@ describe('ArchiveView & Guest Local Archive (Ticket #27)', () => {
 
     expect(await screen.findByTestId('archive-queue-row-q_arch_1')).toBeInTheDocument();
     expect(screen.getByTestId('archive-queue-row-q_arch_2')).toBeInTheDocument();
+    expect(document.getElementById('archiveCount')?.textContent).toBe('2 queues');
 
     // Filter by code and clear
     const searchInput = screen.getByTestId('archive-search-input');
@@ -266,6 +267,7 @@ describe('ArchiveView & Guest Local Archive (Ticket #27)', () => {
     );
 
     expect(await screen.findByTestId('archive-pass-row-gp_1')).toBeInTheDocument();
+    expect(document.getElementById('archiveCount')?.textContent).toBe('1 ticket');
     await user.click(screen.getByTestId('archive-enter-select'));
     await user.click(screen.getByTestId('archive-pass-row-gp_1'));
     await user.click(screen.getByTestId('archive-delete-selected-btn'));

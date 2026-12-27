@@ -439,10 +439,15 @@ export function ArchiveView({
     onBack();
   };
 
+  const isTicketList = Boolean(isGuest || drillQueue || tab === 'tickets');
   const itemWord =
-    isGuest || drillQueue || tab === 'tickets'
-      ? t(locale, 'archive.tabTickets').toLowerCase()
-      : t(locale, 'archive.tabQueues').toLowerCase();
+    locale === 'en' && visibleListIds.length === 1
+      ? isTicketList
+        ? 'ticket'
+        : 'queue'
+      : isTicketList
+        ? t(locale, 'archive.tabTickets').toLowerCase()
+        : t(locale, 'archive.tabQueues').toLowerCase();
 
   return (
     <section className="screen" id="screen-archive" data-testid="archive-screen">

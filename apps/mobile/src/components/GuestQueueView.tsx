@@ -67,6 +67,11 @@ export interface GuestQueueViewProps {
   qrScannerBridge?: QrScannerBridge;
   alertsBridge?: QalartAlertsBridge;
   initialTicketState?: GuestTicketStateResponse | null;
+  pendingDeepLinkJoin?: {
+    details: PublicQueueLookupResponse;
+    inviteToken?: string;
+  } | null;
+  onConsumeDeepLinkJoin?: () => void;
   searchQuery?: string;
   onToggleNotifications?: (enabled: boolean) => void;
   onToggleSound?: (enabled: boolean) => void;
@@ -139,6 +144,8 @@ export function GuestQueueView({
   qrScannerBridge = capacitorQrScannerBridge,
   alertsBridge = capacitorAlertsBridge,
   initialTicketState = null,
+  pendingDeepLinkJoin = null,
+  onConsumeDeepLinkJoin,
   searchQuery = '',
   onToggleNotifications,
   onToggleSound,
@@ -451,6 +458,43 @@ export function GuestQueueView({
     // Trigger strictly when parent increments openScanRequestSeq.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openScanRequestSeq]);
+
+  // Hand off confirmed external deep links requiring Sub-Queue Picker or Product Menu Mode
+  // so Guest completes selection before creating any Ticket (zero ghost tickets).
+  useEffect(() => {
+    if (!pendingDeepLinkJoin) return;
+    const { details, inviteToken } = pendingDeepLinkJoin;
+    onConsumeDeepLinkJoin?.();
+    setError(null);
+    setJoinSheetOpen(false);
+    if (
+      !details.matchedSubQueue &&
+      details.subQueuePickerEnabled &&
+      details.availableSubQueues.length > 0
+    ) {
+      setView('home');
+      setPickerInviteToken(inviteToken);
+      setPickerState(details);
+      return;
+    }
+    if (details.store?.queueMode === 'product_menu') {
+      setBusy(true);
+      void openJoinMenu(
+        details,
+        details.matchedSubQueue?.code ?? details.queue.code,
+        details.matchedSubQueue ?? null,
+        inviteToken,
+      )
+        .catch((err) => {
+          setError(mapGuestError(localeRef.current, err));
+        })
+        .finally(() => {
+          setBusy(false);
+        });
+    }
+    // Trigger strictly when a new pendingDeepLinkJoin handoff arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingDeepLinkJoin, onConsumeDeepLinkJoin]);
 
   const completeJoin = async (
     targetCode: string,
@@ -1911,6 +1955,12 @@ export function GuestQueueView({
   }
 
   // ---------- GUEST HOME (1:1 renderGuestHome) ----------
+  const hasActivePass = Boolean(
+    activeTicket &&
+      (activeTicket.status === 'waiting' ||
+        activeTicket.status === 'called' ||
+        activeTicket.status === 'en_route'),
+  );
   const trimmedSearch = searchQuery.trim().toLowerCase();
   const matchesSearch =
     !trimmedSearch ||
@@ -1928,7 +1978,7 @@ export function GuestQueueView({
         </div>
       )}
 
-      {ticketState && activeTicket && activeQueue && matchesSearch ? (
+      {ticketState && activeTicket && activeQueue && hasActivePass && matchesSearch ? (
         <>
           <div className="section-head">
             <h2 className="section-title">{t(locale, 'guest.activePasses')}</h2>

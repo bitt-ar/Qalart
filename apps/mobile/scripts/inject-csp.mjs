@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SCRIPT_TAG_RE = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
 const SRC_ATTR_RE = /(?:^|\s)src\s*=/i;
@@ -166,10 +166,50 @@ export function injectCspInDirectory(outDir, options = {}) {
   return results;
 }
 
+export function parseEnvValue(contents, key) {
+  for (const rawLine of contents.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const normalized = line.startsWith('export ') ? line.slice(7).trim() : line;
+    const eqIdx = normalized.indexOf('=');
+    if (eqIdx === -1) continue;
+    if (normalized.slice(0, eqIdx).trim() !== key) continue;
+    let value = normalized.slice(eqIdx + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
+      (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
+    ) {
+      value = value.slice(1, -1);
+    }
+    return value.trim();
+  }
+  return '';
+}
+
+export function resolveApiBaseUrl({
+  env = process.env,
+  envFilePath = resolve(process.cwd(), '.env.local'),
+  fallbackEnvFilePath = null,
+} = {}) {
+  const fromEnv = (env.NEXT_PUBLIC_API_BASE_URL ?? '').trim();
+  if (fromEnv) return fromEnv;
+  for (const candidate of [envFilePath, fallbackEnvFilePath]) {
+    if (candidate && existsSync(candidate)) {
+      const value = parseEnvValue(readFileSync(candidate, 'utf8'), 'NEXT_PUBLIC_API_BASE_URL');
+      if (value) return value;
+    }
+  }
+  return '';
+}
+
 function runCli() {
   const outDir = resolve(process.cwd(), process.argv[2] ?? 'out');
+  const scriptDir = dirname(fileURLToPath(import.meta.url));
   const results = injectCspInDirectory(outDir, {
-    apiBaseUrl: process.env.NEXT_PUBLIC_API_BASE_URL ?? '',
+    apiBaseUrl: resolveApiBaseUrl({
+      envFilePath: resolve(process.cwd(), '.env.local'),
+      fallbackEnvFilePath: resolve(scriptDir, '..', '.env.local'),
+    }),
   });
   const totalHashes = results.reduce((sum, item) => sum + item.hashCount, 0);
   console.log(
