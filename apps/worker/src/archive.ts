@@ -15,6 +15,53 @@ import type { WorkerEnv } from './types.js';
 
 const MAX_DELETE_BODY_BYTES = 16 * 1024;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_PRUNE_CHUNK_SIZE = 90;
+
+export async function hasDailyQueueRollupsTable(db: D1Database): Promise<boolean> {
+  const row = await db
+    .prepare(
+      "SELECT 1 AS hit FROM sqlite_master WHERE type = 'table' AND name = 'daily_queue_rollups' LIMIT 1",
+    )
+    .first<{ hit: number }>();
+  return Boolean(row);
+}
+
+async function hasTicketsNoShowColumn(db: D1Database): Promise<boolean> {
+  const res = await db.prepare('PRAGMA table_info(tickets)').all<{ name: string }>();
+  return (res.results ?? []).some((col) => col.name === 'no_show_count');
+}
+
+interface PruneTicketRow {
+  id: string;
+  queue_id: string;
+  operator_id: string;
+  status: string;
+  order_total: number | null;
+  order_json: string | null;
+  no_show_count: number | null;
+  en_route_at: number | null;
+  created_at: number;
+  called_at: number | null;
+  completed_at: number | null;
+  cancelled_at: number | null;
+}
+
+interface RollupDelta {
+  queueId: string;
+  operatorId: string;
+  dayUtc: string;
+  servedCount: number;
+  cancelledCount: number;
+  noShowCount: number;
+  enRouteCount: number;
+  orderedTicketCount: number;
+  emptyTicketCount: number;
+  totalSalesMinor: number;
+  waitSecSum: number;
+  waitSamples: number;
+  serviceSecSum: number;
+  serviceSamples: number;
+}
 
 interface ArchivedQueueRow {
   id: string;
@@ -147,6 +194,32 @@ export async function handleListArchivedQueues(
   }
   params.push(limit);
 
+  const hasRollups = await hasDailyQueueRollupsTable(env.DB);
+  const rollupJoinSql = hasRollups
+    ? `LEFT JOIN (
+       SELECT
+         queue_id,
+         SUM(served_count) AS served_count,
+         SUM(cancelled_count) AS cancelled_count,
+         SUM(served_count + cancelled_count) AS issued_count,
+         SUM(total_sales_minor) AS revenue_total
+       FROM daily_queue_rollups
+       GROUP BY queue_id
+     ) r_agg ON r_agg.queue_id = q.id`
+    : '';
+  const servedExpr = hasRollups
+    ? 'COALESCE(t_agg.served_count, 0) + COALESCE(r_agg.served_count, 0)'
+    : 'COALESCE(t_agg.served_count, 0)';
+  const cancelledExpr = hasRollups
+    ? 'COALESCE(t_agg.cancelled_count, 0) + COALESCE(r_agg.cancelled_count, 0)'
+    : 'COALESCE(t_agg.cancelled_count, 0)';
+  const issuedExpr = hasRollups
+    ? 'COALESCE(t_agg.issued_count, 0) + COALESCE(r_agg.issued_count, 0)'
+    : 'COALESCE(t_agg.issued_count, 0)';
+  const revenueExpr = hasRollups
+    ? 'COALESCE(t_agg.revenue_total, 0) + COALESCE(r_agg.revenue_total, 0)'
+    : 'COALESCE(t_agg.revenue_total, 0)';
+
   const result = await env.DB.prepare(
     `SELECT
        q.id,
@@ -160,15 +233,24 @@ export async function handleListArchivedQueues(
        q.now_serving_seq,
        q.created_at,
        q.closed_at,
-       COALESCE(SUM(CASE WHEN t.status = 'completed' THEN 1 ELSE 0 END), 0) AS served_count,
-       COALESCE(SUM(CASE WHEN t.status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled_count,
-       COALESCE(COUNT(t.id), 0) AS issued_count,
-       COALESCE(SUM(CASE WHEN t.status = 'completed' THEN t.order_total ELSE 0 END), 0) AS revenue_total
+       ${servedExpr} AS served_count,
+       ${cancelledExpr} AS cancelled_count,
+       ${issuedExpr} AS issued_count,
+       ${revenueExpr} AS revenue_total
      FROM queues q
-     LEFT JOIN tickets t ON t.queue_id = q.id
+     LEFT JOIN (
+       SELECT
+         queue_id,
+         SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS served_count,
+         SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_count,
+         COUNT(id) AS issued_count,
+         SUM(CASE WHEN status = 'completed' THEN order_total ELSE 0 END) AS revenue_total
+       FROM tickets
+       GROUP BY queue_id
+     ) t_agg ON t_agg.queue_id = q.id
+     ${rollupJoinSql}
      WHERE q.operator_id = ?
        AND q.status = 'closed'${searchSql}
-     GROUP BY q.id
      ORDER BY COALESCE(q.closed_at, q.created_at) DESC, q.created_at DESC
      LIMIT ?`,
   )
@@ -258,6 +340,36 @@ export async function handleListArchivedQueueTickets(
   queueId: string,
   url: URL,
 ): Promise<Response> {
+  const hasRollups = await hasDailyQueueRollupsTable(env.DB);
+  const rollupJoinSql = hasRollups
+    ? `LEFT JOIN (
+       SELECT
+         queue_id,
+         SUM(served_count) AS served_count,
+         SUM(cancelled_count) AS cancelled_count,
+         SUM(served_count + cancelled_count) AS issued_count,
+         SUM(total_sales_minor) AS revenue_total
+       FROM daily_queue_rollups
+       WHERE queue_id = ?
+       GROUP BY queue_id
+     ) r_agg ON r_agg.queue_id = q.id`
+    : '';
+  const servedExpr = hasRollups
+    ? 'COALESCE(t_agg.served_count, 0) + COALESCE(r_agg.served_count, 0)'
+    : 'COALESCE(t_agg.served_count, 0)';
+  const cancelledExpr = hasRollups
+    ? 'COALESCE(t_agg.cancelled_count, 0) + COALESCE(r_agg.cancelled_count, 0)'
+    : 'COALESCE(t_agg.cancelled_count, 0)';
+  const issuedExpr = hasRollups
+    ? 'COALESCE(t_agg.issued_count, 0) + COALESCE(r_agg.issued_count, 0)'
+    : 'COALESCE(t_agg.issued_count, 0)';
+  const revenueExpr = hasRollups
+    ? 'COALESCE(t_agg.revenue_total, 0) + COALESCE(r_agg.revenue_total, 0)'
+    : 'COALESCE(t_agg.revenue_total, 0)';
+  const headerBinds = hasRollups
+    ? [queueId, queueId, queueId, user.uid]
+    : [queueId, queueId, user.uid];
+
   const queueRow = await env.DB.prepare(
     `SELECT
        q.id,
@@ -271,17 +383,27 @@ export async function handleListArchivedQueueTickets(
        q.now_serving_seq,
        q.created_at,
        q.closed_at,
-       COALESCE(SUM(CASE WHEN t.status = 'completed' THEN 1 ELSE 0 END), 0) AS served_count,
-       COALESCE(SUM(CASE WHEN t.status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled_count,
-       COALESCE(COUNT(t.id), 0) AS issued_count,
-       COALESCE(SUM(CASE WHEN t.status = 'completed' THEN t.order_total ELSE 0 END), 0) AS revenue_total
+       ${servedExpr} AS served_count,
+       ${cancelledExpr} AS cancelled_count,
+       ${issuedExpr} AS issued_count,
+       ${revenueExpr} AS revenue_total
      FROM queues q
-     LEFT JOIN tickets t ON t.queue_id = q.id
+     LEFT JOIN (
+       SELECT
+         queue_id,
+         SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS served_count,
+         SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_count,
+         COUNT(id) AS issued_count,
+         SUM(CASE WHEN status = 'completed' THEN order_total ELSE 0 END) AS revenue_total
+       FROM tickets
+       WHERE queue_id = ?
+       GROUP BY queue_id
+     ) t_agg ON t_agg.queue_id = q.id
+     ${rollupJoinSql}
      WHERE q.id = ? AND q.operator_id = ? AND q.status = 'closed'
-     GROUP BY q.id
      LIMIT 1`,
   )
-    .bind(queueId, user.uid)
+    .bind(...headerBinds)
     .first<ArchivedQueueRow>();
 
   if (!queueRow) {
@@ -402,12 +524,24 @@ export async function handleDeleteArchivedQueues(
     return jsonResponse(emptyRes, 200, request, env);
   }
 
+  const hasRollups = await hasDailyQueueRollupsTable(env.DB);
   const deleteChunks = chunkArray(deletableIds, ARCHIVE_LIMITS.sqlInChunkSize);
   const statements: D1PreparedStatement[] = [];
+  const queueDeleteIndices: number[] = [];
 
   // FK-safe deletion order inside a single atomic D1 batch().
   for (const chunk of deleteChunks) {
     const placeholders = chunk.map(() => '?').join(', ');
+    if (hasRollups) {
+      statements.push(
+        env.DB.prepare(
+          `DELETE FROM daily_queue_rollups
+           WHERE queue_id IN (${placeholders})
+             AND operator_id = ?
+             AND queue_id IN (SELECT id FROM queues WHERE operator_id = ? AND status = 'closed')`,
+        ).bind(...chunk, user.uid, user.uid),
+      );
+    }
     statements.push(
       env.DB.prepare(
         `DELETE FROM tickets
@@ -424,6 +558,9 @@ export async function handleDeleteArchivedQueues(
          WHERE queue_id IN (${placeholders})
            AND queue_id IN (SELECT id FROM queues WHERE operator_id = ? AND status = 'closed')`,
       ).bind(...chunk, user.uid),
+    );
+    queueDeleteIndices.push(statements.length);
+    statements.push(
       env.DB.prepare(
         `DELETE FROM queues
          WHERE id IN (${placeholders})
@@ -435,9 +572,8 @@ export async function handleDeleteArchivedQueues(
 
   const batchResults = await env.DB.batch(statements);
   let deletedCount = 0;
-  // Every 4th statement (index 3, 7, ...) is the DELETE FROM queues statement.
-  for (let i = 3; i < batchResults.length; i += 4) {
-    deletedCount += Number(batchResults[i]?.meta?.changes ?? 0);
+  for (const idx of queueDeleteIndices) {
+    deletedCount += Number(batchResults[idx]?.meta?.changes ?? 0);
   }
 
   const response: ArchiveDeleteResponse = {
@@ -533,9 +669,11 @@ export async function handleDeleteArchivedTickets(
 
 /**
  * Bounded 90-day raw closed-ticket housekeeping helper.
- * Deletes ONLY `completed` or `cancelled` tickets whose terminal timestamp is strictly older
- * than `nowMs - retentionDays * 86_400_000`. Never touches active tickets, recent tickets,
- * queues, burdens, or catalog records.
+ * Atomically materializes per-(queue_id, day_utc) aggregate deltas into `daily_queue_rollups`
+ * and deletes ONLY `completed` or `cancelled` tickets whose terminal timestamp is strictly
+ * older than `nowMs - retentionDays * 86_400_000` inside ONE `db.batch()` per chunk.
+ * Chunk size is capped <= 90 so D1 parameter count stays safely below D1's 100-param limit.
+ * Never touches active tickets, recent tickets, queues, burdens, or catalog records.
  */
 export async function pruneExpiredClosedTickets(
   db: D1Database,
@@ -544,32 +682,168 @@ export async function pruneExpiredClosedTickets(
   options: { chunkSize?: number; maxChunks?: number } = {},
 ): Promise<{ deletedCount: number; cutoffMs: number; chunksExecuted: number }> {
   const safeDays = Math.max(1, Math.floor(retentionDays));
-  const chunkSize = Math.min(1000, Math.max(1, Math.floor(options.chunkSize ?? 500)));
+  const chunkSize = Math.min(
+    MAX_PRUNE_CHUNK_SIZE,
+    Math.max(1, Math.floor(options.chunkSize ?? MAX_PRUNE_CHUNK_SIZE)),
+  );
   const maxChunks = Math.min(50, Math.max(1, Math.floor(options.maxChunks ?? 20)));
   const cutoffMs = Math.floor(nowMs) - safeDays * DAY_MS;
+
+  const [hasRollups, hasNoShow] = await Promise.all([
+    hasDailyQueueRollupsTable(db),
+    hasTicketsNoShowColumn(db),
+  ]);
+  const noShowSelect = hasNoShow ? 't.no_show_count' : '0 AS no_show_count';
 
   let deletedCount = 0;
   let chunksExecuted = 0;
 
   for (let i = 0; i < maxChunks; i += 1) {
-    const result = await db
+    const selected = await db
       .prepare(
-        `DELETE FROM tickets
-         WHERE id IN (
-           SELECT id FROM tickets
-           WHERE status IN ('completed', 'cancelled')
-             AND COALESCE(completed_at, cancelled_at) IS NOT NULL
-             AND COALESCE(completed_at, cancelled_at) < ?
-           LIMIT ?
-         )`,
+        `SELECT t.id, t.queue_id, q.operator_id, t.status, t.order_total, t.order_json,
+                ${noShowSelect}, t.en_route_at, t.created_at, t.called_at, t.completed_at, t.cancelled_at
+         FROM tickets t
+         INNER JOIN queues q ON q.id = t.queue_id
+         WHERE t.status IN ('completed', 'cancelled')
+           AND COALESCE(t.completed_at, t.cancelled_at) IS NOT NULL
+           AND COALESCE(t.completed_at, t.cancelled_at) < ?
+         ORDER BY t.id ASC
+         LIMIT ?`,
       )
       .bind(cutoffMs, chunkSize)
-      .run();
+      .all<PruneTicketRow>();
 
+    const rows = selected.results ?? [];
+    if (rows.length === 0) {
+      break;
+    }
+
+    const statements: D1PreparedStatement[] = [];
+    if (hasRollups) {
+      const rollupMap = new Map<string, RollupDelta>();
+      for (const row of rows) {
+        const terminalMs = row.completed_at ?? row.cancelled_at ?? row.created_at;
+        const dayUtc = new Date(terminalMs).toISOString().slice(0, 10);
+        const key = `${row.queue_id}::${dayUtc}`;
+        let delta = rollupMap.get(key);
+        if (!delta) {
+          delta = {
+            queueId: row.queue_id,
+            operatorId: row.operator_id,
+            dayUtc,
+            servedCount: 0,
+            cancelledCount: 0,
+            noShowCount: 0,
+            enRouteCount: 0,
+            orderedTicketCount: 0,
+            emptyTicketCount: 0,
+            totalSalesMinor: 0,
+            waitSecSum: 0,
+            waitSamples: 0,
+            serviceSecSum: 0,
+            serviceSamples: 0,
+          };
+          rollupMap.set(key, delta);
+        }
+
+        const isCompleted = row.status === 'completed';
+        const isCancelled = row.status === 'cancelled';
+        const orderTotal = Math.max(0, Math.round(Number(row.order_total ?? 0)));
+
+        if (isCompleted) {
+          delta.servedCount += 1;
+          if (orderTotal > 0) {
+            delta.orderedTicketCount += 1;
+            delta.totalSalesMinor += orderTotal;
+          } else {
+            delta.emptyTicketCount += 1;
+          }
+        } else if (isCancelled) {
+          delta.cancelledCount += 1;
+        }
+
+        delta.noShowCount += Math.max(0, Math.round(Number(row.no_show_count ?? 0)));
+        if (row.en_route_at !== null && row.en_route_at !== undefined) {
+          delta.enRouteCount += 1;
+        }
+        if (row.called_at !== null && row.called_at !== undefined && row.called_at >= row.created_at) {
+          delta.waitSecSum += (row.called_at - row.created_at) / 1000;
+          delta.waitSamples += 1;
+        }
+        if (
+          isCompleted &&
+          row.completed_at !== null &&
+          row.completed_at !== undefined &&
+          row.called_at !== null &&
+          row.called_at !== undefined &&
+          row.completed_at >= row.called_at
+        ) {
+          delta.serviceSecSum += (row.completed_at - row.called_at) / 1000;
+          delta.serviceSamples += 1;
+        }
+      }
+
+      for (const delta of rollupMap.values()) {
+        statements.push(
+          db
+            .prepare(
+              `INSERT INTO daily_queue_rollups (
+                 queue_id, operator_id, day_utc,
+                 served_count, cancelled_count, no_show_count, en_route_count,
+                 ordered_ticket_count, empty_ticket_count, total_sales_minor,
+                 total_wait_sec, wait_samples, total_service_sec, service_samples
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(queue_id, day_utc) DO UPDATE SET
+                 served_count = served_count + excluded.served_count,
+                 cancelled_count = cancelled_count + excluded.cancelled_count,
+                 no_show_count = no_show_count + excluded.no_show_count,
+                 en_route_count = en_route_count + excluded.en_route_count,
+                 ordered_ticket_count = ordered_ticket_count + excluded.ordered_ticket_count,
+                 empty_ticket_count = empty_ticket_count + excluded.empty_ticket_count,
+                 total_sales_minor = total_sales_minor + excluded.total_sales_minor,
+                 total_wait_sec = total_wait_sec + excluded.total_wait_sec,
+                 wait_samples = wait_samples + excluded.wait_samples,
+                 total_service_sec = total_service_sec + excluded.total_service_sec,
+                 service_samples = service_samples + excluded.service_samples`,
+            )
+            .bind(
+              delta.queueId,
+              delta.operatorId,
+              delta.dayUtc,
+              delta.servedCount,
+              delta.cancelledCount,
+              delta.noShowCount,
+              delta.enRouteCount,
+              delta.orderedTicketCount,
+              delta.emptyTicketCount,
+              delta.totalSalesMinor,
+              Math.round(delta.waitSecSum),
+              delta.waitSamples,
+              Math.round(delta.serviceSecSum),
+              delta.serviceSamples,
+            ),
+        );
+      }
+    }
+
+    const ids = rows.map((r) => r.id);
+    const placeholders = ids.map(() => '?').join(', ');
+    statements.push(
+      db
+        .prepare(
+          `DELETE FROM tickets
+           WHERE id IN (${placeholders})
+             AND status IN ('completed', 'cancelled')`,
+        )
+        .bind(...ids),
+    );
+
+    const batchResults = await db.batch(statements);
     chunksExecuted += 1;
-    const changes = Number(result?.meta?.changes ?? 0);
+    const changes = Number(batchResults[batchResults.length - 1]?.meta?.changes ?? 0);
     deletedCount += changes;
-    if (changes < chunkSize) {
+    if (rows.length < chunkSize || changes < chunkSize) {
       break;
     }
   }

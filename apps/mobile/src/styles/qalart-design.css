@@ -734,7 +734,7 @@ select.input{padding-right:32px;background-image:linear-gradient(45deg,transpare
 
 /* ---------- 2. Guest Entry, Tour, Login, Pass & Menu (GUEST_CSS) ---------- */
 /* ---------- Entry: Onboarding (Tour) & Login ---------- */
-.guest-tour,.guest-login{display:flex;flex-direction:column;min-height:calc(100vh - 18px);}
+.guest-tour,.guest-login{position:relative;z-index:1;display:flex;flex-direction:column;min-height:calc(100vh - 18px);}
 @media (min-width:960px){
   .guest-tour,.guest-login{min-height:min(758px,calc(100vh - 114px));}
 }

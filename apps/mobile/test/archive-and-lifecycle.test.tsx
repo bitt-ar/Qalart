@@ -275,6 +275,63 @@ describe('ArchiveView & Guest Local Archive (Ticket #27)', () => {
       expect(await loadGuestArchivedPasses()).toHaveLength(0);
     });
   });
+
+  it('forwards debounced search q (including Arabic text) to ArchiveRepository endpoints', async () => {
+    const user = userEvent.setup();
+    const arabicQueue: ArchivedQueue = {
+      ...SAMPLE_QUEUE_1,
+      id: 'q_arch_ar',
+      name: 'طابور الصباح',
+      code: 'ARB101',
+    };
+    const arabicTicket: ArchivedTicket = {
+      ...SAMPLE_TICKET_1,
+      id: 'tk_arch_ar',
+      queueId: 'q_arch_ar',
+      queueName: 'طابور الصباح',
+      queueCode: 'ARB101',
+      guestName: 'ليلى',
+    };
+    const repo = makeArchiveRepo({
+      listArchivedQueues: vi.fn(async () => ({ queues: [arabicQueue, SAMPLE_QUEUE_2] })),
+      listArchivedTickets: vi.fn(async () => ({ tickets: [arabicTicket, SAMPLE_TICKET_1] })),
+    });
+
+    render(
+      <ArchiveView
+        role="operator"
+        locale="ar"
+        currency="USD"
+        storeName="Forest Cafe"
+        archiveRepository={repo}
+        onBack={() => undefined}
+      />,
+    );
+
+    expect(await screen.findByTestId('archive-queue-row-q_arch_ar')).toBeInTheDocument();
+
+    const searchInput = screen.getByTestId('archive-search-input');
+    await user.type(searchInput, 'الصباح');
+
+    await waitFor(() => {
+      expect(repo.listArchivedQueues).toHaveBeenCalledWith(
+        expect.objectContaining({ q: 'الصباح' }),
+      );
+    });
+    expect(screen.getByTestId('archive-queue-row-q_arch_ar')).toBeInTheDocument();
+    expect(screen.queryByTestId('archive-queue-row-q_arch_2')).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId('archive-tab-tickets'));
+    expect(await screen.findByTestId('archive-ticket-row-tk_arch_ar')).toBeInTheDocument();
+
+    await user.type(screen.getByTestId('archive-search-input'), 'ليلى');
+    await waitFor(() => {
+      expect(repo.listArchivedTickets).toHaveBeenCalledWith(
+        expect.objectContaining({ q: 'ليلى' }),
+      );
+    });
+    expect(screen.getByTestId('archive-ticket-row-tk_arch_ar')).toBeInTheDocument();
+  });
 });
 
 describe('Respectful non-stacking lifecycle prompts state machine', () => {

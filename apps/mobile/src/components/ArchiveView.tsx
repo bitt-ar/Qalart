@@ -11,7 +11,7 @@ import {
   type LocaleCode,
   type Ticket,
 } from '@qalart/shared';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildReceiptOptionsFromTicket,
   capacitorPrinterBridge,
@@ -56,7 +56,7 @@ function formatShortStamp(ms: number | null | undefined): string {
 }
 
 function normSearch(value: string): string {
-  return value.trim().toUpperCase().replace(/[^A-Z0-9\s-]/g, '');
+  return value.trim().toLowerCase();
 }
 
 const VALID_ARCHIVE_FOODS = new Set([
@@ -161,10 +161,12 @@ export function ArchiveView({
   const [tab, setTab] = useState<ArchiveTab>('queues');
   const [drillQueue, setDrillQueue] = useState<ArchivedQueue | null>(null);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const loadSeqRef = useRef(0);
 
   const [queues, setQueues] = useState<ArchivedQueue[]>([]);
   const [tickets, setTickets] = useState<ArchivedTicket[]>([]);
@@ -181,37 +183,59 @@ export function ArchiveView({
       ? 'tickets'
       : tab;
 
+  // Debounce server-side archive search so archives beyond the initial 50/100 page stay searchable.
+  useEffect(() => {
+    const trimmed = search.trim();
+    if (trimmed === debouncedSearch) return;
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(trimmed);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [debouncedSearch, search]);
+
   const loadData = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
+    const query = debouncedSearch || undefined;
     setLoading(true);
     setError(null);
     try {
       if (isGuest) {
         const localPasses = await loadGuestArchivedPasses();
+        if (seq !== loadSeqRef.current) return;
         setGuestPasses(localPasses);
       } else if (archiveRepository) {
         if (drillQueue) {
           const res = await archiveRepository.listArchivedQueueTickets(drillQueue.id, {
+            ...(query ? { q: query } : {}),
             limit: ARCHIVE_LIMITS.defaultTicketListLimit,
           });
+          if (seq !== loadSeqRef.current) return;
           setTickets(res.tickets);
         } else if (tab === 'queues') {
           const res = await archiveRepository.listArchivedQueues({
+            ...(query ? { q: query } : {}),
             limit: ARCHIVE_LIMITS.defaultQueueListLimit,
           });
+          if (seq !== loadSeqRef.current) return;
           setQueues(res.queues);
         } else {
           const res = await archiveRepository.listArchivedTickets({
+            ...(query ? { q: query } : {}),
             limit: ARCHIVE_LIMITS.defaultTicketListLimit,
           });
+          if (seq !== loadSeqRef.current) return;
           setTickets(res.tickets);
         }
       }
     } catch {
+      if (seq !== loadSeqRef.current) return;
       setError(t(locale, 'archive.loadError'));
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [archiveRepository, drillQueue, isGuest, locale, tab]);
+  }, [archiveRepository, debouncedSearch, drillQueue, isGuest, locale, tab]);
 
   useEffect(() => {
     void loadData();
@@ -238,7 +262,7 @@ export function ArchiveView({
     return queues.filter(
       (q) =>
         normSearch(q.code).includes(needle) ||
-        q.name.toUpperCase().includes(needle),
+        normSearch(q.name).includes(needle),
     );
   }, [needle, queues]);
 
@@ -248,8 +272,8 @@ export function ArchiveView({
       (tk) =>
         normSearch(tk.code).includes(needle) ||
         normSearch(tk.queueCode).includes(needle) ||
-        tk.guestName.toUpperCase().includes(needle) ||
-        tk.queueName.toUpperCase().includes(needle),
+        normSearch(tk.guestName).includes(needle) ||
+        normSearch(tk.queueName).includes(needle),
     );
   }, [needle, tickets]);
 
@@ -259,9 +283,9 @@ export function ArchiveView({
       (p) =>
         normSearch(p.ticketCode).includes(needle) ||
         normSearch(p.queueCode).includes(needle) ||
-        p.queueName.toUpperCase().includes(needle) ||
-        p.storeName.toUpperCase().includes(needle) ||
-        p.guestName.toUpperCase().includes(needle),
+        normSearch(p.queueName).includes(needle) ||
+        normSearch(p.storeName).includes(needle) ||
+        normSearch(p.guestName).includes(needle),
     );
   }, [guestPasses, needle]);
 
@@ -287,6 +311,7 @@ export function ArchiveView({
     setSelecting(false);
     setSelectedIds([]);
     setSearch('');
+    setDebouncedSearch('');
     setToastMsg(null);
   };
 
@@ -407,6 +432,7 @@ export function ArchiveView({
       setSelecting(false);
       setSelectedIds([]);
       setSearch('');
+      setDebouncedSearch('');
       setToastMsg(null);
       return;
     }
@@ -546,7 +572,10 @@ export function ArchiveView({
           className={`hub-search-x${search ? '' : ' is-hidden'}`}
           aria-label={t(locale, 'archive.clearSearch')}
           data-testid="archive-search-clear"
-          onClick={() => setSearch('')}
+          onClick={() => {
+            setSearch('');
+            setDebouncedSearch('');
+          }}
         >
           <QIcon name="close" size={15} />
         </button>
@@ -573,7 +602,7 @@ export function ArchiveView({
         <div className="card well empty-mini" role="status">
           …
         </div>
-      ) : currentListCount === 0 ? (
+      ) : currentListCount === 0 && !debouncedSearch ? (
         <div className="empty-state aui-stagger">
           <div className="empty-art">
             <QScene name="empty_archive" />

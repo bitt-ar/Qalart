@@ -242,6 +242,16 @@ export function AppShell({
     hasOpenOverlay: false,
   });
   const [lifecycleToast, setLifecycleToast] = useState<string | null>(null);
+  const lifecycleToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (lifecycleToastTimerRef.current !== null) {
+        clearTimeout(lifecycleToastTimerRef.current);
+        lifecycleToastTimerRef.current = null;
+      }
+    };
+  }, []);
   const [legalKind, setLegalKind] = useState<LegalKind | null>(null);
   const [arcOpen, setArcOpen] = useState(false);
   const [sheet, setSheet] = useState<ActiveSheet>(null);
@@ -1223,7 +1233,13 @@ export function AppShell({
               ? t(locale, 'lifecycle.rateThanks')
               : t(locale, 'lifecycle.supportThanks'),
           );
-          setTimeout(() => setLifecycleToast(null), 3500);
+          if (lifecycleToastTimerRef.current !== null) {
+            clearTimeout(lifecycleToastTimerRef.current);
+          }
+          lifecycleToastTimerRef.current = setTimeout(() => {
+            lifecycleToastTimerRef.current = null;
+            setLifecycleToast(null);
+          }, 3500);
           onAcceptLifecyclePrompt?.(activeLifecyclePrompt);
         }}
         onDismiss={() => onDismissLifecyclePrompt?.(activeLifecyclePrompt)}

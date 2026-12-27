@@ -6,6 +6,7 @@ import type {
   ArchiveDeleteResponse,
   ArchiveQueuesResponse,
   ArchiveTicketsResponse,
+  HubSummaryResponse,
 } from '@qalart/shared';
 import { createWorkerHandler, pruneExpiredClosedTickets, type JwksDocument } from '../src/index.js';
 import type { WorkerEnv } from '../src/types.js';
@@ -96,6 +97,7 @@ describe('Archive API & 90-day closed-ticket housekeeping (Ticket #27)', () => {
     '0007_orders.sql',
     '0008_teams.sql',
     '0009_burdens_and_ledger.sql',
+    '0010_archive_daily_rollups.sql',
   ].map((file) =>
     readFileSync(resolve(import.meta.dirname, `../migrations/${file}`), 'utf8'),
   );
@@ -144,6 +146,7 @@ describe('Archive API & 90-day closed-ticket housekeeping (Ticket #27)', () => {
   beforeEach(async () => {
     await db.prepare('PRAGMA foreign_keys = OFF').run();
     for (const table of [
+      'daily_queue_rollups',
       'tickets',
       'sub_queues',
       'queue_bans',
@@ -437,5 +440,200 @@ describe('Archive API & 90-day closed-ticket housekeeping (Ticket #27)', () => {
       .prepare('SELECT id FROM tickets ORDER BY id ASC')
       .all<{ id: string }>();
     expect((remaining.results ?? []).map((r) => r.id)).toEqual(['old_waiting', 'recent_done']);
+  });
+
+  it('materializes daily_queue_rollups before pruning so hub summary and archive queue totals stay 100% identical', async () => {
+    const nowMs = Date.UTC(2026, 6, 15, 12, 0, 0);
+    const oldCreatedMs = nowMs - 120 * DAY_MS;
+    const oldCalledMs = oldCreatedMs + 60_000;
+    const oldCompletedMs = oldCreatedMs + 180_000;
+    const oldCancelledMs = oldCreatedMs + 90_000;
+    const fromMs = nowMs - 365 * DAY_MS;
+    const toMs = nowMs + DAY_MS;
+
+    await db
+      .prepare(
+        `INSERT INTO stores (id, owner_uid, display_name, specialty, locale, currency, opening_hours, created_at_ms, updated_at_ms)
+         VALUES ('store_owner', 'uid_owner', 'Forest Roasters', 'cafe_bakery', 'en', 'USD', '08:00 - 20:00', ?, ?)`,
+      )
+      .bind(fromMs, nowMs)
+      .run();
+
+    await db
+      .prepare(
+        `INSERT INTO queues (id, operator_id, name, code, invite_token, status, capacity, version, next_ticket_seq, now_serving_seq, created_at, closed_at)
+         VALUES ('q_rollup', 'uid_owner', 'Spring Pop-Up', 'RLP120', 'tok_rlp_120_abcdef123', 'closed', 40, 4, 2, 1, ?, ?)`,
+      )
+      .bind(oldCreatedMs, oldCompletedMs + 60_000)
+      .run();
+
+    await db
+      .prepare(
+        `INSERT INTO tickets (
+           id, queue_id, ticket_seq, event_seq, code, status, guest_device_id, guest_name, locale,
+           order_total, no_show_count, created_at, called_at, en_route_at, completed_at, cancelled_at, sort_order
+         ) VALUES
+           ('old_rlp_done', 'q_rollup', 1, 3, 'R-001', 'completed', 'dev_r1', 'Mona', 'en', 1500, 1, ?, ?, ?, ?, NULL, 1),
+           ('old_rlp_cancel', 'q_rollup', 2, 2, 'R-002', 'cancelled', 'dev_r2', 'Ziad', 'en', 0, 0, ?, NULL, NULL, NULL, ?, 2)`,
+      )
+      .bind(
+        oldCreatedMs,
+        oldCalledMs,
+        oldCreatedMs + 90_000,
+        oldCompletedMs,
+        oldCreatedMs,
+        oldCancelledMs,
+      )
+      .run();
+
+    // Query BEFORE pruning
+    const summaryBeforeRes = await req(
+      `/api/hub/summary?from=${fromMs}&to=${toMs}`,
+      {},
+      ownerToken,
+    );
+    expect(summaryBeforeRes.status).toBe(200);
+    const summaryBefore = (await summaryBeforeRes.json()) as HubSummaryResponse;
+
+    const archiveBeforeRes = await req('/api/archive/queues', {}, ownerToken);
+    expect(archiveBeforeRes.status).toBe(200);
+    const archiveBefore = (await archiveBeforeRes.json()) as ArchiveQueuesResponse;
+    const queueBefore = archiveBefore.queues.find((q) => q.id === 'q_rollup');
+    expect(queueBefore).toBeDefined();
+    expect(summaryBefore.finance.totalSalesMinor).toBe(1500);
+    expect(summaryBefore.queueOps.servedCount).toBe(1);
+    expect(summaryBefore.queueOps.cancelledCount).toBe(1);
+
+    // Prune >90d closed/cancelled tickets
+    const pruned = await pruneExpiredClosedTickets(db, nowMs, 90);
+    expect(pruned.deletedCount).toBe(2);
+
+    // Raw ticket rows are gone
+    const remainingRaw = await db
+      .prepare('SELECT COUNT(*) AS c FROM tickets WHERE queue_id = ?')
+      .bind('q_rollup')
+      .first<{ c: number }>();
+    expect(remainingRaw?.c).toBe(0);
+
+    // Query AFTER pruning -> MUST be 100% identical!
+    const summaryAfterRes = await req(
+      `/api/hub/summary?from=${fromMs}&to=${toMs}`,
+      {},
+      ownerToken,
+    );
+    expect(summaryAfterRes.status).toBe(200);
+    const summaryAfter = (await summaryAfterRes.json()) as HubSummaryResponse;
+
+    const archiveAfterRes = await req('/api/archive/queues', {}, ownerToken);
+    expect(archiveAfterRes.status).toBe(200);
+    const archiveAfter = (await archiveAfterRes.json()) as ArchiveQueuesResponse;
+    const queueAfter = archiveAfter.queues.find((q) => q.id === 'q_rollup');
+
+    expect(summaryAfter.finance.totalSalesMinor).toBe(summaryBefore.finance.totalSalesMinor);
+    expect(summaryAfter.finance.completedTicketCount).toBe(summaryBefore.finance.completedTicketCount);
+    expect(summaryAfter.finance.orderedTicketCount).toBe(summaryBefore.finance.orderedTicketCount);
+    expect(summaryAfter.finance.emptyTicketCount).toBe(summaryBefore.finance.emptyTicketCount);
+    expect(summaryAfter.finance.dailyTrend).toEqual(summaryBefore.finance.dailyTrend);
+    expect(summaryAfter.queueOps.servedCount).toBe(summaryBefore.queueOps.servedCount);
+    expect(summaryAfter.queueOps.cancelledCount).toBe(summaryBefore.queueOps.cancelledCount);
+    expect(summaryAfter.queueOps.noShowCount).toBe(summaryBefore.queueOps.noShowCount);
+    expect(summaryAfter.queueOps.avgWaitSeconds).toBe(summaryBefore.queueOps.avgWaitSeconds);
+    expect(summaryAfter.queueOps.avgServiceSeconds).toBe(summaryBefore.queueOps.avgServiceSeconds);
+
+    expect(queueAfter?.servedCount).toBe(queueBefore?.servedCount);
+    expect(queueAfter?.cancelledCount).toBe(queueBefore?.cancelledCount);
+    expect(queueAfter?.issuedCount).toBe(queueBefore?.issuedCount);
+    expect(queueAfter?.revenueTotalMinor).toBe(queueBefore?.revenueTotalMinor);
+
+    // Deleting the archived closed queue removes its daily_queue_rollups atomically too
+    const delRes = await req(
+      '/api/archive/queues/delete',
+      { method: 'POST', body: JSON.stringify({ ids: ['q_rollup'] }) },
+      ownerToken,
+    );
+    expect(delRes.status).toBe(200);
+    const remainingRollups = await db
+      .prepare('SELECT COUNT(*) AS c FROM daily_queue_rollups WHERE queue_id = ?')
+      .bind('q_rollup')
+      .first<{ c: number }>();
+    expect(remainingRollups?.c).toBe(0);
+  });
+
+  it('executes the exact rollup+delete SQL from qalart-d1-backup.sh cleanly in SQLite/D1', async () => {
+    const nowMs = Date.UTC(2026, 6, 15, 12, 0, 0);
+    const cutoffMs = nowMs - 90 * DAY_MS;
+    const oldMs = nowMs - 120 * DAY_MS;
+
+    await db
+      .prepare(
+        `INSERT INTO queues (id, operator_id, name, code, invite_token, status, capacity, version, next_ticket_seq, now_serving_seq, created_at, closed_at)
+         VALUES ('q_sh', 'uid_owner', 'Script Check Q', 'SHQ120', 'tok_shq_120_abcdef123', 'closed', 20, 2, 2, 1, ?, ?)`,
+      )
+      .bind(oldMs, oldMs + 300_000)
+      .run();
+
+    await db
+      .prepare(
+        `INSERT INTO tickets (id, queue_id, ticket_seq, event_seq, code, status, guest_device_id, guest_name, locale, order_total, no_show_count, created_at, called_at, en_route_at, completed_at, cancelled_at, sort_order)
+         VALUES
+           ('sh_done', 'q_sh', 1, 3, 'S-001', 'completed', 'dev_s1', 'Salma', 'ar', 2200, 0, ?, ?, ?, ?, NULL, 1),
+           ('sh_cancel', 'q_sh', 2, 2, 'S-002', 'cancelled', 'dev_s2', 'Karim', 'en', 0, 1, ?, NULL, NULL, NULL, ?, 2)`,
+      )
+      .bind(oldMs, oldMs + 60_000, oldMs + 70_000, oldMs + 180_000, oldMs, oldMs + 90_000)
+      .run();
+
+    const script = readFileSync(
+      resolve(import.meta.dirname, '../../oracle-edge/deploy/qalart-d1-backup.sh'),
+      'utf8',
+    ).replace(/\r\n/g, '\n');
+    const filterMatch = script.match(/^ELIGIBLE_FILTER="(.*)"$/m);
+    const rollupMatch = script.match(/^ROLLUP_SQL="(.*)"$/m);
+    const deleteMatch = script.match(/^DELETE_SQL="(.*)"$/m);
+    expect(filterMatch).not.toBeNull();
+    expect(rollupMatch).not.toBeNull();
+    expect(deleteMatch).not.toBeNull();
+
+    const eligibleFilter = filterMatch![1]!.replaceAll('${CUTOFF_MS}', String(cutoffMs));
+    const rollupSql = rollupMatch![1]!
+      .replaceAll('${ELIGIBLE_FILTER}', eligibleFilter)
+      .replaceAll('${PRUNE_CHUNK_SIZE}', '500')
+      .replace(/;$/, '');
+    const deleteSql = deleteMatch![1]!
+      .replaceAll('${ELIGIBLE_FILTER}', eligibleFilter)
+      .replaceAll('${PRUNE_CHUNK_SIZE}', '500')
+      .replace(/;$/, '');
+
+    const res = await db.batch([db.prepare(rollupSql), db.prepare(deleteSql)]);
+    expect(res[1]?.meta?.changes).toBe(2);
+
+    const rollup = await db
+      .prepare('SELECT * FROM daily_queue_rollups WHERE queue_id = ?')
+      .bind('q_sh')
+      .first<{
+        served_count: number;
+        cancelled_count: number;
+        no_show_count: number;
+        en_route_count: number;
+        ordered_ticket_count: number;
+        empty_ticket_count: number;
+        total_sales_minor: number;
+        total_wait_sec: number;
+        wait_samples: number;
+        total_service_sec: number;
+        service_samples: number;
+      }>();
+    expect(rollup).toMatchObject({
+      served_count: 1,
+      cancelled_count: 1,
+      no_show_count: 1,
+      en_route_count: 1,
+      ordered_ticket_count: 1,
+      empty_ticket_count: 0,
+      total_sales_minor: 2200,
+      total_wait_sec: 60,
+      wait_samples: 1,
+      total_service_sec: 120,
+      service_samples: 1,
+    });
   });
 });

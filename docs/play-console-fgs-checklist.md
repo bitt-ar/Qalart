@@ -87,8 +87,8 @@ Expected:
 ## 5. Oracle VM Nightly D1 Backup & 90-Day Housekeeping Runbook
 
 Deployed files under [`apps/oracle-edge/deploy/`](../apps/oracle-edge/deploy/):
-- `qalart-d1-backup.sh` — Exports `qalart-v2-db` via `wrangler d1 export --remote`, compresses with `gzip -9`, verifies archive integrity (`gzip -t`), prunes local SSD backups older than **30 days**, runs bounded **90-day raw closed-ticket pruning** (`DELETE` in chunks of `500`, max `10` chunks/night), and optionally copies Sunday backups off-box via `rclone`.
-- `qalart-d1-backup.service` — Hardened systemd oneshot (`ProtectSystem=strict`, `NoNewPrivileges=yes`, `PrivateTmp=yes`, `ReadWritePaths=/var/backups/qalart-d1`, `EnvironmentFile=/etc/qalart/d1-backup.env`).
+- `qalart-d1-backup.sh` — Exports `qalart-v2-db` via a pre-installed `wrangler` binary (`WRANGLER_BIN=/usr/local/bin/wrangler`), compresses with `gzip -9`, verifies archive integrity (`gzip -t`), prunes local SSD backups older than **30 days**, atomically materializes daily aggregates into `daily_queue_rollups` before bounded **90-day raw closed-ticket pruning** (`INSERT ... ON CONFLICT DO UPDATE` + `DELETE` in chunks of `500`, max `10` chunks/night; fails closed on malformed JSON), and optionally copies Sunday backups off-box via `rclone` using `RCLONE_CONFIG=/etc/qalart/rclone.conf`.
+- `qalart-d1-backup.service` — Hardened systemd oneshot (`ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `NoNewPrivileges=yes`, `CacheDirectory=qalart-d1-backup`, `ReadWritePaths=/var/backups/qalart-d1`, `HOME`/`npm_config_cache`/`XDG_CONFIG_HOME`/`WRANGLER_LOG_PATH` scoped to `/var/cache/qalart-d1-backup`, `EnvironmentFile=/etc/qalart/d1-backup.env`).
 - `qalart-d1-backup.timer` — Runs daily at `03:15:00 UTC` with `RandomizedDelaySec=15m` and `Persistent=true`.
 
 ### Installation Steps (Oracle VM)
@@ -103,7 +103,12 @@ Deployed files under [`apps/oracle-edge/deploy/`](../apps/oracle-edge/deploy/):
    TICKET_RETENTION_DAYS=90
    PRUNE_CHUNK_SIZE=500
    PRUNE_MAX_CHUNKS=10
+   # Prefer a pre-installed global wrangler binary (e.g. `sudo npm install -g wrangler`):
+   WRANGLER_BIN=/usr/local/bin/wrangler
+   # Fallback only if global install is unavailable (requires outbound npm access):
+   # WRANGLER_BIN="npx wrangler"
    # Optional weekly (Sunday UTC) off-box encrypted backup destination:
+   # RCLONE_CONFIG=/etc/qalart/rclone.conf
    # OFFBOX_COPY_DEST=b2:qalart-encrypted-backups/d1
    ```
 2. Install script and systemd units:
@@ -122,5 +127,5 @@ Deployed files under [`apps/oracle-edge/deploy/`](../apps/oracle-edge/deploy/):
    sudo journalctl -u qalart-d1-backup.service -n 50 --no-pager
    ls -lh /var/backups/qalart-d1/
    ```
-4. **Weekly Off-Box Copy Hook:** Configure an `rclone` remote pointing to an encrypted off-box store (e.g., Backblaze B2, Cloudflare R2, or S3-compatible bucket with `crypt` wrapper) and set `OFFBOX_COPY_DEST` in `/etc/qalart/d1-backup.env`. On Sundays (UTC), `qalart-d1-backup.sh` automatically copies the freshly verified `.sql.gz` archive off-box.
+4. **Weekly Off-Box Copy Hook:** Because `ProtectHome=yes` is enforced on the systemd unit, store the `rclone` configuration at `/etc/qalart/rclone.conf` (`chmod 600`, owned by `root:root`) and set `RCLONE_CONFIG=/etc/qalart/rclone.conf` + `OFFBOX_COPY_DEST` in `/etc/qalart/d1-backup.env` pointing to an encrypted off-box remote (e.g., Backblaze B2, Cloudflare R2, or S3-compatible bucket with `crypt` wrapper). On Sundays (UTC), `qalart-d1-backup.sh` automatically copies the freshly verified `.sql.gz` archive off-box.
 5. **Restore Test (Quarterly):** Decompress a recent `.sql.gz` (`gzip -dc backup.sql.gz > restore.sql`) into a disposable staging D1 database (`npx wrangler d1 execute qalart-v2-staging --remote --file restore.sql`) and spot-check `stores`, `queues`, `tickets`, `catalog_items`, and `burdens` row counts.
