@@ -1780,7 +1780,8 @@ button.q-switch{border:none;cursor:pointer;}
 .q-root.q-dark .jn-info.no{color:var(--ink);}
 .jn-err{align-self:stretch;margin-top:8px;}
 .jn .btn.jn-go{margin-top:14px;width:100%;min-height:52px;border-radius:16px;font-size:15px;gap:8px;}
-.q-sheet.dragging,.q-drawer.dragging{transition:none !important;}
+.q-sheet.dragging,.q-dialog.dragging,.q-drawer.dragging{transition:none !important;animation:none !important;}
+.q-scrim.is-closing,.q-sheet.is-closing,.q-dialog.is-closing{animation:none !important;}
 /* ===== buttons: small, flat, calm; sized to their label ===== */
 .btn,.btn.lg{min-height:40px;padding:0 20px;border-radius:999px;border:none;box-shadow:none;font-size:13px;gap:7px;}
 .btn.sm{min-height:32px;padding:0 14px;border-radius:999px;font-size:12px;}
@@ -3323,15 +3324,25 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
   border-right: 1px solid var(--line);
 }
 
-/* Fix subtle bottom sheet / dialog grip handle visual affordance */
+/* Fix subtle bottom sheet / dialog grip handle visual affordance + generous grab target */
 .sheet-grip {
+  position: relative;
   cursor: grab;
+  touch-action: none;
   transition: background 160ms ease, width 160ms ease;
+}
+.sheet-grip::after {
+  content: '';
+  position: absolute;
+  inset: -10px -44px -12px;
 }
 .sheet-grip:active {
   cursor: grabbing;
   background: var(--muted);
   width: 48px;
+}
+.q-sheet .sheet-head {
+  touch-action: pan-x;
 }
 
 /* Guest Hub header card matching qalart-app.html card-group style */
@@ -3477,15 +3488,15 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
 
 /* Smooth entrance animations for mounted bottom sheets, dialogs & full-page modals */
 .q-root .q-scrim.open {
-  animation: qScrimIn 210ms ease-out backwards;
+  animation: qScrimIn 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 .q-root .q-scrim.open .q-sheet:not(.full),
 .q-root .q-sheet.open:not(.full) {
-  animation: qSheetSlideUp 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: qSheetSlideUp 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 .q-root .q-scrim.open .q-sheet.full,
 .q-root .q-sheet.full.open {
-  animation: qSheetSlideIn 290ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: qSheetSlideIn 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 .q-root[dir="rtl"] .q-scrim.open .q-sheet.full,
 .q-root[dir="rtl"] .q-sheet.full.open {
@@ -3493,7 +3504,12 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
 }
 .q-root .q-scrim.open .q-dialog,
 .q-root .q-dialog.open {
-  animation: qSheetSlideUp 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: qSheetSlideUp 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@media (min-width: 768px) {
+  .q-root > .q-scrim.open:not(.full) .q-sheet:not(.full) {
+    animation: qModalPopIn 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
 }
 @keyframes qScrimIn {
   from { opacity: 0; }
@@ -3501,8 +3517,16 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
 }
 @keyframes qSheetSlideUp {
   from {
-    opacity: 0.5;
-    transform: translateY(34px);
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes qModalPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -3511,21 +3535,17 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
 }
 @keyframes qSheetSlideIn {
   from {
-    opacity: 0.65;
-    transform: translateX(36px);
+    transform: translateX(100%);
   }
   to {
-    opacity: 1;
     transform: none;
   }
 }
 @keyframes qSheetSlideInRtl {
   from {
-    opacity: 0.65;
-    transform: translateX(-36px);
+    transform: translateX(-100%);
   }
   to {
-    opacity: 1;
     transform: none;
   }
 }

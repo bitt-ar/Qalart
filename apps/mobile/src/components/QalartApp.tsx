@@ -26,6 +26,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
 import { capacitorAuthBridge, type AuthBridge } from '@/lib/auth';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
+import { useGlobalRipple, useGlobalSheetInteractions } from '@/lib/motion';
 import { capacitorQrScannerBridge, type QrScannerBridge } from '@/lib/qr-scanner';
 import { stopAnyActiveTvBoard } from '@/lib/tv-board';
 import {
@@ -101,6 +102,8 @@ export function QalartApp({
   skipPreferencesLoad = false,
 }: QalartAppProps) {
   const [ready, setReady] = useState(skipPreferencesLoad);
+  useGlobalRipple();
+  useGlobalSheetInteractions();
   const [onboardingDone, setOnboardingDone] = useState(
     initialOnboardingDone ?? DEFAULT_PREFERENCES.onboardingDone,
   );

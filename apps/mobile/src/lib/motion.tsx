@@ -42,9 +42,11 @@ export function useGlobalRipple(containerRef?: React.RefObject<HTMLElement | nul
       if (!btn || btn.hasAttribute('disabled') || btn.getAttribute('aria-disabled') === 'true') {
         return;
       }
+      if ((e as PointerEvent & { __qRippleHandled?: boolean }).__qRippleHandled) return;
       if (containerRef?.current && !containerRef.current.contains(btn)) {
         return;
       }
+      (e as PointerEvent & { __qRippleHandled?: boolean }).__qRippleHandled = true;
       const rect = btn.getBoundingClientRect();
       const size = Math.max(Math.max(rect.width, rect.height) * 2.1, 100);
       const x = e.clientX - rect.left;
@@ -497,4 +499,353 @@ export function SwipeQueueRow({
       </div>
     </div>
   );
+}
+
+/**
+ * Global native-feel bottom-sheet & dialog controller (1:1 port + upgrade of
+ * qalart-app.html `<script data-module="swipe-close">`).
+ *
+ * - Drag ANY `.q-sheet:not(.full)` or `.q-dialog` downward to dismiss smoothly.
+ *   Works from the grip handle, header, or anywhere on the panel when scrollTop === 0.
+ * - Proportionally fades the `.q-scrim` backdrop while dragging.
+ * - Velocity + distance threshold: a quick flick or dragging > ~22% (68–96px)
+ *   smoothly slides the sheet off-screen before dispatching close; shorter drags
+ *   spring smoothly back to rest.
+ * - Intercepts backdrop scrim taps (`e.target === scrim`) in capture phase to play
+ *   the same smooth slide-down exit animation before unmounting in React.
+ * - Ref-counted so mounting in both `QalartApp` and `AppShell` attaches only once.
+ * - Under jsdom tests or `prefers-reduced-motion: reduce`, scrim clicks remain
+ *   synchronous so unit tests and reduced-motion preferences stay crisp.
+ */
+let sheetListenersRefCount = 0;
+let teardownSheetListeners: (() => void) | null = null;
+
+function isDesktopCenteredSheet(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(min-width: 768px)').matches
+  );
+}
+
+function clearPanelInlineStyles(scrim: HTMLElement, panel: HTMLElement): void {
+  panel.classList.remove('dragging', 'is-closing');
+  scrim.classList.remove('is-closing');
+  panel.style.transition = '';
+  panel.style.transform = '';
+  panel.style.opacity = '';
+  // Keep animation suppressed on this mounted instance so clearing inline
+  // style after a cancelled drag does NOT replay the entrance keyframe.
+  panel.style.animation = 'none';
+  scrim.style.transition = '';
+  scrim.style.opacity = '';
+  scrim.style.pointerEvents = '';
+  scrim.style.animation = 'none';
+}
+
+function attachGlobalSheetListeners(): () => void {
+  const dismissingScrims = new WeakSet<HTMLElement>();
+  const bypassedScrims = new WeakSet<HTMLElement>();
+  let settleTimer: number | null = null;
+  let swallowTimer: number | null = null;
+  let swallowActive = false;
+
+  const swallowClick = (ev: MouseEvent) => {
+    if (!swallowActive) return;
+    if (ev.target instanceof HTMLElement && bypassedScrims.has(ev.target)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+  };
+
+  const activateClickSwallow = (ms = 140) => {
+    swallowActive = true;
+    if (swallowTimer !== null) window.clearTimeout(swallowTimer);
+    swallowTimer = window.setTimeout(() => {
+      swallowActive = false;
+      swallowTimer = null;
+    }, ms);
+  };
+
+  const springBack = (scrim: HTMLElement, panel: HTMLElement) => {
+    panel.classList.remove('dragging', 'is-closing');
+    scrim.classList.remove('is-closing');
+    scrim.style.pointerEvents = '';
+    panel.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease';
+    panel.style.transform = 'translateY(0)';
+    panel.style.opacity = '1';
+    scrim.style.transition = 'opacity 220ms ease';
+    scrim.style.opacity = '1';
+    if (settleTimer !== null) window.clearTimeout(settleTimer);
+    settleTimer = window.setTimeout(() => {
+      clearPanelInlineStyles(scrim, panel);
+      settleTimer = null;
+    }, 280);
+  };
+
+  const animateDismissScrim = (scrim: HTMLElement, panel: HTMLElement, fromDrag: boolean) => {
+    if (dismissingScrims.has(scrim)) return;
+    dismissingScrims.add(scrim);
+
+    const instant = isJsdomEnv() || prefersReducedMotion();
+    if (instant) {
+      bypassedScrims.add(scrim);
+      scrim.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      bypassedScrims.delete(scrim);
+      dismissingScrims.delete(scrim);
+      return;
+    }
+
+    const centered = isDesktopCenteredSheet();
+    panel.classList.remove('dragging');
+    panel.classList.add('is-closing');
+    scrim.classList.add('is-closing');
+    panel.style.animation = 'none';
+    scrim.style.animation = 'none';
+    scrim.style.pointerEvents = 'none';
+
+    if (!fromDrag) {
+      // Force starting position before transitioning out on backdrop tap.
+      panel.style.transform = 'translateY(0)';
+      scrim.style.opacity = '1';
+      void panel.offsetHeight;
+    }
+
+    panel.style.transition = centered
+      ? 'transform 210ms cubic-bezier(0.32, 0, 0.67, 0), opacity 200ms ease'
+      : 'transform 240ms cubic-bezier(0.32, 0, 0.67, 0)';
+    panel.style.transform = centered ? 'translateY(28px) scale(0.96)' : 'translateY(100%)';
+    if (centered) panel.style.opacity = '0';
+
+    scrim.style.transition = 'opacity 220ms ease';
+    scrim.style.opacity = '0';
+
+    window.setTimeout(() => {
+      bypassedScrims.add(scrim);
+      scrim.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      bypassedScrims.delete(scrim);
+
+      // If the component refused to close (e.g. busy===true), spring cleanly back up.
+      window.setTimeout(() => {
+        dismissingScrims.delete(scrim);
+        if (scrim.isConnected && scrim.classList.contains('open')) {
+          springBack(scrim, panel);
+        }
+      }, 60);
+    }, 220);
+  };
+
+  type DragState = {
+    scrim: HTMLElement;
+    panel: HTMLElement;
+    panelHeight: number;
+    startX: number;
+    startY: number;
+    d: number;
+    sampleY: number;
+    sampleT: number;
+    vy: number;
+    onHandle: boolean;
+    active: boolean;
+  };
+
+  let drag: DragState | null = null;
+
+  const isIgnoredTarget = (target: HTMLElement): boolean =>
+    Boolean(
+      target.closest(
+        'input, textarea, select, option, [contenteditable="true"], .q-sw, .aui-tabs, [data-no-sheet-drag], .swipe-row',
+      ),
+    );
+
+  const hasScrolledAncestor = (target: HTMLElement, panel: HTMLElement): boolean => {
+    let cur: HTMLElement | null = target;
+    while (cur && cur !== panel) {
+      if (cur.scrollTop > 0) return true;
+      cur = cur.parentElement;
+    }
+    return panel.scrollTop > 0;
+  };
+
+  const startDrag = (clientX: number, clientY: number, rawTarget: EventTarget | null) => {
+    const target = rawTarget as HTMLElement | null;
+    if (!target || typeof target.closest !== 'function') return;
+    const panel = target.closest('.q-sheet:not(.full), .q-dialog') as HTMLElement | null;
+    if (!panel) return;
+    const scrim = panel.closest('.q-scrim') as HTMLElement | null;
+    if (!scrim || scrim.classList.contains('full') || !scrim.classList.contains('open')) return;
+    if (dismissingScrims.has(scrim)) return;
+    if (isIgnoredTarget(target)) return;
+
+    const onHandle = Boolean(target.closest('.sheet-grip, .sheet-head'));
+    const rect = panel.getBoundingClientRect();
+    const nearDialogTop =
+      panel.classList.contains('q-dialog') && clientY - rect.top >= 0 && clientY - rect.top <= 34;
+
+    if (!onHandle && !nearDialogTop && hasScrolledAncestor(target, panel)) return;
+
+    drag = {
+      scrim,
+      panel,
+      panelHeight: Math.max(rect.height || 320, 200),
+      startX: clientX,
+      startY: clientY,
+      d: 0,
+      sampleY: clientY,
+      sampleT: performance.now(),
+      vy: 0,
+      onHandle: onHandle || nearDialogTop,
+      active: false,
+    };
+  };
+
+  const moveDrag = (clientX: number, clientY: number, e: Event) => {
+    if (!drag) return;
+    const dx = clientX - drag.startX;
+    const dy = clientY - drag.startY;
+
+    if (!drag.active) {
+      if (Math.abs(dy) < 7 && Math.abs(dx) < 7) return;
+      if (dy <= 0 || dy <= Math.abs(dx)) {
+        // User scrolled upward or swiped horizontally — yield immediately.
+        drag = null;
+        return;
+      }
+      if (!drag.onHandle && drag.panel.scrollTop > 0) {
+        drag = null;
+        return;
+      }
+      drag.active = true;
+      if (settleTimer !== null) {
+        window.clearTimeout(settleTimer);
+        settleTimer = null;
+      }
+      drag.panel.classList.add('dragging');
+      drag.panel.style.animation = 'none';
+      drag.panel.style.transition = 'none';
+      drag.scrim.style.animation = 'none';
+      drag.scrim.style.transition = 'none';
+    }
+
+    if (e.cancelable) e.preventDefault();
+
+    const now = performance.now();
+    const dt = now - drag.sampleT;
+    if (dt >= 8) {
+      const instVy = (clientY - drag.sampleY) / dt;
+      drag.vy = drag.vy * 0.4 + instVy * 0.6;
+      drag.sampleY = clientY;
+      drag.sampleT = now;
+    }
+
+    const offset = Math.max(0, dy);
+    drag.d = offset;
+    drag.panel.style.transform = `translateY(${offset}px)`;
+
+    const progress = Math.min(1, offset / Math.max(drag.panelHeight, 260));
+    drag.scrim.style.opacity = String(Math.max(0.08, 1 - progress * 0.85));
+  };
+
+  const endDrag = () => {
+    if (!drag) return;
+    const cur = drag;
+    drag = null;
+    if (!cur.active) return;
+
+    activateClickSwallow(160);
+
+    const distanceThreshold = Math.min(96, Math.max(60, cur.panelHeight * 0.22));
+    const shouldDismiss = cur.d > distanceThreshold || (cur.d > 32 && cur.vy > 0.45);
+
+    if (shouldDismiss) {
+      animateDismissScrim(cur.scrim, cur.panel, true);
+    } else {
+      springBack(cur.scrim, cur.panel);
+    }
+  };
+
+  const onTouchStart = (e: TouchEvent) => {
+    const touch = e.touches[0];
+    if (e.touches.length === 1 && touch) {
+      startDrag(touch.clientX, touch.clientY, e.target);
+    }
+  };
+
+  const onTouchMove = (e: TouchEvent) => {
+    const touch = e.touches[0];
+    if (drag && e.touches.length === 1 && touch) {
+      moveDrag(touch.clientX, touch.clientY, e);
+    }
+  };
+
+  const onMouseDown = (e: MouseEvent) => {
+    if (e.button === 0) {
+      startDrag(e.clientX, e.clientY, e.target);
+    }
+  };
+
+  const onMouseMove = (e: MouseEvent) => {
+    if (!drag) return;
+    if ((e.buttons & 1) === 0) {
+      endDrag();
+      return;
+    }
+    moveDrag(e.clientX, e.clientY, e);
+  };
+
+  const onScrimClickCapture = (e: MouseEvent) => {
+    if (isJsdomEnv() || prefersReducedMotion()) return;
+    const target = e.target as HTMLElement | null;
+    if (!target || typeof target.matches !== 'function') return;
+    if (!target.matches('.q-scrim.open:not(.full)')) return;
+    if (bypassedScrims.has(target) || dismissingScrims.has(target)) return;
+    if (swallowActive) return;
+
+    const panel = target.querySelector('.q-sheet:not(.full), .q-dialog') as HTMLElement | null;
+    if (!panel) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    animateDismissScrim(target, panel, false);
+  };
+
+  document.addEventListener('touchstart', onTouchStart, { passive: true });
+  document.addEventListener('touchmove', onTouchMove, { passive: false });
+  document.addEventListener('touchend', endDrag);
+  document.addEventListener('touchcancel', endDrag);
+  document.addEventListener('mousedown', onMouseDown);
+  document.addEventListener('mousemove', onMouseMove);
+  document.addEventListener('mouseup', endDrag);
+  document.addEventListener('click', swallowClick, true);
+  document.addEventListener('click', onScrimClickCapture, true);
+
+  return () => {
+    if (settleTimer !== null) window.clearTimeout(settleTimer);
+    if (swallowTimer !== null) window.clearTimeout(swallowTimer);
+    document.removeEventListener('touchstart', onTouchStart);
+    document.removeEventListener('touchmove', onTouchMove);
+    document.removeEventListener('touchend', endDrag);
+    document.removeEventListener('touchcancel', endDrag);
+    document.removeEventListener('mousedown', onMouseDown);
+    document.removeEventListener('mousemove', onMouseMove);
+    document.removeEventListener('mouseup', endDrag);
+    document.removeEventListener('click', swallowClick, true);
+    document.removeEventListener('click', onScrimClickCapture, true);
+  };
+}
+
+export function useGlobalSheetInteractions(): void {
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    sheetListenersRefCount += 1;
+    if (sheetListenersRefCount === 1) {
+      teardownSheetListeners = attachGlobalSheetListeners();
+    }
+    return () => {
+      sheetListenersRefCount = Math.max(0, sheetListenersRefCount - 1);
+      if (sheetListenersRefCount === 0 && teardownSheetListeners) {
+        teardownSheetListeners();
+        teardownSheetListeners = null;
+      }
+    };
+  }, []);
 }

@@ -38,6 +38,7 @@ import {
   useDelayedPresence,
   useDrawerSwipeDismiss,
   useGlobalRipple,
+  useGlobalSheetInteractions,
 } from '@/lib/motion';
 import {
   buildReceiptOptionsFromTicket,
@@ -247,6 +248,7 @@ export function AppShell({
   const [navDirection, setNavDirection] = useState<'tab' | 'forward' | 'back'>('tab');
   const shellRef = useRef<HTMLDivElement | null>(null);
   useGlobalRipple(shellRef);
+  useGlobalSheetInteractions();
   const [guestView, setGuestView] = useState<'home' | 'menu' | 'pass'>(
     guestTicketSeed ? 'pass' : 'home',
   );
