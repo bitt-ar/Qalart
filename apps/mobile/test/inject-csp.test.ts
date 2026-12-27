@@ -41,6 +41,7 @@ describe('inject-csp.mjs & CSP hardening', () => {
     expect(computeScriptHash(inlineOne)).toBe(hashOne);
 
     expect(result.csp).toContain(`script-src 'self' ${hashOne} ${hashTwo};`);
+    expect(result.csp).toContain("font-src 'self' data:;");
     expect(result.csp).toContain("img-src 'self' data: blob: https://api.example.test;");
     expect(result.csp).toContain(
       "connect-src 'self' https://api.example.test http://10.0.2.2:* http://localhost:*;",
@@ -80,6 +81,7 @@ describe('inject-csp.mjs & CSP hardening', () => {
     expect(noApiCsp).toContain("object-src 'none'; frame-src 'none'; base-uri 'none';");
 
     expect(STATIC_CSP).not.toMatch(/(?:^|\s)https:(?:\s|;|$)/i);
+    expect(STATIC_CSP).toContain("font-src 'self' data:;");
     expect(STATIC_CSP).toContain("object-src 'none'; frame-src 'none'; base-uri 'none';");
 
     const runtimeWithApi = buildRuntimeCsp({ apiBaseUrl: 'https://api.example.test/path' });

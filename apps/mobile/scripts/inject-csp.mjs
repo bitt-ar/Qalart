@@ -83,6 +83,7 @@ export function buildCspPolicy({ apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_U
       "default-src 'self'",
       `script-src ${scriptSources}`,
       "style-src 'self' 'unsafe-inline'",
+      "font-src 'self' data:",
       `img-src ${imgSources}`,
       `connect-src ${connectSources}`,
       "object-src 'none'",

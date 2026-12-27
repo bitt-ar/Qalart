@@ -590,8 +590,10 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
     expect(within(switchDlg).queryByTestId('switch-subqueue-list')).not.toBeInTheDocument();
     fireEvent.click(within(switchDlg).getByRole('button', { name: 'Close' }));
 
-    // Entering another Sub-Queue code of the same Main Queue in Join sheet routes through move-to-back confirm
-    fireEvent.click(screen.getByRole('button', { name: 'Join' }));
+    // Guest Pass is a sub-screen: go back to Guest Home to reopen Join sheet via center + FAB.
+    expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Join queue' }));
     const joinDlg2 = await screen.findByRole('dialog', { name: 'Join a Queue' });
     fireEvent.change(within(joinDlg2).getByLabelText('6-Character Code'), {
       target: { value: 'PAT222' },

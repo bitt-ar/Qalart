@@ -68,10 +68,6 @@ export function DeepLinkConfirmModal({
           </button>
         </div>
 
-        <p className="dlg-text" style={{ marginBottom: 14 }}>
-          {t(locale, 'deeplink.body')}
-        </p>
-
         {loading ? (
           <div className="info-banner" role="status">
             {t(locale, 'deeplink.loading')}

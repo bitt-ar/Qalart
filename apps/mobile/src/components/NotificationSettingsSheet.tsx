@@ -83,7 +83,7 @@ export function NotificationSettingsSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="q-sheet open">
+      <div className="q-sheet open notif-settings-sheet">
         <div className="sheet-grip" />
         <div className="sheet-head">
           <h2 className="sheet-title">{t(locale, 'notif.title')}</h2>
@@ -96,10 +96,6 @@ export function NotificationSettingsSheet({
             <QIcon name="close" size={18} />
           </button>
         </div>
-
-        <p className="qj-sub" style={{ marginBottom: 12 }}>
-          {t(locale, 'notif.subtitle')}
-        </p>
 
         {/* Non-blocking OEM Health Check Fix Banner (rendered ONLY when a real issue exists) */}
         {diagnostics?.hasIssue && (
