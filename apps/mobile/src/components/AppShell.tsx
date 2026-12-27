@@ -2352,8 +2352,6 @@ export function AppShell({
             onViewChange={handleGuestViewChange}
             onSwitchToOperator={() => onSwitchRole('signed_out')}
             onOpenSettings={() => pushSubScreen('settings')}
-            onOpenArchive={() => pushSubScreen('archive')}
-            onOpenHelp={() => setLegalKind('faq')}
             onTicketCompleted={onTicketCompleted}
             onGuestActivityChange={setGuestActivity}
             lifecycleSlot={lifecycleCard}

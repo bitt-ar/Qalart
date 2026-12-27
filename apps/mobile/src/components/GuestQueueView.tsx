@@ -82,8 +82,6 @@ export interface GuestQueueViewProps {
   onViewChange?: (view: 'home' | 'menu' | 'pass') => void;
   onSwitchToOperator?: () => void;
   onOpenSettings?: () => void;
-  onOpenArchive?: () => void;
-  onOpenHelp?: () => void;
   onTicketCompleted?: () => void;
   onGuestActivityChange?: (activity: {
     isScanning: boolean;
@@ -158,8 +156,6 @@ export function GuestQueueView({
   openPassRequestSeq = 0,
   openScanRequestSeq = 0,
   onViewChange,
-  onOpenArchive,
-  onOpenHelp,
   onTicketCompleted,
   onGuestActivityChange,
   lifecycleSlot,
@@ -2056,65 +2052,23 @@ export function GuestQueueView({
           </div>
         </>
       ) : (
-        <>
-          <div className="empty-state aui-stagger">
-            <div className="empty-art">
-              <QScene name="empty_tickets" />
-            </div>
-            <div className="empty-title">{t(locale, 'guest.noActivePasses')}</div>
-            <p className="empty-sub">{t(locale, 'guest.noTicketBody')}</p>
-            <button
-              type="button"
-              className="btn forest aui-ripple"
-              onClick={() => {
-                setError(null);
-                setJoinSheetOpen(true);
-              }}
-            >
-              <QIcon name="plus" size={17} />
-              <span>{t(locale, 'guest.joinBtn')}</span>
-            </button>
+        <div className="empty-state guest-empty-hero aui-stagger">
+          <div className="empty-art">
+            <QScene name="empty_tickets" />
           </div>
-
-          {(onOpenArchive || onOpenHelp) && (
-            <div className="card-group aui-stagger guest-home-links">
-              {onOpenArchive && (
-                <button
-                  type="button"
-                  className="set-row aui-ripple"
-                  onClick={onOpenArchive}
-                >
-                  <span className="row-sq bg-mint">
-                    <QIcon name="archive" size={18} />
-                  </span>
-                  <span className="row-txt">
-                    <span className="row-title">{t(locale, 'drawer.archive')}</span>
-                  </span>
-                  <span className="chev">
-                    <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                  </span>
-                </button>
-              )}
-              {onOpenHelp && (
-                <button
-                  type="button"
-                  className="set-row aui-ripple"
-                  onClick={onOpenHelp}
-                >
-                  <span className="row-sq bg-butter">
-                    <QIcon name="help" size={18} />
-                  </span>
-                  <span className="row-txt">
-                    <span className="row-title">{t(locale, 'about.helpAndLegal')}</span>
-                  </span>
-                  <span className="chev">
-                    <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                  </span>
-                </button>
-              )}
-            </div>
-          )}
-        </>
+          <div className="empty-title">{t(locale, 'guest.noActivePasses')}</div>
+          <button
+            type="button"
+            className="btn forest aui-ripple"
+            onClick={() => {
+              setError(null);
+              setJoinSheetOpen(true);
+            }}
+          >
+            <QIcon name="plus" size={17} />
+            <span>{t(locale, 'guest.joinBtn')}</span>
+          </button>
+        </div>
       )}
 
       {lifecycleSlot}
