@@ -23,6 +23,7 @@ export interface CatalogViewProps {
   searchQuery: string;
   catalogRepository: CatalogRepository;
   addItemRequestSeq?: number;
+  onConsumeAddItemRequest?: () => void;
   onCsvImportOpenChange?: (open: boolean) => void;
 }
 
@@ -125,6 +126,7 @@ export function CatalogView({
   searchQuery,
   catalogRepository,
   addItemRequestSeq = 0,
+  onConsumeAddItemRequest,
   onCsvImportOpenChange,
 }: CatalogViewProps) {
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
@@ -189,6 +191,7 @@ export function CatalogView({
     setConfirmDeleteItem(false);
     setInlineCatOpen(false);
     setEditorDraft(emptyDraft(defaultCat));
+    onConsumeAddItemRequest?.();
     // Trigger strictly when parent increments addItemRequestSeq.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addItemRequestSeq]);

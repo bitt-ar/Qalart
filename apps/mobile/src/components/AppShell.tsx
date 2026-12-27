@@ -155,6 +155,10 @@ export function AppShell({
     setCsvImportOpen(open);
   }, []);
 
+  const handleConsumeCatalogAddItem = useCallback(() => {
+    setCatalogAddItemSeq(0);
+  }, []);
+
   // Operator queue state (strictly event-driven, zero polling timers)
   const [queues, setQueues] = useState<MainQueue[]>([]);
   const [activeQueueId, setActiveQueueId] = useState<string | null>(null);
@@ -578,6 +582,7 @@ export function AppShell({
   const navigateOperatorTab = (next: ActiveTab) => {
     setSubScreen(null);
     setArcOpen(false);
+    setSearchQuery('');
     if (next !== 'home') setHomeSearchOpen(false);
     setTab(next);
   };
@@ -724,6 +729,7 @@ export function AppShell({
               searchQuery={searchQuery}
               catalogRepository={catalogRepository}
               addItemRequestSeq={catalogAddItemSeq}
+              onConsumeAddItemRequest={handleConsumeCatalogAddItem}
               onCsvImportOpenChange={handleCsvImportOpenChange}
             />
           ) : tab === 'account' ? (
@@ -1322,26 +1328,24 @@ export function AppShell({
                 </label>
               </div>
 
-              <button
-                type="button"
-                className="q-drawer-item"
-                onClick={() => {
-                  setDrawerOpen(false);
-                  onSwitchRole(isGuest ? 'signed_out' : 'guest');
-                }}
-              >
-                <span className="qd-ico">
-                  <QIcon name={isGuest ? 'login' : 'user'} size={20} />
-                </span>
-                <span className="qd-lbl">
-                  {isGuest
-                    ? t(locale, 'drawer.switchToOperator')
-                    : t(locale, 'drawer.switchToGuest')}
-                </span>
-                <span className="qd-chev">
-                  <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
-                </span>
-              </button>
+              {!isGuest && (
+                <button
+                  type="button"
+                  className="q-drawer-item"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    onSwitchRole('guest');
+                  }}
+                >
+                  <span className="qd-ico">
+                    <QIcon name="user" size={20} />
+                  </span>
+                  <span className="qd-lbl">{t(locale, 'drawer.switchToGuest')}</span>
+                  <span className="qd-chev">
+                    <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
+                  </span>
+                </button>
+              )}
             </div>
 
             <div className="q-drawer-sep" />

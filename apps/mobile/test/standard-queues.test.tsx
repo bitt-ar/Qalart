@@ -486,7 +486,7 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     const aheadStat = within(pass).getByText('Ahead of you').parentElement!;
     expect(within(aheadStat).getByText('2')).toBeInTheDocument();
     expect(within(pass).getByText('Wait time')).toBeInTheDocument();
-    expect(within(pass).getByText('~6m')).toBeInTheDocument();
+    expect(within(pass).getByText('4 min')).toBeInTheDocument();
     expect(within(pass).getByText('Sound chime')).toBeInTheDocument();
     await waitFor(() => {
       expect(window.localStorage.getItem('qalart.v2.activeTicketToken')).toBe('tok_sliding_1');

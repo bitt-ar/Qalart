@@ -54,8 +54,7 @@ function formatJoinedTime(ms: number): string {
 }
 
 function formatWaitEstimate(aheadCount: number): string {
-  if (aheadCount <= 0) return '—';
-  return `~${aheadCount * 3}m`;
+  return aheadCount <= 0 ? '0 min' : `${aheadCount * 2} min`;
 }
 
 function mapGuestError(locale: LocaleCode, err: unknown): string {
