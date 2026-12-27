@@ -9,7 +9,7 @@ import {
   type TeamInvitation,
   type UpdateTeamInput,
 } from '@qalart/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { QIcon, QScene, type QalartIconName } from './QalartArt';
 
 const PASTELS = ['mint', 'butter', 'peach', 'sky', 'lav'] as const;
@@ -288,6 +288,14 @@ export function TeamFormSheet({
   const [logoKey, setLogoKey] = useState(initialTeam?.logoKey ?? 'users');
   const [formErr, setFormErr] = useState<string | null>(null);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = name.trim();
@@ -321,14 +329,6 @@ export function TeamFormSheet({
               {mode === 'edit' ? t(locale, 'teams.editTitle') : t(locale, 'teams.createTitle')}
             </h3>
           </div>
-          <button
-            type="button"
-            className="icon-btn flat"
-            aria-label={t(locale, 'common.close')}
-            onClick={onClose}
-          >
-            <QIcon name="close" size={18} />
-          </button>
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)}>

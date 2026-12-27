@@ -5,6 +5,19 @@ export type TextDirection = 'ltr' | 'rtl';
 export const THEME_MODES = ['light', 'dark', 'system'] as const;
 export type ThemeMode = (typeof THEME_MODES)[number];
 
+export const THEME_PALETTES = [
+  'forest',
+  'ocean',
+  'lavender',
+  'rose',
+  'clay',
+  'graphite',
+] as const;
+export type ThemePalette = (typeof THEME_PALETTES)[number];
+
+export const BG_PATTERNS = ['cafe', 'waves', 'dots', 'plain'] as const;
+export type BgPattern = (typeof BG_PATTERNS)[number];
+
 export const QUEUE_MODES = ['standard', 'product_menu'] as const;
 export type QueueMode = (typeof QUEUE_MODES)[number];
 

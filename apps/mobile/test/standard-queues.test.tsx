@@ -197,7 +197,9 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     fireEvent.click(within(qrDialog).getByRole('button', { name: 'Rotate Invite Token' }));
     expect(await screen.findByText('Invite token rotated')).toBeInTheDocument();
     expect(await screen.findByText('inv_rotated_token_999999')).toBeInTheDocument();
-    fireEvent.click(within(qrDialog).getByRole('button', { name: 'Close' }));
+    // Bottom sheets have no × close button; dismiss via scrim tap.
+    expect(within(qrDialog).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    fireEvent.click(qrDialog);
 
     // Close queue with confirmation.
     fireEvent.click(screen.getByTestId('active-queue-chip'));
@@ -278,7 +280,8 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     expect(within(menu1).getByRole('button', { name: 'Pause' })).toBeInTheDocument();
     expect(within(menu1).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
     expect(within(menu1).getByRole('button', { name: 'Close queue' })).toBeInTheDocument();
-    fireEvent.click(within(menu1).getByRole('button', { name: 'Close' }));
+    expect(within(menu1).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    fireEvent.click(menu1);
 
     // Right-click opens options sheet on PCK456 (paused -> shows Resume).
     fireEvent.contextMenu(card2);
@@ -1036,5 +1039,68 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
       vi.useRealTimers();
       vi.restoreAllMocks();
     }
+  });
+
+  it('dismisses the Guest Join sheet on Escape when idle and ignores Escape while busy (F1)', async () => {
+    let resolveLookup!: (value: null) => void;
+    const lookupPromise = new Promise<null>((resolve) => {
+      resolveLookup = resolve;
+    });
+
+    const queueRepo: QueueRepository = {
+      createQueue: vi.fn(),
+      listQueues: vi.fn(),
+      getQueueState: vi.fn(),
+      updateQueue: vi.fn(),
+      rotateInviteToken: vi.fn(),
+      callTicket: vi.fn(),
+      completeTicket: vi.fn(),
+      moveTicketToBack: vi.fn(),
+      banTicketDevice: vi.fn(),
+      createSubQueue: vi.fn(),
+      updateSubQueue: vi.fn(),
+      deleteSubQueue: vi.fn(),
+      restoreSubQueue: vi.fn(),
+      lookupPublicQueue: vi.fn(),
+      lookupPublicQueueDetails: vi.fn().mockReturnValue(lookupPromise),
+      joinQueueAsGuest: vi.fn(),
+      getGuestTicketState: vi.fn(),
+      cancelGuestTicket: vi.fn(),
+      switchTicketSubQueue: vi.fn(),
+    };
+
+    render(
+      <GuestQueueView
+        locale="en"
+        notificationsEnabled
+        queueRepository={queueRepo}
+        openJoinRequestSeq={1}
+      />,
+    );
+
+    await screen.findByRole('dialog', { name: 'Join a Queue' });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Join a Queue' })).not.toBeInTheDocument();
+    });
+
+    // Re-open, submit an in-flight join, and confirm Escape does not dismiss while busy.
+    fireEvent.click(screen.getByRole('button', { name: 'Join Queue' }));
+    const reopenedDialog = await screen.findByRole('dialog', { name: 'Join a Queue' });
+    expect(reopenedDialog).toBeInTheDocument();
+    fireEvent.change(within(reopenedDialog).getByLabelText('6-Character Code'), {
+      target: { value: 'ABC234' },
+    });
+    fireEvent.click(within(reopenedDialog).getByRole('button', { name: 'Join Queue' }));
+
+    await waitFor(() => {
+      expect(queueRepo.lookupPublicQueueDetails).toHaveBeenCalledWith('ABC234');
+    });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('dialog', { name: 'Join a Queue' })).toBeInTheDocument();
+
+    await act(async () => {
+      resolveLookup(null);
+    });
   });
 });

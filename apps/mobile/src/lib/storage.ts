@@ -1,9 +1,13 @@
 import { Preferences } from '@capacitor/preferences';
 import {
+  BG_PATTERNS,
   SUPPORTED_LOCALES,
   THEME_MODES,
+  THEME_PALETTES,
+  type BgPattern,
   type LocaleCode,
   type ThemeMode,
+  type ThemePalette,
 } from '@qalart/shared';
 
 export interface AppPreferences {
@@ -14,6 +18,8 @@ export interface AppPreferences {
   alarmMode: boolean;
   locale: LocaleCode;
   themeMode: ThemeMode;
+  theme: ThemePalette;
+  bg: BgPattern;
   role: 'signed_out' | 'operator' | 'guest';
 }
 
@@ -25,6 +31,8 @@ const STORAGE_KEYS = {
   alarmMode: 'qalart.v2.alarmMode',
   locale: 'qalart.v2.locale',
   themeMode: 'qalart.v2.themeMode',
+  theme: 'qalart.v2.theme',
+  bg: 'qalart.v2.bg',
   role: 'qalart.v2.role',
   guestDeviceId: 'qalart.v2.guestDeviceId',
   operatorDeviceId: 'qalart.v2.operatorDeviceId',
@@ -45,6 +53,8 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   alarmMode: false,
   locale: 'en',
   themeMode: 'light',
+  theme: 'forest',
+  bg: 'cafe',
   role: 'signed_out',
 };
 
@@ -80,27 +90,49 @@ async function writeKey(key: string, value: string): Promise<void> {
 }
 
 export async function loadPreferences(): Promise<AppPreferences> {
-  const [onboardingDone, notificationsEnabled, notifSound, notifVib, alarmMode, locale, themeMode, role] =
-    await Promise.all([
-      readKey(STORAGE_KEYS.onboardingDone),
-      readKey(STORAGE_KEYS.notificationsEnabled),
-      readKey(STORAGE_KEYS.notifSound),
-      readKey(STORAGE_KEYS.notifVib),
-      readKey(STORAGE_KEYS.alarmMode),
-      readKey(STORAGE_KEYS.locale),
-      readKey(STORAGE_KEYS.themeMode),
-      readKey(STORAGE_KEYS.role),
-    ]);
+  const [
+    onboardingDone,
+    notificationsEnabled,
+    notifSound,
+    notifVib,
+    alarmMode,
+    locale,
+    themeMode,
+    theme,
+    bg,
+    role,
+  ] = await Promise.all([
+    readKey(STORAGE_KEYS.onboardingDone),
+    readKey(STORAGE_KEYS.notificationsEnabled),
+    readKey(STORAGE_KEYS.notifSound),
+    readKey(STORAGE_KEYS.notifVib),
+    readKey(STORAGE_KEYS.alarmMode),
+    readKey(STORAGE_KEYS.locale),
+    readKey(STORAGE_KEYS.themeMode),
+    readKey(STORAGE_KEYS.theme),
+    readKey(STORAGE_KEYS.bg),
+    readKey(STORAGE_KEYS.role),
+  ]);
 
   const validLocale =
     locale && (SUPPORTED_LOCALES as readonly string[]).includes(locale)
       ? (locale as LocaleCode)
       : DEFAULT_PREFERENCES.locale;
 
-  const validTheme =
+  const validThemeMode =
     themeMode && (THEME_MODES as readonly string[]).includes(themeMode)
       ? (themeMode as ThemeMode)
       : DEFAULT_PREFERENCES.themeMode;
+
+  const validTheme =
+    theme && (THEME_PALETTES as readonly string[]).includes(theme)
+      ? (theme as ThemePalette)
+      : DEFAULT_PREFERENCES.theme;
+
+  const validBg =
+    bg && (BG_PATTERNS as readonly string[]).includes(bg)
+      ? (bg as BgPattern)
+      : DEFAULT_PREFERENCES.bg;
 
   const validRole =
     role === 'operator' || role === 'guest' || role === 'signed_out'
@@ -114,7 +146,9 @@ export async function loadPreferences(): Promise<AppPreferences> {
     notifVib: notifVib !== 'false',
     alarmMode: alarmMode === 'true',
     locale: validLocale,
-    themeMode: validTheme,
+    themeMode: validThemeMode,
+    theme: validTheme,
+    bg: validBg,
     role: validRole,
   };
 }
