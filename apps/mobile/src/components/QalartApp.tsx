@@ -25,6 +25,7 @@ import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
 import { capacitorAuthBridge, type AuthBridge } from '@/lib/auth';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
 import { capacitorQrScannerBridge, type QrScannerBridge } from '@/lib/qr-scanner';
+import { stopAnyActiveTvBoard } from '@/lib/tv-board';
 import {
   DEFAULT_PREFERENCES,
   getOrCreateGuestDeviceId,
@@ -310,6 +311,7 @@ export function QalartApp({
       setStoreStatus('synced');
     } catch (err) {
       if (err instanceof D1AdapterError && err.status === 401) {
+        stopAnyActiveTvBoard();
         void authBridge.signOut();
         setStore(null);
         setStoreStatus('idle');
@@ -403,6 +405,9 @@ export function QalartApp({
   };
 
   const handleSwitchRole = (nextRole: 'operator' | 'guest' | 'signed_out') => {
+    if (nextRole !== 'operator') {
+      stopAnyActiveTvBoard();
+    }
     if (nextRole === 'signed_out') {
       void authBridge.signOut();
       setStore(null);

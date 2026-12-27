@@ -30,11 +30,24 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
 import { getApiBaseUrl } from '@/lib/config';
 import { D1AdapterError } from '@/lib/d1-adapter';
+import {
+  buildReceiptOptionsFromTicket,
+  capacitorPrinterBridge,
+  type QalartPrinterBridge,
+} from '@/lib/printer';
 import type { QrScannerBridge } from '@/lib/qr-scanner';
 import { createSseClient, type SseClientHandle } from '@/lib/sse-client';
-import { getOrCreateOperatorDeviceId } from '@/lib/storage';
-import { stopLocalTvBoardIfHosting } from '@/lib/tv-board';
+import { getOrCreateOperatorDeviceId, loadPrinterConfig } from '@/lib/storage';
+import {
+  capacitorTvBoardBridge,
+  registerLocalTvBoardStopHandler,
+  setActiveTvBoardHost,
+  stopLocalTvBoardIfHosting,
+  type QalartTvBoardBridge,
+  type TvBoardStatePayload,
+} from '@/lib/tv-board';
 import { CatalogView } from './CatalogView';
+import { CounterSignView } from './CounterSignView';
 import { GuestQueueView } from './GuestQueueView';
 import { HubView } from './HubView';
 import { LegalModal, type LegalKind } from './LegalModal';
@@ -63,6 +76,7 @@ import {
 } from './SubQueueSheets';
 import { TeamDetailView } from './TeamDetailView';
 import { TeamsView } from './TeamsView';
+import { TvBoardView, type TvBoardSessionInfo } from './TvBoardView';
 
 interface AppShellProps {
   role: 'operator' | 'guest';
@@ -86,6 +100,8 @@ interface AppShellProps {
   initialTeamDetail?: TeamDetailResponse | null;
   qrScannerBridge?: QrScannerBridge;
   alertsBridge?: QalartAlertsBridge;
+  printerBridge?: QalartPrinterBridge;
+  tvBoardBridge?: QalartTvBoardBridge;
   guestTicketSeed?: GuestTicketStateResponse | null;
   onChangeLocale: (locale: LocaleCode) => void;
   onChangeTheme: (mode: ThemeMode) => void;
@@ -101,8 +117,16 @@ interface AppShellProps {
 }
 
 type ActiveTab = 'home' | 'store' | 'account';
-type OperatorSubScreen = 'queues' | 'settings' | 'archive' | 'teams' | 'team_detail' | null;
-type InitialTabProp = ActiveTab | 'teams' | 'team_detail';
+type OperatorSubScreen =
+  | 'queues'
+  | 'settings'
+  | 'archive'
+  | 'teams'
+  | 'team_detail'
+  | 'counter_sign'
+  | 'tv_board'
+  | null;
+type InitialTabProp = ActiveTab | 'teams' | 'team_detail' | 'counter_sign' | 'tv_board';
 type ActiveSheet = 'bell' | 'store' | 'create_queue' | null;
 type QueueSheetState =
   | { kind: 'options'; queue: MainQueue }
@@ -150,6 +174,8 @@ export function AppShell({
   initialTeamDetail = null,
   qrScannerBridge,
   alertsBridge = capacitorAlertsBridge,
+  printerBridge = capacitorPrinterBridge,
+  tvBoardBridge = capacitorTvBoardBridge,
   guestTicketSeed,
   onChangeLocale,
   onChangeTheme,
@@ -164,10 +190,20 @@ export function AppShell({
   onReplayOnboarding,
 }: AppShellProps) {
   const [tab, setTab] = useState<ActiveTab>(
-    initialTab === 'teams' || initialTab === 'team_detail' ? 'home' : initialTab,
+    initialTab === 'teams' ||
+      initialTab === 'team_detail' ||
+      initialTab === 'counter_sign' ||
+      initialTab === 'tv_board'
+      ? 'home'
+      : initialTab,
   );
   const [subScreen, setSubScreen] = useState<OperatorSubScreen>(
-    initialTab === 'teams' || initialTab === 'team_detail' ? initialTab : null,
+    initialTab === 'teams' ||
+      initialTab === 'team_detail' ||
+      initialTab === 'counter_sign' ||
+      initialTab === 'tv_board'
+      ? initialTab
+      : null,
   );
   const [guestView, setGuestView] = useState<'home' | 'menu' | 'pass'>(
     guestTicketSeed ? 'pass' : 'home',
@@ -241,12 +277,33 @@ export function AppShell({
   });
   const [selectedOrderTicketId, setSelectedOrderTicketId] = useState<string | null>(null);
   const [mobileOrderOpen, setMobileOrderOpen] = useState(false);
+  const [sseOffline, setSseOffline] = useState(false);
+  const [tvSession, setTvSession] = useState<TvBoardSessionInfo>({
+    broadcasting: false,
+    url: null,
+    ip: null,
+    port: null,
+    detectedIps: [],
+    setupQrSvg: null,
+    clients: 0,
+    error: null,
+  });
+  const [lastTvAnnouncement, setLastTvAnnouncement] = useState<{
+    ticketCode: string;
+    calledByIdentity?: string | null;
+    subQueueName?: string | null;
+  } | null>(null);
+  const [printToast, setPrintToast] = useState<string | null>(null);
   const sseRef = useRef<SseClientHandle | null>(null);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const queuesRef = useRef<MainQueue[]>(queues);
   queuesRef.current = queues;
   const activeQueueIdRef = useRef<string | null>(activeQueueId);
   activeQueueIdRef.current = activeQueueId;
+  const tvBroadcastingRef = useRef<boolean>(false);
+  const activeHostedTeamIdRef = useRef<string | null>(null);
+  const tvBoardBridgeRef = useRef<QalartTvBoardBridge>(tvBoardBridge);
+  tvBoardBridgeRef.current = tvBoardBridge;
 
   const cancelScheduledRefresh = useCallback(() => {
     if (refreshTimerRef.current !== null) {
@@ -570,6 +627,13 @@ export function AppShell({
         cancelScheduledRefresh();
         void silentRefreshQueueState(activeQueueStreamId);
       },
+      onStateChange: (state) => {
+        if (state === 'reconnecting') {
+          setSseOffline(true);
+        } else if (state === 'open') {
+          setSseOffline(false);
+        }
+      },
     });
     sseRef.current = handle;
 
@@ -808,9 +872,206 @@ export function AppShell({
     }
   };
 
+  useEffect(() => {
+    if (!printToast) return;
+    const timer = setTimeout(() => setPrintToast(null), 4000);
+    return () => clearTimeout(timer);
+  }, [printToast]);
+
+  const resetTvSessionState = useCallback(() => {
+    setTvSession((prev) =>
+      prev.broadcasting || prev.url || prev.setupQrSvg || prev.clients > 0
+        ? {
+            broadcasting: false,
+            url: null,
+            ip: null,
+            port: null,
+            detectedIps: prev.detectedIps,
+            setupQrSvg: null,
+            clients: 0,
+            error: null,
+          }
+        : prev,
+    );
+    setLastTvAnnouncement(null);
+  }, []);
+
+  const stopBroadcastNow = useCallback(() => {
+    if (!tvBroadcastingRef.current) return;
+    tvBroadcastingRef.current = false;
+    activeHostedTeamIdRef.current = null;
+    setActiveTvBoardHost(null, tvBoardBridgeRef.current);
+    void tvBoardBridgeRef.current.stop();
+  }, []);
+
+  // D1: Reset local TV Board UI only when evictedTeamId matches the active hosted team (or is empty).
+  useEffect(() => {
+    return registerLocalTvBoardStopHandler((evictedTeamId) => {
+      if (evictedTeamId && activeHostedTeamIdRef.current !== evictedTeamId) {
+        return;
+      }
+      tvBroadcastingRef.current = false;
+      activeHostedTeamIdRef.current = null;
+      resetTvSessionState();
+    });
+  }, [resetTvSessionState]);
+
+  // D3: Stop any active local TV Board immediately when leaving Operator role.
+  useEffect(() => {
+    if (role !== 'operator' && tvBroadcastingRef.current) {
+      stopBroadcastNow();
+      resetTvSessionState();
+    }
+  }, [resetTvSessionState, role, stopBroadcastNow]);
+
+  // D3: Stop any active local TV Board immediately when AppShell unmounts.
+  useEffect(() => {
+    return () => {
+      if (tvBroadcastingRef.current) {
+        stopBroadcastNow();
+      }
+    };
+  }, [stopBroadcastNow]);
+
+  const buildTvStatePayload = useCallback(
+    (q: MainQueue, qs: QueueStateResponse | null, offline: boolean): TvBoardStatePayload => {
+      const subQueueById = new Map((qs?.subQueues ?? []).map((sq) => [sq.id, sq]));
+      const activeTickets = (qs?.tickets ?? []).filter(
+        (tk) => tk.status === 'waiting' || tk.status === 'called' || tk.status === 'en_route',
+      );
+      const serving =
+        activeTickets.find((tk) => tk.status === 'called' || tk.status === 'en_route') ?? null;
+      return {
+        storeName: store?.displayName ?? 'Qalart',
+        queueName: q.name,
+        queueCode: q.code,
+        joinUrl: `qalart://join?code=${q.code}`,
+        locale,
+        isOffline: offline,
+        isPaused: q.status === 'paused',
+        nowServingCode: serving?.code ?? null,
+        nowServingGuest: serving?.guestName || null,
+        nowServingSubQueue: serving?.subQueueId
+          ? (subQueueById.get(serving.subQueueId)?.name ?? null)
+          : null,
+        calledByIdentity: serving?.calledByIdentity ?? null,
+        waitingList: activeTickets.map((tk) => ({
+          ticketCode: tk.code,
+          guestName: tk.guestName,
+          subQueueName: tk.subQueueId ? (subQueueById.get(tk.subQueueId)?.name ?? null) : null,
+          status: tk.status,
+        })),
+        version: q.version,
+      };
+    },
+    [locale, store?.displayName],
+  );
+
+  // D1: Keep active hosted teamId synced when switching queues mid-broadcast.
+  useEffect(() => {
+    if (!tvSession.broadcasting) return;
+    const nextTeamId = activeQueue?.teamId ?? null;
+    if (activeHostedTeamIdRef.current !== nextTeamId) {
+      activeHostedTeamIdRef.current = nextTeamId;
+      setActiveTvBoardHost(nextTeamId, tvBoardBridge);
+    }
+  }, [activeQueue?.teamId, tvBoardBridge, tvSession.broadcasting]);
+
+  // Automatically push state to LAN TV Board whenever queue, tickets, locale, or SSE offline changes.
+  useEffect(() => {
+    if (!tvSession.broadcasting || !activeQueue) return;
+    const payload = buildTvStatePayload(activeQueue, queueState, sseOffline);
+    void tvBoardBridge.pushState(payload).then((res) => {
+      if (typeof res.clients === 'number') {
+        setTvSession((prev) =>
+          prev.broadcasting && prev.clients !== res.clients ? { ...prev, clients: res.clients! } : prev,
+        );
+      }
+    });
+  }, [activeQueue, buildTvStatePayload, queueState, sseOffline, tvBoardBridge, tvSession.broadcasting]);
+
+  const handleToggleTvBroadcast = useCallback(async () => {
+    if (tvSession.broadcasting) {
+      tvBroadcastingRef.current = false;
+      activeHostedTeamIdRef.current = null;
+      setActiveTvBoardHost(null, tvBoardBridge);
+      await tvBoardBridge.stop();
+      setTvSession((prev) => ({
+        ...prev,
+        broadcasting: false,
+        url: null,
+        setupQrSvg: null,
+        clients: 0,
+        error: null,
+      }));
+      setLastTvAnnouncement(null);
+      return;
+    }
+    if (!activeQueue) return;
+    const initial = buildTvStatePayload(activeQueue, queueState, sseOffline);
+    const res = await tvBoardBridge.start(initial);
+    if (!res.ok) {
+      setTvSession((prev) => ({
+        ...prev,
+        broadcasting: false,
+        error: res.error || t(locale, 'tv.startFailed'),
+      }));
+      return;
+    }
+    const hostedTeamId = activeQueue.teamId ?? null;
+    tvBroadcastingRef.current = true;
+    activeHostedTeamIdRef.current = hostedTeamId;
+    setActiveTvBoardHost(hostedTeamId, tvBoardBridge);
+    setTvSession({
+      broadcasting: true,
+      url: res.url ?? null,
+      ip: res.ip ?? null,
+      port: res.port ?? null,
+      detectedIps: res.detectedIps ?? [],
+      setupQrSvg: res.setupQrSvg ?? null,
+      clients: 0,
+      error: null,
+    });
+  }, [activeQueue, buildTvStatePayload, locale, queueState, sseOffline, tvBoardBridge, tvSession.broadcasting]);
+
+  const handlePrintTicketReceipt = useCallback(
+    async (tk: Ticket) => {
+      if (!activeQueue) return;
+      const cfg = await loadPrinterConfig();
+      const sqName = tk.subQueueId
+        ? (queueState?.subQueues?.find((sq) => sq.id === tk.subQueueId)?.name ?? null)
+        : null;
+      const res = await printerBridge.printReceipt(
+        buildReceiptOptionsFromTicket({
+          storeName: store?.displayName ?? 'Qalart',
+          storePhone: store?.phone,
+          storeAddress: store?.address,
+          receiptFooter: store?.receiptFooter,
+          queueName: activeQueue.name,
+          subQueueName: sqName,
+          currency: store?.currency ?? 'USD',
+          locale,
+          ticket: tk,
+          printerIp: cfg.printerIp || store?.printerIp || undefined,
+          printerPort: cfg.printerPort || store?.printerPort || 9100,
+        }),
+      );
+      if (res.ok) {
+        setPrintToast(
+          res.mode === 'thermal'
+            ? t(locale, 'printer.receiptOkThermal')
+            : t(locale, 'printer.receiptOkPdf'),
+        );
+      } else {
+        setPrintToast(res.error || t(locale, 'printer.printFailed'));
+      }
+    },
+    [activeQueue, locale, printerBridge, queueState?.subQueues, store],
+  );
+
   const runTicketMutation = async (
     fn: () => Promise<{ ticket: Ticket; queue: MainQueue }>,
-    after?: () => void,
+    after?: (res: { ticket: Ticket; queue: MainQueue }) => void,
   ) => {
     setQueueBusy(true);
     setQueueError(null);
@@ -818,7 +1079,7 @@ export function AppShell({
       const res = await fn();
       applyQueueUpdate(res.queue);
       await refreshQueueState(res.queue.id);
-      after?.();
+      after?.(res);
     } catch {
       setQueueError(t(locale, 'queue.errorGeneric'));
     } finally {
@@ -1347,6 +1608,32 @@ export function AppShell({
               }
               onOpenSubQueueQr={(subQueue) => setSubQueueSheet({ kind: 'qr', subQueue })}
             />
+          ) : subScreen === 'counter_sign' ? (
+            <CounterSignView
+              locale={locale}
+              storeName={store?.displayName ?? t(locale, 'app.name')}
+              queue={activeQueue}
+              subQueues={queueState?.subQueues ?? []}
+              printerBridge={printerBridge}
+              onBack={() => setSubScreen(null)}
+              onOpenCreateQueue={() => setSheet('create_queue')}
+              onOpenQueueMenu={(q) => setQueueSheet({ kind: 'options', queue: q })}
+            />
+          ) : subScreen === 'tv_board' ? (
+            <TvBoardView
+              locale={locale}
+              storeName={store?.displayName ?? t(locale, 'app.name')}
+              queue={activeQueue}
+              tickets={queueState?.tickets ?? []}
+              subQueues={queueState?.subQueues ?? []}
+              isOffline={sseOffline || storeStatus === 'offline'}
+              session={tvSession}
+              lastAnnouncement={lastTvAnnouncement}
+              onBack={() => setSubScreen(null)}
+              onToggleBroadcast={() => void handleToggleTvBroadcast()}
+              onOpenCreateQueue={() => setSheet('create_queue')}
+              onOpenQueueMenu={(q) => setQueueSheet({ kind: 'options', queue: q })}
+            />
           ) : subScreen === 'queues' ? (
             <QueuesDirectory
               locale={locale}
@@ -1393,6 +1680,7 @@ export function AppShell({
                   queueRepository.declineTicketChangeRequest!(activeQueue.id, tk.id),
                 );
               }}
+              onPrintReceipt={(tk) => void handlePrintTicketReceipt(tk)}
               onBack={() => setMobileOrderOpen(false)}
             />
           ) : tab === 'store' ? (
@@ -1556,8 +1844,23 @@ export function AppShell({
                     }}
                     onCallTicket={(tk) => {
                       if (!activeQueue) return;
-                      void runTicketMutation(() =>
-                        queueRepository.callTicket(activeQueue.id, tk.id),
+                      void runTicketMutation(
+                        () => queueRepository.callTicket(activeQueue.id, tk.id),
+                        (res) => {
+                          if (!tvSession.broadcasting) return;
+                          const sqName = res.ticket.subQueueId
+                            ? (queueState?.subQueues?.find((sq) => sq.id === res.ticket.subQueueId)?.name ?? null)
+                            : null;
+                          const ann = {
+                            ticketCode: res.ticket.code,
+                            subQueueName: sqName,
+                            calledByIdentity: res.ticket.calledByIdentity,
+                            counterName: activeQueue.name,
+                            durationMs: 10_000,
+                          };
+                          setLastTvAnnouncement(ann);
+                          void tvBoardBridge.announceCall(ann);
+                        },
                       );
                     }}
                     onCompleteTicket={(tk) => {
@@ -1582,6 +1885,7 @@ export function AppShell({
                         setMobileOrderOpen(true);
                       }
                     }}
+                    onPrintReceipt={(tk) => void handlePrintTicketReceipt(tk)}
                     onApproveChange={(tk) => {
                       if (
                         !activeQueue ||
@@ -1752,6 +2056,7 @@ export function AppShell({
                         queueRepository.declineTicketChangeRequest!(activeQueue.id, tk.id),
                       );
                     }}
+                    onPrintReceipt={(tk) => void handlePrintTicketReceipt(tk)}
                   />
                 </div>
               </div>
@@ -2060,13 +2365,10 @@ export function AppShell({
                   <button
                     type="button"
                     className="q-drawer-item"
+                    data-testid="drawer-tv-board-item"
                     onClick={() => {
                       setDrawerOpen(false);
-                      if (activeQueue) {
-                        setQueueSheet({ kind: 'tv', queue: activeQueue });
-                      } else {
-                        setSubScreen('queues');
-                      }
+                      setSubScreen('tv_board');
                     }}
                   >
                     <span className="qd-ico">
@@ -2207,7 +2509,11 @@ export function AppShell({
           onQr={() =>
             setQueueSheet({ kind: 'qr', queue: queueSheet.queue, rotatedNotice: false })
           }
-          onTv={() => setQueueSheet({ kind: 'tv', queue: queueSheet.queue })}
+          onTv={() => {
+            setActiveQueueId(queueSheet.queue.id);
+            setQueueSheet(null);
+            setSubScreen('tv_board');
+          }}
           onTogglePause={() => void handleTogglePause(queueSheet.queue)}
           onSettings={() => setQueueSheet({ kind: 'settings', queue: queueSheet.queue })}
           onAllQueues={() => {
@@ -2228,6 +2534,11 @@ export function AppShell({
           rotatedNotice={queueSheet.rotatedNotice}
           onClose={() => setQueueSheet(null)}
           onRotateInvite={() => void handleRotateInvite(queueSheet.queue)}
+          onOpenCounterSign={() => {
+            setActiveQueueId(queueSheet.queue.id);
+            setQueueSheet(null);
+            setSubScreen('counter_sign');
+          }}
         />
       )}
 
@@ -2307,6 +2618,7 @@ export function AppShell({
         <StoreIdentitySheet
           locale={locale}
           store={store}
+          printerBridge={printerBridge}
           onClose={() => setSheet(null)}
           onSave={onUpdateStore}
         />
@@ -2385,6 +2697,19 @@ export function AppShell({
             handleUpdateSubQueue(subQueueSheet.queueId, subQueueSheet.subQueue.id, patch)
           }
         />
+      )}
+
+      {printToast && (
+        <div className="toast-host" role="status" aria-live="polite" data-testid="print-toast">
+          <div className="cozy-toast">
+            <span className="toast-badge" aria-hidden="true">
+              <QIcon name="printer" size={16} />
+            </span>
+            <span className="toast-txt">
+              <span className="toast-title">{printToast}</span>
+            </span>
+          </div>
+        </div>
       )}
 
       {undoToast && (

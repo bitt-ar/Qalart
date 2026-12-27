@@ -185,6 +185,7 @@ export interface TicketOrderTrayProps {
   onSaveOrder: (ticketId: string, items: OrderItemInput[]) => Promise<void>;
   onApproveChange: (ticket: Ticket) => void;
   onDeclineChange: (ticket: Ticket) => void;
+  onPrintReceipt?: (ticket: Ticket) => void;
   onBack?: () => void;
 }
 
@@ -205,6 +206,7 @@ export function TicketOrderTray({
   onSaveOrder,
   onApproveChange,
   onDeclineChange,
+  onPrintReceipt,
   onBack,
 }: TicketOrderTrayProps) {
   const [activeCatId, setActiveCatId] = useState<string>('all');
@@ -559,6 +561,18 @@ export function TicketOrderTray({
             >
               <QIcon name="trash" size={18} />
             </button>
+            {onPrintReceipt && (
+              <button
+                type="button"
+                className="q-dock-x"
+                aria-label={t(locale, 'printer.printReceipt')}
+                data-testid="tray-print-receipt-btn"
+                disabled={busy}
+                onClick={() => onPrintReceipt(ticket)}
+              >
+                <QIcon name="printer" size={18} />
+              </button>
+            )}
             <span className="q-dock-sum">
               <small>{t(locale, 'order.totalLabel')}</small>
               <strong className="aui-num num" id="trayTotal">

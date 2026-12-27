@@ -9,24 +9,28 @@ import {
   type Store,
   type StoreUpdateInput,
 } from '@qalart/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { capacitorPrinterBridge, type QalartPrinterBridge } from '@/lib/printer';
 import { SPECIALTY_LIST } from '@/lib/specialty';
+import { loadPrinterConfig, savePrinterConfig } from '@/lib/storage';
 import { QBizArt, QIcon } from './QalartArt';
 
 export interface StoreIdentitySheetProps {
   locale: LocaleCode;
   store: Store | null;
+  printerBridge?: QalartPrinterBridge;
   onClose: () => void;
   onSave: (patch: StoreUpdateInput) => Promise<void>;
 }
 
 /**
- * Store Identity configuration sheet (Ticket #21).
+ * Store Identity configuration sheet (Ticket #21 + Ticket #26 printer config & test print).
  * Uses exact `qalart-design.css` tokens/classes and `QalartArt.tsx`'s `QBizArt` SVGs.
  */
 export function StoreIdentitySheet({
   locale,
   store,
+  printerBridge = capacitorPrinterBridge,
   onClose,
   onSave,
 }: StoreIdentitySheetProps) {
@@ -47,8 +51,60 @@ export function StoreIdentitySheet({
   const [receiptFooter, setReceiptFooter] = useState(
     store?.receiptFooter ?? '',
   );
+  const [printerIp, setPrinterIp] = useState(store?.printerIp ?? '');
+  const [printerPort, setPrinterPort] = useState(String(store?.printerPort ?? 9100));
+  const [testingPrint, setTestingPrint] = useState(false);
+  const [printStatus, setPrintStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    void loadPrinterConfig().then((cfg) => {
+      if (!mounted) return;
+      if (cfg.printerIp) setPrinterIp(cfg.printerIp);
+      if (cfg.printerPort) setPrinterPort(String(cfg.printerPort));
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const parsePort = (): number => {
+    const n = Number.parseInt(printerPort.trim(), 10);
+    return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : 9100;
+  };
+
+  const handleTestPrint = async () => {
+    const port = parsePort();
+    setTestingPrint(true);
+    setPrintStatus(null);
+    try {
+      await savePrinterConfig({ printerIp: printerIp.trim(), printerPort: port });
+      const res = await printerBridge.testPrint({
+        storeName: displayName.trim() || 'Qalart',
+        locale,
+        printerIp: printerIp.trim() || undefined,
+        printerPort: port,
+      });
+      if (res.ok) {
+        setPrintStatus({
+          kind: 'ok',
+          text:
+            res.mode === 'thermal'
+              ? t(locale, 'printer.testOkThermal')
+              : t(locale, 'printer.testOkPdf'),
+        });
+      } else {
+        setPrintStatus({
+          kind: 'err',
+          text: res.error || t(locale, 'printer.printFailed'),
+        });
+      }
+    } finally {
+      setTestingPrint(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,6 +113,7 @@ export function StoreIdentitySheet({
     setSaving(true);
     setError(null);
     try {
+      await savePrinterConfig({ printerIp: printerIp.trim(), printerPort: parsePort() });
       await onSave({
         displayName: trimmedName,
         specialty,
@@ -308,6 +365,70 @@ export function StoreIdentitySheet({
               />
               <span />
             </label>
+          </div>
+
+          <div className="field">
+            <span className="label">{t(locale, 'printer.sectionTitle')}</span>
+            <div
+              className="card-group"
+              style={{ background: 'var(--well)', boxShadow: 'none', padding: 12 }}
+            >
+              <div className="form-2">
+                <div className="field" style={{ marginBottom: 8 }}>
+                  <label className="label" htmlFor="printerIpInput">
+                    {t(locale, 'printer.ipLabel')}
+                  </label>
+                  <input
+                    id="printerIpInput"
+                    data-testid="printer-ip-input"
+                    className="input num"
+                    style={{ background: 'var(--card)' }}
+                    inputMode="decimal"
+                    maxLength={64}
+                    placeholder={t(locale, 'printer.ipPlaceholder')}
+                    value={printerIp}
+                    onChange={(e) => setPrinterIp(e.target.value)}
+                  />
+                </div>
+                <div className="field" style={{ marginBottom: 8 }}>
+                  <label className="label" htmlFor="printerPortInput">
+                    {t(locale, 'printer.portLabel')}
+                  </label>
+                  <input
+                    id="printerPortInput"
+                    data-testid="printer-port-input"
+                    type="number"
+                    min={1}
+                    max={65535}
+                    className="input num"
+                    style={{ background: 'var(--card)' }}
+                    inputMode="numeric"
+                    value={printerPort}
+                    onChange={(e) => setPrinterPort(e.target.value)}
+                  />
+                </div>
+              </div>
+              {printStatus && (
+                <div
+                  className={`info-banner ${printStatus.kind === 'ok' ? 'mint' : 'danger'}`}
+                  role="status"
+                  data-testid="printer-test-status"
+                  style={{ marginBottom: 8 }}
+                >
+                  {printStatus.text}
+                </div>
+              )}
+              <button
+                type="button"
+                className="btn soft sheet-full aui-ripple"
+                data-testid="printer-test-btn"
+                disabled={testingPrint}
+                onClick={() => void handleTestPrint()}
+              >
+                <QIcon name="printer" size={16} />
+                <span>{t(locale, 'printer.testPrint')}</span>
+              </button>
+            </div>
           </div>
 
           <button
