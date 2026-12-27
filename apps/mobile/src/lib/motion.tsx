@@ -64,7 +64,7 @@ export function useGlobalRipple(containerRef?: React.RefObject<HTMLElement | nul
 
       window.setTimeout(() => {
         ink.remove();
-      }, 640);
+      }, 420);
     };
 
     document.addEventListener('pointerdown', handlePointerDown, { passive: true });
@@ -206,7 +206,7 @@ export function useDrawerSwipeDismiss(isRtl: boolean, onClose: () => void) {
   }, [onClose]);
 
   const style: CSSProperties | undefined = dragging
-    ? { transform: `translateX(${dragOffset}px)`, transition: 'none' }
+    ? { transform: `translate3d(${dragOffset}px, 0, 0)`, transition: 'none', willChange: 'transform' }
     : undefined;
 
   return {
@@ -325,6 +325,7 @@ export function SwipeQueueRow({
   const dxRef = useRef(0);
   const swallowClickRef = useRef(false);
   const holdTimerRef = useRef<number | null>(null);
+  const rafRef = useRef<number | null>(null);
   const [dx, setDx] = useState(0);
   const [swiping, setSwiping] = useState(false);
   const [exiting, setExiting] = useState(false);
@@ -336,7 +337,16 @@ export function SwipeQueueRow({
     }
   }, []);
 
-  useEffect(() => () => clearHold(), [clearHold]);
+  useEffect(
+    () => () => {
+      clearHold();
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    },
+    [clearHold],
+  );
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (disabled) return;
@@ -396,11 +406,20 @@ export function SwipeQueueRow({
     }
 
     dxRef.current = rawDx;
-    setDx(rawDx);
+    if (rafRef.current === null) {
+      rafRef.current = window.requestAnimationFrame(() => {
+        rafRef.current = null;
+        setDx(dxRef.current);
+      });
+    }
   };
 
   const finish = (cancelled: boolean) => {
     clearHold();
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
     const start = startRef.current;
     const wasSwiping = swipingRef.current;
     const currentDx = dxRef.current;
@@ -470,7 +489,7 @@ export function SwipeQueueRow({
         style={
           dx !== 0 || exiting
             ? {
-                transform: `translateX(${dx}px)`,
+                transform: `translate3d(${dx}px, 0, 0)`,
                 transition: swiping ? 'none' : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
               }
             : undefined
@@ -534,12 +553,14 @@ function clearPanelInlineStyles(scrim: HTMLElement, panel: HTMLElement): void {
   panel.style.transition = '';
   panel.style.transform = '';
   panel.style.opacity = '';
+  panel.style.willChange = '';
   // Keep animation suppressed on this mounted instance so clearing inline
   // style after a cancelled drag does NOT replay the entrance keyframe.
   panel.style.animation = 'none';
   scrim.style.transition = '';
   scrim.style.opacity = '';
   scrim.style.pointerEvents = '';
+  scrim.style.willChange = '';
   scrim.style.animation = 'none';
 }
 
@@ -548,6 +569,7 @@ function attachGlobalSheetListeners(): () => void {
   const bypassedScrims = new WeakSet<HTMLElement>();
   let settleTimer: number | null = null;
   let swallowTimer: number | null = null;
+  let dragRafId: number | null = null;
   let swallowActive = false;
 
   const swallowClick = (ev: MouseEvent) => {
@@ -570,16 +592,16 @@ function attachGlobalSheetListeners(): () => void {
     panel.classList.remove('dragging', 'is-closing');
     scrim.classList.remove('is-closing');
     scrim.style.pointerEvents = '';
-    panel.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease';
-    panel.style.transform = 'translateY(0)';
+    panel.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease';
+    panel.style.transform = 'translate3d(0, 0, 0)';
     panel.style.opacity = '1';
-    scrim.style.transition = 'opacity 220ms ease';
+    scrim.style.transition = 'opacity 200ms ease';
     scrim.style.opacity = '1';
     if (settleTimer !== null) window.clearTimeout(settleTimer);
     settleTimer = window.setTimeout(() => {
       clearPanelInlineStyles(scrim, panel);
       settleTimer = null;
-    }, 280);
+    }, 240);
   };
 
   const animateDismissScrim = (scrim: HTMLElement, panel: HTMLElement, fromDrag: boolean) => {
@@ -599,24 +621,26 @@ function attachGlobalSheetListeners(): () => void {
     panel.classList.remove('dragging');
     panel.classList.add('is-closing');
     scrim.classList.add('is-closing');
+    panel.style.willChange = 'transform';
+    scrim.style.willChange = 'opacity';
     panel.style.animation = 'none';
     scrim.style.animation = 'none';
     scrim.style.pointerEvents = 'none';
 
     if (!fromDrag) {
       // Force starting position before transitioning out on backdrop tap.
-      panel.style.transform = 'translateY(0)';
+      panel.style.transform = 'translate3d(0, 0, 0)';
       scrim.style.opacity = '1';
       void panel.offsetHeight;
     }
 
     panel.style.transition = centered
-      ? 'transform 210ms cubic-bezier(0.32, 0, 0.67, 0), opacity 200ms ease'
-      : 'transform 240ms cubic-bezier(0.32, 0, 0.67, 0)';
-    panel.style.transform = centered ? 'translateY(28px) scale(0.96)' : 'translateY(100%)';
+      ? 'transform 190ms cubic-bezier(0.32, 0, 0.67, 0), opacity 180ms ease'
+      : 'transform 210ms cubic-bezier(0.32, 0, 0.67, 0)';
+    panel.style.transform = centered ? 'translate3d(0, 24px, 0) scale(0.96)' : 'translate3d(0, 100%, 0)';
     if (centered) panel.style.opacity = '0';
 
-    scrim.style.transition = 'opacity 220ms ease';
+    scrim.style.transition = 'opacity 190ms ease';
     scrim.style.opacity = '0';
 
     window.setTimeout(() => {
@@ -631,7 +655,7 @@ function attachGlobalSheetListeners(): () => void {
           springBack(scrim, panel);
         }
       }, 60);
-    }, 220);
+    }, 200);
   };
 
   type DragState = {
@@ -720,6 +744,8 @@ function attachGlobalSheetListeners(): () => void {
         settleTimer = null;
       }
       drag.panel.classList.add('dragging');
+      drag.panel.style.willChange = 'transform';
+      drag.scrim.style.willChange = 'opacity';
       drag.panel.style.animation = 'none';
       drag.panel.style.transition = 'none';
       drag.scrim.style.animation = 'none';
@@ -739,17 +765,32 @@ function attachGlobalSheetListeners(): () => void {
 
     const offset = Math.max(0, dy);
     drag.d = offset;
-    drag.panel.style.transform = `translateY(${offset}px)`;
+    const applyDragFrame = () => {
+      dragRafId = null;
+      if (!drag || !drag.active) return;
+      const curOffset = drag.d;
+      drag.panel.style.transform = `translate3d(0, ${curOffset}px, 0)`;
+      const progress = Math.min(1, curOffset / Math.max(drag.panelHeight, 260));
+      drag.scrim.style.opacity = String(Math.max(0.08, 1 - progress * 0.85));
+    };
 
-    const progress = Math.min(1, offset / Math.max(drag.panelHeight, 260));
-    drag.scrim.style.opacity = String(Math.max(0.08, 1 - progress * 0.85));
+    if (isJsdomEnv()) {
+      applyDragFrame();
+    } else if (dragRafId === null) {
+      dragRafId = window.requestAnimationFrame(applyDragFrame);
+    }
   };
 
   const endDrag = () => {
+    if (dragRafId !== null) {
+      window.cancelAnimationFrame(dragRafId);
+      dragRafId = null;
+    }
     if (!drag) return;
     const cur = drag;
     drag = null;
     if (!cur.active) return;
+    cur.panel.style.transform = `translate3d(0, ${cur.d}px, 0)`;
 
     activateClickSwallow(160);
 
@@ -819,6 +860,7 @@ function attachGlobalSheetListeners(): () => void {
   document.addEventListener('click', onScrimClickCapture, true);
 
   return () => {
+    if (dragRafId !== null) window.cancelAnimationFrame(dragRafId);
     if (settleTimer !== null) window.clearTimeout(settleTimer);
     if (swallowTimer !== null) window.clearTimeout(swallowTimer);
     document.removeEventListener('touchstart', onTouchStart);

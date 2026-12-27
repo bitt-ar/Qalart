@@ -48,7 +48,7 @@ describe('useGlobalSheetInteractions', () => {
     fireEvent.mouseDown(panel, { button: 0, clientX: 100, clientY: 200 });
     fireEvent.mouseMove(document, { buttons: 1, clientX: 100, clientY: 240 });
     expect(panel.classList.contains('dragging')).toBe(true);
-    expect(panel.style.transform).toBe('translateY(40px)');
+    expect(panel.style.transform).toBe('translate3d(0, 40px, 0)');
 
     fireEvent.mouseMove(document, { buttons: 1, clientX: 100, clientY: 340 });
     fireEvent.mouseUp(document);
@@ -67,7 +67,7 @@ describe('useGlobalSheetInteractions', () => {
 
     expect(onClose).not.toHaveBeenCalled();
     expect(panel.classList.contains('dragging')).toBe(false);
-    expect(panel.style.transform).toBe('translateY(0)');
+    expect(panel.style.transform).toBe('translate3d(0, 0, 0)');
   });
 
   it('ignores body drags when sheet is scrolled down, but always drags from .sheet-grip', () => {
