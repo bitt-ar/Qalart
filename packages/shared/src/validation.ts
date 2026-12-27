@@ -1,4 +1,5 @@
 import {
+  ARCHIVE_LIMITS,
   BURDEN_KINDS,
   BURDEN_LIMITS,
   CATALOG_LIMITS,
@@ -2250,4 +2251,44 @@ export function validateCreateBurdenPresetInput(
       note,
     },
   };
+}
+
+export function sanitizeArchiveSearch(raw: string | null | undefined): string {
+  if (typeof raw !== 'string') return '';
+  return sanitizeText(raw, ARCHIVE_LIMITS.maxSearchLength);
+}
+
+export function validateArchiveDeleteIds(
+  raw: unknown,
+  maxIds: number,
+): ValidationResult<string[]> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const record = raw as Record<string, unknown>;
+  if (!Array.isArray(record.ids)) {
+    return { ok: false, error: 'ids must be an array of identifiers.' };
+  }
+  if (record.ids.length === 0) {
+    return { ok: false, error: 'At least one identifier is required.' };
+  }
+  if (record.ids.length > maxIds) {
+    return { ok: false, error: `Maximum ${maxIds} identifiers allowed per request.` };
+  }
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+  for (const entry of record.ids) {
+    if (typeof entry !== 'string') {
+      return { ok: false, error: 'All ids must be strings.' };
+    }
+    const trimmed = entry.trim();
+    if (!ENTITY_ID_RE.test(trimmed)) {
+      return { ok: false, error: 'Invalid identifier format.' };
+    }
+    if (!seen.has(trimmed)) {
+      seen.add(trimmed);
+      cleaned.push(trimmed);
+    }
+  }
+  return { ok: true, value: cleaned };
 }

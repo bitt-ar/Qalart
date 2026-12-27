@@ -4,6 +4,7 @@ import {
   getLocaleDirection,
   parseJoinPayload,
   t,
+  type ArchiveRepository,
   type BgPattern,
   type CatalogRepository,
   type GuestTicketStateResponse,
@@ -27,10 +28,24 @@ import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
 import { capacitorQrScannerBridge, type QrScannerBridge } from '@/lib/qr-scanner';
 import { stopAnyActiveTvBoard } from '@/lib/tv-board';
 import {
+  INITIAL_LIFECYCLE_STATE,
+  acceptSupportBanner,
+  dismissRatingPrompt,
+  dismissSupportBanner,
+  getEligibleLifecyclePrompt,
+  markAppRated,
+  recordAppLaunch,
+  recordCompletedTicket,
+  type LifecyclePromptKind,
+  type LifecycleState,
+} from '@/lib/lifecycle-prompts';
+import {
   DEFAULT_PREFERENCES,
   getOrCreateGuestDeviceId,
+  loadLifecycleState,
   loadPreferences,
   saveGuestTicketSession,
+  saveLifecycleState,
   savePreference,
 } from '@/lib/storage';
 import { AppShell } from './AppShell';
@@ -45,6 +60,7 @@ export interface QalartAppProps {
   catalogRepository?: CatalogRepository;
   teamRepository?: TeamRepository;
   ledgerRepository?: LedgerRepository;
+  archiveRepository?: ArchiveRepository;
   qrScannerBridge?: QrScannerBridge;
   alertsBridge?: QalartAlertsBridge;
   initialOnboardingDone?: boolean;
@@ -72,6 +88,7 @@ export function QalartApp({
   catalogRepository,
   teamRepository,
   ledgerRepository,
+  archiveRepository,
   qrScannerBridge = capacitorQrScannerBridge,
   alertsBridge = capacitorAlertsBridge,
   initialOnboardingDone,
@@ -141,6 +158,101 @@ export function QalartApp({
   const cRepo = catalogRepository ?? defaultAdapter;
   const tRepo = teamRepository ?? defaultAdapter;
   const lRepo = ledgerRepository ?? defaultAdapter;
+  const aRepo = archiveRepository ?? defaultAdapter;
+
+  // Respectful non-stacking lifecycle prompt state (max 1 prompt per app session).
+  const [lifecycleState, setLifecycleState] = useState<LifecycleState>(INITIAL_LIFECYCLE_STATE);
+  const [lifecycleReady, setLifecycleReady] = useState(false);
+  const [activeLifecyclePrompt, setActiveLifecyclePrompt] = useState<LifecyclePromptKind | null>(null);
+  const promptShownThisSessionRef = useRef(false);
+  const [idleCtx, setIdleCtx] = useState({
+    isIdleHome: true,
+    isScanning: false,
+    isJoining: false,
+    hasActiveSubQueuePicker: false,
+    hasTurnAlert: false,
+    hasOpenOverlay: false,
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadLifecycleState().then((loaded) => {
+      if (cancelled) return;
+      const launched = recordAppLaunch(loaded, Date.now());
+      setLifecycleState(launched);
+      setLifecycleReady(true);
+      void saveLifecycleState(launched);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!lifecycleReady || !onboardingDone || role === 'signed_out') {
+      return;
+    }
+    if (activeLifecyclePrompt !== null) {
+      // Hide immediately if user starts scanning, joining, opens a sheet, or gets a turn alert.
+      if (
+        !idleCtx.isIdleHome ||
+        idleCtx.isScanning ||
+        idleCtx.isJoining ||
+        idleCtx.hasActiveSubQueuePicker ||
+        idleCtx.hasTurnAlert ||
+        idleCtx.hasOpenOverlay ||
+        Boolean(deepLinkPayload)
+      ) {
+        setActiveLifecyclePrompt(null);
+      }
+      return;
+    }
+    const eligible = getEligibleLifecyclePrompt(lifecycleState, Date.now(), {
+      ...idleCtx,
+      hasDeepLinkModal: Boolean(deepLinkPayload),
+      promptShownThisSession: promptShownThisSessionRef.current,
+    });
+    if (eligible) {
+      promptShownThisSessionRef.current = true;
+      setActiveLifecyclePrompt(eligible);
+    }
+  }, [
+    activeLifecyclePrompt,
+    deepLinkPayload,
+    idleCtx,
+    lifecycleReady,
+    lifecycleState,
+    onboardingDone,
+    role,
+  ]);
+
+  const handleAcceptLifecyclePrompt = useCallback((kind: LifecyclePromptKind) => {
+    promptShownThisSessionRef.current = true;
+    setActiveLifecyclePrompt(null);
+    setLifecycleState((prev) => {
+      const next = kind === 'rating' ? markAppRated(prev, Date.now()) : acceptSupportBanner(prev, Date.now());
+      void saveLifecycleState(next);
+      return next;
+    });
+  }, []);
+
+  const handleDismissLifecyclePrompt = useCallback((kind: LifecyclePromptKind) => {
+    promptShownThisSessionRef.current = true;
+    setActiveLifecyclePrompt(null);
+    setLifecycleState((prev) => {
+      const next = kind === 'rating' ? dismissRatingPrompt(prev, Date.now()) : dismissSupportBanner(prev, Date.now());
+      void saveLifecycleState(next);
+      return next;
+    });
+  }, []);
+
+  const handleTicketCompleted = useCallback(() => {
+    setLifecycleState((prev) => {
+      const next = recordCompletedTicket(prev, 1);
+      void saveLifecycleState(next);
+      return next;
+    });
+  }, []);
 
   const openExternalDeepLink = useCallback(
     async (incoming: ParsedJoinPayload) => {
@@ -472,10 +584,16 @@ export function QalartApp({
           catalogRepository={cRepo}
           teamRepository={tRepo}
           ledgerRepository={lRepo}
+          archiveRepository={aRepo}
           currentUserUid={store?.ownerUid ?? null}
           qrScannerBridge={qrScannerBridge}
           alertsBridge={alertsBridge}
           guestTicketSeed={guestTicketSeed}
+          activeLifecyclePrompt={activeLifecyclePrompt}
+          onAcceptLifecyclePrompt={handleAcceptLifecyclePrompt}
+          onDismissLifecyclePrompt={handleDismissLifecyclePrompt}
+          onTicketCompleted={handleTicketCompleted}
+          onLifecycleIdleChange={setIdleCtx}
           onChangeLocale={handleChangeLocale}
           onChangeTheme={handleChangeTheme}
           onChangePalette={handleChangePalette}

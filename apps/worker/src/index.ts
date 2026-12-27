@@ -11,6 +11,14 @@ import {
   type ThemeMode,
 } from '@qalart/shared';
 import {
+  handleDeleteArchivedQueues,
+  handleDeleteArchivedTickets,
+  handleListArchivedQueueTickets,
+  handleListArchivedQueues,
+  handleListArchivedTickets,
+  pruneExpiredClosedTickets,
+} from './archive.js';
+import {
   FirebaseTokenVerifier,
   type FirebaseTokenVerifierOptions,
   type JwksDocument,
@@ -108,6 +116,10 @@ import {
 } from './teams.js';
 import { createRateLimiter, getClientIp } from './rate-limit.js';
 import type { StoreRow, WorkerEnv } from './types.js';
+
+export {
+  pruneExpiredClosedTickets,
+};
 
 export type {
   FcmDispatcher,
@@ -797,6 +809,47 @@ export function createWorkerHandler(
         if (pathname === '/api/hub/export') {
           if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
           return handleGetHubExport(request, env, authResult.user, url);
+        }
+
+        return errorResponse(404, 'Not found.', request, env);
+      }
+
+      // Operator Archive endpoints (Ticket #27 — Firebase RS256 auth + strict operator_id scope)
+      if (pathname.startsWith('/api/archive/')) {
+        const authResult = await verifier.verifyIdToken(
+          request.headers.get('Authorization'),
+          env.FIREBASE_PROJECT_ID,
+        );
+        if (!authResult.ok) {
+          return errorResponse(401, authResult.error, request, env);
+        }
+
+        if (pathname === '/api/archive/queues') {
+          if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
+          return handleListArchivedQueues(request, env, authResult.user, url);
+        }
+
+        if (pathname === '/api/archive/queues/delete') {
+          if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+          return handleDeleteArchivedQueues(request, env, authResult.user);
+        }
+
+        const archiveQueueTicketsMatch = /^\/api\/archive\/queues\/([^/]+)\/tickets$/.exec(pathname);
+        if (archiveQueueTicketsMatch?.[1]) {
+          if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
+          const queueId = safeDecodeSegment(archiveQueueTicketsMatch[1]);
+          if (!queueId) return errorResponse(400, 'Invalid queue identifier.', request, env);
+          return handleListArchivedQueueTickets(request, env, authResult.user, queueId, url);
+        }
+
+        if (pathname === '/api/archive/tickets') {
+          if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
+          return handleListArchivedTickets(request, env, authResult.user, url);
+        }
+
+        if (pathname === '/api/archive/tickets/delete') {
+          if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+          return handleDeleteArchivedTickets(request, env, authResult.user);
         }
 
         return errorResponse(404, 'Not found.', request, env);

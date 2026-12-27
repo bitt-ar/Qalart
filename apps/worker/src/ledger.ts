@@ -25,6 +25,7 @@ import {
   type HubTopCatalogItem,
   type SuggestedCostUpdate,
 } from '@qalart/shared';
+import { hasDailyQueueRollupsTable } from './archive.js';
 import type { VerifiedFirebaseUser } from './auth.js';
 import { errorResponse, isJsonContentType, jsonResponse } from './http.js';
 import { parseTicketOrderJson, toMinorUnits } from './orders.js';
@@ -870,6 +871,9 @@ async function computeHubBundle(
 
   const rowLimit = BURDEN_LIMITS.maxExportRows + 1;
   const tzOffsetMs = tzOffsetMinutes * 60_000;
+  const hasRollups = await hasDailyQueueRollupsTable(db);
+  const fromDayUtc = getUtcDateKey(fromMs);
+  const toDayUtc = getUtcDateKey(toMs);
 
   const statements: D1PreparedStatement[] = [
     db.prepare(
@@ -938,7 +942,11 @@ async function computeHubBundle(
               COALESCE(SUM(CASE WHEN t.status = 'en_route' THEN 1 ELSE 0 END), 0) AS en_route_count,
               COALESCE(SUM(t.no_show_count), 0) AS no_show_count,
               AVG(CASE WHEN t.called_at IS NOT NULL AND t.called_at >= t.created_at THEN (t.called_at - t.created_at) / 1000.0 END) AS avg_wait_sec,
-              AVG(CASE WHEN t.status = 'completed' AND t.completed_at IS NOT NULL AND t.called_at IS NOT NULL AND t.completed_at >= t.called_at THEN (t.completed_at - t.called_at) / 1000.0 END) AS avg_service_sec
+              AVG(CASE WHEN t.status = 'completed' AND t.completed_at IS NOT NULL AND t.called_at IS NOT NULL AND t.completed_at >= t.called_at THEN (t.completed_at - t.called_at) / 1000.0 END) AS avg_service_sec,
+              COALESCE(SUM(CASE WHEN t.called_at IS NOT NULL AND t.called_at >= t.created_at THEN (t.called_at - t.created_at) / 1000.0 END), 0) AS wait_sec_sum,
+              COUNT(CASE WHEN t.called_at IS NOT NULL AND t.called_at >= t.created_at THEN 1 END) AS wait_samples,
+              COALESCE(SUM(CASE WHEN t.status = 'completed' AND t.completed_at IS NOT NULL AND t.called_at IS NOT NULL AND t.completed_at >= t.called_at THEN (t.completed_at - t.called_at) / 1000.0 END), 0) AS service_sec_sum,
+              COUNT(CASE WHEN t.status = 'completed' AND t.completed_at IS NOT NULL AND t.called_at IS NOT NULL AND t.completed_at >= t.called_at THEN 1 END) AS service_samples
        FROM tickets t
        INNER JOIN queues q ON q.id = t.queue_id
        WHERE q.operator_id = ?
@@ -995,7 +1003,9 @@ async function computeHubBundle(
     ).bind(operatorId, fromMs, toMs, rowLimit),
   ];
 
+  let subQueuesResultIdx = -1;
   if (includeLedgers) {
+    subQueuesResultIdx = statements.length;
     statements.push(
       db.prepare(
         `SELECT sq.id, sq.name
@@ -1003,6 +1013,31 @@ async function computeHubBundle(
          INNER JOIN queues q ON q.id = sq.queue_id
          WHERE q.operator_id = ?`,
       ).bind(operatorId),
+    );
+  }
+
+  let rollupsResultIdx = -1;
+  if (hasRollups) {
+    rollupsResultIdx = statements.length;
+    statements.push(
+      db.prepare(
+        `SELECT day_utc,
+                COALESCE(SUM(served_count), 0) AS served_count,
+                COALESCE(SUM(cancelled_count), 0) AS cancelled_count,
+                COALESCE(SUM(no_show_count), 0) AS no_show_count,
+                COALESCE(SUM(en_route_count), 0) AS en_route_count,
+                COALESCE(SUM(ordered_ticket_count), 0) AS ordered_ticket_count,
+                COALESCE(SUM(empty_ticket_count), 0) AS empty_ticket_count,
+                COALESCE(SUM(total_sales_minor), 0) AS total_sales_minor,
+                COALESCE(SUM(total_wait_sec), 0) AS total_wait_sec,
+                COALESCE(SUM(wait_samples), 0) AS wait_samples,
+                COALESCE(SUM(total_service_sec), 0) AS total_service_sec,
+                COALESCE(SUM(service_samples), 0) AS service_samples
+         FROM daily_queue_rollups
+         WHERE operator_id = ? AND day_utc BETWEEN ? AND ?
+         GROUP BY day_utc
+         ORDER BY day_utc ASC`,
+      ).bind(operatorId, fromDayUtc, toDayUtc),
     );
   }
 
@@ -1045,6 +1080,10 @@ async function computeHubBundle(
     no_show_count?: number;
     avg_wait_sec?: number | null;
     avg_service_sec?: number | null;
+    wait_sec_sum?: number | null;
+    wait_samples?: number | null;
+    service_sec_sum?: number | null;
+    service_samples?: number | null;
   } | null;
   const peakHourRows = (results[9]?.results ?? []) as Array<{ hr: number; cnt: number }>;
   const subQueueAggRows = (results[10]?.results ?? []) as Array<{
@@ -1080,10 +1119,50 @@ async function computeHubBundle(
   }
 
   const subQueueNameMap = new Map<string, string>();
-  if (includeLedgers) {
-    for (const sq of (results[13]?.results ?? []) as Array<{ id: string; name: string }>) {
+  if (includeLedgers && subQueuesResultIdx >= 0) {
+    for (const sq of (results[subQueuesResultIdx]?.results ?? []) as Array<{ id: string; name: string }>) {
       subQueueNameMap.set(sq.id, sq.name);
     }
+  }
+
+  const rollupRows = (rollupsResultIdx >= 0 ? (results[rollupsResultIdx]?.results ?? []) : []) as Array<{
+    day_utc: string;
+    served_count: number;
+    cancelled_count: number;
+    no_show_count: number;
+    en_route_count: number;
+    ordered_ticket_count: number;
+    empty_ticket_count: number;
+    total_sales_minor: number;
+    total_wait_sec: number;
+    wait_samples: number;
+    total_service_sec: number;
+    service_samples: number;
+  }>;
+
+  let rollupServedCount = 0;
+  let rollupCancelledCount = 0;
+  let rollupNoShowCount = 0;
+  let rollupEnRouteCount = 0;
+  let rollupOrderedCount = 0;
+  let rollupEmptyCount = 0;
+  let rollupSalesMinor = 0;
+  let rollupWaitSecSum = 0;
+  let rollupWaitSamples = 0;
+  let rollupServiceSecSum = 0;
+  let rollupServiceSamples = 0;
+  for (const r of rollupRows) {
+    rollupServedCount += Math.round(Number(r.served_count ?? 0));
+    rollupCancelledCount += Math.round(Number(r.cancelled_count ?? 0));
+    rollupNoShowCount += Math.round(Number(r.no_show_count ?? 0));
+    rollupEnRouteCount += Math.round(Number(r.en_route_count ?? 0));
+    rollupOrderedCount += Math.round(Number(r.ordered_ticket_count ?? 0));
+    rollupEmptyCount += Math.round(Number(r.empty_ticket_count ?? 0));
+    rollupSalesMinor += Math.round(Number(r.total_sales_minor ?? 0));
+    rollupWaitSecSum += Number(r.total_wait_sec ?? 0);
+    rollupWaitSamples += Math.round(Number(r.wait_samples ?? 0));
+    rollupServiceSecSum += Number(r.total_service_sec ?? 0);
+    rollupServiceSamples += Math.round(Number(r.service_samples ?? 0));
   }
 
   const completedTruncated = completedRows.length > BURDEN_LIMITS.maxExportRows;
@@ -1096,11 +1175,11 @@ async function computeHubBundle(
     : burdenRows;
   const burdens = boundedBurdens.map(rowToBurden);
 
-  // ---- Finance math (STRICT ANTI-DOUBLE-COUNTING, exact SQL headline totals) ----
-  const totalSalesMinor = Math.round(Number(financeAggRow?.total_sales_minor ?? 0));
-  const completedTicketCount = Math.round(Number(financeAggRow?.completed_count ?? 0));
-  const orderedTicketCount = Math.round(Number(financeAggRow?.ordered_count ?? 0));
-  const emptyTicketCount = Math.round(Number(financeAggRow?.empty_count ?? 0));
+  // ---- Finance math (STRICT ANTI-DOUBLE-COUNTING, exact SQL headline totals + daily_queue_rollups) ----
+  const totalSalesMinor = Math.round(Number(financeAggRow?.total_sales_minor ?? 0)) + rollupSalesMinor;
+  const completedTicketCount = Math.round(Number(financeAggRow?.completed_count ?? 0)) + rollupServedCount;
+  const orderedTicketCount = Math.round(Number(financeAggRow?.ordered_count ?? 0)) + rollupOrderedCount;
+  const emptyTicketCount = Math.round(Number(financeAggRow?.empty_count ?? 0)) + rollupEmptyCount;
   const operationalBurdensMinor = Math.round(Number(burdensAggRow?.op_minor ?? 0));
   const stockPurchasesMinor = Math.round(Number(burdensAggRow?.stock_minor ?? 0));
   const monthlyFixedBurdensMinor = Math.round(Number(burdensAggRow?.fixed_minor ?? 0));
@@ -1136,6 +1215,12 @@ async function computeHubBundle(
 
   const catalogPerfMap = new Map<string, HubTopCatalogItem>();
   const salesLedger: HubExportSaleRow[] = [];
+
+  for (const r of rollupRows) {
+    const day = ensureDay(r.day_utc);
+    day.salesMinor += Math.round(Number(r.total_sales_minor ?? 0));
+    day.servedCount += Math.round(Number(r.served_count ?? 0));
+  }
 
   for (const tk of boundedCompleted) {
     const ts = tk.completed_at ?? tk.created_at;
@@ -1292,20 +1377,27 @@ async function computeHubBundle(
         : 0,
   }));
 
+  const rawWaitSecSum = Number(opsAggRow?.wait_sec_sum ?? 0);
+  const rawWaitSamples = Math.round(Number(opsAggRow?.wait_samples ?? 0));
+  const totalWaitSamples = rawWaitSamples + rollupWaitSamples;
+  const rawServiceSecSum = Number(opsAggRow?.service_sec_sum ?? 0);
+  const rawServiceSamples = Math.round(Number(opsAggRow?.service_samples ?? 0));
+  const totalServiceSamples = rawServiceSamples + rollupServiceSamples;
+
   const activeQueue = queueRows.find((q) => q.status === 'open') ?? queueRows[0] ?? null;
   const queueOps: HubQueueOpsSummary = {
     queueName: activeQueue?.name ?? 'Main Queue',
-    servedCount: Math.round(Number(opsAggRow?.served_count ?? 0)),
-    noShowCount: Math.round(Number(opsAggRow?.no_show_count ?? 0)),
-    cancelledCount: Math.round(Number(opsAggRow?.cancelled_count ?? 0)),
-    enRouteCount: Math.round(Number(opsAggRow?.en_route_count ?? 0)),
+    servedCount: Math.round(Number(opsAggRow?.served_count ?? 0)) + rollupServedCount,
+    noShowCount: Math.round(Number(opsAggRow?.no_show_count ?? 0)) + rollupNoShowCount,
+    cancelledCount: Math.round(Number(opsAggRow?.cancelled_count ?? 0)) + rollupCancelledCount,
+    enRouteCount: Math.round(Number(opsAggRow?.en_route_count ?? 0)) + rollupEnRouteCount,
     avgWaitSeconds:
-      opsAggRow?.avg_wait_sec !== null && opsAggRow?.avg_wait_sec !== undefined
-        ? Math.round(Number(opsAggRow.avg_wait_sec))
+      totalWaitSamples > 0
+        ? Math.round((rawWaitSecSum + rollupWaitSecSum) / totalWaitSamples)
         : 0,
     avgServiceSeconds:
-      opsAggRow?.avg_service_sec !== null && opsAggRow?.avg_service_sec !== undefined
-        ? Math.round(Number(opsAggRow.avg_service_sec))
+      totalServiceSamples > 0
+        ? Math.round((rawServiceSecSum + rollupServiceSecSum) / totalServiceSamples)
         : 0,
     peakHours,
     tzOffsetMinutes,

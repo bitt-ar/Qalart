@@ -104,7 +104,7 @@ export function DeepLinkConfirmModal({
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, marginTop: 16 }}>
           <button
             type="button"
-            className="btn forest block aui-ripple"
+            className="btn forest q-solid-forest sheet-full aui-ripple"
             disabled={loading || joining || !queueMatches || Boolean(lookupError)}
             onClick={onConfirm}
           >

@@ -1135,3 +1135,90 @@ export interface ApiHealthResponse {
   service: 'qalart-worker';
   version: string;
 }
+
+// =========================================================================
+// Ticket #27: Read-Only Archive & Guest Local Archive
+// =========================================================================
+
+export const ARCHIVE_LIMITS = {
+  maxQueueListLimit: 100,
+  defaultQueueListLimit: 50,
+  maxTicketListLimit: 200,
+  defaultTicketListLimit: 100,
+  maxQueueDeleteIds: 50,
+  maxTicketDeleteIds: 100,
+  maxSearchLength: 40,
+  maxGuestLocalPasses: 50,
+  defaultRetentionDays: 90,
+  sqlInChunkSize: 40,
+} as const;
+
+export interface ArchivedQueue {
+  id: string;
+  operatorId: string;
+  teamId: string | null;
+  name: string;
+  code: string;
+  status: 'closed';
+  capacity: number | null;
+  nextTicketSeq: number;
+  nowServingSeq: number;
+  servedCount: number;
+  cancelledCount: number;
+  issuedCount: number;
+  revenueTotalMinor: number;
+  createdAtMs: number;
+  closedAtMs: number | null;
+}
+
+export interface ArchivedTicket {
+  id: string;
+  queueId: string;
+  queueName: string;
+  queueCode: string;
+  subQueueId: string | null;
+  subQueueName: string | null;
+  ticketSeq: number;
+  code: string;
+  status: 'completed' | 'cancelled';
+  guestName: string;
+  calledByIdentity: string | null;
+  orderItems: TicketOrderItem[];
+  orderTotalMinor: number;
+  createdAtMs: number;
+  calledAtMs: number | null;
+  enRouteAtMs: number | null;
+  completedAtMs: number | null;
+  cancelledAtMs: number | null;
+}
+
+export interface ArchiveQueuesResponse {
+  queues: ArchivedQueue[];
+}
+
+export interface ArchiveTicketsResponse {
+  tickets: ArchivedTicket[];
+  queue?: ArchivedQueue;
+}
+
+export interface ArchiveDeleteResponse {
+  deletedCount: number;
+  deletedIds: string[];
+}
+
+export interface GuestArchivedPass {
+  id: string;
+  ticketCode: string;
+  queueCode: string;
+  queueName: string;
+  storeName: string;
+  subQueueName: string | null;
+  guestName: string;
+  status: 'completed' | 'cancelled' | 'closed';
+  calledByIdentity: string | null;
+  orderItems: TicketOrderItem[];
+  orderTotalMinor: number;
+  currency: CurrencyCode;
+  createdAtMs: number;
+  endedAtMs: number;
+}

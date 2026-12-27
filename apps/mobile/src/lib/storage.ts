@@ -1,14 +1,21 @@
 import { Preferences } from '@capacitor/preferences';
 import {
+  ARCHIVE_LIMITS,
   BG_PATTERNS,
   SUPPORTED_LOCALES,
   THEME_MODES,
   THEME_PALETTES,
   type BgPattern,
+  type GuestArchivedPass,
   type LocaleCode,
   type ThemeMode,
   type ThemePalette,
 } from '@qalart/shared';
+import {
+  INITIAL_LIFECYCLE_STATE,
+  normalizeLifecycleState,
+  type LifecycleState,
+} from './lifecycle-prompts';
 
 export interface AppPreferences {
   onboardingDone: boolean;
@@ -40,6 +47,8 @@ const STORAGE_KEYS = {
   activeTicketToken: 'qalart.v2.activeTicketToken',
   printerIp: 'qalart.v2.printerIp',
   printerPort: 'qalart.v2.printerPort',
+  guestArchivedPasses: 'qalart.v2.guestArchivedPasses',
+  lifecycleState: 'qalart.v2.lifecycleState',
 } as const;
 
 export interface LocalPrinterConfig {
@@ -263,4 +272,56 @@ export async function savePrinterConfig(config: LocalPrinterConfig): Promise<voi
     writeKey(STORAGE_KEYS.printerIp, config.printerIp.trim()),
     writeKey(STORAGE_KEYS.printerPort, String(safePort)),
   ]);
+}
+
+export async function loadGuestArchivedPasses(): Promise<GuestArchivedPass[]> {
+  const raw = await readKey(STORAGE_KEYS.guestArchivedPasses);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (entry): entry is GuestArchivedPass =>
+          Boolean(entry) &&
+          typeof entry === 'object' &&
+          typeof (entry as GuestArchivedPass).id === 'string' &&
+          typeof (entry as GuestArchivedPass).ticketCode === 'string',
+      )
+      .slice(0, ARCHIVE_LIMITS.maxGuestLocalPasses);
+  } catch {
+    return [];
+  }
+}
+
+export async function saveGuestArchivedPass(pass: GuestArchivedPass): Promise<GuestArchivedPass[]> {
+  const existing = await loadGuestArchivedPasses();
+  const deduped = existing.filter((item) => item.id !== pass.id);
+  const next = [pass, ...deduped]
+    .sort((a, b) => b.endedAtMs - a.endedAtMs)
+    .slice(0, ARCHIVE_LIMITS.maxGuestLocalPasses);
+  await writeKey(STORAGE_KEYS.guestArchivedPasses, JSON.stringify(next));
+  return next;
+}
+
+export async function deleteGuestArchivedPasses(ids: string[]): Promise<GuestArchivedPass[]> {
+  const idSet = new Set(ids);
+  const existing = await loadGuestArchivedPasses();
+  const next = existing.filter((item) => !idSet.has(item.id));
+  await writeKey(STORAGE_KEYS.guestArchivedPasses, JSON.stringify(next));
+  return next;
+}
+
+export async function loadLifecycleState(): Promise<LifecycleState> {
+  const raw = await readKey(STORAGE_KEYS.lifecycleState);
+  if (!raw) return { ...INITIAL_LIFECYCLE_STATE };
+  try {
+    return normalizeLifecycleState(JSON.parse(raw));
+  } catch {
+    return { ...INITIAL_LIFECYCLE_STATE };
+  }
+}
+
+export async function saveLifecycleState(state: LifecycleState): Promise<void> {
+  await writeKey(STORAGE_KEYS.lifecycleState, JSON.stringify(state));
 }
