@@ -7,8 +7,9 @@ import {
   type PublicQueue,
   type PublicStore,
 } from '@qalart/shared';
+import { useEffect } from 'react';
 import { getSpecialtyMeta } from '@/lib/specialty';
-import { QBizArt, QIcon } from './QalartArt';
+import { QBizArt } from './QalartArt';
 
 export interface DeepLinkConfirmModalProps {
   locale: LocaleCode;
@@ -23,9 +24,10 @@ export interface DeepLinkConfirmModalProps {
 }
 
 /**
- * Confirmation modal shown whenever an external `qalart://join` deep link arrives.
+ * Confirmation bottom sheet shown whenever an external `qalart://join` deep link arrives.
  * Never auto-joins from external apps: displays the verified store & queue name first.
- * Uses exact `qalart-design.css` classes and `QalartArt.tsx`'s `QBizArt` & `QIcon`.
+ * Follows exact `qalart-app.html` sheet structure (no `×` close button, full-width primary
+ * `.btn.forest.block` + quiet centered `.link-btn` cancel action below).
  */
 export function DeepLinkConfirmModal({
   locale,
@@ -42,6 +44,14 @@ export function DeepLinkConfirmModal({
   const queueMatches =
     queue !== null && queue.code.toUpperCase() === payload.code.toUpperCase();
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !joining) onCancel();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [joining, onCancel]);
+
   return (
     <div
       className="q-scrim deeplink-scrim open"
@@ -56,16 +66,9 @@ export function DeepLinkConfirmModal({
       <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
-          <h2 className="sheet-title">{t(locale, 'deeplink.title')}</h2>
-          <button
-            type="button"
-            className="icon-btn flat"
-            aria-label={t(locale, 'common.close')}
-            disabled={joining}
-            onClick={onCancel}
-          >
-            <QIcon name="close" size={18} />
-          </button>
+          <div className="sheet-head-left">
+            <h2 className="sheet-title">{t(locale, 'deeplink.title')}</h2>
+          </div>
         </div>
 
         {loading ? (
@@ -77,50 +80,44 @@ export function DeepLinkConfirmModal({
             {lookupError ?? t(locale, 'deeplink.invalid')}
           </div>
         ) : (
-          <div
-            className={`deeplink-preview ${specialty.bgClass}`}
-            data-testid="deeplink-store-preview"
-          >
-            <span
-              className="biz-art"
-              style={{ background: 'var(--card)' }}
-              data-specialty-art={specialty.bizKey}
-            >
-              <QBizArt name={specialty.bizKey} size={34} />
-            </span>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div className="tk-label" style={{ marginBottom: 2 }}>
-                {t(locale, 'deeplink.storeLabel')}
-              </div>
-              <div className="deeplink-store-name">
-                {store?.displayName ?? queue.name}
-              </div>
-              <div className="deeplink-meta">
-                <span>
+          <div className="card-group" data-testid="deeplink-store-preview">
+            <div className="row-card">
+              <span
+                className={`biz-art ${specialty.bgClass}`}
+                data-specialty-art={specialty.bizKey}
+              >
+                <QBizArt name={specialty.bizKey} size={34} />
+              </span>
+              <span className="row-txt">
+                <span className="row-title">
+                  {store?.displayName ?? queue.name}
+                </span>
+                <span className="row-sub">
                   {t(locale, 'deeplink.queueLabel')}: <strong>{queue.name}</strong>
                 </span>
-                <span className="code-chip num">{payload.code}</span>
-              </div>
+              </span>
+              <span className="code-chip num">{payload.code}</span>
             </div>
           </div>
         )}
 
-        <div className="btn-row" style={{ marginTop: 14 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, marginTop: 16 }}>
           <button
             type="button"
-            className="btn well"
-            disabled={joining}
-            onClick={onCancel}
-          >
-            {t(locale, 'deeplink.cancelBtn')}
-          </button>
-          <button
-            type="button"
-            className="btn forest q-solid-forest aui-ripple"
+            className="btn forest block aui-ripple"
             disabled={loading || joining || !queueMatches || Boolean(lookupError)}
             onClick={onConfirm}
           >
             {joining ? t(locale, 'guest.joining') : t(locale, 'deeplink.confirmBtn')}
+          </button>
+          <button
+            type="button"
+            className="link-btn"
+            style={{ color: 'var(--muted)' }}
+            disabled={joining}
+            onClick={onCancel}
+          >
+            {t(locale, 'deeplink.cancelBtn')}
           </button>
         </div>
       </div>

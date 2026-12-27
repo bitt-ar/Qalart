@@ -175,15 +175,33 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(nav).toHaveTextContent('Store');
     expect(nav).toHaveTextContent('Reports');
 
-    // Slide-in .q-drawer opens from Menu button with greeting and footer links.
+    // Exact 1:1 Drawer opens from Menu button — NO × close button, NO Language/Dark Mode inside Drawer.
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     const drawer = screen.getByTestId('app-drawer');
     expect(drawer).toHaveTextContent('Hello, Garden');
     expect(drawer).toHaveTextContent('Garden Bistro');
+    expect(drawer).toHaveTextContent('Archive');
+    expect(drawer).toHaveTextContent('Notifications');
+    expect(drawer).toHaveTextContent('Teams');
+    expect(drawer).toHaveTextContent('Fullscreen Display');
+    expect(drawer).toHaveTextContent('Reports');
+    expect(drawer).toHaveTextContent('Settings');
+    expect(drawer).toHaveTextContent('Log out');
     expect(drawer).toHaveTextContent('FAQ');
     expect(drawer).toHaveTextContent('Terms');
     expect(drawer).toHaveTextContent('Privacy');
-    fireEvent.click(drawer.querySelector('.q-drawer-close')!);
+    expect(drawer).toHaveTextContent('Contact Us');
+    expect(drawer.querySelector('.q-drawer-close')).toBeNull();
+    expect(drawer).not.toHaveTextContent('Dark Mode');
+    expect(drawer).not.toHaveTextContent('Dark mode');
+    expect(drawer).not.toHaveTextContent('Language');
+    // Closes via scrim tap.
+    fireEvent.click(drawer);
+    expect(screen.queryByTestId('app-drawer')).not.toBeInTheDocument();
+    // Reopen and close via Escape.
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.getByTestId('app-drawer')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByTestId('app-drawer')).not.toBeInTheDocument();
 
     // Open curved radial + arc menu.
@@ -192,13 +210,13 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(screen.getAllByRole('menuitem')).toHaveLength(4);
   });
 
-  it('switches to Arabic RTL and Dark Mode cleanly via Settings', () => {
+  it('renders q-bg, full SettingsView sub-screen, 6 color themes, 4 bg patterns, Arabic RTL, Dark Mode & About App', () => {
     const storeRepository: StoreRepository = {
       getMyStore: vi.fn().mockResolvedValue(SAMPLE_STORE),
       updateMyStore: vi.fn().mockResolvedValue(SAMPLE_STORE),
     };
 
-    render(
+    const { container } = render(
       <QalartApp
         skipPreferencesLoad
         initialOnboardingDone
@@ -207,15 +225,68 @@ describe('Qalart v2.0 mobile client seams', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Hub' }));
-    fireEvent.click(screen.getByRole('button', { name: 'العربية' }));
-    fireEvent.click(screen.getByRole('button', { name: 'داكن' }));
+    // Background pattern layer exists and defaults to forest + cafe.
+    expect(container.querySelector('.q-bg')).toBeTruthy();
+    expect(document.documentElement.getAttribute('data-theme')).toBe('forest');
+    expect(document.documentElement.getAttribute('data-bg')).toBe('cafe');
 
+    // Navigate to full Settings sub-screen via Guest Hub tab (hides top-bar & bottom-nav).
+    fireEvent.click(screen.getByRole('button', { name: 'Hub' }));
+    expect(screen.getByTestId('settings-screen')).toBeInTheDocument();
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).not.toBeInTheDocument();
+
+    // Open Theme full-page sheet: verify 6 themes & 4 backgrounds.
+    fireEvent.click(screen.getByTestId('settings-theme-row'));
+    const themeSheet = screen.getByTestId('theme-sheet');
+    expect(themeSheet.querySelectorAll('.theme-card')).toHaveLength(6);
+    expect(themeSheet.querySelectorAll('.bg-card')).toHaveLength(4);
+    expect(themeSheet.querySelector('[aria-label="Close"]')).toBeNull();
+
+    // Switch color palette & background pattern.
+    fireEvent.click(themeSheet.querySelector('[data-theme-id="ocean"]')!);
+    fireEvent.click(themeSheet.querySelector('[data-bg-id="waves"]')!);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('ocean');
+    expect(document.documentElement.getAttribute('data-bg')).toBe('waves');
+
+    // Go back to Settings via back arrow.
+    fireEvent.click(themeSheet.querySelector('[aria-label="Back"]')!);
+    expect(screen.queryByTestId('theme-sheet')).not.toBeInTheDocument();
+
+    // Open About App full-page sheet.
+    fireEvent.click(screen.getByTestId('settings-about-row'));
+    const aboutSheet = screen.getByTestId('about-sheet');
+    expect(aboutSheet).toHaveTextContent('Version 2.0.0');
+    expect(aboutSheet).toHaveTextContent('Share App');
+    expect(aboutSheet).toHaveTextContent('Rate App');
+    expect(aboutSheet).toHaveTextContent('Help & Legal');
+    fireEvent.click(aboutSheet.querySelector('[aria-label="Back"]')!);
+
+    // Toggle Dark Mode — MUST keep data-theme="ocean" while adding .q-dark on .q-root!
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Dark Mode' }));
     const root = screen.getByTestId('qalart-root');
+    expect(root.className).toContain('q-dark');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('ocean');
+
+    // Open Language sheet and select Arabic RTL.
+    fireEvent.click(screen.getByRole('button', { name: /Language/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'العربية' }));
     expect(root).toHaveAttribute('dir', 'rtl');
     expect(root).toHaveAttribute('lang', 'ar');
-    expect(root.className).toContain('q-dark');
-    expect(document.documentElement.dataset.theme).toBe('dark');
+  });
+
+  it('persists color theme and background pattern in storage preferences', async () => {
+    const { loadPreferences, savePreference } = await import('@/lib/storage');
+    window.localStorage.clear();
+    const defaults = await loadPreferences();
+    expect(defaults.theme).toBe('forest');
+    expect(defaults.bg).toBe('cafe');
+
+    await savePreference('theme', 'lavender');
+    await savePreference('bg', 'dots');
+    const saved = await loadPreferences();
+    expect(saved.theme).toBe('lavender');
+    expect(saved.bg).toBe('dots');
   });
 
   it('sends authenticated GET and PATCH requests through D1Adapter without hardcoded hosts', async () => {

@@ -965,15 +965,9 @@ export function GuestQueueView({
         <div className="q-sheet open">
           <div className="sheet-grip" />
           <div className="sheet-head">
-            <h2 className="sheet-title">{t(locale, 'guest.joinTitle')}</h2>
-            <button
-              type="button"
-              className="icon-btn flat"
-              aria-label={t(locale, 'common.close')}
-              onClick={() => setJoinSheetOpen(false)}
-            >
-              <QIcon name="close" size={18} />
-            </button>
+            <div className="sheet-head-left">
+              <h2 className="sheet-title">{t(locale, 'guest.joinTitle')}</h2>
+            </div>
           </div>
 
           <form className="jn" onSubmit={(e) => void handleJoin(e)}>
@@ -1097,18 +1091,9 @@ export function GuestQueueView({
           <div className="q-sheet open">
             <div className="sheet-grip" />
             <div className="sheet-head">
-              <h2 className="sheet-title">{t(locale, 'subq.pickerTitle')}</h2>
-              <button
-                type="button"
-                className="icon-btn flat"
-                aria-label={t(locale, 'common.close')}
-                onClick={() => {
-                  setPickerState(null);
-                  setPickerInviteToken(undefined);
-                }}
-              >
-                <QIcon name="close" size={18} />
-              </button>
+              <div className="sheet-head-left">
+                <h2 className="sheet-title">{t(locale, 'subq.pickerTitle')}</h2>
+              </div>
             </div>
             <div className="card-group" data-testid="subqueue-picker-list">
               {pickerState.availableSubQueues.map((sq) => (
@@ -1152,15 +1137,9 @@ export function GuestQueueView({
           <div className="q-sheet open">
             <div className="sheet-grip" />
             <div className="sheet-head">
-              <h2 className="sheet-title">{t(locale, 'subq.switchTitle')}</h2>
-              <button
-                type="button"
-                className="icon-btn flat"
-                aria-label={t(locale, 'common.close')}
-                onClick={() => setSwitchOpen(false)}
-              >
-                <QIcon name="close" size={18} />
-              </button>
+              <div className="sheet-head-left">
+                <h2 className="sheet-title">{t(locale, 'subq.switchTitle')}</h2>
+              </div>
             </div>
             {pickerEnabled && switchOptions.length > 0 && (
               <div
@@ -1252,15 +1231,9 @@ export function GuestQueueView({
           <div className="q-sheet open">
             <div className="sheet-grip" />
             <div className="sheet-head">
-              <h2 className="sheet-title">{t(locale, 'subq.switchConfirmTitle')}</h2>
-              <button
-                type="button"
-                className="icon-btn flat"
-                aria-label={t(locale, 'common.close')}
-                onClick={() => setPendingSwitch(null)}
-              >
-                <QIcon name="close" size={18} />
-              </button>
+              <div className="sheet-head-left">
+                <h2 className="sheet-title">{t(locale, 'subq.switchConfirmTitle')}</h2>
+              </div>
             </div>
             <p className="dlg-text" style={{ marginBottom: 14 }}>
               {pendingSwitch.label} — {t(locale, 'subq.switchConfirmBody')}
@@ -1597,36 +1570,29 @@ export function GuestQueueView({
                   </label>
                 </div>
               )}
-            </div>
 
-            {canSwitchSubQueue && (
-              <div className="card-group" style={{ marginTop: 12 }}>
+              {canSwitchSubQueue && (
                 <button
                   type="button"
-                  className="set-row"
+                  className="pass-line"
                   data-testid="guest-change-subq-btn"
                   disabled={busy}
+                  style={{ width: '100%', background: 'transparent', border: 'none', borderTop: '1px solid var(--line)', padding: '11px 0 0', textAlign: 'start', cursor: 'pointer' }}
                   onClick={() => {
                     setError(null);
                     setSwitchOpen(true);
                   }}
                 >
-                  <span className="row-sq bg-mint">
-                    <QIcon name={pickerEnabled ? 'users' : 'qr'} size={18} />
+                  <span className="pass-chime-t">
+                    <QIcon name={pickerEnabled ? 'users' : 'qr'} size={17} />{' '}
+                    {pickerEnabled
+                      ? t(locale, 'subq.changeBtn')
+                      : t(locale, 'subq.switchByCodeBtn')}
                   </span>
-                  <span className="row-txt">
-                    <span className="row-title">
-                      {pickerEnabled
-                        ? t(locale, 'subq.changeBtn')
-                        : t(locale, 'subq.switchByCodeBtn')}
-                    </span>
-                  </span>
-                  <span className="chev">
-                    <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                  </span>
+                  <QIcon name="chevron_right" size={16} className="q-flip-rtl" />
                 </button>
-              </div>
-            )}
+              )}
+            </div>
 
             {((activeTicket.orderItems?.length ?? 0) > 0 ||
               activeTicket.pendingChange ||
@@ -1758,15 +1724,9 @@ export function GuestQueueView({
             <div className="q-sheet open">
               <div className="sheet-grip" />
               <div className="sheet-head">
-                <h2 className="sheet-title">{t(locale, 'guest.cancelConfirmTitle')}</h2>
-                <button
-                  type="button"
-                  className="icon-btn flat"
-                  aria-label={t(locale, 'common.close')}
-                  onClick={() => setConfirmCancel(false)}
-                >
-                  <QIcon name="close" size={18} />
-                </button>
+                <div className="sheet-head-left">
+                  <h2 className="sheet-title">{t(locale, 'guest.cancelConfirmTitle')}</h2>
+                </div>
               </div>
               <p className="dlg-text" style={{ marginBottom: 14 }}>
                 {t(locale, 'guest.cancelConfirmBody')}

@@ -75,27 +75,25 @@ export function NotificationSettingsSheet({
 
   return (
     <div
-      className="q-scrim open"
+      className="q-scrim full open"
       role="dialog"
       aria-modal="true"
       aria-label={t(locale, 'notif.title')}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
     >
-      <div className="q-sheet open notif-settings-sheet">
-        <div className="sheet-grip" />
-        <div className="sheet-head">
-          <h2 className="sheet-title">{t(locale, 'notif.title')}</h2>
+      <div className="q-sheet full open notif-settings-sheet">
+        <div className="sub-top full-top" data-page="notif">
           <button
             type="button"
             className="icon-btn flat"
-            aria-label={t(locale, 'common.close')}
+            aria-label={t(locale, 'common.back')}
             onClick={onClose}
           >
-            <QIcon name="close" size={18} />
+            <QIcon name="back" size={18} className="q-flip-rtl" />
           </button>
+          <h3 className="sub-title">{t(locale, 'notif.title')}</h3>
+          <span className="sub-spacer" />
         </div>
+        <p className="qj-sub">{t(locale, 'settings.notificationsSub')}</p>
 
         {/* Non-blocking OEM Health Check Fix Banner (rendered ONLY when a real issue exists) */}
         {diagnostics?.hasIssue && (

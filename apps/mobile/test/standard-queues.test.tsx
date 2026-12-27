@@ -197,7 +197,9 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     fireEvent.click(within(qrDialog).getByRole('button', { name: 'Rotate Invite Token' }));
     expect(await screen.findByText('Invite token rotated')).toBeInTheDocument();
     expect(await screen.findByText('inv_rotated_token_999999')).toBeInTheDocument();
-    fireEvent.click(within(qrDialog).getByRole('button', { name: 'Close' }));
+    // Bottom sheets have no × close button; dismiss via scrim tap.
+    expect(within(qrDialog).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    fireEvent.click(qrDialog);
 
     // Close queue with confirmation.
     fireEvent.click(screen.getByTestId('active-queue-chip'));
@@ -278,7 +280,8 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     expect(within(menu1).getByRole('button', { name: 'Pause' })).toBeInTheDocument();
     expect(within(menu1).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
     expect(within(menu1).getByRole('button', { name: 'Close queue' })).toBeInTheDocument();
-    fireEvent.click(within(menu1).getByRole('button', { name: 'Close' }));
+    expect(within(menu1).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    fireEvent.click(menu1);
 
     // Right-click opens options sheet on PCK456 (paused -> shows Resume).
     fireEvent.contextMenu(card2);

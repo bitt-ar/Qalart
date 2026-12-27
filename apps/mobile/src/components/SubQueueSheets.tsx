@@ -168,9 +168,7 @@ function SubQueueRowCard({
         <span className="qp-txt">
           <b>{subQueue.name}</b>
           <small className="num" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <span className="code-chip num" style={{ height: 22, padding: '0 7px', fontSize: 10.5 }}>
-              {subQueue.code}
-            </span>
+            <span className="code-chip num">{subQueue.code}</span>
             <span>
               {subQueue.activeCount}
               {subQueue.capacity !== null ? `/${subQueue.capacity}` : ''}
@@ -234,15 +232,9 @@ export function CreateSubQueueSheet({
       <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
-          <h2 className="sheet-title">{t(locale, 'subq.createTitle')}</h2>
-          <button
-            type="button"
-            className="icon-btn flat"
-            aria-label={t(locale, 'common.close')}
-            onClick={onClose}
-          >
-            <QIcon name="close" size={18} />
-          </button>
+          <div className="sheet-head-left">
+            <h2 className="sheet-title">{t(locale, 'subq.createTitle')}</h2>
+          </div>
         </div>
         <form noValidate onSubmit={(e) => void handleSubmit(e)}>
           <div className="field">
@@ -347,20 +339,14 @@ export function SubQueueOptionsSheet({
       <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
-          <div>
-            <h2 className="sheet-title">{subQueue.name}</h2>
-            <span className="code-chip num" style={{ marginTop: 4 }}>
-              {subQueue.code}
-            </span>
+          <div className="sheet-head-left">
+            <div>
+              <h2 className="sheet-title">{subQueue.name}</h2>
+              <span className="code-chip num" style={{ marginTop: 4 }}>
+                {subQueue.code}
+              </span>
+            </div>
           </div>
-          <button
-            type="button"
-            className="icon-btn flat"
-            aria-label={t(locale, 'common.close')}
-            onClick={onClose}
-          >
-            <QIcon name="close" size={18} />
-          </button>
         </div>
         <div className="card-group">
           <button type="button" className="set-row" disabled={busy} onClick={onQr}>
@@ -438,15 +424,9 @@ export function SubQueueQrSheet({
       <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
-          <h2 className="sheet-title">{subQueue.name}</h2>
-          <button
-            type="button"
-            className="icon-btn flat"
-            aria-label={t(locale, 'common.close')}
-            onClick={onClose}
-          >
-            <QIcon name="close" size={18} />
-          </button>
+          <div className="sheet-head-left">
+            <h2 className="sheet-title">{subQueue.name}</h2>
+          </div>
         </div>
         <div className="qr-preview-box">
           <QQrArt name="qr_badge" size={126} />
@@ -487,15 +467,9 @@ export function SubQueueRenameSheet({
       <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
-          <h2 className="sheet-title">{t(locale, 'subq.rename')}</h2>
-          <button
-            type="button"
-            className="icon-btn flat"
-            aria-label={t(locale, 'common.close')}
-            onClick={onClose}
-          >
-            <QIcon name="close" size={18} />
-          </button>
+          <div className="sheet-head-left">
+            <h2 className="sheet-title">{t(locale, 'subq.rename')}</h2>
+          </div>
         </div>
         <form
           onSubmit={(e) => {
@@ -577,15 +551,9 @@ export function SubQueueSettingsSheet({
       <div className="q-sheet open">
         <div className="sheet-grip" />
         <div className="sheet-head">
-          <h2 className="sheet-title">{subQueue.name}</h2>
-          <button
-            type="button"
-            className="icon-btn flat"
-            aria-label={t(locale, 'common.close')}
-            onClick={onClose}
-          >
-            <QIcon name="close" size={18} />
-          </button>
+          <div className="sheet-head-left">
+            <h2 className="sheet-title">{subQueue.name}</h2>
+          </div>
         </div>
         <form noValidate onSubmit={(e) => void handleSubmit(e)}>
           <div className="field">

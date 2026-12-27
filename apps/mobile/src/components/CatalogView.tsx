@@ -876,17 +876,11 @@ export function CatalogView({
           <div className="q-sheet open" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-grip" />
             <div className="sheet-head">
-              <h3 className="sheet-title">
-                {editorDraft.id ? t(locale, 'catalog.editItem') : t(locale, 'catalog.newItem')}
-              </h3>
-              <button
-                type="button"
-                className="icon-btn flat"
-                aria-label={t(locale, 'common.close')}
-                onClick={() => setEditorDraft(null)}
-              >
-                <QIcon name="close" size={18} />
-              </button>
+              <div className="sheet-head-left">
+                <h3 className="sheet-title">
+                  {editorDraft.id ? t(locale, 'catalog.editItem') : t(locale, 'catalog.newItem')}
+                </h3>
+              </div>
             </div>
 
             {/* Art & Photo Picker */}

@@ -2,10 +2,9 @@
 
 import {
   LOCALE_META,
-  SUPPORTED_LOCALES,
-  THEME_MODES,
   getLocaleDirection,
   t,
+  type BgPattern,
   type CatalogRepository,
   type CatalogSnapshot,
   type GuestTicketStateResponse,
@@ -19,6 +18,7 @@ import {
   type StoreUpdateInput,
   type SubQueue,
   type ThemeMode,
+  type ThemePalette,
   type Ticket,
   type UpdateSubQueueInput,
 } from '@qalart/shared';
@@ -43,7 +43,8 @@ import {
   QueuesDirectory,
 } from './OperatorQueuesView';
 import { getSpecialtyMeta } from '@/lib/specialty';
-import { QBizArt, QIcon, type QalartIconName } from './QalartArt';
+import { QBizArt, QIcon, QScene, type QalartIconName } from './QalartArt';
+import { SettingsView } from './SettingsView';
 import { StoreIdentitySheet } from './StoreIdentitySheet';
 import { TicketOrderTray } from './TicketOrderTray';
 import {
@@ -58,6 +59,8 @@ interface AppShellProps {
   role: 'operator' | 'guest';
   locale: LocaleCode;
   themeMode: ThemeMode;
+  theme?: ThemePalette;
+  bg?: BgPattern;
   notificationsEnabled: boolean;
   notifSound?: boolean;
   notifVib?: boolean;
@@ -71,6 +74,8 @@ interface AppShellProps {
   guestTicketSeed?: GuestTicketStateResponse | null;
   onChangeLocale: (locale: LocaleCode) => void;
   onChangeTheme: (mode: ThemeMode) => void;
+  onChangePalette?: (theme: ThemePalette) => void;
+  onChangeBg?: (bg: BgPattern) => void;
   onToggleNotifications: (enabled: boolean) => void;
   onToggleNotifSound?: (enabled: boolean) => void;
   onToggleNotifVib?: (enabled: boolean) => void;
@@ -81,8 +86,8 @@ interface AppShellProps {
 }
 
 type ActiveTab = 'home' | 'store' | 'account';
-type OperatorSubScreen = 'queues' | null;
-type ActiveSheet = 'bell' | 'settings' | 'store' | 'create_queue' | null;
+type OperatorSubScreen = 'queues' | 'settings' | 'archive' | 'teams' | null;
+type ActiveSheet = 'bell' | 'store' | 'create_queue' | null;
 type QueueSheetState =
   | { kind: 'options'; queue: MainQueue }
   | { kind: 'qr'; queue: MainQueue; rotatedNotice: boolean }
@@ -111,6 +116,8 @@ export function AppShell({
   role,
   locale,
   themeMode,
+  theme = 'forest',
+  bg = 'cafe',
   notificationsEnabled,
   notifSound = true,
   notifVib = true,
@@ -124,6 +131,8 @@ export function AppShell({
   guestTicketSeed,
   onChangeLocale,
   onChangeTheme,
+  onChangePalette = () => undefined,
+  onChangeBg = () => undefined,
   onToggleNotifications,
   onToggleNotifSound = () => undefined,
   onToggleNotifVib = () => undefined,
@@ -597,10 +606,33 @@ export function AppShell({
     ? (queueState?.subQueues?.find((sq) => sq.id === selectedOrderTicket.subQueueId)?.name ?? null)
     : null;
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (legalKind) {
+        setLegalKind(null);
+      } else if (subQueueSheet) {
+        setSubQueueSheet(null);
+      } else if (queueSheet) {
+        setQueueSheet(null);
+      } else if (sheet) {
+        setSheet(null);
+      } else if (drawerOpen) {
+        setDrawerOpen(false);
+      } else if (arcOpen) {
+        setArcOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [arcOpen, drawerOpen, legalKind, queueSheet, sheet, subQueueSheet]);
+
   const isGuest = role === 'guest';
-  const isRoot = isGuest
-    ? guestView === 'home'
-    : subScreen === null && !mobileOrderOpen && !(tab === 'store' && csvImportOpen);
+  const isRoot =
+    subScreen === null &&
+    (isGuest
+      ? guestView === 'home'
+      : !mobileOrderOpen && !(tab === 'store' && csvImportOpen));
   const showHomeSearch = !isGuest && tab === 'home' && (homeSearchOpen || searchQuery.length > 0);
   const isDarkTheme =
     themeMode === 'dark' ||
@@ -737,7 +769,75 @@ export function AppShell({
       )}
 
       <main className="q-scroll">
-        {!isGuest ? (
+        {subScreen === 'settings' ? (
+          <SettingsView
+            role={role}
+            locale={locale}
+            isDark={isDarkTheme}
+            theme={theme}
+            bg={bg}
+            onBack={() => setSubScreen(null)}
+            onChangeLocale={onChangeLocale}
+            onChangeTheme={onChangePalette}
+            onChangeBg={onChangeBg}
+            onToggleDarkMode={(dark) => onChangeTheme(dark ? 'dark' : 'light')}
+            onOpenNotifications={() => setSheet('bell')}
+            onOpenStoreIdentity={openStoreEditor}
+            onReplayWalkthrough={() => {
+              setSubScreen(null);
+              onReplayOnboarding();
+            }}
+            onOpenLegal={(kind) => setLegalKind(kind)}
+          />
+        ) : subScreen === 'archive' ? (
+          <div className="screen" id="screen-archive" data-testid="archive-screen">
+            <div className="sub-top">
+              <button
+                type="button"
+                className="icon-btn flat aui-ripple"
+                aria-label={t(locale, 'common.back')}
+                onClick={() => setSubScreen(null)}
+              >
+                <QIcon name="back" size={18} className="q-flip-rtl" />
+              </button>
+              <div className="sub-title">{t(locale, 'drawer.archive')}</div>
+              <div className="sub-act">
+                <span className="sub-spacer" />
+              </div>
+            </div>
+            <div className="empty-state">
+              <div className="empty-art">
+                <QScene name="empty_archive" />
+              </div>
+              <div className="empty-title">{t(locale, 'archive.emptyTitle')}</div>
+              <div className="empty-sub">{t(locale, 'archive.emptyBody')}</div>
+            </div>
+          </div>
+        ) : subScreen === 'teams' && !isGuest ? (
+          <div className="screen" id="screen-teams" data-testid="teams-screen">
+            <div className="sub-top">
+              <button
+                type="button"
+                className="icon-btn flat aui-ripple"
+                aria-label={t(locale, 'common.back')}
+                onClick={() => setSubScreen(null)}
+              >
+                <QIcon name="back" size={18} className="q-flip-rtl" />
+              </button>
+              <div className="sub-title">{t(locale, 'drawer.teams')}</div>
+              <div className="sub-act">
+                <span className="sub-spacer" />
+              </div>
+            </div>
+            <div className="empty-state">
+              <div className="empty-art">
+                <QScene name="tour_queue" />
+              </div>
+              <div className="empty-title">{t(locale, 'teams.emptyTitle')}</div>
+              <div className="empty-sub">{t(locale, 'teams.emptyBody')}</div>
+            </div>
+          </div>
+        ) : !isGuest ? (
           subScreen === 'queues' ? (
             <QueuesDirectory
               locale={locale}
@@ -865,7 +965,7 @@ export function AppShell({
                 <button
                   type="button"
                   className="set-row"
-                  onClick={() => setSheet('settings')}
+                  onClick={() => setSubScreen('settings')}
                 >
                   <span className="row-sq bg-lav">
                     <QIcon name="settings" size={18} />
@@ -873,7 +973,7 @@ export function AppShell({
                   <span className="row-txt">
                     <span className="row-title">{t(locale, 'common.settings')}</span>
                     <span className="row-sub">
-                      {LOCALE_META[locale].nativeName} · {themeMode}
+                      {LOCALE_META[locale].nativeName}
                     </span>
                   </span>
                   <span className="chev">
@@ -1032,7 +1132,7 @@ export function AppShell({
                     <button
                       type="button"
                       className="set-row"
-                      onClick={() => setSheet('settings')}
+                      onClick={() => setSubScreen('settings')}
                     >
                       <span className="row-sq bg-lav">
                         <QIcon name="settings" size={18} />
@@ -1040,7 +1140,7 @@ export function AppShell({
                       <span className="row-txt">
                         <span className="row-title">{t(locale, 'common.settings')}</span>
                         <span className="row-sub">
-                          {LOCALE_META[locale].nativeName} · {themeMode}
+                          {LOCALE_META[locale].nativeName}
                         </span>
                       </span>
                       <span className="chev">
@@ -1124,7 +1224,7 @@ export function AppShell({
             openScanRequestSeq={guestScanSeq}
             onViewChange={handleGuestViewChange}
             onSwitchToOperator={() => onSwitchRole('signed_out')}
-            onOpenSettings={() => setSheet('settings')}
+            onOpenSettings={() => setSubScreen('settings')}
           />
         )}
       </main>
@@ -1171,7 +1271,7 @@ export function AppShell({
                       if (role === 'guest') setGuestJoinSeq((n) => n + 1);
                       else onSwitchRole('guest');
                     } else {
-                      setSheet('settings');
+                      setSubScreen('settings');
                     }
                   }}
                 >
@@ -1232,7 +1332,7 @@ export function AppShell({
               <button
                 type="button"
                 className="bn-item"
-                onClick={() => setSheet('settings')}
+                onClick={() => setSubScreen('settings')}
               >
                 <QIcon name="user" size={21} />
                 <span>{t(locale, 'nav.hub')}</span>
@@ -1313,7 +1413,7 @@ export function AppShell({
         </nav>
       )}
 
-      {/* Exact 1:1 Slide-In .q-drawer Navigation (qalart-app.html L3210-3320) */}
+      {/* Exact 1:1 Slide-In .q-drawer Navigation (qalart-app.html buildDrawerHtml L3232–3274) */}
       {drawerOpen && (
         <div
           className="q-drawer-scrim open"
@@ -1337,19 +1437,45 @@ export function AppShell({
                     : (store?.displayName ?? t(locale, 'app.name'))}
                 </div>
               </div>
-              <button
-                type="button"
-                className="q-drawer-close"
-                aria-label={t(locale, 'common.close')}
-                onClick={() => setDrawerOpen(false)}
-              >
-                <QIcon name="close" size={16} />
-              </button>
             </div>
 
             <div className="q-drawer-sep" />
 
             <div className="q-drawer-list">
+              <button
+                type="button"
+                className="q-drawer-item"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setSubScreen('archive');
+                }}
+              >
+                <span className="qd-ico">
+                  <QIcon name="archive" size={20} />
+                </span>
+                <span className="qd-lbl">{t(locale, 'drawer.archive')}</span>
+                <span className="qd-chev">
+                  <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="q-drawer-item"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setSheet('bell');
+                }}
+              >
+                <span className="qd-ico">
+                  <QIcon name="bell" size={20} />
+                </span>
+                <span className="qd-lbl">{t(locale, 'common.notifications')}</span>
+                <span className="qd-chev">
+                  <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
+                </span>
+              </button>
+
               {!isGuest && (
                 <>
                   <button
@@ -1357,52 +1483,39 @@ export function AppShell({
                     className="q-drawer-item"
                     onClick={() => {
                       setDrawerOpen(false);
-                      setSubScreen('queues');
+                      setSubScreen('teams');
                     }}
                   >
                     <span className="qd-ico">
                       <QIcon name="users" size={20} />
                     </span>
-                    <span className="qd-lbl">{t(locale, 'nav.queues')}</span>
-                    {queues.length > 0 && (
-                      <span className="qd-badge num">{queues.length}</span>
-                    )}
+                    <span className="qd-lbl">{t(locale, 'drawer.teams')}</span>
                     <span className="qd-chev">
                       <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
                     </span>
                   </button>
+
                   <button
                     type="button"
                     className="q-drawer-item"
                     onClick={() => {
                       setDrawerOpen(false);
-                      navigateOperatorTab('store');
+                      if (activeQueue) {
+                        setQueueSheet({ kind: 'tv', queue: activeQueue });
+                      } else {
+                        setSubScreen('queues');
+                      }
                     }}
                   >
                     <span className="qd-ico">
-                      <QIcon name="store" size={20} />
+                      <QIcon name="tv" size={20} />
                     </span>
-                    <span className="qd-lbl">{t(locale, 'nav.catalog')}</span>
+                    <span className="qd-lbl">{t(locale, 'drawer.fullscreenDisplay')}</span>
                     <span className="qd-chev">
                       <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    className="q-drawer-item"
-                    onClick={() => {
-                      setDrawerOpen(false);
-                      openStoreEditor();
-                    }}
-                  >
-                    <span className="qd-ico">
-                      <QIcon name="edit" size={20} />
-                    </span>
-                    <span className="qd-lbl">{t(locale, 'storeIdentity.title')}</span>
-                    <span className="qd-chev">
-                      <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
-                    </span>
-                  </button>
+
                   <button
                     type="button"
                     className="q-drawer-item"
@@ -1427,69 +1540,17 @@ export function AppShell({
                 className="q-drawer-item"
                 onClick={() => {
                   setDrawerOpen(false);
-                  setSheet('bell');
+                  setSubScreen('settings');
                 }}
               >
                 <span className="qd-ico">
-                  <QIcon name="bell" size={20} />
+                  <QIcon name="settings" size={20} />
                 </span>
-                <span className="qd-lbl">{t(locale, 'notif.title')}</span>
+                <span className="qd-lbl">{t(locale, 'settings.title')}</span>
                 <span className="qd-chev">
                   <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
                 </span>
               </button>
-
-              <button
-                type="button"
-                className="q-drawer-item"
-                onClick={() => {
-                  setDrawerOpen(false);
-                  setSheet('settings');
-                }}
-              >
-                <span className="qd-ico">
-                  <QIcon name="globe" size={20} />
-                </span>
-                <span className="qd-lbl">{t(locale, 'settings.language')}</span>
-                <span className="qd-chev">
-                  <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
-                </span>
-              </button>
-
-              <div className="q-drawer-item">
-                <span className="qd-ico">
-                  <QIcon name={isDarkTheme ? 'moon' : 'sun'} size={20} />
-                </span>
-                <span className="qd-lbl">{t(locale, 'drawer.darkMode')}</span>
-                <label className="q-sw q-drawer-sw">
-                  <input
-                    type="checkbox"
-                    checked={isDarkTheme}
-                    aria-label={t(locale, 'drawer.darkMode')}
-                    onChange={(e) => onChangeTheme(e.target.checked ? 'dark' : 'light')}
-                  />
-                  <span />
-                </label>
-              </div>
-
-              {!isGuest && (
-                <button
-                  type="button"
-                  className="q-drawer-item"
-                  onClick={() => {
-                    setDrawerOpen(false);
-                    onSwitchRole('guest');
-                  }}
-                >
-                  <span className="qd-ico">
-                    <QIcon name="user" size={20} />
-                  </span>
-                  <span className="qd-lbl">{t(locale, 'drawer.switchToGuest')}</span>
-                  <span className="qd-chev">
-                    <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
-                  </span>
-                </button>
-              )}
             </div>
 
             <div className="q-drawer-sep" />
@@ -1506,7 +1567,7 @@ export function AppShell({
                 <QIcon name={isGuest ? 'login' : 'logout'} size={20} />
               </span>
               <span className="qd-lbl">
-                {isGuest ? t(locale, 'drawer.switchToOperator') : t(locale, 'auth.signOut')}
+                {isGuest ? t(locale, 'drawer.logIn') : t(locale, 'drawer.logOut')}
               </span>
               <span className="qd-chev">
                 <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
@@ -1673,134 +1734,6 @@ export function AppShell({
           onToggleAlarmMode={onToggleAlarmMode}
           onClose={() => setSheet(null)}
         />
-      )}
-
-      {/* Settings / Hub Sheet (6 Locales + Arabic RTL, Theme, Role Switcher) */}
-      {sheet === 'settings' && (
-        <div
-          className="q-scrim open"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t(locale, 'settings.title')}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSheet(null);
-          }}
-        >
-          <div className="q-sheet open">
-            <div className="sheet-grip" />
-            <div className="sheet-head">
-              <h2 className="sheet-title">{t(locale, 'settings.title')}</h2>
-              <button
-                type="button"
-                className="icon-btn flat"
-                aria-label={t(locale, 'common.close')}
-                onClick={() => setSheet(null)}
-              >
-                <QIcon name="close" size={18} />
-              </button>
-            </div>
-
-            <div className="field">
-              <span className="label">{t(locale, 'settings.language')}</span>
-              <div className="q-settings-chips">
-                {SUPPORTED_LOCALES.map((code) => (
-                  <button
-                    key={code}
-                    type="button"
-                    className={`q-settings-chip${locale === code ? ' on' : ''}`}
-                    onClick={() => onChangeLocale(code)}
-                  >
-                    {LOCALE_META[code].nativeName}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="field">
-              <span className="label">{t(locale, 'settings.appearance')}</span>
-              <div className="q-settings-chips">
-                {THEME_MODES.map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    className={`q-settings-chip${themeMode === mode ? ' on' : ''}`}
-                    onClick={() => onChangeTheme(mode)}
-                  >
-                    {mode === 'light'
-                      ? t(locale, 'settings.themeLight')
-                      : mode === 'dark'
-                        ? t(locale, 'settings.themeDark')
-                        : t(locale, 'settings.themeSystem')}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="card-group" style={{ marginBottom: 12 }}>
-              <button
-                type="button"
-                className="set-row"
-                onClick={() => setSheet('bell')}
-              >
-                <span className="row-sq bg-mint">
-                  <QIcon name="bell" size={18} />
-                </span>
-                <span className="row-txt">
-                  <span className="row-title">{t(locale, 'notif.title')}</span>
-                  <span className="row-sub">{t(locale, 'notif.subtitle')}</span>
-                </span>
-                <span className="chev">
-                  <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                </span>
-              </button>
-              {role === 'guest' && (
-                <button
-                  type="button"
-                  className="set-row"
-                  onClick={() => {
-                    setSheet(null);
-                    onSwitchRole('signed_out');
-                  }}
-                >
-                  <span className="row-sq bg-butter">
-                    <QIcon name="login" size={18} />
-                  </span>
-                  <span className="row-txt">
-                    <span className="row-title">{t(locale, 'guest.signInOperator')}</span>
-                  </span>
-                </button>
-              )}
-              <button
-                type="button"
-                className="set-row"
-                onClick={() => {
-                  setSheet(null);
-                  onReplayOnboarding();
-                }}
-              >
-                <span className="row-sq bg-sky">
-                  <QIcon name="refresh" size={18} />
-                </span>
-                <span className="row-txt">
-                  <span className="row-title">{t(locale, 'settings.replayOnboarding')}</span>
-                </span>
-              </button>
-            </div>
-
-            {role === 'operator' && (
-              <button
-                type="button"
-                className="btn danger sheet-full aui-ripple"
-                onClick={() => {
-                  setSheet(null);
-                  onSwitchRole('signed_out');
-                }}
-              >
-                {t(locale, 'auth.signOut')}
-              </button>
-            )}
-          </div>
-        </div>
       )}
 
       {/* Store Identity Sheet */}
