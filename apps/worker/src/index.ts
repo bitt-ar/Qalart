@@ -47,6 +47,20 @@ import {
   type FcmDispatcherOptions,
 } from './fcm.js';
 import {
+  handleConfirmPreset,
+  handleCreateBurden,
+  handleCreateCustomCategory,
+  handleCreatePreset,
+  handleDeleteBurden,
+  handleDeleteCustomCategory,
+  handleDeletePreset,
+  handleDismissPreset,
+  handleGetHubExport,
+  handleGetHubSummary,
+  handleListBurdens,
+  handleUpdateGoal,
+} from './ledger.js';
+import {
   handleApproveChangeRequest,
   handleDeclineChangeRequest,
   handleGetPublicCatalogByQueueCode,
@@ -139,6 +153,7 @@ function rowToStore(row: StoreRow): Store {
     printerIp: row.printer_ip,
     printerPort: row.printer_port,
     receiptFooter: row.receipt_footer,
+    monthlyGoalMinor: row.monthly_goal_minor ?? null,
     createdAtMs: row.created_at_ms,
     updatedAtMs: row.updated_at_ms,
   };
@@ -702,6 +717,86 @@ export function createWorkerHandler(
           if (method === 'GET') return handleGetTeamDetail(request, env, authResult.user, teamId);
           if (method === 'PATCH') return handleUpdateTeam(request, env, authResult.user, teamId);
           return errorResponse(405, 'Method not allowed.', request, env);
+        }
+
+        return errorResponse(404, 'Not found.', request, env);
+      }
+
+      // Operator Ledger & Hub endpoints (Ticket #25 — Firebase RS256 auth + operator_id scope)
+      if (pathname.startsWith('/api/ledger/') || pathname.startsWith('/api/hub/')) {
+        const authResult = await verifier.verifyIdToken(
+          request.headers.get('Authorization'),
+          env.FIREBASE_PROJECT_ID,
+        );
+        if (!authResult.ok) {
+          return errorResponse(401, authResult.error, request, env);
+        }
+
+        if (pathname === '/api/ledger/burdens') {
+          if (method === 'GET') return handleListBurdens(request, env, authResult.user, url);
+          if (method === 'POST') return handleCreateBurden(request, env, authResult.user);
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+
+        const burdenItemMatch = /^\/api\/ledger\/burdens\/([^/]+)$/.exec(pathname);
+        if (burdenItemMatch?.[1]) {
+          if (method !== 'DELETE') return errorResponse(405, 'Method not allowed.', request, env);
+          const burdenId = safeDecodeSegment(burdenItemMatch[1]);
+          if (!burdenId) return errorResponse(400, 'Invalid burden identifier.', request, env);
+          return handleDeleteBurden(request, env, authResult.user, burdenId);
+        }
+
+        if (pathname === '/api/ledger/custom-categories') {
+          if (method === 'POST') return handleCreateCustomCategory(request, env, authResult.user);
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+
+        const customCatMatch = /^\/api\/ledger\/custom-categories\/([^/]+)$/.exec(pathname);
+        if (customCatMatch?.[1]) {
+          if (method !== 'DELETE') return errorResponse(405, 'Method not allowed.', request, env);
+          const catId = safeDecodeSegment(customCatMatch[1]);
+          if (!catId) return errorResponse(400, 'Invalid category identifier.', request, env);
+          return handleDeleteCustomCategory(request, env, authResult.user, catId);
+        }
+
+        if (pathname === '/api/ledger/presets') {
+          if (method === 'POST') return handleCreatePreset(request, env, authResult.user);
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+
+        const presetActionMatch =
+          /^\/api\/ledger\/presets\/([^/]+)\/(confirm|dismiss)$/.exec(pathname);
+        if (presetActionMatch?.[1] && presetActionMatch[2]) {
+          if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+          const presetId = safeDecodeSegment(presetActionMatch[1]);
+          if (!presetId) return errorResponse(400, 'Invalid preset identifier.', request, env);
+          if (presetActionMatch[2] === 'confirm') {
+            return handleConfirmPreset(request, env, authResult.user, presetId);
+          }
+          return handleDismissPreset(request, env, authResult.user, presetId);
+        }
+
+        const presetItemMatch = /^\/api\/ledger\/presets\/([^/]+)$/.exec(pathname);
+        if (presetItemMatch?.[1]) {
+          if (method !== 'DELETE') return errorResponse(405, 'Method not allowed.', request, env);
+          const presetId = safeDecodeSegment(presetItemMatch[1]);
+          if (!presetId) return errorResponse(400, 'Invalid preset identifier.', request, env);
+          return handleDeletePreset(request, env, authResult.user, presetId);
+        }
+
+        if (pathname === '/api/hub/goal') {
+          if (method !== 'PATCH') return errorResponse(405, 'Method not allowed.', request, env);
+          return handleUpdateGoal(request, env, authResult.user);
+        }
+
+        if (pathname === '/api/hub/summary') {
+          if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
+          return handleGetHubSummary(request, env, authResult.user, url);
+        }
+
+        if (pathname === '/api/hub/export') {
+          if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
+          return handleGetHubExport(request, env, authResult.user, url);
         }
 
         return errorResponse(404, 'Not found.', request, env);

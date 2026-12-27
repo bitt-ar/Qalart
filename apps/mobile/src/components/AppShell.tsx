@@ -8,6 +8,7 @@ import {
   type CatalogRepository,
   type CatalogSnapshot,
   type GuestTicketStateResponse,
+  type LedgerRepository,
   type LocaleCode,
   type MainQueue,
   type OrderItemInput,
@@ -35,6 +36,7 @@ import { getOrCreateOperatorDeviceId } from '@/lib/storage';
 import { stopLocalTvBoardIfHosting } from '@/lib/tv-board';
 import { CatalogView } from './CatalogView';
 import { GuestQueueView } from './GuestQueueView';
+import { HubView } from './HubView';
 import { LegalModal, type LegalKind } from './LegalModal';
 import { NotificationSettingsSheet } from './NotificationSettingsSheet';
 import {
@@ -77,6 +79,7 @@ interface AppShellProps {
   queueRepository: QueueRepository;
   catalogRepository: CatalogRepository;
   teamRepository?: TeamRepository;
+  ledgerRepository?: LedgerRepository;
   currentUserUid?: string | null;
   currentUserEmail?: string | null;
   initialTab?: InitialTabProp;
@@ -140,6 +143,7 @@ export function AppShell({
   queueRepository,
   catalogRepository,
   teamRepository,
+  ledgerRepository,
   currentUserUid = null,
   currentUserEmail = null,
   initialTab = 'home',
@@ -183,6 +187,8 @@ export function AppShell({
   const [guestPassSeq, setGuestPassSeq] = useState(0);
   const [guestScanSeq, setGuestScanSeq] = useState(0);
   const [catalogAddItemSeq, setCatalogAddItemSeq] = useState(0);
+  const [hubAddCostSeq, setHubAddCostSeq] = useState(0);
+  const [hubExportSeq, setHubExportSeq] = useState(0);
 
   const handleGuestViewChange = useCallback((next: 'home' | 'menu' | 'pass') => {
     setGuestView(next);
@@ -194,6 +200,14 @@ export function AppShell({
 
   const handleConsumeCatalogAddItem = useCallback(() => {
     setCatalogAddItemSeq(0);
+  }, []);
+
+  const handleConsumeHubAddCost = useCallback(() => {
+    setHubAddCostSeq(0);
+  }, []);
+
+  const handleConsumeHubExport = useCallback(() => {
+    setHubExportSeq(0);
   }, []);
 
   // Teams & Caller Identity state (Ticket #24)
@@ -998,16 +1012,27 @@ export function AppShell({
             </button>
           )}
 
-          <div className="icon-wrap">
+          {!isGuest && tab === 'account' ? (
             <button
               type="button"
               className="icon-btn aui-ripple"
-              aria-label={t(locale, 'common.notifications')}
-              onClick={() => setSheet('bell')}
+              aria-label={t(locale, 'hub.exportXlsx')}
+              onClick={() => setHubExportSeq((n) => n + 1)}
             >
-              <QIcon name="bell" size={19} />
+              <QIcon name="download" size={19} />
             </button>
-          </div>
+          ) : (
+            <div className="icon-wrap">
+              <button
+                type="button"
+                className="icon-btn aui-ripple"
+                aria-label={t(locale, 'common.notifications')}
+                onClick={() => setSheet('bell')}
+              >
+                <QIcon name="bell" size={19} />
+              </button>
+            </div>
+          )}
         </header>
       )}
 
@@ -1381,91 +1406,112 @@ export function AppShell({
               onCsvImportOpenChange={handleCsvImportOpenChange}
             />
           ) : tab === 'account' ? (
-            <div className="screen" id="screen-reports">
-              <div className="wallet-card" style={{ marginBottom: 14 }}>
-                <div className="w-label">{store?.displayName ?? t(locale, 'app.name')}</div>
-                <div className="w-amount num">{queues.length}</div>
-                <div className="w-pills">
-                  <span className="w-pill mint">
-                    <strong className="num">{activeQueueWaitingCount}</strong>{' '}
-                    {t(locale, 'operator.waitingLabel')}
-                  </span>
-                  <span className="w-pill">
-                    <strong className="num">{queues.length}</strong>{' '}
-                    {t(locale, 'nav.queues')}
-                  </span>
+            ledgerRepository ? (
+              <HubView
+                locale={locale}
+                currency={store?.currency ?? 'USD'}
+                storeName={store?.displayName ?? t(locale, 'app.name')}
+                ledgerRepository={ledgerRepository}
+                catalogRepository={catalogRepository}
+                catalogItems={operatorCatalog.items}
+                addCostRequestSeq={hubAddCostSeq}
+                exportRequestSeq={hubExportSeq}
+                onConsumeAddCostRequest={handleConsumeHubAddCost}
+                onConsumeExportRequest={handleConsumeHubExport}
+                onCatalogMutated={() => {
+                  void catalogRepository
+                    .getCatalog()
+                    .then((snap) => setOperatorCatalog(snap))
+                    .catch(() => undefined);
+                }}
+              />
+            ) : (
+              <div className="screen bm-hub" id="screen-reports">
+                <div className="wallet-card" style={{ marginBottom: 14 }}>
+                  <div className="w-label">{store?.displayName ?? t(locale, 'app.name')}</div>
+                  <div className="w-amount num">{queues.length}</div>
+                  <div className="w-pills">
+                    <span className="w-pill mint">
+                      <strong className="num">{activeQueueWaitingCount}</strong>{' '}
+                      {t(locale, 'operator.waitingLabel')}
+                    </span>
+                    <span className="w-pill">
+                      <strong className="num">{queues.length}</strong>{' '}
+                      {t(locale, 'nav.queues')}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="card-group">
+                  <button type="button" className="set-row" onClick={openStoreEditor}>
+                    <span
+                      className={`row-sq ${specMeta.bgClass}`}
+                      data-specialty-art={specMeta.bizKey}
+                    >
+                      <QBizArt name={specMeta.bizKey} size={22} />
+                    </span>
+                    <span className="row-txt">
+                      <span className="row-title">{t(locale, 'storeIdentity.title')}</span>
+                      <span className="row-sub">
+                        {store?.displayName ?? t(locale, 'app.name')} · {t(locale, specMeta.nameKey)}
+                      </span>
+                    </span>
+                    <span className="chev">
+                      <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="set-row"
+                    onClick={() => setSubScreen('queues')}
+                  >
+                    <span className="row-sq bg-mint">
+                      <QIcon name="users" size={18} />
+                    </span>
+                    <span className="row-txt">
+                      <span className="row-title">{t(locale, 'nav.queues')}</span>
+                      <span className="row-sub num">{queues.length}</span>
+                    </span>
+                    <span className="chev">
+                      <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="set-row"
+                    onClick={() => setSheet('bell')}
+                  >
+                    <span className="row-sq bg-butter">
+                      <QIcon name="bell" size={18} />
+                    </span>
+                    <span className="row-txt">
+                      <span className="row-title">{t(locale, 'notif.title')}</span>
+                    </span>
+                    <span className="chev">
+                      <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="set-row"
+                    onClick={() => setSubScreen('settings')}
+                  >
+                    <span className="row-sq bg-lav">
+                      <QIcon name="settings" size={18} />
+                    </span>
+                    <span className="row-txt">
+                      <span className="row-title">{t(locale, 'common.settings')}</span>
+                      <span className="row-sub">
+                        {LOCALE_META[locale].nativeName}
+                      </span>
+                    </span>
+                    <span className="chev">
+                      <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
+                    </span>
+                  </button>
                 </div>
               </div>
-
-              <div className="card-group">
-                <button type="button" className="set-row" onClick={openStoreEditor}>
-                  <span
-                    className={`row-sq ${specMeta.bgClass}`}
-                    data-specialty-art={specMeta.bizKey}
-                  >
-                    <QBizArt name={specMeta.bizKey} size={22} />
-                  </span>
-                  <span className="row-txt">
-                    <span className="row-title">{t(locale, 'storeIdentity.title')}</span>
-                    <span className="row-sub">
-                      {store?.displayName ?? t(locale, 'app.name')} · {t(locale, specMeta.nameKey)}
-                    </span>
-                  </span>
-                  <span className="chev">
-                    <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="set-row"
-                  onClick={() => setSubScreen('queues')}
-                >
-                  <span className="row-sq bg-mint">
-                    <QIcon name="users" size={18} />
-                  </span>
-                  <span className="row-txt">
-                    <span className="row-title">{t(locale, 'nav.queues')}</span>
-                    <span className="row-sub num">{queues.length}</span>
-                  </span>
-                  <span className="chev">
-                    <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="set-row"
-                  onClick={() => setSheet('bell')}
-                >
-                  <span className="row-sq bg-butter">
-                    <QIcon name="bell" size={18} />
-                  </span>
-                  <span className="row-txt">
-                    <span className="row-title">{t(locale, 'notif.title')}</span>
-                  </span>
-                  <span className="chev">
-                    <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="set-row"
-                  onClick={() => setSubScreen('settings')}
-                >
-                  <span className="row-sq bg-lav">
-                    <QIcon name="settings" size={18} />
-                  </span>
-                  <span className="row-txt">
-                    <span className="row-title">{t(locale, 'common.settings')}</span>
-                    <span className="row-sub">
-                      {LOCALE_META[locale].nativeName}
-                    </span>
-                  </span>
-                  <span className="chev">
-                    <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                  </span>
-                </button>
-              </div>
-            </div>
+            )
           ) : (
             <div className="screen">
               {storeStatus !== 'idle' && (
@@ -1774,6 +1820,13 @@ export function AppShell({
                       } else {
                         setGuestJoinSeq((n) => n + 1);
                       }
+                    } else if (item.id === 'burden') {
+                      if (role === 'operator') {
+                        navigateOperatorTab('account');
+                        setHubAddCostSeq((n) => n + 1);
+                      } else {
+                        setGuestJoinSeq((n) => n + 1);
+                      }
                     } else if (item.id === 'join') {
                       if (role === 'guest') setGuestJoinSeq((n) => n + 1);
                       else onSwitchRole('guest');
@@ -1881,8 +1934,8 @@ export function AppShell({
                     <button
                       type="button"
                       className="bn-fab aui-ripple"
-                      aria-label={t(locale, 'queue.createBtn')}
-                      onClick={() => setSheet('create_queue')}
+                      aria-label={t(locale, 'hub.logCost')}
+                      onClick={() => setHubAddCostSeq((n) => n + 1)}
                     >
                       <QIcon name="plus" size={24} />
                     </button>

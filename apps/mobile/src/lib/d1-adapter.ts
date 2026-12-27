@@ -1,4 +1,7 @@
 import type {
+  BurdenEntry,
+  BurdenPresetRecord,
+  BurdensListResponse,
   CatalogBulkActionInput,
   CatalogCategory,
   CatalogCsvRow,
@@ -7,17 +10,24 @@ import type {
   CatalogItem,
   CatalogRepository,
   CatalogSnapshot,
+  CreateBurdenInput,
+  CreateBurdenPresetInput,
+  CreateBurdenResponse,
   CreateCatalogCategoryInput,
   CreateCatalogItemInput,
   CreateQueueInput,
   CreateSubQueueInput,
   CreateTeamInput,
   CreateTeamInvitationInput,
+  CustomBurdenCategory,
   DeleteSubQueueResponse,
   GuestAlertPrefsInput,
   GuestJoinInput,
   GuestTicketStateResponse,
+  HubExportResponse,
+  HubSummaryResponse,
   ImageUploadTokenResponse,
+  LedgerRepository,
   MainQueue,
   OperatorDevice,
   OperatorDeviceRegistrationInput,
@@ -70,7 +80,7 @@ export interface D1AdapterOptions {
  * Strictly event-driven (zero background polling timers).
  */
 export class D1Adapter
-  implements StoreRepository, QueueRepository, CatalogRepository, TeamRepository
+  implements StoreRepository, QueueRepository, CatalogRepository, TeamRepository, LedgerRepository
 {
   private readonly baseUrl: string;
   private readonly getIdToken: () => Promise<string | null>;
@@ -720,5 +730,114 @@ export class D1Adapter
       `/api/teams/${encodeURIComponent(teamId)}/leave`,
       { method: 'POST' },
     );
+  }
+
+  // =========================================================================
+  // Ledger & Hub Repository (Ticket #25)
+  // =========================================================================
+
+  async listBurdens(fromMs: number, toMs: number): Promise<BurdensListResponse> {
+    const qs = new URLSearchParams({
+      from: String(Math.floor(fromMs)),
+      to: String(Math.floor(toMs)),
+    });
+    return this.request<BurdensListResponse>(`/api/ledger/burdens?${qs.toString()}`);
+  }
+
+  async createBurden(input: CreateBurdenInput): Promise<CreateBurdenResponse> {
+    return this.request<CreateBurdenResponse>('/api/ledger/burdens', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  async deleteBurden(burdenId: string): Promise<void> {
+    await this.request<{ deleted: boolean }>(
+      `/api/ledger/burdens/${encodeURIComponent(burdenId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async createCustomBurdenCategory(name: string): Promise<CustomBurdenCategory> {
+    return this.request<CustomBurdenCategory>('/api/ledger/custom-categories', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    });
+  }
+
+  async deleteCustomBurdenCategory(categoryId: string): Promise<void> {
+    await this.request<{ deleted: boolean }>(
+      `/api/ledger/custom-categories/${encodeURIComponent(categoryId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async createBurdenPreset(input: CreateBurdenPresetInput): Promise<BurdenPresetRecord> {
+    return this.request<BurdenPresetRecord>('/api/ledger/presets', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  async deleteBurdenPreset(presetId: string): Promise<void> {
+    await this.request<{ deleted: boolean }>(
+      `/api/ledger/presets/${encodeURIComponent(presetId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async confirmBurdenPreset(
+    presetId: string,
+  ): Promise<{ burden: BurdenEntry; preset: BurdenPresetRecord }> {
+    return this.request<{ burden: BurdenEntry; preset: BurdenPresetRecord }>(
+      `/api/ledger/presets/${encodeURIComponent(presetId)}/confirm`,
+      { method: 'POST' },
+    );
+  }
+
+  async dismissBurdenPreset(presetId: string): Promise<BurdenPresetRecord> {
+    return this.request<BurdenPresetRecord>(
+      `/api/ledger/presets/${encodeURIComponent(presetId)}/dismiss`,
+      { method: 'POST' },
+    );
+  }
+
+  async updateMonthlyGoal(
+    monthlyGoalMinor: number | null,
+  ): Promise<{ monthlyGoalMinor: number | null }> {
+    return this.request<{ monthlyGoalMinor: number | null }>('/api/hub/goal', {
+      method: 'PATCH',
+      body: JSON.stringify({ monthlyGoalMinor }),
+    });
+  }
+
+  async getHubSummary(
+    fromMs: number,
+    toMs: number,
+    tzOffsetMinutes?: number,
+  ): Promise<HubSummaryResponse> {
+    const qs = new URLSearchParams({
+      from: String(Math.floor(fromMs)),
+      to: String(Math.floor(toMs)),
+    });
+    if (typeof tzOffsetMinutes === 'number' && Number.isFinite(tzOffsetMinutes)) {
+      qs.set('tzOffsetMinutes', String(Math.trunc(tzOffsetMinutes)));
+    }
+    return this.request<HubSummaryResponse>(`/api/hub/summary?${qs.toString()}`);
+  }
+
+  async getHubExport(
+    fromMs: number,
+    toMs: number,
+    tzOffsetMinutes?: number,
+  ): Promise<HubExportResponse> {
+    const qs = new URLSearchParams({
+      from: String(Math.floor(fromMs)),
+      to: String(Math.floor(toMs)),
+    });
+    if (typeof tzOffsetMinutes === 'number' && Number.isFinite(tzOffsetMinutes)) {
+      qs.set('tzOffsetMinutes', String(Math.trunc(tzOffsetMinutes)));
+    }
+    return this.request<HubExportResponse>(`/api/hub/export?${qs.toString()}`);
   }
 }

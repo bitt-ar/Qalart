@@ -1,5 +1,8 @@
 import type {
+  BurdenEntry,
   BurdenPreset,
+  BurdenPresetRecord,
+  BurdensListResponse,
   CatalogBulkActionInput,
   CatalogCategory,
   CatalogCsvRow,
@@ -8,16 +11,22 @@ import type {
   CatalogItem,
   CatalogSnapshot,
   ChangeRequest,
+  CreateBurdenInput,
+  CreateBurdenPresetInput,
+  CreateBurdenResponse,
   CreateCatalogCategoryInput,
   CreateCatalogItemInput,
   CreateQueueInput,
   CreateSubQueueInput,
   CreateTeamInput,
   CreateTeamInvitationInput,
+  CustomBurdenCategory,
   DeleteSubQueueResponse,
   GuestAlertPrefsInput,
   GuestJoinInput,
   GuestTicketStateResponse,
+  HubExportResponse,
+  HubSummaryResponse,
   ImageUploadTokenResponse,
   MainQueue,
   OperationalBurden,
@@ -185,13 +194,27 @@ export interface QueueRepository {
 }
 
 export interface LedgerRepository {
-  listOperationalBurdens(storeId: string, fromMs: number, toMs: number): Promise<OperationalBurden[]>;
-  recordOperationalBurden(
+  listOperationalBurdens?(storeId: string, fromMs: number, toMs: number): Promise<OperationalBurden[]>;
+  recordOperationalBurden?(
     input: Omit<OperationalBurden, 'id'>,
   ): Promise<OperationalBurden>;
-  listStockPurchases(storeId: string, fromMs: number, toMs: number): Promise<StockPurchase[]>;
-  recordStockPurchase(input: Omit<StockPurchase, 'id'>): Promise<StockPurchase>;
-  listBurdenPresets(storeId: string): Promise<BurdenPreset[]>;
+  listStockPurchases?(storeId: string, fromMs: number, toMs: number): Promise<StockPurchase[]>;
+  recordStockPurchase?(input: Omit<StockPurchase, 'id'>): Promise<StockPurchase>;
+  listBurdenPresets?(storeId: string): Promise<BurdenPreset[]>;
+
+  // Ticket #25: Worker-backed Ledger & Hub contracts
+  listBurdens(fromMs: number, toMs: number): Promise<BurdensListResponse>;
+  createBurden(input: CreateBurdenInput): Promise<CreateBurdenResponse>;
+  deleteBurden(burdenId: string): Promise<void>;
+  createCustomBurdenCategory(name: string): Promise<CustomBurdenCategory>;
+  deleteCustomBurdenCategory(categoryId: string): Promise<void>;
+  createBurdenPreset(input: CreateBurdenPresetInput): Promise<BurdenPresetRecord>;
+  deleteBurdenPreset(presetId: string): Promise<void>;
+  confirmBurdenPreset(presetId: string): Promise<{ burden: BurdenEntry; preset: BurdenPresetRecord }>;
+  dismissBurdenPreset(presetId: string): Promise<BurdenPresetRecord>;
+  updateMonthlyGoal(monthlyGoalMinor: number | null): Promise<{ monthlyGoalMinor: number | null }>;
+  getHubSummary(fromMs: number, toMs: number, tzOffsetMinutes?: number): Promise<HubSummaryResponse>;
+  getHubExport(fromMs: number, toMs: number, tzOffsetMinutes?: number): Promise<HubExportResponse>;
 }
 
 export interface TeamRepository {

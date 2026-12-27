@@ -133,6 +133,7 @@ export interface Store {
   printerIp: string | null;
   printerPort: number;
   receiptFooter: string;
+  monthlyGoalMinor?: number | null;
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -759,6 +760,256 @@ export interface BurdenPreset {
   category: string;
   amountMinor: number;
   isFixedMonthly: boolean;
+}
+
+// =========================================================================
+// Ticket #25: Operational Burdens, Stock Purchases, Presets, Hub & Export
+// =========================================================================
+
+export const STANDARD_BURDEN_CATEGORIES = [
+  'rent',
+  'utilities',
+  'staff',
+  'supplies',
+  'equipment',
+  'marketing',
+  'transport',
+  'other',
+] as const;
+
+export type StandardBurdenCategoryKey = (typeof STANDARD_BURDEN_CATEGORIES)[number];
+
+export const BURDEN_KINDS = ['operational', 'stock_purchase'] as const;
+export type BurdenKind = (typeof BURDEN_KINDS)[number];
+
+export const BURDEN_LIMITS = {
+  maxCustomCategories: 10,
+  maxCustomCategoryName: 32,
+  maxTitle: 80,
+  maxNote: 200,
+  maxAmountMinor: 1_000_000_000,
+  maxQuantity: 100_000,
+  maxPresets: 50,
+  maxWindowDays: 366,
+  maxWindowMs: 366 * 24 * 60 * 60 * 1000,
+  maxExportRows: 5000,
+} as const;
+
+export const EXPORT_SHEET_IDS = [
+  'exec',
+  'queue',
+  'sales',
+  'burdens',
+  'catalog',
+  'trend',
+] as const;
+export type ExportSheetId = (typeof EXPORT_SHEET_IDS)[number];
+
+export interface CustomBurdenCategory {
+  id: string;
+  operatorId: string;
+  name: string;
+  createdAtMs: number;
+}
+
+export interface BurdenEntry {
+  id: string;
+  operatorId: string;
+  kind: BurdenKind;
+  categoryKey: string;
+  title: string;
+  amountMinor: number;
+  quantity: number | null;
+  unitPriceMinor: number | null;
+  catalogItemId: string | null;
+  isFixedMonthly: boolean;
+  incurredAtMs: number;
+  note: string;
+  presetId: string | null;
+  createdAtMs: number;
+}
+
+export interface BurdenPresetRecord {
+  id: string;
+  operatorId: string;
+  kind: BurdenKind;
+  categoryKey: string;
+  title: string;
+  amountMinor: number;
+  quantity: number | null;
+  unitPriceMinor: number | null;
+  catalogItemId: string | null;
+  isFixedMonthly: boolean;
+  dueDay: number | null;
+  lastConfirmedMonth: string | null;
+  lastDismissedMonth: string | null;
+  note: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface SuggestedCostUpdate {
+  catalogItemId: string;
+  itemName: string;
+  currentCostPriceMinor: number | null;
+  suggestedCostPriceMinor: number;
+}
+
+export interface CreateBurdenInput {
+  kind: BurdenKind;
+  categoryKey?: string;
+  title?: string;
+  amountMinor?: number;
+  quantity?: number | null;
+  unitPriceMinor?: number | null;
+  catalogItemId?: string | null;
+  replenishStock?: boolean;
+  updateCostPrice?: boolean;
+  isFixedMonthly?: boolean;
+  incurredAtMs?: number;
+  note?: string;
+  saveAsPreset?: boolean;
+  dueDay?: number | null;
+}
+
+export interface CreateBurdenResponse {
+  burden: BurdenEntry;
+  preset?: BurdenPresetRecord | null;
+  replenishedStock?: { catalogItemId: string; newStock: number } | null;
+  updatedCostPrice?: { catalogItemId: string; newCostPriceMinor: number } | null;
+  suggestedCostUpdate?: SuggestedCostUpdate | null;
+}
+
+export interface CreateBurdenPresetInput {
+  kind: BurdenKind;
+  categoryKey?: string;
+  title: string;
+  amountMinor?: number;
+  quantity?: number | null;
+  unitPriceMinor?: number | null;
+  catalogItemId?: string | null;
+  isFixedMonthly?: boolean;
+  dueDay?: number | null;
+  note?: string;
+}
+
+export interface BurdensListResponse {
+  burdens: BurdenEntry[];
+  customCategories: CustomBurdenCategory[];
+  presets: BurdenPresetRecord[];
+  pendingReminders: BurdenPresetRecord[];
+  currentMonth: string;
+}
+
+export interface HubCategoryBreakdown {
+  categoryKey: string;
+  label: string;
+  amountMinor: number;
+  count: number;
+  sharePercent: number;
+}
+
+export interface HubTopCatalogItem {
+  itemId: string;
+  name: string;
+  foodArt: string | null;
+  unitsSold: number;
+  revenueMinor: number;
+  grossMarginMinor: number | null;
+  hasCostPrice: boolean;
+}
+
+export interface HubDailyTrendPoint {
+  date: string;
+  salesMinor: number;
+  burdensMinor: number;
+  stockPurchasesMinor: number;
+  netCashProfitMinor: number;
+  servedCount: number;
+}
+
+export interface HubSubQueueStat {
+  subQueueId: string | null;
+  name: string;
+  ticketCount: number;
+  servedCount: number;
+  avgWaitSeconds: number;
+}
+
+export interface HubCallerIdentityStat {
+  callerIdentity: string;
+  calledCount: number;
+  servedCount: number;
+  avgServiceSeconds: number;
+}
+
+export interface HubFinanceSummary {
+  totalSalesMinor: number;
+  operationalBurdensMinor: number;
+  stockPurchasesMinor: number;
+  totalCostsMinor: number;
+  netCashProfitMinor: number;
+  productGrossMarginMinor: number;
+  costedSalesMinor: number;
+  marginCoverageRatio: number;
+  monthlyFixedBurdensMinor: number;
+  daysInReferenceMonth: number;
+  dailyFixedOverheadMinor: number;
+  monthlyGoalMinor: number | null;
+  completedTicketCount: number;
+  orderedTicketCount: number;
+  emptyTicketCount: number;
+  trueAovMinor: number;
+  burdensByCategory: HubCategoryBreakdown[];
+  topCatalogItems: HubTopCatalogItem[];
+  dailyTrend: HubDailyTrendPoint[];
+}
+
+export interface HubQueueOpsSummary {
+  queueName: string;
+  servedCount: number;
+  noShowCount: number;
+  cancelledCount: number;
+  enRouteCount: number;
+  avgWaitSeconds: number;
+  avgServiceSeconds: number;
+  peakHours: number[];
+  tzOffsetMinutes?: number;
+  subQueueDistribution: HubSubQueueStat[];
+  callerIdentityStats: HubCallerIdentityStat[];
+}
+
+export interface HubSummaryResponse {
+  fromMs: number;
+  toMs: number;
+  currency: CurrencyCode;
+  storeName: string;
+  finance: HubFinanceSummary;
+  queueOps: HubQueueOpsSummary;
+}
+
+export interface HubExportSaleRow {
+  ticketId: string;
+  ticketCode: string;
+  queueName: string;
+  subQueueName: string;
+  guestName: string;
+  callerIdentity: string;
+  completedAtMs: number;
+  orderTotalMinor: number;
+  itemsSummary: string;
+}
+
+export interface HubExportResponse {
+  fromMs: number;
+  toMs: number;
+  currency: CurrencyCode;
+  storeName: string;
+  summary: HubSummaryResponse;
+  salesLedger: HubExportSaleRow[];
+  burdensLedger: BurdenEntry[];
+  customCategories: CustomBurdenCategory[];
+  truncated: boolean;
 }
 
 export const TEAM_LIMITS = {

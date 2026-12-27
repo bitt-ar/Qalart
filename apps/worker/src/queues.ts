@@ -191,6 +191,11 @@ async function hasTeamMembersTable(db: D1Database): Promise<boolean> {
   return Boolean(row);
 }
 
+async function hasNoShowCountColumn(db: D1Database): Promise<boolean> {
+  const res = await db.prepare('PRAGMA table_info(tickets)').all<{ name: string }>();
+  return (res.results ?? []).some((col) => col.name === 'no_show_count');
+}
+
 async function isCodeTaken(db: D1Database, code: string, includeSubQueues: boolean): Promise<boolean> {
   const qHit = await db
     .prepare('SELECT 1 AS hit FROM queues WHERE code = ? LIMIT 1')
@@ -1273,6 +1278,8 @@ export async function handleMoveTicketToBack(
     queueId,
     ...(found.queue.team_id ? [user.uid] : []),
   ];
+  const trackNoShow = await hasNoShowCountColumn(env.DB);
+  const noShowSetClause = trackNoShow ? 'no_show_count = no_show_count + 1,\n           ' : '';
   const batchResults = await env.DB.batch([
     env.DB.prepare(
       `UPDATE tickets
@@ -1280,7 +1287,7 @@ export async function handleMoveTicketToBack(
            called_at = NULL,
            en_route_at = NULL,
            called_by_identity = NULL,
-           event_seq = event_seq + 1,
+           ${noShowSetClause}event_seq = event_seq + 1,
            sort_order = COALESCE((SELECT MAX(sort_order) FROM tickets WHERE queue_id = ?), 0) + 1
        WHERE id = ? AND queue_id = ?
          AND status IN ('waiting', 'called', 'en_route')
