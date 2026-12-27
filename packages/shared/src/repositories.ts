@@ -12,6 +12,8 @@ import type {
   CreateCatalogItemInput,
   CreateQueueInput,
   CreateSubQueueInput,
+  CreateTeamInput,
+  CreateTeamInvitationInput,
   DeleteSubQueueResponse,
   GuestAlertPrefsInput,
   GuestJoinInput,
@@ -35,7 +37,10 @@ import type {
   SubQueue,
   SwitchSubQueueInput,
   Team,
+  TeamDetailResponse,
+  TeamInvitation,
   TeamMember,
+  TeamsListResponse,
   Ticket,
   TicketMutationResponse,
   UpdateCatalogCategoryInput,
@@ -43,6 +48,8 @@ import type {
   UpdateQueueInput,
   UploadedImageResponse,
   UpdateSubQueueInput,
+  UpdateTeamInput,
+  UpdateTeamMemberInput,
 } from './domain.js';
 
 /**
@@ -188,13 +195,20 @@ export interface LedgerRepository {
 }
 
 export interface TeamRepository {
-  listTeams(storeId: string): Promise<Team[]>;
-  listMembers(teamId: string): Promise<TeamMember[]>;
-  createTeam(input: {
-    storeId: string;
-    name: string;
-    description: string;
-  }): Promise<Team>;
-  removeMember(teamId: string, memberId: string): Promise<void>;
+  listTeams(): Promise<TeamsListResponse>;
+  createTeam(input: CreateTeamInput): Promise<TeamDetailResponse>;
+  getTeamDetail(teamId: string): Promise<TeamDetailResponse>;
+  updateTeam(teamId: string, patch: UpdateTeamInput): Promise<TeamDetailResponse>;
+  inviteMember(teamId: string, input: CreateTeamInvitationInput): Promise<TeamInvitation>;
+  cancelInvitation(teamId: string, invitationId: string): Promise<void>;
+  acceptInvitation(invitationId: string): Promise<TeamDetailResponse>;
+  rejectInvitation(invitationId: string): Promise<void>;
+  updateMyMemberProfile(teamId: string, patch: UpdateTeamMemberInput): Promise<TeamMember>;
+  updateMemberProfile(
+    teamId: string,
+    memberUid: string,
+    patch: UpdateTeamMemberInput,
+  ): Promise<TeamMember>;
+  removeMember(teamId: string, memberUid: string): Promise<void>;
   leaveTeam(teamId: string): Promise<void>;
 }

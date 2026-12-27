@@ -64,6 +64,7 @@ import type {
   PublicSubQueueRow,
   QueueRow,
   SubQueueRow,
+  TeamMemberRow,
   TicketRow,
   WorkerEnv,
 } from './types.js';
@@ -181,6 +182,15 @@ export async function hasSubQueuesTable(db: D1Database): Promise<boolean> {
   return Boolean(row);
 }
 
+async function hasTeamMembersTable(db: D1Database): Promise<boolean> {
+  const row = await db
+    .prepare(
+      "SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'team_members' LIMIT 1",
+    )
+    .first<{ ok: number }>();
+  return Boolean(row);
+}
+
 async function isCodeTaken(db: D1Database, code: string, includeSubQueues: boolean): Promise<boolean> {
   const qHit = await db
     .prepare('SELECT 1 AS hit FROM queues WHERE code = ? LIMIT 1')
@@ -195,7 +205,7 @@ async function isCodeTaken(db: D1Database, code: string, includeSubQueues: boole
   return Boolean(sqHit);
 }
 
-async function loadSubQueuesWithCounts(db: D1Database, queueId: string): Promise<SubQueue[]> {
+export async function loadSubQueuesWithCounts(db: D1Database, queueId: string): Promise<SubQueue[]> {
   const res = await db
     .prepare(
       `SELECT sq.*,
@@ -504,6 +514,55 @@ export async function loadOwnedQueue(
     .first<QueueRow>();
 }
 
+type AuthorizedQueueResult =
+  | { ok: true; queue: QueueRow; member: TeamMemberRow | null }
+  | { ok: false; status: 403 | 404; error: string };
+
+/**
+ * Loads a queue and enforces authorization on EVERY call:
+ * - Solo queue (`team_id IS NULL`): owner only (`404` for other operators).
+ * - Team queue (`team_id IS NOT NULL`): re-queries D1 `team_members` on every call
+ *   (`403` immediately if kicked/left or not a member; owner-only when `requireOwner`).
+ */
+export async function loadAuthorizedQueue(
+  db: D1Database,
+  queueId: string,
+  userId: string,
+  options: { requireOwner?: boolean } = {},
+): Promise<AuthorizedQueueResult> {
+  const queue = await db
+    .prepare('SELECT * FROM queues WHERE id = ? LIMIT 1')
+    .bind(queueId)
+    .first<QueueRow>();
+  if (!queue) {
+    return { ok: false, status: 404, error: 'Queue not found.' };
+  }
+
+  if (!queue.team_id) {
+    if (queue.operator_id !== userId) {
+      return { ok: false, status: 404, error: 'Queue not found.' };
+    }
+    return { ok: true, queue, member: null };
+  }
+
+  const member = await db
+    .prepare('SELECT * FROM team_members WHERE team_id = ? AND member_uid = ? LIMIT 1')
+    .bind(queue.team_id, userId)
+    .first<TeamMemberRow>();
+
+  if (!member) {
+    return { ok: false, status: 403, error: 'You are not a member of this team.' };
+  }
+  if (options.requireOwner && member.role !== 'owner') {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Only the team owner can perform this action.',
+    };
+  }
+  return { ok: true, queue, member };
+}
+
 async function loadPublicQueueById(
   db: D1Database,
   queueId: string,
@@ -587,6 +646,32 @@ export async function handleCreateQueue(
     return errorResponse(400, validated.error, request, env);
   }
 
+  const teamId = validated.value.teamId ?? null;
+  if (teamId) {
+    const teamExists = await env.DB.prepare('SELECT 1 AS ok FROM teams WHERE id = ? LIMIT 1')
+      .bind(teamId)
+      .first<{ ok: number }>();
+    if (!teamExists) {
+      return errorResponse(404, 'Team not found.', request, env);
+    }
+    const member = await env.DB.prepare(
+      'SELECT * FROM team_members WHERE team_id = ? AND member_uid = ? LIMIT 1',
+    )
+      .bind(teamId, user.uid)
+      .first<TeamMemberRow>();
+    if (!member || member.role !== 'owner') {
+      return errorResponse(403, 'Only the team owner can open a team queue.', request, env);
+    }
+    const existingActiveTeamQueue = await env.DB.prepare(
+      "SELECT 1 AS ok FROM queues WHERE team_id = ? AND status IN ('open', 'paused') LIMIT 1",
+    )
+      .bind(teamId)
+      .first<{ ok: number }>();
+    if (existingActiveTeamQueue) {
+      return errorResponse(409, 'This team already has an active queue.', request, env);
+    }
+  }
+
   const nowMs = Date.now();
   const id = `q_${crypto.randomUUID().replace(/-/g, '')}`;
   const inviteToken = generateInviteToken();
@@ -598,14 +683,48 @@ export async function handleCreateQueue(
       continue;
     }
     try {
-      await env.DB.prepare(
-        `INSERT INTO queues (
-          id, operator_id, team_id, name, code, invite_token,
-          status, capacity, version, next_ticket_seq, now_serving_seq, created_at, closed_at
-        ) VALUES (?, ?, NULL, ?, ?, ?, 'open', ?, 1, 0, 0, ?, NULL)`,
-      )
-        .bind(id, user.uid, validated.value.name, code, inviteToken, validated.value.capacity ?? null, nowMs)
-        .run();
+      if (teamId) {
+        const res = await env.DB.prepare(
+          `INSERT INTO queues (
+            id, operator_id, team_id, name, code, invite_token,
+            status, capacity, version, next_ticket_seq, now_serving_seq, created_at, closed_at
+          )
+          SELECT ?, ?, ?, ?, ?, ?, 'open', ?, 1, 0, 0, ?, NULL
+          WHERE NOT EXISTS (
+            SELECT 1 FROM queues q2 WHERE q2.team_id = ? AND q2.status IN ('open', 'paused')
+          )
+          AND EXISTS (
+            SELECT 1 FROM team_members tm
+            WHERE tm.team_id = ? AND tm.member_uid = ? AND tm.role = 'owner'
+          )`,
+        )
+          .bind(
+            id,
+            user.uid,
+            teamId,
+            validated.value.name,
+            code,
+            inviteToken,
+            validated.value.capacity ?? null,
+            nowMs,
+            teamId,
+            teamId,
+            user.uid,
+          )
+          .run();
+        if ((res.meta?.changes ?? 0) === 0) {
+          return errorResponse(409, 'This team already has an active queue.', request, env);
+        }
+      } else {
+        await env.DB.prepare(
+          `INSERT INTO queues (
+            id, operator_id, team_id, name, code, invite_token,
+            status, capacity, version, next_ticket_seq, now_serving_seq, created_at, closed_at
+          ) VALUES (?, ?, NULL, ?, ?, ?, 'open', ?, 1, 0, 0, ?, NULL)`,
+        )
+          .bind(id, user.uid, validated.value.name, code, inviteToken, validated.value.capacity ?? null, nowMs)
+          .run();
+      }
 
       const created = await loadOwnedQueue(env.DB, id, user.uid);
       if (!created) {
@@ -629,16 +748,34 @@ export async function handleListQueues(
   env: WorkerEnv,
   user: VerifiedFirebaseUser,
 ): Promise<Response> {
-  const result = await env.DB.prepare(
-    `SELECT q.*,
-       (SELECT COUNT(*) FROM tickets t WHERE t.queue_id = q.id AND t.status = 'waiting') AS waiting_count,
-       (SELECT COUNT(*) FROM tickets t WHERE t.queue_id = q.id AND t.status IN ('called', 'en_route')) AS serving_count
-     FROM queues q
-     WHERE q.operator_id = ? AND q.status IN ('open', 'paused')
-     ORDER BY q.created_at DESC`,
-  )
-    .bind(user.uid)
-    .all<QueueRow>();
+  const teamsEnabled = await hasTeamMembersTable(env.DB);
+  const result = teamsEnabled
+    ? await env.DB.prepare(
+        `SELECT q.*,
+           (SELECT COUNT(*) FROM tickets t WHERE t.queue_id = q.id AND t.status = 'waiting') AS waiting_count,
+           (SELECT COUNT(*) FROM tickets t WHERE t.queue_id = q.id AND t.status IN ('called', 'en_route')) AS serving_count
+         FROM queues q
+         WHERE q.status IN ('open', 'paused')
+           AND (
+             (q.team_id IS NULL AND q.operator_id = ?)
+             OR (q.team_id IS NOT NULL AND EXISTS (
+               SELECT 1 FROM team_members tm WHERE tm.team_id = q.team_id AND tm.member_uid = ?
+             ))
+           )
+         ORDER BY q.created_at DESC`,
+      )
+        .bind(user.uid, user.uid)
+        .all<QueueRow>()
+    : await env.DB.prepare(
+        `SELECT q.*,
+           (SELECT COUNT(*) FROM tickets t WHERE t.queue_id = q.id AND t.status = 'waiting') AS waiting_count,
+           (SELECT COUNT(*) FROM tickets t WHERE t.queue_id = q.id AND t.status IN ('called', 'en_route')) AS serving_count
+         FROM queues q
+         WHERE q.operator_id = ? AND q.status IN ('open', 'paused')
+         ORDER BY q.created_at DESC`,
+      )
+        .bind(user.uid)
+        .all<QueueRow>();
 
   const queues = (result.results ?? []).map(rowToQueue);
   return jsonResponse({ queues }, 200, request, env);
@@ -650,10 +787,11 @@ export async function handleGetQueueState(
   user: VerifiedFirebaseUser,
   queueId: string,
 ): Promise<Response> {
-  const queue = await loadOwnedQueue(env.DB, queueId, user.uid);
-  if (!queue) {
-    return errorResponse(404, 'Queue not found.', request, env);
+  const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid);
+  if (!auth.ok) {
+    return errorResponse(auth.status, auth.error, request, env);
   }
+  const queue = auth.queue;
 
   const [activeRes, recentTerminalRes] = await env.DB.batch([
     env.DB.prepare(
@@ -703,10 +841,11 @@ export async function handleMintStreamToken(
   if (!env.HMAC_SECRET || env.HMAC_SECRET.length < 16) {
     return errorResponse(500, 'Server token signing is not configured.', request, env);
   }
-  const queue = await loadOwnedQueue(env.DB, queueId, user.uid);
-  if (!queue) {
-    return errorResponse(404, 'Queue not found.', request, env);
+  const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid);
+  if (!auth.ok) {
+    return errorResponse(auth.status, auth.error, request, env);
   }
+  const queue = auth.queue;
   const nowMs = Date.now();
   const expiresAtMs = nowMs + STREAM_TOKEN_TTL_MS;
   const payload: StreamTokenPayload = {
@@ -714,6 +853,7 @@ export async function handleMintStreamToken(
     scope: 'stream',
     queueId: queue.id,
     operatorId: user.uid,
+    ...(queue.team_id ? { memberUid: user.uid } : {}),
     iat: nowMs,
     exp: expiresAtMs,
   };
@@ -733,6 +873,12 @@ export async function handleUpdateQueue(
   queueId: string,
   hooks?: QueueHandlerContext,
 ): Promise<Response> {
+  const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid, { requireOwner: true });
+  if (!auth.ok) {
+    return errorResponse(auth.status, auth.error, request, env);
+  }
+  const existing = auth.queue;
+
   const body = await readJsonBody(request, env);
   if (!body.ok) return body.response;
 
@@ -741,10 +887,6 @@ export async function handleUpdateQueue(
     return errorResponse(400, validated.error, request, env);
   }
 
-  const existing = await loadOwnedQueue(env.DB, queueId, user.uid);
-  if (!existing) {
-    return errorResponse(404, 'Queue not found.', request, env);
-  }
   if (existing.status === 'closed') {
     return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
   }
@@ -819,9 +961,9 @@ export async function handleRotateInvite(
   queueId: string,
   hooks?: QueueHandlerContext,
 ): Promise<Response> {
-  const existing = await loadOwnedQueue(env.DB, queueId, user.uid);
-  if (!existing) {
-    return errorResponse(404, 'Queue not found.', request, env);
+  const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid, { requireOwner: true });
+  if (!auth.ok) {
+    return errorResponse(auth.status, auth.error, request, env);
   }
 
   const nextInviteToken = generateInviteToken();
@@ -851,20 +993,25 @@ export async function handleRotateInvite(
 // Operator Ticket actions (atomic batch() with queues.version bump)
 // ---------------------------------------------------------------------------
 
-export async function loadQueueAndTicket(
+export async function loadAuthorizedQueueAndTicket(
   db: D1Database,
   queueId: string,
   ticketId: string,
-  operatorId: string,
-): Promise<{ queue: QueueRow; ticket: TicketRow } | null> {
-  const queue = await loadOwnedQueue(db, queueId, operatorId);
-  if (!queue) return null;
+  userId: string,
+): Promise<
+  | { ok: true; queue: QueueRow; ticket: TicketRow; member: TeamMemberRow | null }
+  | { ok: false; status: 403 | 404; error: string }
+> {
+  const auth = await loadAuthorizedQueue(db, queueId, userId);
+  if (!auth.ok) return auth;
   const ticket = await db
     .prepare('SELECT * FROM tickets WHERE id = ? AND queue_id = ? LIMIT 1')
     .bind(ticketId, queueId)
     .first<TicketRow>();
-  if (!ticket) return null;
-  return { queue, ticket };
+  if (!ticket) {
+    return { ok: false, status: 404, error: 'Queue or ticket not found.' };
+  }
+  return { ok: true, queue: auth.queue, ticket, member: auth.member };
 }
 
 export async function handleCallTicket(
@@ -875,9 +1022,9 @@ export async function handleCallTicket(
   ticketId: string,
   hooks?: QueueHandlerContext,
 ): Promise<Response> {
-  const found = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
-  if (!found) {
-    return errorResponse(404, 'Queue or ticket not found.', request, env);
+  const found = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
+  if (!found.ok) {
+    return errorResponse(found.status, found.error, request, env);
   }
   if (found.ticket.status === 'completed' || found.ticket.status === 'cancelled') {
     return errorResponse(409, 'Cannot call a closed ticket.', request, env);
@@ -888,8 +1035,30 @@ export async function handleCallTicket(
     typeof payload.callerIdentity === 'string'
       ? sanitizeText(payload.callerIdentity, INPUT_LIMITS.callerIdentity)
       : '';
-  const callerIdentity = callerIdentityRaw.length > 0 ? callerIdentityRaw : null;
+
+  // For Team queues, derive Caller Identity authoritatively from team_members (falling back to display_name).
+  // For Solo queues without an explicit Caller Identity, leave called_by_identity = NULL.
+  let callerIdentity: string | null = null;
+  if (found.queue.team_id && found.member) {
+    const memberCaller = found.member.caller_identity.trim();
+    const memberDisplay = found.member.display_name.trim();
+    const derived = memberCaller || memberDisplay || callerIdentityRaw;
+    callerIdentity = derived.length > 0 ? sanitizeText(derived, INPUT_LIMITS.callerIdentity) : null;
+  } else {
+    callerIdentity = callerIdentityRaw.length > 0 ? callerIdentityRaw : null;
+  }
   const nowMs = Date.now();
+
+  const teamGuard = found.queue.team_id
+    ? ' AND EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = q.team_id AND tm.member_uid = ?)'
+    : '';
+  const ticketBind: Array<string | number | null> = [
+    nowMs,
+    callerIdentity,
+    ticketId,
+    queueId,
+    ...(found.queue.team_id ? [user.uid] : []),
+  ];
 
   const batchResults = await env.DB.batch([
     env.DB.prepare(
@@ -897,21 +1066,21 @@ export async function handleCallTicket(
        SET status = 'called', event_seq = event_seq + 1, called_at = ?, called_by_identity = ?
        WHERE id = ? AND queue_id = ?
          AND status IN ('waiting', 'called', 'en_route')
-         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed')`,
-    ).bind(nowMs, callerIdentity, ticketId, queueId),
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed'${teamGuard})`,
+    ).bind(...ticketBind),
     env.DB.prepare(
       `UPDATE queues
        SET now_serving_seq = ?, version = version + 1
-       WHERE id = ? AND operator_id = ? AND changes() > 0`,
-    ).bind(found.ticket.ticket_seq, queueId, user.uid),
+       WHERE id = ? AND changes() > 0`,
+    ).bind(found.ticket.ticket_seq, queueId),
   ]);
 
   if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
     return errorResponse(409, 'Ticket is no longer active.', request, env);
   }
 
-  const refreshed = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
-  if (!refreshed) {
+  const refreshed = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
+  if (!refreshed.ok) {
     return errorResponse(500, 'Failed to read updated ticket.', request, env);
   }
   const response: TicketMutationResponse = {
@@ -951,9 +1120,9 @@ export async function handleCompleteTicket(
   ticketId: string,
   hooks?: QueueHandlerContext,
 ): Promise<Response> {
-  const found = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
-  if (!found) {
-    return errorResponse(404, 'Queue or ticket not found.', request, env);
+  const found = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
+  if (!found.ok) {
+    return errorResponse(found.status, found.error, request, env);
   }
   if (found.ticket.status === 'completed' || found.ticket.status === 'cancelled') {
     return errorResponse(409, 'Ticket is already closed.', request, env);
@@ -962,6 +1131,10 @@ export async function handleCompleteTicket(
   const nowMs = Date.now();
   const subQueuesSupported = await hasSubQueuesTable(env.DB);
   const catalogSupported = await hasCatalogItemsTable(env.DB);
+  const teamGuard = found.queue.team_id
+    ? ' AND EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = q.team_id AND tm.member_uid = ?)'
+    : '';
+  const teamGuardBind: Array<string> = found.queue.team_id ? [user.uid] : [];
 
   // Aggregate tracked-item qty decrements per itemId before running the atomic batch().
   // Every pre-completion UPDATE runs BEFORE setting status = 'completed' and checks
@@ -989,9 +1162,18 @@ export async function handleCompleteTicket(
                WHERE t.id = ? AND t.queue_id = ?
                  AND t.event_seq = ?
                  AND t.status IN ('waiting', 'called', 'en_route')
-                 AND EXISTS (SELECT 1 FROM queues q WHERE q.id = t.queue_id AND q.status != 'closed')
+                 AND EXISTS (SELECT 1 FROM queues q WHERE q.id = t.queue_id AND q.status != 'closed'${teamGuard})
              )`,
-        ).bind(qty, nowMs, itemId, user.uid, ticketId, queueId, expectedEventSeq),
+        ).bind(
+          qty,
+          nowMs,
+          itemId,
+          found.queue.operator_id,
+          ticketId,
+          queueId,
+          expectedEventSeq,
+          ...teamGuardBind,
+        ),
       );
     }
   }
@@ -1009,9 +1191,9 @@ export async function handleCompleteTicket(
              SELECT 1 FROM tickets t
              WHERE t.id = ? AND t.queue_id = ?
                AND t.status IN ('waiting', 'called', 'en_route')
-               AND EXISTS (SELECT 1 FROM queues q WHERE q.id = t.queue_id AND q.status != 'closed')
+               AND EXISTS (SELECT 1 FROM queues q WHERE q.id = t.queue_id AND q.status != 'closed'${teamGuard})
            )`,
-      ).bind(nowMs, ticketId, queueId, queueId, ticketId, queueId),
+      ).bind(nowMs, ticketId, queueId, queueId, ticketId, queueId, ...teamGuardBind),
     );
   }
   const ticketUpdateIdx = statements.length;
@@ -1022,22 +1204,28 @@ export async function handleCompleteTicket(
        WHERE id = ? AND queue_id = ?
          AND event_seq = ?
          AND status IN ('waiting', 'called', 'en_route')
-         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed')`,
-    ).bind(nowMs, ticketId, queueId, expectedEventSeq),
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed'${teamGuard})`,
+    ).bind(nowMs, ticketId, queueId, expectedEventSeq, ...teamGuardBind),
     env.DB.prepare(
       `UPDATE queues
        SET version = version + 1
-       WHERE id = ? AND operator_id = ? AND changes() > 0`,
-    ).bind(queueId, user.uid),
+       WHERE id = ? AND changes() > 0`,
+    ).bind(queueId),
   );
   const batchResults = await env.DB.batch(statements);
 
   if ((batchResults[ticketUpdateIdx]?.meta?.changes ?? 0) === 0) {
+    if (found.queue.team_id) {
+      const recheck = await loadAuthorizedQueue(env.DB, queueId, user.uid);
+      if (!recheck.ok) {
+        return errorResponse(recheck.status, recheck.error, request, env);
+      }
+    }
     return errorResponse(409, 'Ticket is no longer active.', request, env);
   }
 
-  const refreshed = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
-  if (!refreshed) {
+  const refreshed = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
+  if (!refreshed.ok) {
     return errorResponse(500, 'Failed to read completed ticket.', request, env);
   }
   const response: TicketMutationResponse = {
@@ -1068,14 +1256,23 @@ export async function handleMoveTicketToBack(
   ticketId: string,
   hooks?: QueueHandlerContext,
 ): Promise<Response> {
-  const found = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
-  if (!found) {
-    return errorResponse(404, 'Queue or ticket not found.', request, env);
+  const found = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
+  if (!found.ok) {
+    return errorResponse(found.status, found.error, request, env);
   }
   if (found.ticket.status === 'completed' || found.ticket.status === 'cancelled') {
     return errorResponse(409, 'Cannot move a closed ticket to back.', request, env);
   }
 
+  const teamGuard = found.queue.team_id
+    ? ' AND EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = q.team_id AND tm.member_uid = ?)'
+    : '';
+  const ticketBind: Array<string | number> = [
+    queueId,
+    ticketId,
+    queueId,
+    ...(found.queue.team_id ? [user.uid] : []),
+  ];
   const batchResults = await env.DB.batch([
     env.DB.prepare(
       `UPDATE tickets
@@ -1087,21 +1284,21 @@ export async function handleMoveTicketToBack(
            sort_order = COALESCE((SELECT MAX(sort_order) FROM tickets WHERE queue_id = ?), 0) + 1
        WHERE id = ? AND queue_id = ?
          AND status IN ('waiting', 'called', 'en_route')
-         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed')`,
-    ).bind(queueId, ticketId, queueId),
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed'${teamGuard})`,
+    ).bind(...ticketBind),
     env.DB.prepare(
       `UPDATE queues
        SET version = version + 1
-       WHERE id = ? AND operator_id = ? AND changes() > 0`,
-    ).bind(queueId, user.uid),
+       WHERE id = ? AND changes() > 0`,
+    ).bind(queueId),
   ]);
 
   if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
     return errorResponse(409, 'Ticket is no longer active.', request, env);
   }
 
-  const refreshed = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
-  if (!refreshed) {
+  const refreshed = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
+  if (!refreshed.ok) {
     return errorResponse(500, 'Failed to read updated ticket.', request, env);
   }
   const response: TicketMutationResponse = {
@@ -1128,9 +1325,9 @@ export async function handleBanTicketDevice(
   ticketId: string,
   hooks?: QueueHandlerContext,
 ): Promise<Response> {
-  const found = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
-  if (!found) {
-    return errorResponse(404, 'Queue or ticket not found.', request, env);
+  const found = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
+  if (!found.ok) {
+    return errorResponse(found.status, found.error, request, env);
   }
 
   const payload = await readOptionalJsonObject(request);
@@ -1139,28 +1336,47 @@ export async function handleBanTicketDevice(
       ? sanitizeText(payload.reason, INPUT_LIMITS.banReason)
       : '';
   const nowMs = Date.now();
+  const isTeamQueue = Boolean(found.queue.team_id);
+  const accessCheckSql = isTeamQueue
+    ? '(q.operator_id = ? OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = q.team_id AND tm.member_uid = ?))'
+    : 'q.operator_id = ?';
+  const queueAccessCheckSql = isTeamQueue
+    ? '(operator_id = ? OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = queues.team_id AND tm.member_uid = ?))'
+    : 'operator_id = ?';
+  const accessBind = isTeamQueue ? [user.uid, user.uid] : [user.uid];
 
-  await env.DB.batch([
+  const batchResults = await env.DB.batch([
     env.DB.prepare(
       `UPDATE tickets
        SET status = 'cancelled', event_seq = event_seq + 1, cancelled_at = ?
        WHERE id = ? AND queue_id = ?
-         AND status IN ('waiting', 'called', 'en_route')`,
-    ).bind(nowMs, ticketId, queueId),
+         AND status IN ('waiting', 'called', 'en_route')
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND ${accessCheckSql})`,
+    ).bind(nowMs, ticketId, queueId, ...accessBind),
     env.DB.prepare(
-      `INSERT OR REPLACE INTO queue_bans (queue_id, guest_device_id, reason, created_at)
-       VALUES (?, ?, ?, ?)`,
-    ).bind(queueId, found.ticket.guest_device_id, reason, nowMs),
+      `INSERT OR IGNORE INTO queue_bans (queue_id, guest_device_id, reason, created_at)
+       SELECT ?, ?, ?, ?
+       WHERE EXISTS (SELECT 1 FROM queues q WHERE q.id = ? AND ${accessCheckSql})`,
+    ).bind(queueId, found.ticket.guest_device_id, reason, nowMs, queueId, ...accessBind),
     env.DB.prepare(
       `UPDATE queues
        SET version = version + 1
-       WHERE id = ? AND operator_id = ?`,
-    ).bind(queueId, user.uid),
+       WHERE id = ?
+         AND ${queueAccessCheckSql}`,
+    ).bind(queueId, ...accessBind),
   ]);
 
-  const refreshed = await loadQueueAndTicket(env.DB, queueId, ticketId, user.uid);
-  if (!refreshed) {
-    return errorResponse(500, 'Failed to read banned ticket.', request, env);
+  if (
+    (batchResults[0]?.meta?.changes ?? 0) === 0 &&
+    (batchResults[1]?.meta?.changes ?? 0) === 0 &&
+    (batchResults[2]?.meta?.changes ?? 0) === 0
+  ) {
+    return errorResponse(403, 'You are not a member of this team.', request, env);
+  }
+
+  const refreshed = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
+  if (!refreshed.ok) {
+    return errorResponse(refreshed.status, refreshed.error, request, env);
   }
   const response: TicketMutationResponse = {
     ticket: rowToTicket(refreshed.ticket),
@@ -1959,8 +2175,9 @@ export async function handleCreateSubQueue(
   queueId: string,
   hooks?: QueueHandlerContext,
 ): Promise<Response> {
-  const queue = await loadOwnedQueue(env.DB, queueId, user.uid);
-  if (!queue) return errorResponse(404, 'Queue not found.', request, env);
+  const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid, { requireOwner: true });
+  if (!auth.ok) return errorResponse(auth.status, auth.error, request, env);
+  const queue = auth.queue;
   if (queue.status === 'closed') {
     return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
   }
@@ -2025,8 +2242,9 @@ export async function handleUpdateSubQueue(
   subQueueId: string,
   hooks?: QueueHandlerContext,
 ): Promise<Response> {
-  const queue = await loadOwnedQueue(env.DB, queueId, user.uid);
-  if (!queue) return errorResponse(404, 'Queue not found.', request, env);
+  const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid, { requireOwner: true });
+  if (!auth.ok) return errorResponse(auth.status, auth.error, request, env);
+  const queue = auth.queue;
   if (queue.status === 'closed') {
     return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
   }
@@ -2084,8 +2302,9 @@ export async function handleDeleteSubQueue(
   if (!env.HMAC_SECRET || env.HMAC_SECRET.length < 16) {
     return errorResponse(500, 'Server token signing is not configured.', request, env);
   }
-  const queue = await loadOwnedQueue(env.DB, queueId, user.uid);
-  if (!queue) return errorResponse(404, 'Queue not found.', request, env);
+  const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid, { requireOwner: true });
+  if (!auth.ok) return errorResponse(auth.status, auth.error, request, env);
+  const queue = auth.queue;
   if (queue.status === 'closed') {
     return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
   }
@@ -2135,8 +2354,9 @@ export async function handleRestoreSubQueue(
   if (!env.HMAC_SECRET || env.HMAC_SECRET.length < 16) {
     return errorResponse(500, 'Server token signing is not configured.', request, env);
   }
-  const queue = await loadOwnedQueue(env.DB, queueId, user.uid);
-  if (!queue) return errorResponse(404, 'Queue not found.', request, env);
+  const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid, { requireOwner: true });
+  if (!auth.ok) return errorResponse(auth.status, auth.error, request, env);
+  const queue = auth.queue;
   if (queue.status === 'closed') {
     return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
   }

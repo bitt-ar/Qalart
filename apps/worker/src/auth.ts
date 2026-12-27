@@ -32,6 +32,7 @@ export type JwksFetcher = () => Promise<JwksFetchResult>;
 export interface VerifiedFirebaseUser {
   uid: string;
   email: string | null;
+  emailVerified?: boolean;
   name: string | null;
 }
 
@@ -51,6 +52,7 @@ interface JwtPayload {
   exp?: unknown;
   iat?: unknown;
   email?: unknown;
+  email_verified?: unknown;
   name?: unknown;
 }
 
@@ -279,6 +281,8 @@ export class FirebaseTokenVerifier {
       user: {
         uid: payload.sub,
         email: typeof payload.email === 'string' ? payload.email : null,
+        emailVerified:
+          typeof payload.email_verified === 'boolean' ? payload.email_verified : undefined,
         name: typeof payload.name === 'string' ? payload.name : null,
       },
     };
