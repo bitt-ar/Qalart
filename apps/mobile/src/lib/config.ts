@@ -42,6 +42,7 @@ export function buildCspPolicy(
     "default-src 'self'",
     `script-src ${scriptSources}`,
     "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:",
     `img-src ${imgSources}`,
     `connect-src ${connectSources}`,
     "object-src 'none'",
