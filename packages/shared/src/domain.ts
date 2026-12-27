@@ -116,6 +116,7 @@ export interface Store {
   themeMode: ThemeMode;
   subQueuePickerEnabled: boolean;
   allowGuestOrders: boolean;
+  allowJoinWithoutOrdering: boolean;
   printerIp: string | null;
   printerPort: number;
   receiptFooter: string;
@@ -134,6 +135,7 @@ export interface PublicStore {
   queueMode: QueueMode;
   subQueuePickerEnabled: boolean;
   allowGuestOrders: boolean;
+  allowJoinWithoutOrdering: boolean;
 }
 
 export interface StoreUpdateInput {
@@ -148,6 +150,7 @@ export interface StoreUpdateInput {
   themeMode?: ThemeMode;
   subQueuePickerEnabled?: boolean;
   allowGuestOrders?: boolean;
+  allowJoinWithoutOrdering?: boolean;
   receiptFooter?: string;
 }
 
@@ -344,7 +347,9 @@ export interface Ticket {
   locale: LocaleCode;
   alarmMode: boolean;
   calledByIdentity: string | null;
+  orderItems?: TicketOrderItem[];
   orderTotalMinor: number;
+  pendingChange?: TicketPendingChange | null;
   sortOrder: number;
   createdAtMs: number;
   calledAtMs: number | null;
@@ -365,6 +370,9 @@ export interface PublicTicket {
   guestName: string;
   locale: LocaleCode;
   calledByIdentity: string | null;
+  orderItems?: TicketOrderItem[];
+  orderTotalMinor?: number;
+  pendingChange?: TicketPendingChange | null;
   sortOrder: number;
   createdAtMs: number;
   calledAtMs: number | null;
@@ -380,6 +388,7 @@ export interface GuestJoinInput {
   inviteToken?: string;
   locale?: LocaleCode;
   subQueueId?: string;
+  orderItems?: OrderItemInput[];
 }
 
 export interface GuestTicketStateResponse {
@@ -431,6 +440,7 @@ export const QUEUE_DELTA_EVENT_TYPES = [
   'queue_updated',
   'queue_closed',
   'ticket_joined',
+  'ticket_updated',
   'ticket_called',
   'ticket_en_route',
   'ticket_completed',
@@ -438,6 +448,8 @@ export const QUEUE_DELTA_EVENT_TYPES = [
   'ticket_cancelled',
   'ticket_banned',
   'team_kicked',
+  'change_request_submitted',
+  'change_request_resolved',
 ] as const;
 
 export type QueueDeltaEventType = (typeof QUEUE_DELTA_EVENT_TYPES)[number];
@@ -646,6 +658,37 @@ export interface ImageUploadTokenResponse {
 export interface UploadedImageResponse {
   id: string;
   path: string;
+}
+
+export const ORDER_LIMITS = {
+  maxOrderLines: 50,
+  maxLineQty: 99,
+} as const;
+
+/** Client-sent Order line input (server ALWAYS computes authoritative prices & names from D1). */
+export interface OrderItemInput {
+  itemId: string;
+  variantId?: string | null;
+  qty: number;
+}
+
+/** Authoritative server-priced line item stored in D1 `tickets.order_json` / `pending_change_json`. */
+export interface TicketOrderItem {
+  itemId: string;
+  variantId: string | null;
+  variantLabel: string | null;
+  name: string;
+  foodArt: string | null;
+  imagePath: string | null;
+  qty: number;
+  unitPriceMinor: number;
+  lineTotalMinor: number;
+}
+
+export interface TicketPendingChange {
+  items: TicketOrderItem[];
+  totalMinor: number;
+  submittedAtMs: number;
 }
 
 export interface OrderItem {

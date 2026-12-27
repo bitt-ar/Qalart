@@ -36,6 +36,7 @@ export interface StoreRow {
   theme_mode: string;
   sub_queue_picker_enabled: number;
   allow_guest_orders: number;
+  allow_join_without_ordering?: number;
   printer_ip: string | null;
   printer_port: number;
   receipt_footer: string;
@@ -53,6 +54,7 @@ export interface PublicStoreRow {
   queue_mode: string;
   sub_queue_picker_enabled: number;
   allow_guest_orders: number;
+  allow_join_without_ordering?: number;
 }
 
 export interface QueueRow {

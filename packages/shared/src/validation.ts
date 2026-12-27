@@ -1,6 +1,7 @@
 import {
   CATALOG_LIMITS,
   IMAGE_PATH_RE,
+  ORDER_LIMITS,
   QUEUE_CODE_LENGTH,
   QUEUE_MODES,
   QUEUE_STATUSES,
@@ -26,6 +27,7 @@ import {
   type GuestJoinInput,
   type LocaleCode,
   type OperatorDeviceRegistrationInput,
+  type OrderItemInput,
   type ParsedJoinPayload,
   type QueueMode,
   type QueueStatus,
@@ -90,6 +92,7 @@ const ALLOWED_STORE_PATCH_KEYS = new Set<string>([
   'themeMode',
   'subQueuePickerEnabled',
   'allowGuestOrders',
+  'allowJoinWithoutOrdering',
   'receiptFooter',
 ]);
 
@@ -219,6 +222,13 @@ export function validateStorePatch(raw: unknown): ValidationResult<StoreUpdateIn
     value.allowGuestOrders = record.allowGuestOrders;
   }
 
+  if ('allowJoinWithoutOrdering' in record) {
+    if (typeof record.allowJoinWithoutOrdering !== 'boolean') {
+      return { ok: false, error: 'allowJoinWithoutOrdering must be a boolean.' };
+    }
+    value.allowJoinWithoutOrdering = record.allowJoinWithoutOrdering;
+  }
+
   if ('receiptFooter' in record) {
     if (typeof record.receiptFooter !== 'string') {
       return { ok: false, error: 'receiptFooter must be a string.' };
@@ -250,6 +260,7 @@ const ALLOWED_GUEST_JOIN_KEYS = new Set<string>([
   'inviteToken',
   'locale',
   'subQueueId',
+  'orderItems',
 ]);
 const ALLOWED_SUB_QUEUE_CREATE_KEYS = new Set<string>([
   'name',
@@ -268,6 +279,7 @@ const ALLOWED_SWITCH_SUB_QUEUE_KEYS = new Set<string>([
   'targetSubQueueCode',
 ]);
 const ENTITY_ID_RE = /^[A-Za-z0-9_-]{3,80}$/;
+export const VARIANT_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const DEVICE_ID_RE = /^[A-Za-z0-9._:-]+$/;
 const MAX_QUEUE_CAPACITY = 100_000;
 
@@ -506,7 +518,99 @@ export function validateGuestJoinInput(raw: unknown): ValidationResult<GuestJoin
     value.subQueueId = subQueueId;
   }
 
+  if ('orderItems' in record && record.orderItems !== undefined && record.orderItems !== null) {
+    const orderValidation = validateOrderItemsInput(record.orderItems, { allowEmpty: true });
+    if (!orderValidation.ok) {
+      return orderValidation;
+    }
+    value.orderItems = orderValidation.value;
+  }
+
   return { ok: true, value };
+}
+
+/**
+ * Validate client-supplied Order line items strictly (ignores any client prices, names, or totals).
+ * Duplicates with the same (itemId, variantId) are merged and checked against per-line qty limits.
+ */
+export function validateOrderItemsInput(
+  raw: unknown,
+  options: { allowEmpty?: boolean } = {},
+): ValidationResult<OrderItemInput[]> {
+  if (!Array.isArray(raw)) {
+    return { ok: false, error: 'orderItems must be an array.' };
+  }
+  if (raw.length === 0) {
+    if (options.allowEmpty) return { ok: true, value: [] };
+    return { ok: false, error: 'orderItems must contain at least one item.' };
+  }
+  if (raw.length > ORDER_LIMITS.maxOrderLines) {
+    return {
+      ok: false,
+      error: `orderItems must contain at most ${ORDER_LIMITS.maxOrderLines} lines.`,
+    };
+  }
+
+  const merged = new Map<string, OrderItemInput>();
+  for (let i = 0; i < raw.length; i += 1) {
+    const entry = raw[i];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return { ok: false, error: `orderItems[${i}] must be an object.` };
+    }
+    const rec = entry as Record<string, unknown>;
+    // Strictly pick only { itemId, variantId, qty }; silently ignore any client-supplied price/total/name fields
+    // so the server always recomputes authoritative pricing from D1.
+    if (typeof rec.itemId !== 'string') {
+      return { ok: false, error: `orderItems[${i}].itemId must be a string.` };
+    }
+    const itemId = rec.itemId.trim();
+    if (!ENTITY_ID_RE.test(itemId)) {
+      return { ok: false, error: `orderItems[${i}].itemId is invalid.` };
+    }
+
+    let variantId: string | null = null;
+    if (rec.variantId !== undefined && rec.variantId !== null) {
+      if (typeof rec.variantId !== 'string') {
+        return { ok: false, error: `orderItems[${i}].variantId must be a string or null.` };
+      }
+      const trimmedVar = rec.variantId.trim();
+      if (trimmedVar.length > 0) {
+        if (!VARIANT_ID_RE.test(trimmedVar)) {
+          return { ok: false, error: `orderItems[${i}].variantId is invalid.` };
+        }
+        variantId = trimmedVar;
+      }
+    }
+
+    if (
+      typeof rec.qty !== 'number' ||
+      !Number.isInteger(rec.qty) ||
+      rec.qty < 1 ||
+      rec.qty > ORDER_LIMITS.maxLineQty
+    ) {
+      return {
+        ok: false,
+        error: `orderItems[${i}].qty must be an integer between 1 and ${ORDER_LIMITS.maxLineQty}.`,
+      };
+    }
+
+    const key = `${itemId}::${variantId ?? ''}`;
+    const existing = merged.get(key);
+    if (existing) {
+      const nextQty = existing.qty + rec.qty;
+      if (nextQty > ORDER_LIMITS.maxLineQty) {
+        return {
+          ok: false,
+          error: `Total quantity for item "${itemId}" exceeds ${ORDER_LIMITS.maxLineQty}.`,
+        };
+      }
+      existing.qty = nextQty;
+    } else {
+      merged.set(key, { itemId, variantId, qty: rec.qty });
+    }
+  }
+
+  return { ok: true, value: Array.from(merged.values()) };
 }
 
 export function validateCreateSubQueueInput(
@@ -896,7 +1000,7 @@ function validateVariantsArray(
       return { ok: false, error: `Variant "${label}" price must be zero or more.` };
     }
     const rawId = typeof obj.id === 'string' ? obj.id.trim() : '';
-    const id = /^[A-Za-z0-9_-]{1,40}$/.test(rawId) ? rawId : `var_${i + 1}`;
+    const id = VARIANT_ID_RE.test(rawId) ? rawId : `var_${i + 1}`;
     out.push({ id, label, price: roundCatalogMoney(obj.price) });
   }
   return { ok: true, value: out };

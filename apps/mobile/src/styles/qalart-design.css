@@ -34,8 +34,8 @@
   --edge-deep:#E4DDD0;
   --spring:cubic-bezier(0.34,1.56,0.64,1);
   --ease-out:cubic-bezier(0.22,1.15,0.36,1);
-  --font-display:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
-  --font-body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-display:'Plus Jakarta Sans','Cairo',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-body:'Nunito','Cairo',system-ui,-apple-system,'Segoe UI',sans-serif;
   --r-card:20px;
   --r-sq:16px;
 }
@@ -1004,15 +1004,41 @@ select.input{padding-right:32px;background-image:linear-gradient(45deg,transpare
 @media (min-width:768px){.top-bar,.sub-top{padding-inline:22px;}}
 
 /* Tablet Split-Pane Host (Operator Home + Live Ticket Order side-by-side on 1100px) */
-.proto-split-wrap{display:grid;grid-template-columns:minmax(0,46%) minmax(0,54%);gap:18px;padding:0 22px 28px;align-items:start;}
-.proto-split-wrap > .proto-pane-left > .screen,
-.proto-split-wrap > .proto-pane-right > .screen{padding:0;}
-.proto-pane-right{background:var(--card);border-radius:22px;box-shadow:var(--shadow);padding:14px 16px 16px;position:sticky;top:64px;max-height:calc(100% - 12px);overflow-y:auto;scrollbar-width:none;}
-.proto-pane-right::-webkit-scrollbar{display:none;}
-.proto-pane-right .sub-top{display:none;}
-.proto-pane-right #screen-ticket-order .op-tray-dock{position:sticky;bottom:0;margin:12px -16px -16px;padding:10px 16px 14px;}
+.proto-split-wrap{display:block;}
+.proto-pane-right{display:none;}
+@media (min-width:1100px){
+  .proto-split-wrap{display:grid;grid-template-columns:minmax(0,46%) minmax(0,54%);gap:18px;padding:0 22px 28px;align-items:start;}
+  .proto-split-wrap > .proto-pane-left > .screen,
+  .proto-split-wrap > .proto-pane-right > .screen{padding:0;}
+  .proto-pane-right{display:block;background:var(--card);border-radius:22px;box-shadow:var(--shadow);padding:14px 16px 16px;position:sticky;top:64px;max-height:calc(100% - 12px);overflow-y:auto;scrollbar-width:none;}
+  .proto-pane-right::-webkit-scrollbar{display:none;}
+  .proto-pane-right .sub-top{display:none;}
+  .proto-pane-right #screen-ticket-order .op-tray-dock{position:sticky;bottom:0;margin:12px -16px -16px;padding:10px 16px 14px;}
+}
 .proto-pane-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--line);}
 .proto-pane-title{font-family:var(--font-display);font-weight:800;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;}
+
+/* Ticket Order Tray (1:1 renderTicketOrder) */
+#screen-ticket-order{padding-bottom:0;overflow-x:clip;}
+#screen-ticket-order .sub-top{border-bottom:1px solid rgba(var(--t1B241Ergb,27,36,30),0.06);}
+#screen-ticket-order .row-txt{min-width:0;flex:1;overflow:hidden;}
+#screen-ticket-order #quickMenuList{padding-bottom:16px;}
+#screen-ticket-order .op-tray-dock{position:sticky;bottom:0;z-index:35;margin:14px -16px 0;}
+#screen-ticket-order .op-tray-bar{background:var(--card);border-radius:20px;padding:10px 12px;border:1px solid var(--edge-deep,rgba(var(--t1B241Ergb,27,36,30),0.08));box-shadow:0 8px 24px rgba(var(--t1B241Ergb,27,36,30),0.10);display:flex;flex-direction:column;gap:8px;}
+#screen-ticket-order .op-tray-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 2px;}
+#screen-ticket-order .op-tray-bar .btn-row{gap:8px;margin:0;}
+#screen-ticket-order .op-tray-bar .btn.sm{min-height:40px;padding:0 12px;font-size:12.5px;}
+
+/* Quiet join-without-ordering link & editable Sub-Queue badge in Guest Menu */
+.guest-menu-quiet-wrap{display:flex;justify-content:center;margin:10px 0 6px;}
+.guest-menu-subq-badge{display:inline-flex;align-items:center;gap:6px;margin-bottom:8px;padding:4px 10px;border-radius:999px;background:var(--mint);color:var(--forest-deep);border:none;font-family:var(--font-display);font-weight:800;font-size:12px;cursor:pointer;}
+.q-root.q-dark .guest-menu-subq-badge{background:rgba(var(--t7FD1A1rgb,127,209,161),0.16);color:var(--tD6EFE0,#D6EFE0);}
+.q-variant-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;}
+.q-variant-pill{height:24px;padding:0 8px;border-radius:999px;border:1px solid var(--edge);background:var(--well);color:var(--ink);font-family:var(--font-display);font-weight:700;font-size:10.5px;cursor:pointer;}
+.q-variant-pill.on{background:var(--forest);border-color:var(--forest);color:#FFFFFF;}
+.q-root.q-dark .q-variant-pill.on{background:var(--t7FD1A1,#7FD1A1);border-color:var(--t7FD1A1,#7FD1A1);color:#10201A;}
+.chg-txt{text-align:start;}
+.q-root .chg-card{text-align:start;}
 
 /* Approved Variant C — Floating Pill Bottom Dock + Arc FAB + Centered Tablet Sheets */
 @media (min-width:768px){.bottom-nav{
@@ -1930,13 +1956,13 @@ html[data-bg="dots"] .q-bg > i{-webkit-mask-image:url("data:image/svg+xml,%3Csvg
 .swipe-call svg{width:20px;height:20px;}
 .swipe-row.swiping.to-right .swipe-call{opacity:1;}
 .swipe-row.swiping.to-right .swipe-del{opacity:0;}
-.turn{position:absolute;inset:0;z-index:950;box-sizing:border-box;border-radius:inherit;display:flex;flex-direction:column;align-items:center;padding:56px 24px calc(28px + env(safe-area-inset-bottom));color:#FFFFFF;text-align:center;overflow:hidden auto;background:radial-gradient(120% 70% at 50% 28%,#2E8354 0%,#236B43 45%,#17432B 100%);animation:turnIn .45s var(--spring) both;}
+.turn{position:absolute;inset:0;z-index:950;box-sizing:border-box;border-radius:inherit;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top, 0px) + 56px) 24px calc(28px + env(safe-area-inset-bottom));color:#FFFFFF;text-align:center;overflow:hidden auto;background:radial-gradient(120% 70% at 50% 28%,#2E8354 0%,#236B43 45%,#17432B 100%);animation:turnIn .45s var(--spring) both;}
 .turn.out{animation:turnOut .25s ease forwards;}
 @media (max-width:959px){.turn{position:fixed;}}
 .turn > .turn-mid,.turn > .turn-foot{position:relative;z-index:1;}
 .turn-mid{flex:1 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;}
-.turn-bunting{position:absolute;left:0;top:30px;width:100%;height:58px;pointer-events:none;}
-@media (max-width:959px){.turn-bunting{top:-4px;}}
+.turn-bunting{position:absolute;left:0;top:0;width:100%;height:58px;padding-top:calc(env(safe-area-inset-top, 0px) + 12px);box-sizing:content-box;pointer-events:none;}
+@media (max-width:959px){.turn-bunting{top:0;padding-top:calc(env(safe-area-inset-top, 0px) + 12px);}}
 .turn-hills{position:absolute;left:0;bottom:0;width:100%;height:210px;pointer-events:none;}
 .turn-art{width:min(250px,76%);height:auto;margin-bottom:6px;flex:0 0 auto;}
 .turn-art .tb-swing{transform-origin:120px 44px;animation:tbSwing 1.5s .3s ease-in-out both;}
@@ -2370,6 +2396,9 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
 .q-app-shell .top-bar {
   padding-top: calc(12px + env(safe-area-inset-top));
 }
+.q-app-shell .sub-top {
+  padding-top: calc(12px + env(safe-area-inset-top));
+}
 @media (min-width: 768px) {
   .q-app-shell {
     max-width: 1040px;
@@ -2760,7 +2789,93 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
   overflow: hidden;
 }
 .q-root .pass-ticket .pass-biz-art {
-  margin: -13px -17px 12px;
+  margin: -15px -17px 12px;
+}
+/* 1:1 Slide-in .q-drawer positioning, safe-area & RTL */
+.q-root .q-drawer-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 880;
+}
+.q-root .q-drawer-head {
+  padding-top: calc(22px + env(safe-area-inset-top, 0px));
+}
+.q-root .q-drawer-foot {
+  padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+}
+.q-root .q-drawer-sw {
+  margin-inline-start: auto;
+  flex: 0 0 auto;
+}
+.q-root[dir="rtl"] .q-drawer {
+  border-right: none;
+  border-left: 1px solid rgba(var(--t1B241Ergb, 27, 36, 30), 0.08);
+  border-radius: 22px 0 0 22px;
+  box-shadow: -12px 0 36px rgba(var(--t111813rgb, 17, 24, 19), 0.16);
+  transform: translateX(100%);
+}
+.q-root[dir="rtl"] .q-drawer-scrim.open .q-drawer,
+.q-root[dir="rtl"] .q-drawer.open {
+  transform: translateX(0);
+}
+.q-root[dir="rtl"] .q-drawer-item,
+.q-root[dir="rtl"] .q-drawer-link {
+  text-align: right;
+}
+.q-root[dir="rtl"] .q-store {
+  align-items: flex-start;
+  text-align: right;
+}
+.q-root[dir="rtl"] .q-store strong svg {
+  transform: rotate(90deg);
+}
+.q-root[dir="rtl"] .pass-ticket .pass-nums > div + div {
+  border-left: none;
+  border-right: 1px solid var(--line);
+}
+.q-root[dir="rtl"] .pass-ticket .pass-biz-lbl {
+  left: auto;
+  right: 16px;
+}
+.q-root[dir="rtl"] .subq-tag.light {
+  margin-left: 0;
+  margin-right: 5px;
+}
+.q-root .q-store strong b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: inherit;
+}
+.q-root .q-store strong svg {
+  flex: 0 0 auto;
+  transform: rotate(-90deg);
+  color: var(--muted);
+}
+/* Turn alert bunting safe-area clearance */
+.q-root .turn {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 64px);
+}
+.q-root .turn-bunting {
+  top: 0;
+  box-sizing: content-box;
+  height: 58px;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+}
+/* High-contrast OEM Fix settings button */
+.q-root .guest-danger-card .btn.danger,
+.q-root.q-dark .guest-danger-card .btn.danger {
+  background: linear-gradient(180deg, #C54336 0%, #A83226 100%);
+  color: #FFFFFF;
+  border: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+/* Allow Notification Settings / Loud Alarm subtitles to wrap cleanly */
+.q-root .notif-settings-sheet .row-sub {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
 }
 /* Sync status subtle pill */
 .q-root .q-sync-pill {
@@ -2912,4 +3027,22 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
 }
 .q-root .pass-biz-meta .pass-biz-lbl {
   position: static;
+}
+.deeplink-scrim,
+.q-root .q-scrim.deeplink-scrim {
+  z-index: 960;
+}
+.q-root .guest-danger-card .btn.danger {
+  background: var(--danger);
+  color: #FFFFFF;
+  box-shadow: none;
+}
+.q-root.q-dark .guest-danger-card .btn.danger {
+  background: #C54336;
+  color: #FFFFFF;
+}
+.q-root .row-sub-wrap {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
 }

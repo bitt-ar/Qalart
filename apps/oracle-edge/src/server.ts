@@ -213,6 +213,7 @@ export function createOracleServer(
     heartbeatMs: config.sseHeartbeatMs,
     maxWritableBytes: config.sseMaxWritableBytes,
     retryAfterSeconds: config.retryAfterSeconds,
+    nowMs,
   });
 
   const nonceCache = new NonceCache({
@@ -245,22 +246,51 @@ export function createOracleServer(
     }
   }
 
-  function corsHeaders(req: IncomingMessage): Record<string, string> {
+  const LOOPBACK_ORIGIN_RE = /^http:\/\/(?:127\.0\.0\.1|10\.0\.2\.2)(?::\d+)?$/;
+
+  function isAllowedOrigin(origin: string): boolean {
+    return (
+      allowedOrigins.has(origin) ||
+      (!config.trustCfHeader && LOOPBACK_ORIGIN_RE.test(origin))
+    );
+  }
+
+  function normalizeOrigin(raw: string): string | null {
+    const trimmed = raw.trim();
+    try {
+      const parsed = new URL(trimmed);
+      // Non-special schemes like capacitor:// serialize .origin as "null" per WHATWG URL spec.
+      if (parsed.protocol === 'capacitor:') {
+        return parsed.host ? `capacitor://${parsed.host}` : null;
+      }
+      return parsed.origin === 'null' ? null : parsed.origin;
+    } catch {
+      return null;
+    }
+  }
+
+  function corsHeaders(
+    req: IncomingMessage,
+    options?: { methods?: string; headers?: string },
+  ): Record<string, string> {
     const rawOrigin = getHeaderString(req, 'origin');
     if (!rawOrigin) return {};
-    try {
-      const origin = new URL(rawOrigin).origin;
-      if (!allowedOrigins.has(origin)) return {};
-      return {
-        'Access-Control-Allow-Origin': origin,
-        'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-        'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-        'Access-Control-Max-Age': '600',
-        Vary: 'Origin',
-      };
-    } catch {
-      return {};
-    }
+    const origin = normalizeOrigin(rawOrigin);
+    if (!origin || !isAllowedOrigin(origin)) return {};
+    return {
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Methods': options?.methods ?? 'GET, POST, DELETE, OPTIONS',
+      'Access-Control-Allow-Headers': options?.headers ?? 'Authorization, Content-Type',
+      'Access-Control-Max-Age': '600',
+      Vary: 'Origin',
+    };
+  }
+
+  function streamCorsHeaders(req: IncomingMessage): Record<string, string> {
+    return corsHeaders(req, {
+      methods: 'GET, OPTIONS',
+      headers: 'Authorization, Cache-Control, Last-Event-ID',
+    });
   }
 
   const keys = {
@@ -437,24 +467,38 @@ export function createOracleServer(
       // Operator/Team SSE: GET /v2/stream/queues/:queueId
       const queueStreamMatch = /^\/v2\/stream\/queues\/([^/]+)$/.exec(pathname);
       if (queueStreamMatch?.[1]) {
+        const streamCors = streamCorsHeaders(req);
+        if (method === 'OPTIONS') {
+          res.writeHead(204, {
+            'X-Content-Type-Options': 'nosniff',
+            ...streamCors,
+          });
+          res.end();
+          return;
+        }
         if (method !== 'GET') {
-          sendJson(res, 405, { error: 'Method not allowed.' });
+          sendJson(res, 405, { error: 'Method not allowed.' }, streamCors);
           return;
         }
         if (hasForbiddenQueryToken(url)) {
-          sendJson(res, 401, {
-            error: 'Tokens must be provided in the Authorization header, never in the query string.',
-          });
+          sendJson(
+            res,
+            401,
+            {
+              error: 'Tokens must be provided in the Authorization header, never in the query string.',
+            },
+            streamCors,
+          );
           return;
         }
         const queueId = safeDecode(queueStreamMatch[1]);
         if (!queueId) {
-          sendJson(res, 400, { error: 'Invalid queue identifier.' });
+          sendJson(res, 400, { error: 'Invalid queue identifier.' }, streamCors);
           return;
         }
         const bearer = extractBearerToken(req);
         if (!bearer) {
-          sendJson(res, 401, { error: 'Missing Authorization bearer token.' });
+          sendJson(res, 401, { error: 'Missing Authorization bearer token.' }, streamCors);
           return;
         }
         const verified = await verifyToken<StreamTokenPayload>(bearer, keys, {
@@ -462,7 +506,7 @@ export function createOracleServer(
         });
         if (!verified.ok) {
           const status = verified.reason === 'not_configured' ? 500 : 401;
-          sendJson(res, status, { error: `Invalid stream token: ${verified.reason}.` });
+          sendJson(res, status, { error: `Invalid stream token: ${verified.reason}.` }, streamCors);
           return;
         }
         if (
@@ -470,11 +514,11 @@ export function createOracleServer(
           typeof verified.payload.queueId !== 'string' ||
           (verified.payload.typ !== undefined && verified.payload.typ !== 'stream')
         ) {
-          sendJson(res, 401, { error: 'Invalid stream token scope.' });
+          sendJson(res, 401, { error: 'Invalid stream token scope.' }, streamCors);
           return;
         }
         if (verified.payload.queueId !== queueId) {
-          sendJson(res, 403, { error: 'Stream token does not match this queue.' });
+          sendJson(res, 403, { error: 'Stream token does not match this queue.' }, streamCors);
           return;
         }
 
@@ -487,14 +531,25 @@ export function createOracleServer(
               ? verified.payload.operatorId.trim()
               : undefined;
 
+        const tokenIssuedAt =
+          typeof verified.payload.iat === 'number' && Number.isFinite(verified.payload.iat)
+            ? verified.payload.iat
+            : 0;
+        if (memberUid && hub.isMemberRevoked(queueId, memberUid, tokenIssuedAt)) {
+          sendJson(res, 403, { error: 'Team membership revoked.' }, streamCors);
+          return;
+        }
+
         const result = hub.registerOperatorStream({
           res,
           queueId,
           ...(memberUid ? { memberUid } : {}),
           clientIp: getClientIp(req, config.trustCfHeader),
+          corsHeaders: streamCors,
         });
         if (!result.ok) {
           sendJson(res, result.status, { error: result.reason }, {
+            ...streamCors,
             'Retry-After': String(result.retryAfterSeconds),
           });
         }
@@ -504,24 +559,38 @@ export function createOracleServer(
       // Guest SSE: GET /v2/stream/tickets/:ticketId
       const ticketStreamMatch = /^\/v2\/stream\/tickets\/([^/]+)$/.exec(pathname);
       if (ticketStreamMatch?.[1]) {
+        const streamCors = streamCorsHeaders(req);
+        if (method === 'OPTIONS') {
+          res.writeHead(204, {
+            'X-Content-Type-Options': 'nosniff',
+            ...streamCors,
+          });
+          res.end();
+          return;
+        }
         if (method !== 'GET') {
-          sendJson(res, 405, { error: 'Method not allowed.' });
+          sendJson(res, 405, { error: 'Method not allowed.' }, streamCors);
           return;
         }
         if (hasForbiddenQueryToken(url)) {
-          sendJson(res, 401, {
-            error: 'Tokens must be provided in the Authorization header, never in the query string.',
-          });
+          sendJson(
+            res,
+            401,
+            {
+              error: 'Tokens must be provided in the Authorization header, never in the query string.',
+            },
+            streamCors,
+          );
           return;
         }
         const ticketId = safeDecode(ticketStreamMatch[1]);
         if (!ticketId) {
-          sendJson(res, 400, { error: 'Invalid ticket identifier.' });
+          sendJson(res, 400, { error: 'Invalid ticket identifier.' }, streamCors);
           return;
         }
         const bearer = extractBearerToken(req);
         if (!bearer) {
-          sendJson(res, 401, { error: 'Missing Authorization bearer token.' });
+          sendJson(res, 401, { error: 'Missing Authorization bearer token.' }, streamCors);
           return;
         }
         const verified = await verifyToken<TicketTokenPayload>(bearer, keys, {
@@ -529,7 +598,7 @@ export function createOracleServer(
         });
         if (!verified.ok) {
           const status = verified.reason === 'not_configured' ? 500 : 401;
-          sendJson(res, status, { error: `Invalid ticket token: ${verified.reason}.` });
+          sendJson(res, status, { error: `Invalid ticket token: ${verified.reason}.` }, streamCors);
           return;
         }
         if (
@@ -537,11 +606,11 @@ export function createOracleServer(
           typeof verified.payload.ticketId !== 'string' ||
           typeof verified.payload.queueId !== 'string'
         ) {
-          sendJson(res, 401, { error: 'Invalid ticket token payload.' });
+          sendJson(res, 401, { error: 'Invalid ticket token payload.' }, streamCors);
           return;
         }
         if (verified.payload.ticketId !== ticketId) {
-          sendJson(res, 403, { error: 'Ticket token does not match this ticket.' });
+          sendJson(res, 403, { error: 'Ticket token does not match this ticket.' }, streamCors);
           return;
         }
 
@@ -550,9 +619,11 @@ export function createOracleServer(
           queueId: verified.payload.queueId,
           ticketId,
           clientIp: getClientIp(req, config.trustCfHeader),
+          corsHeaders: streamCors,
         });
         if (!result.ok) {
           sendJson(res, result.status, { error: result.reason }, {
+            ...streamCors,
             'Retry-After': String(result.retryAfterSeconds),
           });
         }

@@ -159,6 +159,7 @@ function makeStubStore(): Store {
     themeMode: 'light',
     subQueuePickerEnabled: false,
     allowGuestOrders: false,
+    allowJoinWithoutOrdering: true,
     printerIp: null,
     printerPort: 9100,
     receiptFooter: '',
@@ -511,6 +512,45 @@ describe('Teams, Caller Identity & instant leave/kick eviction UI (Ticket #24)',
       'You are no longer a member of this team.',
     );
     unregister();
+  });
+
+  it('wires Teams into the Operator drawer and hides top-bar/bottom-nav on teams sub-screens', async () => {
+    const user = userEvent.setup();
+    render(
+      <AppShell
+        role="operator"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled={true}
+        store={makeStubStore()}
+        storeStatus="synced"
+        queueRepository={makeStubQueueRepo()}
+        catalogRepository={makeStubCatalogRepo()}
+        teamRepository={makeStubTeamRepo()}
+        currentUserUid="uid-staff"
+        currentUserEmail="sara@garden.test"
+        onChangeLocale={vi.fn()}
+        onChangeTheme={vi.fn()}
+        onToggleNotifications={vi.fn()}
+        onUpdateStore={vi.fn(async () => undefined)}
+        onSwitchRole={vi.fn()}
+        onReplayOnboarding={vi.fn()}
+      />,
+    );
+
+    // Root screen renders top-bar and bottom-nav.
+    expect(document.querySelector('.top-bar')).toBeInTheDocument();
+    expect(document.querySelector('.bottom-nav')).toBeInTheDocument();
+
+    // Open drawer -> click Teams.
+    await user.click(screen.getByRole('button', { name: 'Menu' }));
+    await user.click(screen.getByTestId('drawer-teams-item'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('teams-screen')).toBeInTheDocument();
+    });
+    expect(document.querySelector('.top-bar')).toBeNull();
+    expect(document.querySelector('.bottom-nav')).toBeNull();
   });
 
   it('keeps zero dangerouslySetInnerHTML, zero hardcoded hosts, and zero /api polling in new Teams code', () => {

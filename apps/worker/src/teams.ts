@@ -204,7 +204,7 @@ async function buildTeamDetail(
 }
 
 function getVerifiedEmail(user: VerifiedFirebaseUser): string | null {
-  if (!user.email || user.emailVerified === false) return null;
+  if (!user.email || user.emailVerified !== true) return null;
   return normalizeEmail(user.email);
 }
 

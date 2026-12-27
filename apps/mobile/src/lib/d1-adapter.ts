@@ -21,6 +21,7 @@ import type {
   MainQueue,
   OperatorDevice,
   OperatorDeviceRegistrationInput,
+  OrderItemInput,
   PublicCatalogResponse,
   PublicQueue,
   PublicQueueLookupResponse,
@@ -536,6 +537,81 @@ export class D1Adapter
       if (err instanceof D1AdapterError && err.status === 404) return null;
       throw err;
     }
+  }
+
+  // ---- Product Menu Mode, Counter POS Orders & Change Requests (Ticket #23) ----
+
+  async getPublicCatalogByQueueCode(code: string): Promise<PublicCatalogResponse | null> {
+    try {
+      return await this.request<PublicCatalogResponse>(
+        `/api/public/queues/${encodeURIComponent(code.trim().toUpperCase())}/catalog`,
+        { method: 'GET' },
+        { mode: 'none' },
+      );
+    } catch (err) {
+      if (err instanceof D1AdapterError && err.status === 404) return null;
+      throw err;
+    }
+  }
+
+  async updateTicketOrder(
+    queueId: string,
+    ticketId: string,
+    items: OrderItemInput[],
+  ): Promise<TicketMutationResponse> {
+    return this.request<TicketMutationResponse>(
+      `/api/queues/${encodeURIComponent(queueId)}/tickets/${encodeURIComponent(ticketId)}/order`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ items }),
+      },
+    );
+  }
+
+  async submitTicketChangeRequest(
+    ticketId: string,
+    ticketToken: string,
+    items: OrderItemInput[],
+  ): Promise<GuestTicketStateResponse> {
+    return this.request<GuestTicketStateResponse>(
+      `/api/tickets/${encodeURIComponent(ticketId)}/change-request`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ items }),
+      },
+      { mode: 'ticket', ticketToken },
+    );
+  }
+
+  async cancelTicketChangeRequest(
+    ticketId: string,
+    ticketToken: string,
+  ): Promise<GuestTicketStateResponse> {
+    return this.request<GuestTicketStateResponse>(
+      `/api/tickets/${encodeURIComponent(ticketId)}/change-request`,
+      { method: 'DELETE' },
+      { mode: 'ticket', ticketToken },
+    );
+  }
+
+  async approveTicketChangeRequest(
+    queueId: string,
+    ticketId: string,
+  ): Promise<TicketMutationResponse> {
+    return this.request<TicketMutationResponse>(
+      `/api/queues/${encodeURIComponent(queueId)}/tickets/${encodeURIComponent(ticketId)}/change-request/approve`,
+      { method: 'POST' },
+    );
+  }
+
+  async declineTicketChangeRequest(
+    queueId: string,
+    ticketId: string,
+  ): Promise<TicketMutationResponse> {
+    return this.request<TicketMutationResponse>(
+      `/api/queues/${encodeURIComponent(queueId)}/tickets/${encodeURIComponent(ticketId)}/change-request/decline`,
+      { method: 'POST' },
+    );
   }
 
   // ---- TeamRepository ----

@@ -1,11 +1,12 @@
 'use client';
 
 import {
-  formatTicketCode,
   normalizeQueueCode,
   t,
   type GuestTicketStateResponse,
   type LocaleCode,
+  type OrderItemInput,
+  type PublicCatalogResponse,
   type PublicQueueLookupResponse,
   type PublicSubQueue,
   type QueueRepository,
@@ -24,8 +25,36 @@ import {
   saveGuestTicketSession,
 } from '@/lib/storage';
 import { getSpecialtyMeta } from '@/lib/specialty';
-import { QFxCounter, QIcon, QScene, QTicketArt } from './QalartArt';
+import { GuestMenuView } from './GuestMenuView';
+import { QFoodArt as QFood, QFxCounter, QIcon, QScene, QTicketArt, type QalartFoodName } from './QalartArt';
 import { TurnAlertOverlay } from './TurnAlertOverlay';
+
+function formatGuestMoney(minorUnits: number, currency = 'USD'): string {
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency,
+    }).format(minorUnits / 100);
+  } catch {
+    return `${(minorUnits / 100).toFixed(2)} ${currency}`;
+  }
+}
+
+const VALID_GUEST_FOODS = new Set<string>([
+  'matcha_cup',
+  'coffee_cup',
+  'tea_pot',
+  'croissant',
+  'bread_loaf',
+  'baguette',
+  'burger',
+  'layer_cake',
+  'juice_glass',
+]);
+
+function resolveGuestFood(art: string | null | undefined): QalartFoodName {
+  return art && VALID_GUEST_FOODS.has(art) ? (art as QalartFoodName) : 'coffee_cup';
+}
 
 export interface GuestQueueViewProps {
   locale: LocaleCode;
@@ -37,11 +66,26 @@ export interface GuestQueueViewProps {
   qrScannerBridge?: QrScannerBridge;
   alertsBridge?: QalartAlertsBridge;
   initialTicketState?: GuestTicketStateResponse | null;
+  searchQuery?: string;
   onToggleNotifications?: (enabled: boolean) => void;
+  onToggleSound?: (enabled: boolean) => void;
   openJoinRequestSeq?: number;
+  openMenuRequestSeq?: number;
   openPassRequestSeq?: number;
+  openScanRequestSeq?: number;
+  onViewChange?: (view: 'home' | 'menu' | 'pass') => void;
   onSwitchToOperator?: () => void;
   onOpenSettings?: () => void;
+}
+
+function formatJoinedTime(ms: number): string {
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return '—';
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function formatWaitEstimate(aheadCount: number): string {
+  return aheadCount <= 0 ? '0 min' : `${aheadCount * 2} min`;
 }
 
 function mapGuestError(locale: LocaleCode, err: unknown): string {
@@ -85,12 +129,34 @@ export function GuestQueueView({
   qrScannerBridge = capacitorQrScannerBridge,
   alertsBridge = capacitorAlertsBridge,
   initialTicketState = null,
+  searchQuery = '',
   onToggleNotifications,
+  onToggleSound,
   openJoinRequestSeq = 0,
+  openMenuRequestSeq = 0,
   openPassRequestSeq = 0,
+  openScanRequestSeq = 0,
+  onViewChange,
 }: GuestQueueViewProps) {
-  const [view, setView] = useState<'home' | 'pass'>(initialTicketState ? 'pass' : 'home');
+  const [view, setViewState] = useState<'home' | 'menu' | 'pass'>(
+    initialTicketState ? 'pass' : 'home',
+  );
+  const setView = useCallback(
+    (next: 'home' | 'menu' | 'pass') => {
+      setViewState(next);
+      onViewChange?.(next);
+    },
+    [onViewChange],
+  );
   const [joinSheetOpen, setJoinSheetOpen] = useState(false);
+  const [pendingMenu, setPendingMenu] = useState<{
+    mode: 'join' | 'change_request';
+    lookup: PublicQueueLookupResponse | null;
+    targetCode: string;
+    subQueue: PublicSubQueue | null;
+    catalog: PublicCatalogResponse;
+    inviteToken?: string;
+  } | null>(null);
   const [code, setCode] = useState('');
   const [guestName, setGuestName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -105,6 +171,7 @@ export function GuestQueueView({
   const seenCallKeysRef = useRef<Set<string>>(new Set());
   const codeInputRef = useRef<HTMLInputElement | null>(null);
   const [pickerState, setPickerState] = useState<PublicQueueLookupResponse | null>(null);
+  const [pickerInviteToken, setPickerInviteToken] = useState<string | undefined>(undefined);
   const [switchOpen, setSwitchOpen] = useState(false);
   const [switchCode, setSwitchCode] = useState('');
   const [pendingSwitch, setPendingSwitch] = useState<{
@@ -113,6 +180,7 @@ export function GuestQueueView({
   } | null>(null);
   const ticketTokenRef = useRef<string | null>(initialTicketState?.ticketToken ?? null);
   const sseRef = useRef<SseClientHandle | null>(null);
+  const lastSeenVersionRef = useRef<number | null>(initialTicketState?.queue.version ?? null);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const localeRef = useRef<LocaleCode>(locale);
   const alarmModeRef = useRef<boolean>(alarmMode);
@@ -126,7 +194,7 @@ export function GuestQueueView({
       setTicketState(initialTicketState);
       setView('pass');
     }
-  }, [initialTicketState]);
+  }, [initialTicketState, setView]);
 
   useEffect(() => {
     localeRef.current = locale;
@@ -171,6 +239,15 @@ export function GuestQueueView({
     }
   }, []);
 
+  const updateLastSeenVersion = useCallback((version: number) => {
+    if (typeof version === 'number' && Number.isFinite(version)) {
+      if (lastSeenVersionRef.current === null || version > lastSeenVersionRef.current) {
+        lastSeenVersionRef.current = version;
+      }
+    }
+    sseRef.current?.updateLastSeenVersion(version);
+  }, []);
+
   const silentRefreshGuestTicket = useCallback(
     async (ticketId: string) => {
       const token = ticketTokenRef.current;
@@ -183,7 +260,7 @@ export function GuestQueueView({
               locale: localeRef.current,
             })
           : await queueRepository.getGuestTicketState(ticketId, token);
-        sseRef.current?.updateLastSeenVersion(refreshed.queue.version);
+        updateLastSeenVersion(refreshed.queue.version);
         ticketTokenRef.current = refreshed.ticketToken;
         setTicketState(refreshed);
         void saveGuestTicketSession({
@@ -195,6 +272,7 @@ export function GuestQueueView({
           cancelScheduledRefresh();
           sseRef.current?.close();
           sseRef.current = null;
+          lastSeenVersionRef.current = null;
           ticketTokenRef.current = null;
           setTicketState(null);
           setView('home');
@@ -203,7 +281,7 @@ export function GuestQueueView({
         }
       }
     },
-    [cancelScheduledRefresh, queueRepository],
+    [cancelScheduledRefresh, queueRepository, updateLastSeenVersion],
   );
 
   const scheduleSilentRefresh = useCallback(
@@ -270,6 +348,26 @@ export function GuestQueueView({
 
     setBusy(true);
     try {
+      const details =
+        typeof queueRepository.lookupPublicQueueDetails === 'function'
+          ? await queueRepository.lookupPublicQueueDetails(result.code)
+          : null;
+
+      if (details?.store?.queueMode === 'product_menu') {
+        if (
+          !details.matchedSubQueue &&
+          details.subQueuePickerEnabled &&
+          details.availableSubQueues.length > 0
+        ) {
+          setJoinSheetOpen(false);
+          setPickerInviteToken(result.inviteToken);
+          setPickerState(details);
+          return;
+        }
+        await openJoinMenu(details, result.code, details.matchedSubQueue ?? null, result.inviteToken);
+        return;
+      }
+
       const guestDeviceId = await getOrCreateGuestDeviceId();
       const joined = await queueRepository.joinQueueAsGuest({
         code: result.code,
@@ -279,7 +377,7 @@ export function GuestQueueView({
         locale,
       });
       ticketTokenRef.current = joined.ticketToken;
-      sseRef.current?.updateLastSeenVersion(joined.queue.version);
+      updateLastSeenVersion(joined.queue.version);
       setTicketState(joined);
       await saveGuestTicketSession({
         ticketId: joined.ticket.id,
@@ -302,12 +400,41 @@ export function GuestQueueView({
   }, [openJoinRequestSeq]);
 
   useEffect(() => {
-    if (openPassRequestSeq > 0 && ticketState) {
+    if (openMenuRequestSeq > 0) {
+      setError(null);
+      if (
+        ticketState?.ticket.status === 'waiting' &&
+        ticketState.store?.queueMode === 'product_menu'
+      ) {
+        void openChangeRequestMenu();
+      } else {
+        setJoinSheetOpen(true);
+      }
+    }
+    // Trigger strictly when parent increments openMenuRequestSeq.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openMenuRequestSeq]);
+
+  useEffect(() => {
+    if (openPassRequestSeq > 0) {
       setView('pass');
     }
-  }, [openPassRequestSeq, ticketState]);
+  }, [openPassRequestSeq, setView]);
 
-  const completeJoin = async (targetCode: string, subQueueId?: string) => {
+  useEffect(() => {
+    if (openScanRequestSeq > 0) {
+      void handleScanQr();
+    }
+    // Trigger strictly when parent increments openScanRequestSeq.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openScanRequestSeq]);
+
+  const completeJoin = async (
+    targetCode: string,
+    subQueueId?: string,
+    orderItems?: OrderItemInput[],
+    inviteToken?: string,
+  ) => {
     setBusy(true);
     setError(null);
     try {
@@ -315,13 +442,17 @@ export function GuestQueueView({
       const joined = await queueRepository.joinQueueAsGuest({
         code: targetCode,
         guestDeviceId,
+        ...(inviteToken ? { inviteToken } : {}),
         ...(guestName.trim() ? { guestName: guestName.trim() } : {}),
         ...(subQueueId ? { subQueueId } : {}),
+        ...(orderItems && orderItems.length > 0 ? { orderItems } : {}),
         locale,
       });
       setPickerState(null);
+      setPickerInviteToken(undefined);
+      setPendingMenu(null);
       ticketTokenRef.current = joined.ticketToken;
-      sseRef.current?.updateLastSeenVersion(joined.queue.version);
+      updateLastSeenVersion(joined.queue.version);
       setTicketState(joined);
       await saveGuestTicketSession({
         ticketId: joined.ticket.id,
@@ -331,6 +462,105 @@ export function GuestQueueView({
       setView('pass');
     } catch (err) {
       setPickerState(null);
+      setPickerInviteToken(undefined);
+      setError(mapGuestError(locale, err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Browse Catalog first in Product Menu Mode — creates ZERO ghost tickets until confirmed. */
+  const openJoinMenu = async (
+    details: PublicQueueLookupResponse,
+    targetCode: string,
+    subQueue: PublicSubQueue | null,
+    inviteToken?: string,
+  ) => {
+    const fetchCatalog = queueRepository.getPublicCatalogByQueueCode?.bind(queueRepository);
+    const catalog = fetchCatalog
+      ? ((await fetchCatalog(targetCode)) ?? {
+          operatorId: details.queue.code,
+          categories: [],
+          items: [],
+        })
+      : { operatorId: details.queue.code, categories: [], items: [] };
+    setPickerState(null);
+    setPickerInviteToken(undefined);
+    setJoinSheetOpen(false);
+    setPendingMenu({
+      mode: 'join',
+      lookup: details,
+      targetCode,
+      subQueue,
+      catalog,
+      inviteToken,
+    });
+    setView('menu');
+  };
+
+  const openChangeRequestMenu = async () => {
+    if (!ticketState) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const fetchCatalog = queueRepository.getPublicCatalogByQueueCode?.bind(queueRepository);
+      const catalog = fetchCatalog
+        ? ((await fetchCatalog(ticketState.queue.code)) ?? {
+            operatorId: ticketState.queue.code,
+            categories: [],
+            items: [],
+          })
+        : { operatorId: ticketState.queue.code, categories: [], items: [] };
+      setPendingMenu({
+        mode: 'change_request',
+        lookup: null,
+        targetCode: ticketState.queue.code,
+        subQueue: ticketState.subQueue ?? null,
+        catalog,
+      });
+      setView('menu');
+    } catch (err) {
+      setError(mapGuestError(locale, err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSubmitChangeRequest = async (items: OrderItemInput[]) => {
+    if (!ticketState || typeof queueRepository.submitTicketChangeRequest !== 'function') return;
+    setError(null);
+    setBusy(true);
+    try {
+      const updated = await queueRepository.submitTicketChangeRequest(
+        ticketState.ticket.id,
+        ticketState.ticketToken,
+        items,
+      );
+      ticketTokenRef.current = updated.ticketToken;
+      sseRef.current?.updateLastSeenVersion(updated.queue.version);
+      setTicketState(updated);
+      setPendingMenu(null);
+      setView('pass');
+    } catch (err) {
+      setError(mapGuestError(locale, err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCancelChangeRequest = async () => {
+    if (!ticketState || typeof queueRepository.cancelTicketChangeRequest !== 'function') return;
+    setError(null);
+    setBusy(true);
+    try {
+      const updated = await queueRepository.cancelTicketChangeRequest(
+        ticketState.ticket.id,
+        ticketState.ticketToken,
+      );
+      ticketTokenRef.current = updated.ticketToken;
+      sseRef.current?.updateLastSeenVersion(updated.queue.version);
+      setTicketState(updated);
+    } catch (err) {
       setError(mapGuestError(locale, err));
     } finally {
       setBusy(false);
@@ -376,7 +606,13 @@ export function GuestQueueView({
         details.availableSubQueues.length > 0
       ) {
         setJoinSheetOpen(false);
+        setPickerInviteToken(undefined);
         setPickerState(details);
+        return;
+      }
+
+      if (details?.store?.queueMode === 'product_menu') {
+        await openJoinMenu(details, normalized, details.matchedSubQueue ?? null);
         return;
       }
 
@@ -399,7 +635,7 @@ export function GuestQueueView({
         pendingSwitch.input,
       );
       ticketTokenRef.current = switched.ticketToken;
-      sseRef.current?.updateLastSeenVersion(switched.queue.version);
+      updateLastSeenVersion(switched.queue.version);
       setTicketState(switched);
       await saveGuestTicketSession({
         ticketId: switched.ticket.id,
@@ -429,7 +665,7 @@ export function GuestQueueView({
         ticketState.ticketToken,
       );
       ticketTokenRef.current = refreshed.ticketToken;
-      sseRef.current?.updateLastSeenVersion(refreshed.queue.version);
+      updateLastSeenVersion(refreshed.queue.version);
       setTicketState(refreshed);
       await saveGuestTicketSession({
         ticketId: refreshed.ticket.id,
@@ -575,7 +811,7 @@ export function GuestQueueView({
           ticketState.ticketToken,
         );
         ticketTokenRef.current = updated.ticketToken;
-        sseRef.current?.updateLastSeenVersion(updated.queue.version);
+        updateLastSeenVersion(updated.queue.version);
         setTicketState(updated);
         await saveGuestTicketSession({
           ticketId: updated.ticket.id,
@@ -616,8 +852,50 @@ export function GuestQueueView({
   // Self-healing Guest SSE stream while Ticket is active (zero /api polling).
   const activeStreamTicketId = activeTicket && !isTerminal ? activeTicket.id : null;
   useEffect(() => {
+    if (!activeStreamTicketId) {
+      lastSeenVersionRef.current = null;
+      return;
+    }
+
+    lastSeenVersionRef.current = activeQueue?.version ?? null;
+
+    // On native Android, TicketLiveTrackingService is the SOLE Guest SSE owner.
+    // Opening a second WebView SSE stream would trigger SseHub's 1-connection-per-ticketId
+    // mutual-eviction reconnect storm.
+    if (alertsBridge.isNativeAndroid()) {
+      const unsubscribe = alertsBridge.onTicketStreamEvent((event) => {
+        if (event.ticketId && event.ticketId !== activeStreamTicketId) {
+          return;
+        }
+        if (event.reason === 'reconnected') {
+          cancelScheduledRefresh();
+          void silentRefreshGuestTicket(activeStreamTicketId);
+          return;
+        }
+        if (typeof event.version === 'number' && Number.isFinite(event.version)) {
+          const last = lastSeenVersionRef.current;
+          if (last !== null && event.version <= last) {
+            return;
+          }
+          if (last !== null && event.version > last + 1) {
+            lastSeenVersionRef.current = event.version;
+            cancelScheduledRefresh();
+            void silentRefreshGuestTicket(activeStreamTicketId);
+            return;
+          }
+          lastSeenVersionRef.current = event.version;
+        }
+        scheduleSilentRefresh(activeStreamTicketId);
+      });
+
+      return () => {
+        cancelScheduledRefresh();
+        unsubscribe();
+      };
+    }
+
     const baseUrl = getApiBaseUrl();
-    if (!activeStreamTicketId || !baseUrl) {
+    if (!baseUrl) {
       return;
     }
 
@@ -626,7 +904,10 @@ export function GuestQueueView({
       initialVersion: activeQueue?.version ?? null,
       skipInitialSync: true,
       getToken: async () => ticketTokenRef.current,
-      onEvent: () => {
+      onEvent: (event) => {
+        if (typeof event.version === 'number' && Number.isFinite(event.version)) {
+          lastSeenVersionRef.current = event.version;
+        }
         scheduleSilentRefresh(activeStreamTicketId);
       },
       onSyncRequired: () => {
@@ -645,7 +926,7 @@ export function GuestQueueView({
     };
     // Keep stream open across sliding token refreshes & state updates for the same active ticket.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeStreamTicketId, cancelScheduledRefresh, scheduleSilentRefresh, silentRefreshGuestTicket]);
+  }, [activeStreamTicketId, alertsBridge, cancelScheduledRefresh, scheduleSilentRefresh, silentRefreshGuestTicket]);
 
   const statusText = activeTicket
     ? activeTicket.status === 'called'
@@ -807,7 +1088,10 @@ export function GuestQueueView({
           aria-modal="true"
           aria-label={t(locale, 'subq.pickerTitle')}
           onClick={(e) => {
-            if (e.target === e.currentTarget) setPickerState(null);
+            if (e.target === e.currentTarget) {
+              setPickerState(null);
+              setPickerInviteToken(undefined);
+            }
           }}
         >
           <div className="q-sheet open">
@@ -818,14 +1102,14 @@ export function GuestQueueView({
                 type="button"
                 className="icon-btn flat"
                 aria-label={t(locale, 'common.close')}
-                onClick={() => setPickerState(null)}
+                onClick={() => {
+                  setPickerState(null);
+                  setPickerInviteToken(undefined);
+                }}
               >
                 <QIcon name="close" size={18} />
               </button>
             </div>
-            <p className="dlg-text" style={{ marginBottom: 12 }}>
-              {t(locale, 'subq.pickerBody')}
-            </p>
             <div className="card-group" data-testid="subqueue-picker-list">
               {pickerState.availableSubQueues.map((sq) => (
                 <button
@@ -833,7 +1117,13 @@ export function GuestQueueView({
                   type="button"
                   className="set-row"
                   disabled={busy}
-                  onClick={() => void completeJoin(pickerState.queue.code, sq.id)}
+                  onClick={() => {
+                    if (pickerState.store?.queueMode === 'product_menu') {
+                      void openJoinMenu(pickerState, pickerState.queue.code, sq, pickerInviteToken);
+                    } else {
+                      void completeJoin(pickerState.queue.code, sq.id, undefined, pickerInviteToken);
+                    }
+                  }}
                 >
                   <span className="row-sq bg-mint">
                     <QIcon name="ticket" size={18} />
@@ -999,12 +1289,147 @@ export function GuestQueueView({
     </>
   );
 
-  // ---------- GUEST PASS SUB-VIEW (1:1 renderGuestPass) ----------
-  if (view === 'pass' && ticketState && activeTicket && activeQueue) {
+  // ---------- GUEST MENU SUB-VIEW (1:1 renderGuestMenu, ZERO ghost tickets) ----------
+  if (view === 'menu' && pendingMenu) {
+    const isJoin = pendingMenu.mode === 'join';
+    const menuCurrency =
+      (isJoin ? pendingMenu.lookup?.store?.currency : activeStore?.currency) ?? 'USD';
+    const menuQueueName = isJoin
+      ? (pendingMenu.lookup?.queue.name ?? pendingMenu.targetCode)
+      : (activeQueue?.name ?? pendingMenu.targetCode);
+    const allowEmptyJoin = pendingMenu.lookup?.store?.allowJoinWithoutOrdering !== false;
+    const canEditSubQueue =
+      isJoin &&
+      Boolean(pendingMenu.lookup?.subQueuePickerEnabled) &&
+      (pendingMenu.lookup?.availableSubQueues.length ?? 0) > 0;
+
+    return (
+      <>
+        <GuestMenuView
+          mode={pendingMenu.mode}
+          locale={locale}
+          currency={menuCurrency}
+          queueName={menuQueueName}
+          subQueueName={pendingMenu.subQueue?.name ?? null}
+          categories={pendingMenu.catalog.categories}
+          items={pendingMenu.catalog.items}
+          initialOrderItems={isJoin ? [] : (activeTicket?.orderItems ?? [])}
+          allowJoinWithoutOrdering={allowEmptyJoin}
+          busy={busy}
+          error={error}
+          onEditSubQueue={
+            canEditSubQueue && pendingMenu.lookup
+              ? () => {
+                  const lookup = pendingMenu.lookup!;
+                  const savedInviteToken = pendingMenu.inviteToken;
+                  setView('home');
+                  setPickerInviteToken(savedInviteToken);
+                  setPickerState(lookup);
+                }
+              : undefined
+          }
+          onConfirm={(orderItems) => {
+            if (isJoin) {
+              void completeJoin(
+                pendingMenu.targetCode,
+                pendingMenu.subQueue?.id,
+                orderItems,
+                pendingMenu.inviteToken,
+              );
+            } else {
+              void handleSubmitChangeRequest(orderItems);
+            }
+          }}
+          onJoinWithoutOrdering={
+            isJoin && allowEmptyJoin
+              ? () =>
+                  void completeJoin(
+                    pendingMenu.targetCode,
+                    pendingMenu.subQueue?.id,
+                    undefined,
+                    pendingMenu.inviteToken,
+                  )
+              : undefined
+          }
+          onBack={() => {
+            setPendingMenu(null);
+            setError(null);
+            setView(isJoin ? 'home' : 'pass');
+          }}
+        />
+        {renderSubQueueSheets()}
+      </>
+    );
+  }
+
+  // ---------- GUEST PASS SUB-VIEW (1:1 renderGuestPass L5370-5508) ----------
+  if (view === 'pass') {
+    if (!ticketState || !activeTicket || !activeQueue) {
+      return (
+        <div className="guest-sub">
+          <div className="sub-top">
+            <button
+              type="button"
+              className="icon-btn flat"
+              aria-label={t(locale, 'common.back')}
+              onClick={() => setView('home')}
+            >
+              <QIcon name="back" size={18} className="q-flip-rtl" />
+            </button>
+            <div className="sub-title">{t(locale, 'nav.pass')}</div>
+            <div className="sub-act">
+              <span className="sub-spacer" />
+            </div>
+          </div>
+
+          <div className="screen guest-pass-body">
+            <div className="empty-state aui-stagger">
+              <div className="empty-art">
+                <QScene name="empty_tickets" />
+              </div>
+              <div className="empty-title">{t(locale, 'guest.noActivePasses')}</div>
+              <button
+                type="button"
+                className="btn forest q-solid-forest aui-ripple"
+                onClick={() => {
+                  setError(null);
+                  setJoinSheetOpen(true);
+                }}
+              >
+                <QIcon name="ticket" size={17} />
+                <span>{t(locale, 'guest.joinBtn')}</span>
+              </button>
+            </div>
+          </div>
+
+          {renderSubQueueSheets()}
+          {renderJoinSheet()}
+          {renderTurnOverlay()}
+        </div>
+      );
+    }
     const isCalled =
       activeTicket.status === 'called' || activeTicket.status === 'en_route';
     const isCompleted = activeTicket.status === 'completed';
     const isCancelled = activeTicket.status === 'cancelled';
+    const note: readonly ['bell' | 'check' | 'archive', string, string] | null = isCalled
+      ? [
+          'bell',
+          'mint',
+          activeTicket.status === 'en_route'
+            ? t(locale, 'guest.statusEnRoute')
+            : t(locale, 'guest.statusCalled'),
+        ]
+      : isCompleted
+        ? ['check', 'sky', t(locale, 'guest.statusCompleted')]
+        : isCancelled
+          ? ['archive', '', t(locale, 'guest.statusCancelled')]
+          : null;
+    const soundChecked = onToggleSound ? notifSound : notificationsEnabled;
+    const handleSoundToggle = (checked: boolean) => {
+      if (onToggleSound) onToggleSound(checked);
+      else onToggleNotifications?.(checked);
+    };
 
     return (
       <div className="guest-sub">
@@ -1072,29 +1497,16 @@ export function GuestQueueView({
             >
               <div className="pass-biz-art" data-specialty-art={specMeta.bizKey}>
                 <QTicketArt bizType={specMeta.bizKey} />
-                <div className="pass-biz-meta">
-                  <span className="pass-biz-lbl">
-                    {activeStore?.displayName ?? activeQueue.name}
-                  </span>
-                  {activeStore && (
-                    <span className="pass-biz-lbl">{t(locale, specMeta.nameKey)}</span>
-                  )}
-                </div>
+                <span className="pass-biz-lbl">{t(locale, specMeta.nameKey)}</span>
               </div>
 
               <div className="tk-head">
                 <div>
-                  <div
-                    className="tk-label"
-                    style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}
-                  >
-                    <span>
-                      {t(locale, 'guest.ticketLabel')} · {activeQueue.code}
-                    </span>
+                  <div className="tk-label">
+                    {t(locale, 'guest.livePass')}
                     {activeSubQueue && (
                       <span
-                        className="chip mint"
-                        style={{ padding: '2px 8px', fontSize: 10.5 }}
+                        className="subq-tag light"
                         data-testid="guest-subqueue-badge"
                       >
                         {activeSubQueue.name}
@@ -1103,26 +1515,29 @@ export function GuestQueueView({
                   </div>
                   <div className="tk-code num">{activeTicket.code}</div>
                   <div className="tk-name">
-                    {activeTicket.guestName
-                      ? `${activeTicket.guestName} · ${activeQueue.name}`
-                      : activeQueue.name}
+                    {activeQueue.name}
+                    {activeStore?.displayName ? ` · ${activeStore.displayName}` : ''}
                   </div>
                 </div>
-                <span className={`chip ${statusChipTone(activeTicket.status)}`}>
+                <button
+                  type="button"
+                  className={`chip ${statusChipTone(activeTicket.status)}`}
+                  aria-label={`${statusText} — ${t(locale, 'queue.refreshBtn')}`}
+                  disabled={busy}
+                  onClick={() => void handleRefresh()}
+                >
                   {statusText}
-                </span>
+                </button>
               </div>
 
               <div className="tk-dash" />
 
-              {isCalled ? (
-                <div className="pass-note mint" style={{ marginBottom: 12 }}>
-                  <QIcon name="bell" size={20} />
+              {note ? (
+                <div className={`pass-note${note[1] ? ` ${note[1]}` : ''}`}>
+                  <QIcon name={note[0]} size={20} />
                   <span>
-                    {activeTicket.status === 'en_route'
-                      ? t(locale, 'guest.statusEnRoute')
-                      : t(locale, 'guest.statusCalled')}
-                    {activeTicket.calledByIdentity?.trim() ? (
+                    {note[2]}
+                    {isCalled && activeTicket.calledByIdentity?.trim() ? (
                       <>
                         {' · '}
                         <strong data-testid="guest-caller-identity">
@@ -1132,127 +1547,211 @@ export function GuestQueueView({
                     ) : null}
                   </span>
                 </div>
-              ) : isCompleted ? (
-                <div className="pass-note sky" style={{ marginBottom: 12 }}>
-                  <QIcon name="check" size={20} />
-                  <span>{t(locale, 'guest.statusCompleted')}</span>
-                </div>
-              ) : isCancelled ? (
-                <div className="pass-note" style={{ marginBottom: 12 }}>
-                  <QIcon name="archive" size={20} />
-                  <span>{t(locale, 'guest.statusCancelled')}</span>
-                </div>
               ) : (
-                <div
-                  className="fx-queue"
-                  role="img"
-                  aria-label={t(locale, 'guest.peopleAheadAria').replace('{count}', String(aheadCount))}
-                >
-                  <span className="fx-path" />
-                  <span className="fx-you">{t(locale, 'guest.you')}</span>
-                  {aheadCount > shownPeople && (
-                    <b className="num">+{aheadCount - shownPeople}</b>
-                  )}
-                  {Array.from({ length: shownPeople }).map((_, i) => (
-                    <i key={i} style={{ ['--n' as string]: shownPeople - i }} />
-                  ))}
-                  <span className="fx-counter">
-                    <QFxCounter size={26} />
-                  </span>
-                </div>
+                <>
+                  <div
+                    className="fx-queue"
+                    role="img"
+                    aria-label={t(locale, 'guest.peopleAheadAria').replace('{count}', String(aheadCount))}
+                  >
+                    <span className="fx-path" />
+                    <span className="fx-you">{t(locale, 'guest.you')}</span>
+                    {aheadCount > shownPeople && (
+                      <b className="num">+{aheadCount - shownPeople}</b>
+                    )}
+                    {Array.from({ length: shownPeople }).map((_, i) => (
+                      <i key={i} style={{ ['--n' as string]: shownPeople - i }} />
+                    ))}
+                    <span className="fx-counter">
+                      <QFxCounter size={26} />
+                    </span>
+                  </div>
+
+                  <div className="pass-nums">
+                    <div>
+                      <div className="v num aui-num">{aheadCount}</div>
+                      <div className="k">{t(locale, 'guest.aheadLabel')}</div>
+                    </div>
+                    <div>
+                      <div className="v num aui-num">{formatWaitEstimate(aheadCount)}</div>
+                      <div className="k">{t(locale, 'guest.waitTimeLabel')}</div>
+                    </div>
+                  </div>
+                </>
               )}
 
-              <div className="pass-nums">
-                <div>
-                  <div className="v num">{aheadCount}</div>
-                  <div className="k">{t(locale, 'guest.aheadLabel')}</div>
-                </div>
-                <div>
-                  <div className="v num">
-                    {activeQueue.nowServingSeq > 0
-                      ? formatTicketCode(activeQueue.nowServingSeq)
-                      : '—'}
-                  </div>
-                  <div className="k">{t(locale, 'guest.nowServingLabel')}</div>
-                </div>
+              <div className="pass-line">
+                <span>
+                  {t(locale, 'guest.codeShort')}{' '}
+                  <strong className="num">{activeTicket.code}</strong>
+                </span>
+                <span>
+                  {t(locale, 'guest.joinedLabel')}{' '}
+                  <strong className="num">{formatJoinedTime(activeTicket.createdAtMs)}</strong>
+                </span>
               </div>
 
-              {onToggleNotifications && (
+              {(onToggleSound || onToggleNotifications) && (
                 <div className="pass-line pass-chime">
                   <span className="pass-chime-t">
-                    <QIcon name="volume" size={17} /> {t(locale, 'settings.turnAlerts')}
+                    <QIcon name="volume" size={17} /> {t(locale, 'guest.soundChime')}
                   </span>
                   <label className="q-sw">
                     <input
                       type="checkbox"
-                      checked={notificationsEnabled}
-                      aria-label={t(locale, 'settings.turnAlerts')}
-                      onChange={(e) => onToggleNotifications(e.target.checked)}
+                      checked={soundChecked}
+                      aria-label={t(locale, 'guest.soundChime')}
+                      onChange={(e) => handleSoundToggle(e.target.checked)}
                     />
                     <span />
                   </label>
                 </div>
               )}
+            </div>
 
-              {canSwitchSubQueue && (
-                <div style={{ marginTop: 12 }}>
-                  <button
-                    type="button"
-                    className="btn soft sheet-full aui-ripple"
-                    data-testid="guest-change-subq-btn"
-                    disabled={busy}
-                    onClick={() => {
-                      setError(null);
-                      setSwitchOpen(true);
-                    }}
-                  >
-                    <QIcon name={pickerEnabled ? 'users' : 'qr'} size={16} />
-                    <span>
+            {canSwitchSubQueue && (
+              <div className="card-group" style={{ marginTop: 12 }}>
+                <button
+                  type="button"
+                  className="set-row"
+                  data-testid="guest-change-subq-btn"
+                  disabled={busy}
+                  onClick={() => {
+                    setError(null);
+                    setSwitchOpen(true);
+                  }}
+                >
+                  <span className="row-sq bg-mint">
+                    <QIcon name={pickerEnabled ? 'users' : 'qr'} size={18} />
+                  </span>
+                  <span className="row-txt">
+                    <span className="row-title">
                       {pickerEnabled
                         ? t(locale, 'subq.changeBtn')
                         : t(locale, 'subq.switchByCodeBtn')}
                     </span>
-                  </button>
-                </div>
-              )}
-
-              <div className="btn-row" style={{ marginTop: 12 }}>
-                {!isTerminal ? (
-                  <>
-                    <button
-                      type="button"
-                      className="btn soft aui-ripple"
-                      disabled={busy}
-                      onClick={() => void handleRefresh()}
-                    >
-                      <QIcon name="refresh" size={16} />
-                      <span>{t(locale, 'queue.refreshBtn')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="q-quiet-danger"
-                      disabled={busy}
-                      onClick={() => setConfirmCancel(true)}
-                    >
-                      {t(locale, 'guest.cancelTicketBtn')}
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn forest q-solid-forest sheet-full aui-ripple"
-                    onClick={() => {
-                      setTicketState(null);
-                      setCode('');
-                      setView('home');
-                      void clearGuestTicketSession();
-                    }}
-                  >
-                    {t(locale, 'guest.newJoinBtn')}
-                  </button>
-                )}
+                  </span>
+                  <span className="chev">
+                    <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
+                  </span>
+                </button>
               </div>
-            </div>
+            )}
+
+            {((activeTicket.orderItems?.length ?? 0) > 0 ||
+              activeTicket.pendingChange ||
+              (activeTicket.status === 'waiting' && activeStore?.queueMode === 'product_menu')) && (
+              <>
+                <div className="section-head">
+                  <h3 className="section-title">{t(locale, 'order.yourOrder')}</h3>
+                  {(activeTicket.orderItems?.length ?? 0) > 0 && (
+                    <span className="q-total num">
+                      {formatGuestMoney(
+                        activeTicket.orderTotalMinor ?? 0,
+                        activeStore?.currency ?? 'USD',
+                      )}
+                    </span>
+                  )}
+                </div>
+
+                {activeTicket.pendingChange && (
+                  <div
+                    className="chg-card"
+                    style={{ marginTop: 0, marginBottom: 10, display: 'block' }}
+                    data-testid="guest-pending-change-banner"
+                  >
+                    <div className="chg-head">
+                      <span>{t(locale, 'order.pendingBannerTitle')}</span>
+                      <span className="num">
+                        {formatGuestMoney(
+                          activeTicket.pendingChange.totalMinor,
+                          activeStore?.currency ?? 'USD',
+                        )}
+                      </span>
+                    </div>
+                    <div className="row-sub" style={{ marginBottom: 8 }}>
+                      {t(locale, 'order.pendingBannerBody')}
+                    </div>
+                    {activeTicket.status === 'waiting' && (
+                      <button
+                        type="button"
+                        className="btn soft sm"
+                        disabled={busy}
+                        onClick={() => void handleCancelChangeRequest()}
+                      >
+                        {t(locale, 'order.cancelRequest')}
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div className="card-group" data-testid="guest-order-items">
+                  {(activeTicket.orderItems ?? []).map((it, idx) => (
+                    <div className="row-card" key={`${it.itemId}::${it.variantId ?? ''}::${idx}`}>
+                      <span
+                        className={`row-sq ${['bg-butter', 'bg-peach', 'bg-mint', 'bg-sky'][idx % 4]}`}
+                      >
+                        <QFood name={resolveGuestFood(it.foodArt)} size={28} />
+                      </span>
+                      <span className="row-txt">
+                        <span className="row-title">
+                          {it.variantLabel ? `${it.name} (${it.variantLabel})` : it.name}
+                        </span>
+                        <span className="row-sub num">
+                          {it.qty} ×{' '}
+                          {formatGuestMoney(it.unitPriceMinor, activeStore?.currency ?? 'USD')}
+                        </span>
+                      </span>
+                      <span className="guest-tray-price num">
+                        {formatGuestMoney(it.lineTotalMinor, activeStore?.currency ?? 'USD')}
+                      </span>
+                    </div>
+                  ))}
+                  {activeTicket.status === 'waiting' && (
+                    <button
+                      type="button"
+                      className="row-card q-add-row"
+                      data-testid="guest-request-change-btn"
+                      disabled={busy}
+                      onClick={() => void openChangeRequestMenu()}
+                    >
+                      <QIcon name="edit" size={16} />{' '}
+                      {(activeTicket.orderItems?.length ?? 0) > 0
+                        ? t(locale, 'order.requestChange')
+                        : t(locale, 'order.requestAddItems')}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+
+            {!isTerminal ? (
+              <div className="guest-leave-wrap">
+                <button
+                  type="button"
+                  className="q-quiet-danger"
+                  disabled={busy}
+                  onClick={() => setConfirmCancel(true)}
+                >
+                  {t(locale, 'guest.leaveQueue')}
+                </button>
+              </div>
+            ) : (
+              <div className="guest-leave-wrap">
+                <button
+                  type="button"
+                  className="btn forest q-solid-forest sheet-full aui-ripple"
+                  onClick={() => {
+                    setTicketState(null);
+                    setCode('');
+                    setView('home');
+                    void clearGuestTicketSession();
+                  }}
+                >
+                  {t(locale, 'guest.newJoinBtn')}
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -1297,7 +1796,7 @@ export function GuestQueueView({
                   disabled={busy}
                   onClick={() => void handleConfirmCancel()}
                 >
-                  {t(locale, 'guest.cancelTicketBtn')}
+                  {t(locale, 'guest.leaveQueue')}
                 </button>
               </div>
             </div>
@@ -1312,6 +1811,15 @@ export function GuestQueueView({
   }
 
   // ---------- GUEST HOME (1:1 renderGuestHome) ----------
+  const trimmedSearch = searchQuery.trim().toLowerCase();
+  const matchesSearch =
+    !trimmedSearch ||
+    !activeTicket ||
+    !activeQueue ||
+    `${activeTicket.code} ${activeQueue.name} ${activeQueue.code} ${activeStore?.displayName ?? ''} ${activeSubQueue?.name ?? ''}`
+      .toLowerCase()
+      .includes(trimmedSearch);
+
   return (
     <div className="screen guest-home" id="screen-guest-home">
       {error && !joinSheetOpen && (
@@ -1320,7 +1828,7 @@ export function GuestQueueView({
         </div>
       )}
 
-      {ticketState && activeTicket && activeQueue ? (
+      {ticketState && activeTicket && activeQueue && matchesSearch ? (
         <>
           <div className="section-head">
             <h2 className="section-title">{t(locale, 'guest.activePasses')}</h2>

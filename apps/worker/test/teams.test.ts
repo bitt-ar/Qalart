@@ -110,6 +110,7 @@ describe('Teams, Caller Identity & instant leave/kick eviction (Ticket #24)', ()
     '0004_store_identity.sql',
     '0005_catalog_v2.sql',
     '0006_alerts.sql',
+    '0007_orders.sql',
     '0008_teams.sql',
   ].map((file) =>
     readFileSync(resolve(import.meta.dirname, `../migrations/${file}`), 'utf8'),
@@ -212,6 +213,8 @@ describe('Teams, Caller Identity & instant leave/kick eviction (Ticket #24)', ()
       db.prepare('DELETE FROM team_invitations'),
       db.prepare('DELETE FROM team_members'),
       db.prepare('DELETE FROM teams'),
+      db.prepare('DELETE FROM catalog_items'),
+      db.prepare('DELETE FROM catalog_categories'),
       db.prepare('DELETE FROM operator_devices'),
       db.prepare('DELETE FROM stores'),
     ]);
@@ -663,6 +666,350 @@ describe('Teams, Caller Identity & instant leave/kick eviction (Ticket #24)', ()
     expect((await req(`/api/teams/${team.id}`, { method: 'GET' }, thirdToken)).status).toBe(403);
     expect(
       (await req(`/api/queues/${teamQ.id}/state`, { method: 'GET' }, thirdToken)).status,
+    ).toBe(403);
+  });
+
+  it('prevents kicked member and concurrent kick-vs-ban race from inserting queue_bans or mutating ticket/queue (F1)', async () => {
+    const { team } = (await (
+      await req(
+        '/api/teams',
+        { method: 'POST', body: JSON.stringify({ name: 'Ban Guard Crew' }) },
+        ownerToken,
+      )
+    ).json()) as TeamDetailResponse;
+
+    const inv = (await (
+      await req(
+        `/api/teams/${team.id}/invitations`,
+        { method: 'POST', body: JSON.stringify({ email: 'sara@garden.test' }) },
+        ownerToken,
+      )
+    ).json()) as TeamInvitation;
+    await req(`/api/team-invitations/${inv.id}/accept`, { method: 'POST' }, staffToken);
+
+    const teamQ = (await (
+      await req(
+        '/api/queues',
+        { method: 'POST', body: JSON.stringify({ name: 'Ban Line', teamId: team.id }) },
+        ownerToken,
+      )
+    ).json()) as MainQueue;
+
+    const joined = (await (
+      await req('/api/public/queues/join', {
+        method: 'POST',
+        body: JSON.stringify({ code: teamQ.code, guestDeviceId: 'guest-ban-race-1' }),
+      })
+    ).json()) as GuestTicketStateResponse;
+
+    // Simulate concurrent kick happening right before env.DB.batch() inside handleBanTicketDevice.
+    const originalDb = env.DB;
+    let intercepted = false;
+    const racingDb = new Proxy(originalDb, {
+      get(target, prop, receiver) {
+        if (prop === 'batch') {
+          return async (statements: D1PreparedStatement[]) => {
+            if (!intercepted) {
+              intercepted = true;
+              await originalDb
+                .prepare('DELETE FROM team_members WHERE team_id = ? AND member_uid = ?')
+                .bind(team.id, 'uid-staff')
+                .run();
+            }
+            return target.batch(statements);
+          };
+        }
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    env = { ...env, DB: racingDb };
+
+    try {
+      const raceBanRes = await req(
+        `/api/queues/${teamQ.id}/tickets/${joined.ticket.id}/ban`,
+        { method: 'POST', body: JSON.stringify({ reason: 'Raced ban' }) },
+        staffToken,
+      );
+      expect(intercepted).toBe(true);
+      expect(raceBanRes.status).toBe(403);
+    } finally {
+      env = { ...env, DB: originalDb };
+    }
+
+    // Verify ZERO rows inserted into queue_bans, ticket still waiting, queue version unchanged.
+    const bans = await db
+      .prepare('SELECT COUNT(*) AS cnt FROM queue_bans WHERE queue_id = ?')
+      .bind(teamQ.id)
+      .first<{ cnt: number }>();
+    expect(Number(bans?.cnt ?? 0)).toBe(0);
+
+    const tkAfter = await db
+      .prepare('SELECT status FROM tickets WHERE id = ?')
+      .bind(joined.ticket.id)
+      .first<{ status: string }>();
+    expect(tkAfter?.status).toBe('waiting');
+
+    const qAfter = await db
+      .prepare('SELECT version FROM queues WHERE id = ?')
+      .bind(teamQ.id)
+      .first<{ version: number }>();
+    expect(qAfter?.version).toBe(teamQ.version + 1); // +1 from guest join only
+
+    // Subsequent ban request by the already-kicked member also returns 403.
+    const kickedBanRes = await req(
+      `/api/queues/${teamQ.id}/tickets/${joined.ticket.id}/ban`,
+      { method: 'POST', body: JSON.stringify({ reason: 'After kick' }) },
+      staffToken,
+    );
+    expect(kickedBanRes.status).toBe(403);
+  });
+
+  it('requires strict emailVerified === true for stores.owner_email sync and team invitation list/accept/reject (F3)', async () => {
+    const unverifiedToken = await signJwt(
+      userClaims('uid-unverified', 'unverified@garden.test', 'Unverified User', false),
+      rsa.privateKey,
+    );
+    const missingVerifiedClaims = userClaims('uid-missing-ev', 'missing@garden.test', 'No Flag') as Record<string, unknown>;
+    delete missingVerifiedClaims.email_verified;
+    const missingVerifiedToken = await signJwt(missingVerifiedClaims, rsa.privateKey);
+
+    // Neither unverified nor missing email_verified may sync owner_email into stores.
+    expect((await req('/api/store/me', { method: 'GET' }, unverifiedToken)).status).toBe(200);
+    expect((await req('/api/store/me', { method: 'GET' }, missingVerifiedToken)).status).toBe(200);
+
+    const unvStore = await db
+      .prepare('SELECT owner_email FROM stores WHERE owner_uid = ?')
+      .bind('uid-unverified')
+      .first<{ owner_email: string | null }>();
+    const missStore = await db
+      .prepare('SELECT owner_email FROM stores WHERE owner_uid = ?')
+      .bind('uid-missing-ev')
+      .first<{ owner_email: string | null }>();
+    expect(unvStore?.owner_email).toBeNull();
+    expect(missStore?.owner_email).toBeNull();
+
+    // Owner invites both emails.
+    const { team } = (await (
+      await req(
+        '/api/teams',
+        { method: 'POST', body: JSON.stringify({ name: 'Verified Only Crew' }) },
+        ownerToken,
+      )
+    ).json()) as TeamDetailResponse;
+
+    const invUnv = (await (
+      await req(
+        `/api/teams/${team.id}/invitations`,
+        { method: 'POST', body: JSON.stringify({ email: 'unverified@garden.test' }) },
+        ownerToken,
+      )
+    ).json()) as TeamInvitation;
+    const invMiss = (await (
+      await req(
+        `/api/teams/${team.id}/invitations`,
+        { method: 'POST', body: JSON.stringify({ email: 'missing@garden.test' }) },
+        ownerToken,
+      )
+    ).json()) as TeamInvitation;
+
+    // emailVerified: false cannot list, accept, or reject.
+    const unvList = (await (
+      await req('/api/teams', { method: 'GET' }, unverifiedToken)
+    ).json()) as TeamsListResponse;
+    expect(unvList.invitations).toHaveLength(0);
+    expect(
+      (await req(`/api/team-invitations/${invUnv.id}/accept`, { method: 'POST' }, unverifiedToken))
+        .status,
+    ).toBe(403);
+    expect(
+      (await req(`/api/team-invitations/${invUnv.id}/reject`, { method: 'POST' }, unverifiedToken))
+        .status,
+    ).toBe(403);
+
+    // emailVerified: undefined cannot list, accept, or reject either.
+    const missList = (await (
+      await req('/api/teams', { method: 'GET' }, missingVerifiedToken)
+    ).json()) as TeamsListResponse;
+    expect(missList.invitations).toHaveLength(0);
+    expect(
+      (await req(`/api/team-invitations/${invMiss.id}/accept`, { method: 'POST' }, missingVerifiedToken))
+        .status,
+    ).toBe(403);
+    expect(
+      (await req(`/api/team-invitations/${invMiss.id}/reject`, { method: 'POST' }, missingVerifiedToken))
+        .status,
+    ).toBe(403);
+  });
+
+  it('allows active team members to edit orders and approve/decline change requests, then revokes with 403 on kick; preserves v_public_stores privacy', async () => {
+    // Verify v_public_stores retains allow_join_without_ordering and omits private columns.
+    const colsRes = await db.prepare('PRAGMA table_info(v_public_stores)').all<{ name: string }>();
+    const colNames = new Set((colsRes.results ?? []).map((c) => c.name));
+    expect(colNames.has('allow_join_without_ordering')).toBe(true);
+    for (const forbidden of [
+      'owner_email',
+      'owner_uid',
+      'phone',
+      'address',
+      'printer_ip',
+      'printer_port',
+      'receipt_footer',
+    ]) {
+      expect(colNames.has(forbidden)).toBe(false);
+    }
+
+    // Owner creates catalog item in their store.
+    const catRes = await req(
+      '/api/catalog/categories',
+      { method: 'POST', body: JSON.stringify({ name: 'Drinks' }) },
+      ownerToken,
+    );
+    expect(catRes.status).toBe(201);
+    const cat = (await catRes.json()) as { id: string };
+    const itemRes = await req(
+      '/api/catalog/items',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          categoryId: cat.id,
+          name: 'Matcha Latte',
+          price: 5.5,
+          trackStock: true,
+          stock: 10,
+          isAvailable: true,
+        }),
+      },
+      ownerToken,
+    );
+    expect(itemRes.status).toBe(201);
+    const item = (await itemRes.json()) as { id: string };
+
+    // Create team, invite & accept staff, create team queue.
+    const { team } = (await (
+      await req(
+        '/api/teams',
+        { method: 'POST', body: JSON.stringify({ name: 'POS Crew' }) },
+        ownerToken,
+      )
+    ).json()) as TeamDetailResponse;
+    const inv = (await (
+      await req(
+        `/api/teams/${team.id}/invitations`,
+        { method: 'POST', body: JSON.stringify({ email: 'sara@garden.test' }) },
+        ownerToken,
+      )
+    ).json()) as TeamInvitation;
+    await req(`/api/team-invitations/${inv.id}/accept`, { method: 'POST' }, staffToken);
+
+    const teamQ = (await (
+      await req(
+        '/api/queues',
+        { method: 'POST', body: JSON.stringify({ name: 'POS Line', teamId: team.id }) },
+        ownerToken,
+      )
+    ).json()) as MainQueue;
+
+    // Guest joins queue.
+    const joined = (await (
+      await req('/api/public/queues/join', {
+        method: 'POST',
+        body: JSON.stringify({ code: teamQ.code, guestDeviceId: 'guest-pos-team-1' }),
+      })
+    ).json()) as GuestTicketStateResponse;
+
+    // Active team member edits order using OWNER's catalog!
+    const editRes = await req(
+      `/api/queues/${teamQ.id}/tickets/${joined.ticket.id}/order`,
+      { method: 'PUT', body: JSON.stringify({ items: [{ itemId: item.id, qty: 2 }] }) },
+      staffToken,
+    );
+    expect(editRes.status).toBe(200);
+    const edited = (await editRes.json()) as TicketMutationResponse;
+    expect(edited.ticket.orderTotalMinor).toBe(1100);
+    expect(edited.ticket.orderItems?.[0]?.name).toBe('Matcha Latte');
+
+    // Guest submits change request -> active team member approves it.
+    const cr1 = await req(
+      `/api/tickets/${joined.ticket.id}/change-request`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${joined.ticketToken}` },
+        body: JSON.stringify({ items: [{ itemId: item.id, qty: 3 }] }),
+      },
+    );
+    expect(cr1.status).toBe(200);
+
+    const appRes = await req(
+      `/api/queues/${teamQ.id}/tickets/${joined.ticket.id}/change-request/approve`,
+      { method: 'POST' },
+      staffToken,
+    );
+    expect(appRes.status).toBe(200);
+    const approved = (await appRes.json()) as TicketMutationResponse;
+    expect(approved.ticket.orderTotalMinor).toBe(1650);
+
+    // Guest submits second change request -> active team member declines it.
+    const cr2 = await req(
+      `/api/tickets/${joined.ticket.id}/change-request`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${joined.ticketToken}` },
+        body: JSON.stringify({ items: [{ itemId: item.id, qty: 1 }] }),
+      },
+    );
+    expect(cr2.status).toBe(200);
+
+    const decRes = await req(
+      `/api/queues/${teamQ.id}/tickets/${joined.ticket.id}/change-request/decline`,
+      { method: 'POST' },
+      staffToken,
+    );
+    expect(decRes.status).toBe(200);
+    const declined = (await decRes.json()) as TicketMutationResponse;
+    expect(declined.ticket.orderTotalMinor).toBe(1650);
+
+    // Complete ticket as active team member decrements OWNER's tracked stock (10 - 3 = 7).
+    const compRes = await req(
+      `/api/queues/${teamQ.id}/tickets/${joined.ticket.id}/complete`,
+      { method: 'POST' },
+      staffToken,
+    );
+    expect(compRes.status).toBe(200);
+    const stockRow = await db
+      .prepare('SELECT stock FROM catalog_items WHERE id = ?')
+      .bind(item.id)
+      .first<{ stock: number }>();
+    expect(stockRow?.stock).toBe(7);
+
+    // Kick member -> order/approve/decline endpoints immediately return 403.
+    await req(`/api/teams/${team.id}/members/uid-staff`, { method: 'DELETE' }, ownerToken);
+    expect(
+      (
+        await req(
+          `/api/queues/${teamQ.id}/tickets/${joined.ticket.id}/order`,
+          { method: 'PUT', body: JSON.stringify({ items: [] }) },
+          staffToken,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await req(
+          `/api/queues/${teamQ.id}/tickets/${joined.ticket.id}/change-request/approve`,
+          { method: 'POST' },
+          staffToken,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await req(
+          `/api/queues/${teamQ.id}/tickets/${joined.ticket.id}/change-request/decline`,
+          { method: 'POST' },
+          staffToken,
+        )
+      ).status,
     ).toBe(403);
   });
 });

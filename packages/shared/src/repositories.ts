@@ -24,6 +24,7 @@ import type {
   OperatorDevice,
   OperatorDeviceRegistrationInput,
   Order,
+  OrderItemInput,
   PublicCatalogResponse,
   PublicQueue,
   PublicQueueLookupResponse,
@@ -153,6 +154,29 @@ export interface QueueRepository {
   mintStreamToken?(queueId: string): Promise<StreamTokenResponse>;
   listSubQueues?(mainQueueId: string): Promise<SubQueue[]>;
   acknowledgeEnRoute?(ticketId: string): Promise<Ticket>;
+  getPublicCatalogByQueueCode?(code: string): Promise<PublicCatalogResponse | null>;
+  updateTicketOrder?(
+    queueId: string,
+    ticketId: string,
+    items: OrderItemInput[],
+  ): Promise<TicketMutationResponse>;
+  submitTicketChangeRequest?(
+    ticketId: string,
+    ticketToken: string,
+    items: OrderItemInput[],
+  ): Promise<GuestTicketStateResponse>;
+  cancelTicketChangeRequest?(
+    ticketId: string,
+    ticketToken: string,
+  ): Promise<GuestTicketStateResponse>;
+  approveTicketChangeRequest?(
+    queueId: string,
+    ticketId: string,
+  ): Promise<TicketMutationResponse>;
+  declineTicketChangeRequest?(
+    queueId: string,
+    ticketId: string,
+  ): Promise<TicketMutationResponse>;
   submitChangeRequest?(orderId: string, items: Order['items']): Promise<ChangeRequest>;
   resolveChangeRequest?(
     changeRequestId: string,

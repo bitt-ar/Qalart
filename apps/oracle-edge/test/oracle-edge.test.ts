@@ -728,10 +728,10 @@ describe('Oracle Edge (qalart-api) HTTP/SSE seam', () => {
     g2Stream.close();
   });
 
-  it('delivers team_kicked ONLY to the kicked targetUid and immediately closes only that member socket', async () => {
-    const { instance, baseUrl, port } = await startServer();
+  it('delivers team_kicked ONLY to the kicked targetUid, closes that socket, rejects pre-kick token with 403, and allows freshly minted token after re-invite', async () => {
+    let fakeNow = Date.now();
+    const { instance, baseUrl, port } = await startServer({}, { nowMs: () => fakeNow });
     servers.push(instance);
-    const now = Date.now();
 
     const ownerToken = await signToken<StreamTokenPayload>(
       {
@@ -740,8 +740,8 @@ describe('Oracle Edge (qalart-api) HTTP/SSE seam', () => {
         queueId: 'q_team_1',
         operatorId: 'uid-owner',
         memberUid: 'uid-owner',
-        iat: now,
-        exp: now + STREAM_TOKEN_TTL_MS,
+        iat: fakeNow,
+        exp: fakeNow + STREAM_TOKEN_TTL_MS,
       },
       PRIMARY_SECRET,
     );
@@ -752,8 +752,8 @@ describe('Oracle Edge (qalart-api) HTTP/SSE seam', () => {
         queueId: 'q_team_1',
         operatorId: 'uid-staff',
         memberUid: 'uid-staff',
-        iat: now,
-        exp: now + STREAM_TOKEN_TTL_MS,
+        iat: fakeNow,
+        exp: fakeNow + STREAM_TOKEN_TTL_MS,
       },
       PRIMARY_SECRET,
     );
@@ -763,8 +763,8 @@ describe('Oracle Edge (qalart-api) HTTP/SSE seam', () => {
         ticketId: 'tk_team_g1',
         queueId: 'q_team_1',
         guestDeviceId: 'dev_team_g1',
-        iat: now,
-        exp: now + TICKET_TOKEN_TTL_MS,
+        iat: fakeNow,
+        exp: fakeNow + TICKET_TOKEN_TTL_MS,
       },
       PRIMARY_SECRET,
     );
@@ -788,6 +788,8 @@ describe('Oracle Edge (qalart-api) HTTP/SSE seam', () => {
       guestStream.waitForText(': connected'),
     ]);
 
+    // Advance clock slightly so revocation timestamp > pre-kick iat.
+    fakeNow += 1000;
     const kickRes = await sendDispatch(baseUrl, {
       type: 'team_kicked',
       queueId: 'q_team_1',
@@ -809,6 +811,14 @@ describe('Oracle Edge (qalart-api) HTTP/SSE seam', () => {
       version: 9,
     });
 
+    // Reconnecting with the SAME pre-kick streamToken is rejected with 403.
+    const rejectedReconnect = await openRawSse(port, '/v2/stream/queues/q_team_1', {
+      Authorization: `Bearer ${kickedToken}`,
+      'CF-Connecting-IP': '198.51.100.31',
+    });
+    expect(rejectedReconnect.status).toBe(403);
+    rejectedReconnect.close();
+
     // Owner and Guest stay connected and do NOT receive team_kicked.
     expect(instance.hub.activeOperatorStreams).toBe(1);
     expect(instance.hub.activeGuestStreams).toBe(1);
@@ -824,7 +834,156 @@ describe('Oracle Edge (qalart-api) HTTP/SSE seam', () => {
     expect(nextRes.status).toBe(200);
     await ownerStream.waitForText('"version":10');
 
+    // Re-invited member gets a freshly minted streamToken with iat > revokedAt -> succeeds with 200!
+    fakeNow += 1000;
+    const reinvitedToken = await signToken<StreamTokenPayload>(
+      {
+        typ: 'stream',
+        scope: 'stream',
+        queueId: 'q_team_1',
+        operatorId: 'uid-staff',
+        memberUid: 'uid-staff',
+        iat: fakeNow,
+        exp: fakeNow + STREAM_TOKEN_TTL_MS,
+      },
+      PRIMARY_SECRET,
+    );
+    const reinvitedStream = await openRawSse(port, '/v2/stream/queues/q_team_1', {
+      Authorization: `Bearer ${reinvitedToken}`,
+      'CF-Connecting-IP': '198.51.100.31',
+    });
+    expect(reinvitedStream.status).toBe(200);
+    await reinvitedStream.waitForText(': connected');
+
+    reinvitedStream.close();
     ownerStream.close();
     guestStream.close();
+  });
+
+  it('handles OPTIONS preflight and attaches CORS headers to all /v2/stream/* responses in local dev (trustCfHeader: false)', async () => {
+    const { instance, baseUrl, port } = await startServer({
+      publicBaseUrl: 'https://app.qalart.test',
+      trustCfHeader: false,
+      sseMaxGuest: 1,
+    });
+    servers.push(instance);
+
+    // Allowed origins mirror: PUBLIC_BASE_URL, https://localhost, http://localhost, capacitor://localhost,
+    // plus any-port http://127.0.0.1:* and http://10.0.2.2:* when trustCfHeader is false.
+    const allowedOrigins = [
+      'https://app.qalart.test',
+      'https://localhost',
+      'http://localhost',
+      'capacitor://localhost',
+      'http://127.0.0.1:4173',
+      'http://10.0.2.2:5173',
+    ];
+
+    for (const origin of allowedOrigins) {
+      const preflight = await fetch(`${baseUrl}/v2/stream/tickets/tk_cors`, {
+        method: 'OPTIONS',
+        headers: { Origin: origin },
+      });
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get('access-control-allow-origin')).toBe(origin);
+      expect(preflight.headers.get('access-control-allow-methods')).toBe('GET, OPTIONS');
+      expect(preflight.headers.get('access-control-allow-headers')).toBe(
+        'Authorization, Cache-Control, Last-Event-ID',
+      );
+      expect(preflight.headers.get('vary')).toBe('Origin');
+    }
+
+    // Queue stream preflight also returns 204 + CORS headers.
+    const queuePreflight = await fetch(`${baseUrl}/v2/stream/queues/q_cors`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://localhost' },
+    });
+    expect(queuePreflight.status).toBe(204);
+    expect(queuePreflight.headers.get('access-control-allow-origin')).toBe('https://localhost');
+
+    // Disallowed origin must NOT receive Access-Control-Allow-Origin.
+    const deniedPreflight = await fetch(`${baseUrl}/v2/stream/tickets/tk_cors`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://evil.example.com' },
+    });
+    expect(deniedPreflight.status).toBe(204);
+    expect(deniedPreflight.headers.get('access-control-allow-origin')).toBeNull();
+
+    // 401 unauthorized carries CORS headers.
+    const res401 = await openRawSse(port, '/v2/stream/tickets/tk_cors', {
+      Origin: 'http://10.0.2.2:5173',
+      'CF-Connecting-IP': '198.51.100.80',
+    });
+    expect(res401.status).toBe(401);
+    expect(res401.headers['access-control-allow-origin']).toBe('http://10.0.2.2:5173');
+    expect(res401.headers.vary).toBe('Origin');
+    res401.close();
+
+    // 403 mismatched token carries CORS headers.
+    const gTok = await makeTicketToken('tk_cors', 'q_cors');
+    const res403 = await openRawSse(port, '/v2/stream/tickets/tk_other', {
+      Authorization: `Bearer ${gTok}`,
+      Origin: 'https://localhost',
+      'CF-Connecting-IP': '198.51.100.80',
+    });
+    expect(res403.status).toBe(403);
+    expect(res403.headers['access-control-allow-origin']).toBe('https://localhost');
+    res403.close();
+
+    // 200 text/event-stream carries CORS headers.
+    const res200 = await openRawSse(port, '/v2/stream/tickets/tk_cors', {
+      Authorization: `Bearer ${gTok}`,
+      Origin: 'https://localhost',
+      'CF-Connecting-IP': '198.51.100.80',
+    });
+    expect(res200.status).toBe(200);
+    expect(res200.headers['access-control-allow-origin']).toBe('https://localhost');
+    expect(res200.headers.vary).toBe('Origin');
+
+    // 503 capacity limit carries CORS headers.
+    const gTok2 = await makeTicketToken('tk_cors_2', 'q_cors');
+    const res503 = await openRawSse(port, '/v2/stream/tickets/tk_cors_2', {
+      Authorization: `Bearer ${gTok2}`,
+      Origin: 'capacitor://localhost',
+      'CF-Connecting-IP': '198.51.100.81',
+    });
+    expect(res503.status).toBe(503);
+    expect(res503.headers['access-control-allow-origin']).toBe('capacitor://localhost');
+    expect(res503.headers['retry-after']).toBe('5');
+    res503.close();
+
+    res200.close();
+  });
+
+  it('rejects arbitrary-port loopback origins when trustCfHeader is true while keeping allowlisted origins', async () => {
+    const { instance, baseUrl, port } = await startServer({
+      publicBaseUrl: 'https://app.qalart.test',
+      trustCfHeader: true,
+    });
+    servers.push(instance);
+
+    for (const origin of ['https://app.qalart.test', 'https://localhost', 'capacitor://localhost']) {
+      const preflight = await fetch(`${baseUrl}/v2/stream/tickets/tk_cors`, {
+        method: 'OPTIONS',
+        headers: { Origin: origin },
+      });
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get('access-control-allow-origin')).toBe(origin);
+    }
+
+    const deniedPreflight = await fetch(`${baseUrl}/v2/stream/tickets/tk_cors`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'http://127.0.0.1:4173' },
+    });
+    expect(deniedPreflight.status).toBe(204);
+    expect(deniedPreflight.headers.get('access-control-allow-origin')).toBeNull();
+
+    const deniedSse = await openRawSse(port, '/v2/stream/tickets/tk_cors', {
+      Origin: 'http://127.0.0.1:4173',
+      'CF-Connecting-IP': '198.51.100.82',
+    });
+    expect(deniedSse.status).toBe(401);
+    expect(deniedSse.headers['access-control-allow-origin']).toBeUndefined();
+    deniedSse.close();
   });
 });

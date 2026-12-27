@@ -5,6 +5,7 @@ import {
 } from '../src/domain.js';
 import {
   INPUT_LIMITS,
+  VARIANT_ID_RE,
   formatTicketCode,
   isValidImagePath,
   normalizeQueueCode,
@@ -16,6 +17,7 @@ import {
   validateCreateCategoryInput,
   validateCreateQueueInput,
   validateGuestJoinInput,
+  validateOrderItemsInput,
   validateQueueUpdateInput,
   validateStorePatch,
 } from '../src/validation.js';
@@ -283,5 +285,41 @@ describe('validation & sanitization', () => {
     expect(validateStorePatch({ phone: '1'.repeat(41) }).ok).toBe(false);
     expect(validateStorePatch({ address: 'a'.repeat(161) }).ok).toBe(false);
     expect(validateStorePatch({ openingHours: 'h'.repeat(81) }).ok).toBe(false);
+  });
+
+  it('uses shared VARIANT_ID_RE so 1- and 2-character variant IDs pass validateOrderItemsInput', () => {
+    expect(VARIANT_ID_RE.test('S')).toBe(true);
+    expect(VARIANT_ID_RE.test('M')).toBe(true);
+    expect(VARIANT_ID_RE.test('lg')).toBe(true);
+    expect(VARIANT_ID_RE.test('')).toBe(false);
+    expect(VARIANT_ID_RE.test('a'.repeat(41))).toBe(false);
+
+    expect(
+      validateOrderItemsInput([
+        { itemId: 'item_latte', variantId: 'S', qty: 1 },
+        { itemId: 'item_latte', variantId: 'M', qty: 2 },
+        { itemId: 'item_latte', variantId: 'lg', qty: 1 },
+      ]),
+    ).toEqual({
+      ok: true,
+      value: [
+        { itemId: 'item_latte', variantId: 'S', qty: 1 },
+        { itemId: 'item_latte', variantId: 'M', qty: 2 },
+        { itemId: 'item_latte', variantId: 'lg', qty: 1 },
+      ],
+    });
+
+    // Empty variantId normalizes to null; non-empty invalid chars or >40 chars fail.
+    expect(validateOrderItemsInput([{ itemId: 'item_latte', variantId: '', qty: 1 }])).toEqual({
+      ok: true,
+      value: [{ itemId: 'item_latte', variantId: null, qty: 1 }],
+    });
+    expect(validateOrderItemsInput([{ itemId: 'item_latte', variantId: 'a'.repeat(41), qty: 1 }]).ok).toBe(
+      false,
+    );
+    expect(validateOrderItemsInput([{ itemId: 'item_latte', variantId: 'S!', qty: 1 }]).ok).toBe(
+      false,
+    );
+    expect(validateOrderItemsInput([], { allowEmpty: false }).ok).toBe(false);
   });
 });

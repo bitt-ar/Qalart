@@ -4,6 +4,7 @@ import {
   formatTicketCode,
   getLocaleDirection,
   t,
+  type CurrencyCode,
   type LocaleCode,
   type MainQueue,
   type QueueStateResponse,
@@ -14,6 +15,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getSpecialtyMeta } from '@/lib/specialty';
 import { QIcon, QQrArt, QScene, QTicketArt } from './QalartArt';
 import { SubQueueListSection } from './SubQueueSheets';
+import { ChangeRequestDiffCard } from './TicketOrderTray';
 
 const LONG_PRESS_MS = 480;
 
@@ -384,8 +386,10 @@ export interface ActiveQueueLivePanelProps {
   activeQueue: MainQueue | null;
   queueState: QueueStateResponse | null;
   specialty?: string | null;
+  currency?: CurrencyCode;
   busy: boolean;
   errorMessage: string | null;
+  selectedOrderTicketId?: string | null;
   onSelectQueue?: (queue: MainQueue) => void;
   onOpenQueueMenu: (queue: MainQueue) => void;
   onOpenCreate: () => void;
@@ -394,6 +398,9 @@ export interface ActiveQueueLivePanelProps {
   onCompleteTicket: (ticket: Ticket) => void;
   onMoveBackTicket: (ticket: Ticket) => void;
   onRequestBanTicket: (ticket: Ticket) => void;
+  onOpenTicketOrder?: (ticket: Ticket) => void;
+  onApproveChange?: (ticket: Ticket) => void;
+  onDeclineChange?: (ticket: Ticket) => void;
   onAddSubQueue?: () => void;
   onOpenSubQueueOptions?: (subQueue: SubQueue) => void;
   onOpenSubQueueQr?: (subQueue: SubQueue) => void;
@@ -405,8 +412,10 @@ export function ActiveQueueLivePanel({
   activeQueue,
   queueState,
   specialty = 'cafe_bakery',
+  currency = 'USD',
   busy,
   errorMessage,
+  selectedOrderTicketId = null,
   onSelectQueue,
   onOpenQueueMenu,
   onOpenCreate,
@@ -415,6 +424,9 @@ export function ActiveQueueLivePanel({
   onCompleteTicket,
   onMoveBackTicket,
   onRequestBanTicket,
+  onOpenTicketOrder,
+  onApproveChange,
+  onDeclineChange,
   onAddSubQueue,
   onOpenSubQueueOptions,
   onOpenSubQueueQr,
@@ -580,8 +592,20 @@ export function ActiveQueueLivePanel({
                 {servingTicket.code}
               </span>
             </div>
-            <div className="q-tk-name">
-              {servingTicket.guestName || activeQueue.name}
+            <div className="q-tk-name" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <span>{servingTicket.guestName || activeQueue.name}</span>
+              {onOpenTicketOrder && (
+                <button
+                  type="button"
+                  className="btn sm well"
+                  style={{ minHeight: 28, padding: '0 10px', fontSize: 11.5 }}
+                  data-testid={`open-order-${servingTicket.code}`}
+                  onClick={() => onOpenTicketOrder(servingTicket)}
+                >
+                  <QIcon name="store" size={13} />
+                  <span>{t(locale, 'order.openOrderBtn')}</span>
+                </button>
+              )}
             </div>
           </div>
           <div className="q-tk-tear" aria-hidden="true" />
@@ -632,6 +656,16 @@ export function ActiveQueueLivePanel({
                   <QIcon name="refresh" size={13} /> {MOVE_TO_END_LABEL[locale]}
                 </button>
               </div>
+            )}
+            {onApproveChange && onDeclineChange && (
+              <ChangeRequestDiffCard
+                locale={locale}
+                currency={currency}
+                ticket={servingTicket}
+                busy={busy}
+                onApprove={onApproveChange}
+                onDecline={onDeclineChange}
+              />
             )}
           </div>
         </div>
@@ -732,7 +766,11 @@ export function ActiveQueueLivePanel({
                 >
                   <div className="q-wait-head">
                     <span className="q-stub num">{tk.code.replace('#', '')}</span>
-                    <span className="row-txt">
+                    <span
+                      className="row-txt"
+                      style={onOpenTicketOrder ? { cursor: 'pointer' } : undefined}
+                      onClick={onOpenTicketOrder ? () => onOpenTicketOrder(tk) : undefined}
+                    >
                       <span className="row-title">
                         {tk.guestName || tk.code}
                       </span>
@@ -746,13 +784,42 @@ export function ActiveQueueLivePanel({
                             {subQueueById.get(tk.subQueueId)!.name}
                           </span>
                         )}
+                        {tk.orderTotalMinor > 0 && (
+                          <span className="chip butter" style={{ padding: '2px 7px', fontSize: 10.5 }}>
+                            {new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(
+                              tk.orderTotalMinor / 100,
+                            )}
+                          </span>
+                        )}
                       </span>
                     </span>
                     <span className={`chip${tone ? ` ${tone}` : ''}`}>
                       {statusText}
                     </span>
                   </div>
+                  {onApproveChange && onDeclineChange && tk.pendingChange && (
+                    <ChangeRequestDiffCard
+                      locale={locale}
+                      currency={currency}
+                      ticket={tk}
+                      busy={busy}
+                      onApprove={onApproveChange}
+                      onDecline={onDeclineChange}
+                    />
+                  )}
                   <div className="q-wait-actions">
+                    {onOpenTicketOrder && (
+                      <button
+                        type="button"
+                        className={`btn sm aui-ripple${selectedOrderTicketId === tk.id ? ' forest' : ' well'}`}
+                        data-testid={`open-order-${tk.code}`}
+                        disabled={busy}
+                        onClick={() => onOpenTicketOrder(tk)}
+                      >
+                        <QIcon name="store" size={14} />
+                        <span>{t(locale, 'order.openOrderBtn')}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn sm q-act-call aui-ripple"

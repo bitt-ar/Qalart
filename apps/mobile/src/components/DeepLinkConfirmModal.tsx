@@ -44,7 +44,7 @@ export function DeepLinkConfirmModal({
 
   return (
     <div
-      className="q-scrim open"
+      className="q-scrim deeplink-scrim open"
       role="dialog"
       aria-modal="true"
       aria-label={t(locale, 'deeplink.title')}
@@ -67,10 +67,6 @@ export function DeepLinkConfirmModal({
             <QIcon name="close" size={18} />
           </button>
         </div>
-
-        <p className="dlg-text" style={{ marginBottom: 14 }}>
-          {t(locale, 'deeplink.body')}
-        </p>
 
         {loading ? (
           <div className="info-banner" role="status">
