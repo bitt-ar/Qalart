@@ -399,6 +399,7 @@ export interface ActiveQueueLivePanelProps {
   onMoveBackTicket: (ticket: Ticket) => void;
   onRequestBanTicket: (ticket: Ticket) => void;
   onOpenTicketOrder?: (ticket: Ticket) => void;
+  onPrintReceipt?: (ticket: Ticket) => void;
   onApproveChange?: (ticket: Ticket) => void;
   onDeclineChange?: (ticket: Ticket) => void;
   onAddSubQueue?: () => void;
@@ -425,6 +426,7 @@ export function ActiveQueueLivePanel({
   onMoveBackTicket,
   onRequestBanTicket,
   onOpenTicketOrder,
+  onPrintReceipt,
   onApproveChange,
   onDeclineChange,
   onAddSubQueue,
@@ -820,6 +822,18 @@ export function ActiveQueueLivePanel({
                         <span>{t(locale, 'order.openOrderBtn')}</span>
                       </button>
                     )}
+                    {onPrintReceipt && (
+                      <button
+                        type="button"
+                        className="btn sm well aui-ripple"
+                        data-testid={`print-receipt-${tk.code}`}
+                        aria-label={t(locale, 'printer.printReceipt')}
+                        disabled={busy}
+                        onClick={() => onPrintReceipt(tk)}
+                      >
+                        <QIcon name="printer" size={14} />
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn sm q-act-call aui-ripple"
@@ -1086,6 +1100,7 @@ export function QueueQrSheet({
   rotatedNotice,
   onClose,
   onRotateInvite,
+  onOpenCounterSign,
 }: {
   locale: LocaleCode;
   queue: MainQueue;
@@ -1093,6 +1108,7 @@ export function QueueQrSheet({
   rotatedNotice: boolean;
   onClose: () => void;
   onRotateInvite: () => void;
+  onOpenCounterSign?: () => void;
 }) {
   return (
     <div
@@ -1133,6 +1149,18 @@ export function QueueQrSheet({
         </div>
         {rotatedNotice && (
           <div className="info-banner mint">{t(locale, 'queue.inviteRotated')}</div>
+        )}
+        {onOpenCounterSign && (
+          <button
+            type="button"
+            className="btn forest q-solid-forest sheet-full aui-ripple"
+            style={{ marginBottom: 8 }}
+            data-testid="open-counter-sign-btn"
+            onClick={onOpenCounterSign}
+          >
+            <QIcon name="printer" size={16} />
+            <span>{t(locale, 'printer.printStand')}</span>
+          </button>
         )}
         <button
           type="button"

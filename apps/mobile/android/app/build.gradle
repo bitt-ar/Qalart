@@ -54,6 +54,7 @@ dependencies {
     implementation "androidx.camera:camera-lifecycle:$cameraXVersion"
     implementation "androidx.camera:camera-view:$cameraXVersion"
     implementation "com.google.mlkit:barcode-scanning:$mlkitBarcodeVersion"
+    implementation "com.google.zxing:core:3.5.3"
     implementation "com.squareup.okhttp3:okhttp:$okhttpVersion"
     implementation "com.google.firebase:firebase-messaging:24.1.0"
     implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion"

@@ -30,7 +30,14 @@ const STORAGE_KEYS = {
   operatorDeviceId: 'qalart.v2.operatorDeviceId',
   activeTicketId: 'qalart.v2.activeTicketId',
   activeTicketToken: 'qalart.v2.activeTicketToken',
+  printerIp: 'qalart.v2.printerIp',
+  printerPort: 'qalart.v2.printerPort',
 } as const;
+
+export interface LocalPrinterConfig {
+  printerIp: string;
+  printerPort: number;
+}
 
 export interface SavedGuestTicketSession {
   ticketId: string;
@@ -196,5 +203,30 @@ export async function clearGuestTicketSession(): Promise<void> {
   await Promise.all([
     removeKey(STORAGE_KEYS.activeTicketId),
     removeKey(STORAGE_KEYS.activeTicketToken),
+  ]);
+}
+
+export async function loadPrinterConfig(): Promise<LocalPrinterConfig> {
+  const [ip, portRaw] = await Promise.all([
+    readKey(STORAGE_KEYS.printerIp),
+    readKey(STORAGE_KEYS.printerPort),
+  ]);
+  const parsedPort = portRaw ? Number.parseInt(portRaw, 10) : 9100;
+  const printerPort =
+    Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 9100;
+  return {
+    printerIp: (ip ?? '').trim(),
+    printerPort,
+  };
+}
+
+export async function savePrinterConfig(config: LocalPrinterConfig): Promise<void> {
+  const safePort =
+    Number.isInteger(config.printerPort) && config.printerPort >= 1 && config.printerPort <= 65535
+      ? config.printerPort
+      : 9100;
+  await Promise.all([
+    writeKey(STORAGE_KEYS.printerIp, config.printerIp.trim()),
+    writeKey(STORAGE_KEYS.printerPort, String(safePort)),
   ]);
 }
