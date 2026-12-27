@@ -1,21 +1,27 @@
 import {
+  BURDEN_KINDS,
+  BURDEN_LIMITS,
   CATALOG_LIMITS,
   IMAGE_PATH_RE,
   ORDER_LIMITS,
   QUEUE_CODE_LENGTH,
   QUEUE_MODES,
   QUEUE_STATUSES,
+  STANDARD_BURDEN_CATEGORIES,
   STORE_SPECIALTIES,
   SUB_QUEUE_AVAILABILITIES,
   SUPPORTED_CURRENCIES,
   SUPPORTED_LOCALES,
   TEAM_LIMITS,
   THEME_MODES,
+  type BurdenKind,
   type CatalogBulkActionInput,
   type CatalogCsvRow,
   type CatalogDuplicatePolicy,
   type CatalogImportInput,
   type CatalogItemVariant,
+  type CreateBurdenInput,
+  type CreateBurdenPresetInput,
   type CreateCatalogCategoryInput,
   type CreateCatalogItemInput,
   type CreateQueueInput,
@@ -1752,4 +1758,496 @@ export function validateUpdateTeamMemberInput(
   }
 
   return { ok: true, value };
+}
+
+// =========================================================================
+// Ticket #25: Operational Burdens, Stock Purchases, Presets & Hub Validation
+// =========================================================================
+
+const STANDARD_BURDEN_CAT_SET = new Set<string>(STANDARD_BURDEN_CATEGORIES);
+const CUSTOM_BURDEN_CAT_RE = /^custom:[A-Za-z0-9_-]{3,64}$/;
+
+const ALLOWED_CREATE_BURDEN_KEYS = new Set<string>([
+  'kind',
+  'categoryKey',
+  'title',
+  'amountMinor',
+  'quantity',
+  'unitPriceMinor',
+  'catalogItemId',
+  'replenishStock',
+  'updateCostPrice',
+  'isFixedMonthly',
+  'incurredAtMs',
+  'note',
+  'saveAsPreset',
+  'dueDay',
+]);
+
+const ALLOWED_CREATE_CUSTOM_CAT_KEYS = new Set<string>(['name']);
+
+const ALLOWED_CREATE_PRESET_KEYS = new Set<string>([
+  'kind',
+  'categoryKey',
+  'title',
+  'amountMinor',
+  'quantity',
+  'unitPriceMinor',
+  'catalogItemId',
+  'isFixedMonthly',
+  'dueDay',
+  'note',
+]);
+
+const ALLOWED_GOAL_UPDATE_KEYS = new Set<string>(['monthlyGoalMinor']);
+
+export function isValidBurdenCategoryKey(key: unknown): key is string {
+  if (typeof key !== 'string') return false;
+  return STANDARD_BURDEN_CAT_SET.has(key) || CUSTOM_BURDEN_CAT_RE.test(key);
+}
+
+export function validateHubDateRange(
+  rawFrom: string | number | null | undefined,
+  rawTo: string | number | null | undefined,
+): ValidationResult<{ fromMs: number; toMs: number }> {
+  const fromMs = typeof rawFrom === 'number' ? rawFrom : Number(rawFrom);
+  const toMs = typeof rawTo === 'number' ? rawTo : Number(rawTo);
+  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) {
+    return { ok: false, error: 'from and to must be valid epoch-millisecond timestamps.' };
+  }
+  const safeFrom = Math.floor(fromMs);
+  const safeTo = Math.floor(toMs);
+  if (safeFrom < 0 || safeTo < 0) {
+    return { ok: false, error: 'Date range timestamps must be non-negative.' };
+  }
+  if (safeFrom > safeTo) {
+    return { ok: false, error: 'from must be less than or equal to to.' };
+  }
+  if (safeTo - safeFrom > BURDEN_LIMITS.maxWindowMs) {
+    return {
+      ok: false,
+      error: `Date range cannot exceed 12 months (${BURDEN_LIMITS.maxWindowDays} days).`,
+    };
+  }
+  return { ok: true, value: { fromMs: safeFrom, toMs: safeTo } };
+}
+
+export function validateCustomBurdenCategoryInput(
+  raw: unknown,
+): ValidationResult<{ name: string }> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const record = raw as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!ALLOWED_CREATE_CUSTOM_CAT_KEYS.has(key)) {
+      return { ok: false, error: `Field "${key}" is not allowed.` };
+    }
+  }
+  if (typeof record.name !== 'string') {
+    return { ok: false, error: 'name must be a string.' };
+  }
+  const name = cleanSingleLine(record.name);
+  if (name.length === 0 || name.length > BURDEN_LIMITS.maxCustomCategoryName) {
+    return {
+      ok: false,
+      error: `name must be between 1 and ${BURDEN_LIMITS.maxCustomCategoryName} characters.`,
+    };
+  }
+  return { ok: true, value: { name } };
+}
+
+export function validateGoalUpdateInput(
+  raw: unknown,
+): ValidationResult<{ monthlyGoalMinor: number | null }> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const record = raw as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!ALLOWED_GOAL_UPDATE_KEYS.has(key)) {
+      return { ok: false, error: `Field "${key}" is not allowed.` };
+    }
+  }
+  if (!('monthlyGoalMinor' in record)) {
+    return { ok: false, error: 'monthlyGoalMinor is required.' };
+  }
+  if (record.monthlyGoalMinor === null) {
+    return { ok: true, value: { monthlyGoalMinor: null } };
+  }
+  if (
+    typeof record.monthlyGoalMinor !== 'number' ||
+    !Number.isInteger(record.monthlyGoalMinor) ||
+    record.monthlyGoalMinor <= 0 ||
+    record.monthlyGoalMinor > BURDEN_LIMITS.maxAmountMinor
+  ) {
+    return {
+      ok: false,
+      error: `monthlyGoalMinor must be a positive integer up to ${BURDEN_LIMITS.maxAmountMinor}, or null.`,
+    };
+  }
+  return { ok: true, value: { monthlyGoalMinor: record.monthlyGoalMinor } };
+}
+
+export function validateCreateBurdenInput(raw: unknown): ValidationResult<CreateBurdenInput> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const record = raw as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!ALLOWED_CREATE_BURDEN_KEYS.has(key)) {
+      return { ok: false, error: `Field "${key}" is not allowed.` };
+    }
+  }
+  if (!isOneOf<BurdenKind>(BURDEN_KINDS, record.kind)) {
+    return { ok: false, error: 'kind must be "operational" or "stock_purchase".' };
+  }
+  const kind = record.kind;
+
+  let categoryKey = kind === 'stock_purchase' ? 'supplies' : 'other';
+  if ('categoryKey' in record && record.categoryKey !== undefined && record.categoryKey !== null) {
+    if (!isValidBurdenCategoryKey(record.categoryKey)) {
+      return { ok: false, error: 'Invalid burden categoryKey.' };
+    }
+    categoryKey = record.categoryKey;
+  }
+
+  let title = '';
+  if ('title' in record && record.title !== undefined && record.title !== null) {
+    if (typeof record.title !== 'string') {
+      return { ok: false, error: 'title must be a string.' };
+    }
+    title = cleanSingleLine(record.title);
+    if (title.length > BURDEN_LIMITS.maxTitle) {
+      return {
+        ok: false,
+        error: `title must be at most ${BURDEN_LIMITS.maxTitle} characters.`,
+      };
+    }
+  }
+
+  let note = '';
+  if ('note' in record && record.note !== undefined && record.note !== null) {
+    if (typeof record.note !== 'string') {
+      return { ok: false, error: 'note must be a string.' };
+    }
+    note = cleanSingleLine(record.note);
+    if (note.length > BURDEN_LIMITS.maxNote) {
+      return {
+        ok: false,
+        error: `note must be at most ${BURDEN_LIMITS.maxNote} characters.`,
+      };
+    }
+  }
+
+  let incurredAtMs = Date.now();
+  if ('incurredAtMs' in record && record.incurredAtMs !== undefined && record.incurredAtMs !== null) {
+    if (
+      typeof record.incurredAtMs !== 'number' ||
+      !Number.isFinite(record.incurredAtMs) ||
+      record.incurredAtMs < 0
+    ) {
+      return { ok: false, error: 'incurredAtMs must be a valid non-negative timestamp.' };
+    }
+    incurredAtMs = Math.floor(record.incurredAtMs);
+  }
+
+  let isFixedMonthly = false;
+  if ('isFixedMonthly' in record && record.isFixedMonthly !== undefined) {
+    if (typeof record.isFixedMonthly !== 'boolean') {
+      return { ok: false, error: 'isFixedMonthly must be a boolean.' };
+    }
+    isFixedMonthly = kind === 'operational' ? record.isFixedMonthly : false;
+  }
+
+  let dueDay: number | null = null;
+  if ('dueDay' in record && record.dueDay !== undefined && record.dueDay !== null) {
+    if (
+      typeof record.dueDay !== 'number' ||
+      !Number.isInteger(record.dueDay) ||
+      record.dueDay < 1 ||
+      record.dueDay > 28
+    ) {
+      return { ok: false, error: 'dueDay must be an integer between 1 and 28.' };
+    }
+    dueDay = record.dueDay;
+  }
+
+  let saveAsPreset = false;
+  if ('saveAsPreset' in record && record.saveAsPreset !== undefined) {
+    if (typeof record.saveAsPreset !== 'boolean') {
+      return { ok: false, error: 'saveAsPreset must be a boolean.' };
+    }
+    saveAsPreset = record.saveAsPreset;
+  }
+
+  if (kind === 'operational') {
+    if (
+      typeof record.amountMinor !== 'number' ||
+      !Number.isInteger(record.amountMinor) ||
+      record.amountMinor <= 0 ||
+      record.amountMinor > BURDEN_LIMITS.maxAmountMinor
+    ) {
+      return {
+        ok: false,
+        error: `amountMinor must be a positive integer up to ${BURDEN_LIMITS.maxAmountMinor}.`,
+      };
+    }
+    return {
+      ok: true,
+      value: {
+        kind,
+        categoryKey,
+        title: title || categoryKey,
+        amountMinor: record.amountMinor,
+        quantity: null,
+        unitPriceMinor: null,
+        catalogItemId: null,
+        replenishStock: false,
+        updateCostPrice: false,
+        isFixedMonthly,
+        incurredAtMs,
+        note,
+        saveAsPreset,
+        dueDay: isFixedMonthly ? (dueDay ?? 1) : null,
+      },
+    };
+  }
+
+  // Stock purchase mode: amountMinor is ALWAYS computed server-side from quantity * unitPriceMinor.
+  if (
+    typeof record.quantity !== 'number' ||
+    !Number.isInteger(record.quantity) ||
+    record.quantity <= 0 ||
+    record.quantity > BURDEN_LIMITS.maxQuantity
+  ) {
+    return {
+      ok: false,
+      error: `quantity must be a positive integer up to ${BURDEN_LIMITS.maxQuantity}.`,
+    };
+  }
+  if (
+    typeof record.unitPriceMinor !== 'number' ||
+    !Number.isInteger(record.unitPriceMinor) ||
+    record.unitPriceMinor <= 0 ||
+    record.unitPriceMinor > BURDEN_LIMITS.maxAmountMinor
+  ) {
+    return {
+      ok: false,
+      error: `unitPriceMinor must be a positive integer up to ${BURDEN_LIMITS.maxAmountMinor}.`,
+    };
+  }
+  const computedAmountMinor = Math.round(record.quantity * record.unitPriceMinor);
+  if (
+    !Number.isSafeInteger(computedAmountMinor) ||
+    computedAmountMinor <= 0 ||
+    computedAmountMinor > BURDEN_LIMITS.maxAmountMinor
+  ) {
+    return { ok: false, error: 'Calculated total exceeds allowed limit.' };
+  }
+
+  let catalogItemId: string | null = null;
+  if ('catalogItemId' in record && record.catalogItemId !== undefined && record.catalogItemId !== null) {
+    if (typeof record.catalogItemId !== 'string') {
+      return { ok: false, error: 'catalogItemId must be a string or null.' };
+    }
+    const trimmed = record.catalogItemId.trim();
+    if (trimmed.length > 0) {
+      if (!ENTITY_ID_RE.test(trimmed)) {
+        return { ok: false, error: 'catalogItemId is invalid.' };
+      }
+      catalogItemId = trimmed;
+    }
+  }
+
+  let replenishStock = false;
+  if ('replenishStock' in record && record.replenishStock !== undefined) {
+    if (typeof record.replenishStock !== 'boolean') {
+      return { ok: false, error: 'replenishStock must be a boolean.' };
+    }
+    replenishStock = Boolean(catalogItemId && record.replenishStock);
+  }
+
+  let updateCostPrice = false;
+  if ('updateCostPrice' in record && record.updateCostPrice !== undefined) {
+    if (typeof record.updateCostPrice !== 'boolean') {
+      return { ok: false, error: 'updateCostPrice must be a boolean.' };
+    }
+    updateCostPrice = Boolean(catalogItemId && record.updateCostPrice);
+  }
+
+  return {
+    ok: true,
+    value: {
+      kind,
+      categoryKey: 'supplies',
+      title: title || 'Stock Purchase',
+      amountMinor: computedAmountMinor,
+      quantity: record.quantity,
+      unitPriceMinor: record.unitPriceMinor,
+      catalogItemId,
+      replenishStock,
+      updateCostPrice,
+      isFixedMonthly: false,
+      incurredAtMs,
+      note,
+      saveAsPreset,
+      dueDay: null,
+    },
+  };
+}
+
+export function validateCreateBurdenPresetInput(
+  raw: unknown,
+): ValidationResult<CreateBurdenPresetInput> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const record = raw as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!ALLOWED_CREATE_PRESET_KEYS.has(key)) {
+      return { ok: false, error: `Field "${key}" is not allowed.` };
+    }
+  }
+  if (!isOneOf<BurdenKind>(BURDEN_KINDS, record.kind)) {
+    return { ok: false, error: 'kind must be "operational" or "stock_purchase".' };
+  }
+  const kind = record.kind;
+
+  if (typeof record.title !== 'string') {
+    return { ok: false, error: 'title must be a string.' };
+  }
+  const title = cleanSingleLine(record.title);
+  if (title.length === 0 || title.length > BURDEN_LIMITS.maxTitle) {
+    return {
+      ok: false,
+      error: `title must be between 1 and ${BURDEN_LIMITS.maxTitle} characters.`,
+    };
+  }
+
+  let categoryKey = kind === 'stock_purchase' ? 'supplies' : 'other';
+  if ('categoryKey' in record && record.categoryKey !== undefined && record.categoryKey !== null) {
+    if (!isValidBurdenCategoryKey(record.categoryKey)) {
+      return { ok: false, error: 'Invalid burden categoryKey.' };
+    }
+    categoryKey = record.categoryKey;
+  }
+
+  let note = '';
+  if ('note' in record && record.note !== undefined && record.note !== null) {
+    if (typeof record.note !== 'string') {
+      return { ok: false, error: 'note must be a string.' };
+    }
+    note = cleanSingleLine(record.note);
+    if (note.length > BURDEN_LIMITS.maxNote) {
+      return {
+        ok: false,
+        error: `note must be at most ${BURDEN_LIMITS.maxNote} characters.`,
+      };
+    }
+  }
+
+  let dueDay: number | null = null;
+  if ('dueDay' in record && record.dueDay !== undefined && record.dueDay !== null) {
+    if (
+      typeof record.dueDay !== 'number' ||
+      !Number.isInteger(record.dueDay) ||
+      record.dueDay < 1 ||
+      record.dueDay > 28
+    ) {
+      return { ok: false, error: 'dueDay must be an integer between 1 and 28.' };
+    }
+    dueDay = record.dueDay;
+  }
+
+  if (kind === 'operational') {
+    if (
+      typeof record.amountMinor !== 'number' ||
+      !Number.isInteger(record.amountMinor) ||
+      record.amountMinor <= 0 ||
+      record.amountMinor > BURDEN_LIMITS.maxAmountMinor
+    ) {
+      return {
+        ok: false,
+        error: `amountMinor must be a positive integer up to ${BURDEN_LIMITS.maxAmountMinor}.`,
+      };
+    }
+    const isFixedMonthly = record.isFixedMonthly === true;
+    return {
+      ok: true,
+      value: {
+        kind,
+        categoryKey,
+        title,
+        amountMinor: record.amountMinor,
+        quantity: null,
+        unitPriceMinor: null,
+        catalogItemId: null,
+        isFixedMonthly,
+        dueDay: isFixedMonthly ? (dueDay ?? 1) : null,
+        note,
+      },
+    };
+  }
+
+  if (
+    typeof record.quantity !== 'number' ||
+    !Number.isInteger(record.quantity) ||
+    record.quantity <= 0 ||
+    record.quantity > BURDEN_LIMITS.maxQuantity
+  ) {
+    return {
+      ok: false,
+      error: `quantity must be a positive integer up to ${BURDEN_LIMITS.maxQuantity}.`,
+    };
+  }
+  if (
+    typeof record.unitPriceMinor !== 'number' ||
+    !Number.isInteger(record.unitPriceMinor) ||
+    record.unitPriceMinor <= 0 ||
+    record.unitPriceMinor > BURDEN_LIMITS.maxAmountMinor
+  ) {
+    return {
+      ok: false,
+      error: `unitPriceMinor must be a positive integer up to ${BURDEN_LIMITS.maxAmountMinor}.`,
+    };
+  }
+  const amountMinor = Math.round(record.quantity * record.unitPriceMinor);
+  if (
+    !Number.isSafeInteger(amountMinor) ||
+    amountMinor <= 0 ||
+    amountMinor > BURDEN_LIMITS.maxAmountMinor
+  ) {
+    return { ok: false, error: 'Calculated total exceeds allowed limit.' };
+  }
+
+  let catalogItemId: string | null = null;
+  if ('catalogItemId' in record && record.catalogItemId !== undefined && record.catalogItemId !== null) {
+    if (typeof record.catalogItemId !== 'string') {
+      return { ok: false, error: 'catalogItemId must be a string or null.' };
+    }
+    const trimmed = record.catalogItemId.trim();
+    if (trimmed.length > 0) {
+      if (!ENTITY_ID_RE.test(trimmed)) {
+        return { ok: false, error: 'catalogItemId is invalid.' };
+      }
+      catalogItemId = trimmed;
+    }
+  }
+
+  return {
+    ok: true,
+    value: {
+      kind,
+      categoryKey: 'supplies',
+      title,
+      amountMinor,
+      quantity: record.quantity,
+      unitPriceMinor: record.unitPriceMinor,
+      catalogItemId,
+      isFixedMonthly: false,
+      dueDay: null,
+      note,
+    },
+  };
 }

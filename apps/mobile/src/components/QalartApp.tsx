@@ -6,6 +6,7 @@ import {
   t,
   type CatalogRepository,
   type GuestTicketStateResponse,
+  type LedgerRepository,
   type LocaleCode,
   type ParsedJoinPayload,
   type PublicQueue,
@@ -40,6 +41,7 @@ export interface QalartAppProps {
   queueRepository?: QueueRepository;
   catalogRepository?: CatalogRepository;
   teamRepository?: TeamRepository;
+  ledgerRepository?: LedgerRepository;
   qrScannerBridge?: QrScannerBridge;
   alertsBridge?: QalartAlertsBridge;
   initialOnboardingDone?: boolean;
@@ -64,6 +66,7 @@ export function QalartApp({
   queueRepository,
   catalogRepository,
   teamRepository,
+  ledgerRepository,
   qrScannerBridge = capacitorQrScannerBridge,
   alertsBridge = capacitorAlertsBridge,
   initialOnboardingDone,
@@ -124,6 +127,7 @@ export function QalartApp({
   const qRepo = queueRepository ?? defaultAdapter;
   const cRepo = catalogRepository ?? defaultAdapter;
   const tRepo = teamRepository ?? defaultAdapter;
+  const lRepo = ledgerRepository ?? defaultAdapter;
 
   const openExternalDeepLink = useCallback(
     async (incoming: ParsedJoinPayload) => {
@@ -432,6 +436,7 @@ export function QalartApp({
           queueRepository={qRepo}
           catalogRepository={cRepo}
           teamRepository={tRepo}
+          ledgerRepository={lRepo}
           currentUserUid={store?.ownerUid ?? null}
           qrScannerBridge={qrScannerBridge}
           alertsBridge={alertsBridge}

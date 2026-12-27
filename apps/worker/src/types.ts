@@ -40,6 +40,7 @@ export interface StoreRow {
   printer_ip: string | null;
   printer_port: number;
   receipt_footer: string;
+  monthly_goal_minor?: number | null;
   created_at_ms: number;
   updated_at_ms: number;
 }
@@ -223,4 +224,47 @@ export interface TeamInvitationRow {
   owner_name?: string | null;
   member_count?: number;
   active_queue_code?: string | null;
+}
+
+export interface BurdenCustomCategoryRow {
+  id: string;
+  operator_id: string;
+  name: string;
+  created_at: number;
+}
+
+export interface BurdenRow {
+  id: string;
+  operator_id: string;
+  kind: string;
+  category_key: string;
+  title: string;
+  amount_minor: number;
+  quantity: number | null;
+  unit_price_minor: number | null;
+  catalog_item_id: string | null;
+  is_fixed_monthly: number;
+  incurred_at: number;
+  note: string;
+  preset_id: string | null;
+  created_at: number;
+}
+
+export interface BurdenPresetRow {
+  id: string;
+  operator_id: string;
+  kind: string;
+  category_key: string;
+  title: string;
+  amount_minor: number;
+  quantity: number | null;
+  unit_price_minor: number | null;
+  catalog_item_id: string | null;
+  is_fixed_monthly: number;
+  due_day: number | null;
+  last_confirmed_month: string | null;
+  last_dismissed_month: string | null;
+  note: string;
+  created_at: number;
+  updated_at: number;
 }
