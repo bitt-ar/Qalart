@@ -28,7 +28,8 @@ import {
 import { hasDailyQueueRollupsTable } from './archive.js';
 import type { VerifiedFirebaseUser } from './auth.js';
 import { errorResponse, isJsonContentType, jsonResponse } from './http.js';
-import { parseTicketOrderJson, toMinorUnits } from './orders.js';
+import { parseTicketOrderJson, resolveLegacyOrderCost, toMinorUnits } from './orders.js';
+import { priceHistoryStmt } from './price-history.js';
 import type {
   BurdenCustomCategoryRow,
   BurdenPresetRow,
@@ -213,7 +214,9 @@ async function verifyCategoryKeyOwned(
 interface CatalogLookupRow {
   id: string;
   name: string;
+  price: number;
   cost_price: number | null;
+  variants_json: string | null;
   track_stock: number;
   stock: number | null;
   food_art: string | null;
@@ -296,7 +299,7 @@ export async function handleCreateBurden(
   let linkedItem: CatalogLookupRow | null = null;
   if (input.kind === 'stock_purchase' && input.catalogItemId) {
     linkedItem = await env.DB.prepare(
-      `SELECT id, name, cost_price, track_stock, stock, food_art
+      `SELECT id, name, price, cost_price, variants_json, track_stock, stock, food_art
        FROM catalog_items
        WHERE id = ? AND operator_id = ?
        LIMIT 1`,
@@ -385,6 +388,18 @@ export async function handleCreateBurden(
            SET cost_price = ?, updated_at = ?
            WHERE id = ? AND operator_id = ?`,
         ).bind(nextMajorCost, nowMs, linkedItem.id, user.uid),
+        priceHistoryStmt(
+          env.DB,
+          user.uid,
+          linkedItem.id,
+          'stock_cost',
+          {
+            priceMinor: toMinorUnits(linkedItem.price),
+            costMinor: toMinorUnits(nextMajorCost),
+            variantsJson: linkedItem.variants_json,
+          },
+          nowMs,
+        ),
       );
     } else if (currentCostMinor !== input.unitPriceMinor) {
       suggestedCostUpdate = {
@@ -837,6 +852,8 @@ interface CompletedTicketLiteRow {
   created_at: number;
   order_total: number;
   order_json: string | null;
+  order_cost_minor: number | null;
+  costed_sales_minor: number | null;
 }
 
 interface ComputedHubBundle {
@@ -929,7 +946,10 @@ async function computeHubBundle(
       `SELECT COUNT(*) AS completed_count,
               COALESCE(SUM(CASE WHEN t.order_total > 0 THEN 1 ELSE 0 END), 0) AS ordered_count,
               COALESCE(SUM(CASE WHEN t.order_total > 0 THEN 0 ELSE 1 END), 0) AS empty_count,
-              COALESCE(SUM(CASE WHEN t.order_total > 0 THEN t.order_total ELSE 0 END), 0) AS total_sales_minor
+              COALESCE(SUM(CASE WHEN t.order_total > 0 THEN t.order_total ELSE 0 END), 0) AS total_sales_minor,
+              COALESCE(SUM(t.order_cost_minor), 0) AS product_cost_minor,
+              COALESCE(SUM(t.costed_sales_minor), 0) AS costed_sales_minor,
+              COALESCE(SUM(CASE WHEN t.order_cost_minor IS NULL AND t.order_json IS NOT NULL THEN 1 ELSE 0 END), 0) AS legacy_cost_rows
        FROM tickets t
        INNER JOIN queues q ON q.id = t.queue_id
        WHERE q.operator_id = ?
@@ -937,21 +957,40 @@ async function computeHubBundle(
          AND t.completed_at BETWEEN ? AND ?`,
     ).bind(operatorId, fromMs, toMs),
     db.prepare(
-      `SELECT COALESCE(SUM(CASE WHEN t.status = 'completed' THEN 1 ELSE 0 END), 0) AS served_count,
-              COALESCE(SUM(CASE WHEN t.status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled_count,
-              COALESCE(SUM(CASE WHEN t.status = 'en_route' THEN 1 ELSE 0 END), 0) AS en_route_count,
-              COALESCE(SUM(t.no_show_count), 0) AS no_show_count,
-              AVG(CASE WHEN t.called_at IS NOT NULL AND t.called_at >= t.created_at THEN (t.called_at - t.created_at) / 1000.0 END) AS avg_wait_sec,
-              AVG(CASE WHEN t.status = 'completed' AND t.completed_at IS NOT NULL AND t.called_at IS NOT NULL AND t.completed_at >= t.called_at THEN (t.completed_at - t.called_at) / 1000.0 END) AS avg_service_sec,
-              COALESCE(SUM(CASE WHEN t.called_at IS NOT NULL AND t.called_at >= t.created_at THEN (t.called_at - t.created_at) / 1000.0 END), 0) AS wait_sec_sum,
-              COUNT(CASE WHEN t.called_at IS NOT NULL AND t.called_at >= t.created_at THEN 1 END) AS wait_samples,
-              COALESCE(SUM(CASE WHEN t.status = 'completed' AND t.completed_at IS NOT NULL AND t.called_at IS NOT NULL AND t.completed_at >= t.called_at THEN (t.completed_at - t.called_at) / 1000.0 END), 0) AS service_sec_sum,
-              COUNT(CASE WHEN t.status = 'completed' AND t.completed_at IS NOT NULL AND t.called_at IS NOT NULL AND t.completed_at >= t.called_at THEN 1 END) AS service_samples
+      `SELECT COALESCE(SUM(CASE WHEN t.status = 'completed' AND t.completed_at BETWEEN ? AND ? THEN 1 ELSE 0 END), 0) AS served_count,
+              COALESCE(SUM(CASE WHEN t.status = 'cancelled' AND t.cancelled_at BETWEEN ? AND ? THEN 1 ELSE 0 END), 0) AS cancelled_count,
+              COALESCE(SUM(CASE WHEN t.status = 'en_route' AND t.created_at BETWEEN ? AND ? THEN 1 ELSE 0 END), 0) AS en_route_count,
+              COALESCE(SUM(CASE WHEN t.created_at BETWEEN ? AND ? THEN t.no_show_count ELSE 0 END), 0) AS no_show_count,
+              AVG(CASE WHEN t.created_at BETWEEN ? AND ? AND t.called_at IS NOT NULL AND t.called_at >= t.created_at THEN (t.called_at - t.created_at) / 1000.0 END) AS avg_wait_sec,
+              AVG(CASE WHEN t.status = 'completed' AND t.completed_at BETWEEN ? AND ? AND t.called_at IS NOT NULL AND t.completed_at >= t.called_at THEN (t.completed_at - t.called_at) / 1000.0 END) AS avg_service_sec,
+              COALESCE(SUM(CASE WHEN t.created_at BETWEEN ? AND ? AND t.called_at IS NOT NULL AND t.called_at >= t.created_at THEN (t.called_at - t.created_at) / 1000.0 END), 0) AS wait_sec_sum,
+              COUNT(CASE WHEN t.created_at BETWEEN ? AND ? AND t.called_at IS NOT NULL AND t.called_at >= t.created_at THEN 1 END) AS wait_samples,
+              COALESCE(SUM(CASE WHEN t.status = 'completed' AND t.completed_at BETWEEN ? AND ? AND t.called_at IS NOT NULL AND t.completed_at >= t.called_at THEN (t.completed_at - t.called_at) / 1000.0 END), 0) AS service_sec_sum,
+              COUNT(CASE WHEN t.status = 'completed' AND t.completed_at BETWEEN ? AND ? AND t.called_at IS NOT NULL AND t.completed_at >= t.called_at THEN 1 END) AS service_samples
        FROM tickets t
        INNER JOIN queues q ON q.id = t.queue_id
        WHERE q.operator_id = ?
-         AND t.created_at BETWEEN ? AND ?`,
-    ).bind(operatorId, fromMs, toMs),
+         AND (
+           t.created_at BETWEEN ? AND ?
+           OR t.completed_at BETWEEN ? AND ?
+           OR t.cancelled_at BETWEEN ? AND ?
+         )`,
+    ).bind(
+      fromMs, toMs,
+      fromMs, toMs,
+      fromMs, toMs,
+      fromMs, toMs,
+      fromMs, toMs,
+      fromMs, toMs,
+      fromMs, toMs,
+      fromMs, toMs,
+      fromMs, toMs,
+      fromMs, toMs,
+      operatorId,
+      fromMs, toMs,
+      fromMs, toMs,
+      fromMs, toMs,
+    ),
     db.prepare(
       `SELECT CAST(strftime('%H', (t.created_at + ?) / 1000, 'unixepoch') AS INTEGER) AS hr,
               COUNT(*) AS cnt
@@ -992,7 +1031,8 @@ async function computeHubBundle(
     ).bind(operatorId, fromMs, toMs),
     db.prepare(
       `SELECT t.id, t.queue_id, t.sub_queue_id, t.code, t.guest_name, t.called_by_identity,
-              t.completed_at, t.created_at, t.order_total, t.order_json
+              t.completed_at, t.created_at, t.order_total, t.order_json,
+              t.order_cost_minor, t.costed_sales_minor
        FROM tickets t
        INNER JOIN queues q ON q.id = t.queue_id
        WHERE q.operator_id = ?
@@ -1001,6 +1041,26 @@ async function computeHubBundle(
        ORDER BY t.completed_at DESC
        LIMIT ?`,
     ).bind(operatorId, fromMs, toMs, rowLimit),
+    db.prepare(
+      `SELECT strftime('%Y-%m-%d', COALESCE(t.completed_at, t.created_at) / 1000, 'unixepoch') AS day_utc,
+              COUNT(*) AS served_count,
+              COALESCE(SUM(CASE WHEN t.order_total > 0 THEN t.order_total ELSE 0 END), 0) AS sales_minor
+       FROM tickets t
+       INNER JOIN queues q ON q.id = t.queue_id
+       WHERE q.operator_id = ?
+         AND t.status = 'completed'
+         AND t.completed_at BETWEEN ? AND ?
+       GROUP BY day_utc`,
+    ).bind(operatorId, fromMs, toMs),
+    db.prepare(
+      `SELECT strftime('%Y-%m-%d', incurred_at / 1000, 'unixepoch') AS day_utc,
+              kind,
+              COALESCE(SUM(amount_minor), 0) AS amount_minor
+       FROM burdens
+       WHERE operator_id = ?
+         AND incurred_at BETWEEN ? AND ?
+       GROUP BY day_utc, kind`,
+    ).bind(operatorId, fromMs, toMs),
   ];
 
   let subQueuesResultIdx = -1;
@@ -1029,6 +1089,8 @@ async function computeHubBundle(
                 COALESCE(SUM(ordered_ticket_count), 0) AS ordered_ticket_count,
                 COALESCE(SUM(empty_ticket_count), 0) AS empty_ticket_count,
                 COALESCE(SUM(total_sales_minor), 0) AS total_sales_minor,
+                COALESCE(SUM(total_product_cost_minor), 0) AS total_product_cost_minor,
+                COALESCE(SUM(total_costed_sales_minor), 0) AS total_costed_sales_minor,
                 COALESCE(SUM(total_wait_sec), 0) AS total_wait_sec,
                 COALESCE(SUM(wait_samples), 0) AS wait_samples,
                 COALESCE(SUM(total_service_sec), 0) AS total_service_sec,
@@ -1072,6 +1134,9 @@ async function computeHubBundle(
     ordered_count?: number;
     empty_count?: number;
     total_sales_minor?: number;
+    product_cost_minor?: number;
+    costed_sales_minor?: number;
+    legacy_cost_rows?: number;
   } | null;
   const opsAggRow = (results[8]?.results?.[0] ?? null) as {
     served_count?: number;
@@ -1100,6 +1165,16 @@ async function computeHubBundle(
     avg_service_sec: number | null;
   }>;
   const completedRows = (results[12]?.results ?? []) as CompletedTicketLiteRow[];
+  const dailyCompletedRows = (results[13]?.results ?? []) as Array<{
+    day_utc: string;
+    served_count: number;
+    sales_minor: number;
+  }>;
+  const dailyBurdensRows = (results[14]?.results ?? []) as Array<{
+    day_utc: string;
+    kind: string;
+    amount_minor: number;
+  }>;
 
   const queueNameMap = new Map<string, string>();
   for (const q of queueRows) queueNameMap.set(q.id, q.name);
@@ -1110,12 +1185,16 @@ async function computeHubBundle(
   }
 
   const catalogCostMap = new Map<string, { name: string; costPriceMinor: number | null; foodArt: string | null }>();
+  const simpleCostMap = new Map<string, number | null>();
   for (const c of catalogRows) {
+    const costPriceMinor =
+      c.cost_price !== null && Number.isFinite(c.cost_price) ? toMinorUnits(c.cost_price) : null;
     catalogCostMap.set(c.id, {
       name: c.name,
-      costPriceMinor: c.cost_price !== null && Number.isFinite(c.cost_price) ? toMinorUnits(c.cost_price) : null,
+      costPriceMinor,
       foodArt: c.food_art,
     });
+    simpleCostMap.set(c.id, costPriceMinor);
   }
 
   const subQueueNameMap = new Map<string, string>();
@@ -1134,6 +1213,8 @@ async function computeHubBundle(
     ordered_ticket_count: number;
     empty_ticket_count: number;
     total_sales_minor: number;
+    total_product_cost_minor: number;
+    total_costed_sales_minor: number;
     total_wait_sec: number;
     wait_samples: number;
     total_service_sec: number;
@@ -1147,6 +1228,8 @@ async function computeHubBundle(
   let rollupOrderedCount = 0;
   let rollupEmptyCount = 0;
   let rollupSalesMinor = 0;
+  let rollupProductCostMinor = 0;
+  let rollupCostedSalesMinor = 0;
   let rollupWaitSecSum = 0;
   let rollupWaitSamples = 0;
   let rollupServiceSecSum = 0;
@@ -1159,6 +1242,8 @@ async function computeHubBundle(
     rollupOrderedCount += Math.round(Number(r.ordered_ticket_count ?? 0));
     rollupEmptyCount += Math.round(Number(r.empty_ticket_count ?? 0));
     rollupSalesMinor += Math.round(Number(r.total_sales_minor ?? 0));
+    rollupProductCostMinor += Math.round(Number(r.total_product_cost_minor ?? 0));
+    rollupCostedSalesMinor += Math.round(Number(r.total_costed_sales_minor ?? 0));
     rollupWaitSecSum += Number(r.total_wait_sec ?? 0);
     rollupWaitSamples += Math.round(Number(r.wait_samples ?? 0));
     rollupServiceSecSum += Number(r.total_service_sec ?? 0);
@@ -1184,8 +1269,8 @@ async function computeHubBundle(
   const stockPurchasesMinor = Math.round(Number(burdensAggRow?.stock_minor ?? 0));
   const monthlyFixedBurdensMinor = Math.round(Number(burdensAggRow?.fixed_minor ?? 0));
 
-  let productGrossMarginMinor = 0;
-  let costedSalesMinor = 0;
+  let legacyFallbackCostMinor = 0;
+  let legacyFallbackCostedSalesMinor = 0;
 
   const dailyMap = new Map<string, HubDailyTrendPoint>();
   const ensureDay = (dateKey: string): HubDailyTrendPoint => {
@@ -1204,13 +1289,20 @@ async function computeHubBundle(
     return d;
   };
 
-  for (const b of burdens) {
-    const day = ensureDay(getUtcDateKey(b.incurredAtMs));
-    if (b.kind === 'operational') {
-      day.burdensMinor += b.amountMinor;
+  for (const r of dailyBurdensRows) {
+    const day = ensureDay(r.day_utc);
+    const amountMinor = Math.round(Number(r.amount_minor ?? 0));
+    if (r.kind === 'operational') {
+      day.burdensMinor += amountMinor;
     } else {
-      day.stockPurchasesMinor += b.amountMinor;
+      day.stockPurchasesMinor += amountMinor;
     }
+  }
+
+  for (const r of dailyCompletedRows) {
+    const day = ensureDay(r.day_utc);
+    day.salesMinor += Math.round(Number(r.sales_minor ?? 0));
+    day.servedCount += Math.round(Number(r.served_count ?? 0));
   }
 
   const catalogPerfMap = new Map<string, HubTopCatalogItem>();
@@ -1224,23 +1316,23 @@ async function computeHubBundle(
 
   for (const tk of boundedCompleted) {
     const ts = tk.completed_at ?? tk.created_at;
-    const day = ensureDay(getUtcDateKey(ts));
     const orderTotal = Math.max(0, Math.round(tk.order_total ?? 0));
-    day.salesMinor += orderTotal;
-    day.servedCount += 1;
 
-    const lines = parseTicketOrderJson(tk.order_json);
+    const lines = parseTicketOrderJson(tk.order_json, { includeCost: true });
+    if (tk.order_cost_minor === null && tk.order_json !== null) {
+      const legacyCost = resolveLegacyOrderCost(lines, simpleCostMap);
+      legacyFallbackCostMinor += legacyCost.orderCostMinor;
+      legacyFallbackCostedSalesMinor += legacyCost.costedSalesMinor;
+    }
     for (const line of lines) {
       const catInfo = catalogCostMap.get(line.itemId);
-      const costPriceMinor = catInfo?.costPriceMinor ?? null;
+      const costPriceMinor =
+        line.unitCostMinor !== undefined
+          ? line.unitCostMinor
+          : (catInfo?.costPriceMinor ?? null);
       const lineRev = line.lineTotalMinor;
       const hasCost = costPriceMinor !== null;
       const lineMargin = hasCost ? (line.unitPriceMinor - costPriceMinor) * line.qty : 0;
-
-      if (hasCost) {
-        productGrossMarginMinor += lineMargin;
-        costedSalesMinor += lineRev;
-      }
 
       const existingItem = catalogPerfMap.get(line.itemId);
       if (existingItem) {
@@ -1279,6 +1371,17 @@ async function computeHubBundle(
       });
     }
   }
+
+  const costedSalesMinor =
+    Math.round(Number(financeAggRow?.costed_sales_minor ?? 0)) +
+    rollupCostedSalesMinor +
+    legacyFallbackCostedSalesMinor;
+  const productCostMinor =
+    Math.round(Number(financeAggRow?.product_cost_minor ?? 0)) +
+    rollupProductCostMinor +
+    legacyFallbackCostMinor;
+  const productGrossMarginMinor = costedSalesMinor - productCostMinor;
+  const legacyCostedTicketCount = Math.round(Number(financeAggRow?.legacy_cost_rows ?? 0));
 
   const totalCostsMinor = operationalBurdensMinor + stockPurchasesMinor;
   // STRICT: Product Gross Margin is analytical ONLY and NEVER subtracted here!
@@ -1331,8 +1434,10 @@ async function computeHubBundle(
     stockPurchasesMinor,
     totalCostsMinor,
     netCashProfitMinor,
+    productCostMinor,
     productGrossMarginMinor,
     costedSalesMinor,
+    legacyCostedTicketCount,
     marginCoverageRatio,
     monthlyFixedBurdensMinor,
     daysInReferenceMonth,

@@ -1,11 +1,28 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import type { AlertDiagnosticsResult, AlertSettingsTarget } from '@qalart/shared';
+import {
+  DEFAULT_ALERT_SOUND_ID,
+  getAlertSoundById,
+  type AlertSoundId,
+} from './alert-sounds';
 
 export interface StartTicketTrackingInput {
   ticketId: string;
   ticketToken: string;
   ticketCode: string;
+  queueName?: string;
   aheadCount: number;
+  status?: string;
+  alarmMode: boolean;
+}
+
+export interface TrackedTicketInput {
+  ticketId: string;
+  ticketToken: string;
+  ticketCode: string;
+  queueName: string;
+  aheadCount: number;
+  status: string;
   alarmMode: boolean;
 }
 
@@ -32,12 +49,14 @@ interface QalartAlertsNativePlugin {
   getFcmToken(): Promise<{ token: string | null }>;
   requestNotificationPermission(): Promise<{ granted: boolean }>;
   startTicketTracking(input: StartTicketTrackingInput): Promise<{ started: boolean }>;
+  syncTrackedTickets(input: { tickets: TrackedTicketInput[] }): Promise<{ started: boolean; count?: number }>;
   stopTicketTracking(): Promise<{ stopped: boolean }>;
   /** Silences/cancels local ringing turn alert notifications (does NOT fire HTTP POST). */
   markEnRoute(input: { ticketId: string }): Promise<{ ok: boolean }>;
   getDiagnostics(input: { alarmMode: boolean }): Promise<AlertDiagnosticsResult>;
   openNotificationSettings(input: { target?: AlertSettingsTarget }): Promise<{ opened: boolean }>;
   setStatusBarStyle(input: { dark: boolean }): Promise<{ applied: boolean }>;
+  setAlertSound(input: { soundId: string }): Promise<{ applied: boolean; soundId?: string }>;
   addListener(
     eventName: 'enRouteFromNotification',
     listenerFunc: (event: EnRouteNotificationEvent) => void,
@@ -60,16 +79,18 @@ export interface QalartAlertsBridge {
   getFcmToken(): Promise<string | null>;
   requestNotificationPermission(): Promise<boolean>;
   startTicketTracking(input: StartTicketTrackingInput): Promise<boolean>;
+  syncTrackedTickets?(tickets: TrackedTicketInput[]): Promise<boolean>;
   stopTicketTracking(): Promise<boolean>;
   /** Silences/cancels local ringing turn alert notifications (does NOT fire HTTP POST). */
   markEnRoute(ticketId: string): Promise<boolean>;
   getDiagnostics(alarmMode: boolean): Promise<AlertDiagnosticsResult>;
   openNotificationSettings(target?: AlertSettingsTarget): Promise<boolean>;
   setStatusBarStyle(dark: boolean): Promise<boolean>;
+  setAlertSound?(soundId: AlertSoundId): Promise<boolean>;
   onEnRouteFromNotification(listener: (event: EnRouteNotificationEvent) => void): () => void;
   onFcmTokenRefreshed(listener: (event: FcmTokenRefreshedEvent) => void): () => void;
   onTicketStreamEvent(listener: (event: TicketStreamEvent) => void): () => void;
-  playChimePreview(options?: { sound?: boolean; vibration?: boolean }): void;
+  playChimePreview(options?: { sound?: boolean; vibration?: boolean; soundId?: AlertSoundId }): void;
   stopAlertFeedback(): void;
 }
 
@@ -84,6 +105,50 @@ const HEALTHY_DIAGNOSTICS: AlertDiagnosticsResult = {
 };
 
 const TURN_VIBRATE_PATTERN = [250, 120, 250, 120, 400];
+
+let activeSoundId: AlertSoundId = DEFAULT_ALERT_SOUND_ID;
+let activePreviewAudio: HTMLAudioElement | null = null;
+
+function stopPreviewAudio(): void {
+  if (!activePreviewAudio) return;
+  try {
+    activePreviewAudio.pause();
+    activePreviewAudio.currentTime = 0;
+  } catch {
+    // Ignore media teardown errors in headless WebViews.
+  }
+  activePreviewAudio = null;
+}
+
+function playSelectedAudio(soundId?: AlertSoundId): void {
+  stopPreviewAudio();
+  if (typeof Audio === 'undefined') {
+    playWebChime();
+    return;
+  }
+  const sound = getAlertSoundById(soundId ?? activeSoundId);
+  try {
+    const audio = new Audio(sound.assetPath);
+    audio.preload = 'auto';
+    activePreviewAudio = audio;
+    audio.addEventListener('ended', () => {
+      if (activePreviewAudio === audio) {
+        activePreviewAudio = null;
+      }
+    });
+    const maybePromise = audio.play();
+    if (maybePromise && typeof maybePromise.catch === 'function') {
+      maybePromise.catch(() => {
+        if (activePreviewAudio === audio) {
+          activePreviewAudio = null;
+        }
+        playWebChime();
+      });
+    }
+  } catch {
+    playWebChime();
+  }
+}
 
 function playWebChime(): void {
   if (typeof window === 'undefined') return;
@@ -164,6 +229,16 @@ export const capacitorAlertsBridge: QalartAlertsBridge = {
     }
   },
 
+  async syncTrackedTickets(tickets: TrackedTicketInput[]): Promise<boolean> {
+    if (!Capacitor.isNativePlatform()) return false;
+    try {
+      const res = await NativeAlerts.syncTrackedTickets({ tickets });
+      return Boolean(res.started);
+    } catch {
+      return false;
+    }
+  },
+
   async stopTicketTracking(): Promise<boolean> {
     if (!Capacitor.isNativePlatform()) return false;
     try {
@@ -207,6 +282,17 @@ export const capacitorAlertsBridge: QalartAlertsBridge = {
     if (!Capacitor.isNativePlatform()) return false;
     try {
       const res = await NativeAlerts.setStatusBarStyle({ dark });
+      return Boolean(res.applied);
+    } catch {
+      return false;
+    }
+  },
+
+  async setAlertSound(soundId: AlertSoundId): Promise<boolean> {
+    activeSoundId = soundId;
+    if (!Capacitor.isNativePlatform()) return true;
+    try {
+      const res = await NativeAlerts.setAlertSound({ soundId });
       return Boolean(res.applied);
     } catch {
       return false;
@@ -283,11 +369,11 @@ export const capacitorAlertsBridge: QalartAlertsBridge = {
     };
   },
 
-  playChimePreview(options?: { sound?: boolean; vibration?: boolean }): void {
+  playChimePreview(options?: { sound?: boolean; vibration?: boolean; soundId?: AlertSoundId }): void {
     const sound = options?.sound ?? true;
     const vibration = options?.vibration ?? true;
     if (sound) {
-      playWebChime();
+      playSelectedAudio(options?.soundId);
     }
     if (
       vibration &&
@@ -303,6 +389,7 @@ export const capacitorAlertsBridge: QalartAlertsBridge = {
   },
 
   stopAlertFeedback(): void {
+    stopPreviewAudio();
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       try {
         navigator.vibrate(0);

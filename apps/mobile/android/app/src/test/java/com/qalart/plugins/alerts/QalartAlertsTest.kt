@@ -150,7 +150,9 @@ class QalartAlertsTest {
 
         assertTrue(xml.contains("android.permission.POST_NOTIFICATIONS"))
         assertTrue(xml.contains("android.permission.FOREGROUND_SERVICE_SPECIAL_USE"))
-        assertTrue(xml.contains("android.permission.USE_FULL_SCREEN_INTENT\" tools:node=\"remove\""))
+        assertTrue(xml.contains("<uses-permission android:name=\"android.permission.USE_FULL_SCREEN_INTENT\" />"))
+        assertFalse(xml.contains("android.permission.USE_FULL_SCREEN_INTENT\" tools:node=\"remove\""))
+        assertTrue(xml.contains("android:name=\".plugins.alerts.TurnAlertActivity\""))
         assertTrue(
             xml.contains("android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS\" tools:node=\"remove\""),
         )
@@ -250,6 +252,36 @@ class QalartAlertsTest {
         assertFalse(coordinator.isRunning())
         assertFalse(coordinator.shouldContinue(switchTicket.epoch))
         assertFalse(coordinator.tryScheduleReconnect(hasActiveCall = false))
+    }
+
+    @Test
+    fun alertSoundCatalogAndChannelResolutionEnforceAllowList() {
+        assertEquals(10, AlertChannels.ALLOWED_SOUND_IDS.size)
+        assertEquals(AlertChannels.DEFAULT_SOUND_ID, AlertChannels.ALLOWED_SOUND_IDS.first())
+        assertEquals(
+            "qalart_sound_02_crystal_chime",
+            AlertChannels.resolveSoundResourceName("qalart_sound_02_crystal_chime"),
+        )
+        assertEquals(
+            "turn_alert",
+            AlertChannels.resolveSoundResourceName("../evil"),
+        )
+        assertEquals(
+            AlertChannels.CHANNEL_TURN_ALERT,
+            AlertChannels.turnAlertChannelIdFor(AlertChannels.DEFAULT_SOUND_ID),
+        )
+        assertEquals(
+            "qalart_turn_alert_v2_qalart_sound_02_crystal_chime",
+            AlertChannels.turnAlertChannelIdFor("qalart_sound_02_crystal_chime"),
+        )
+        assertEquals(
+            "qalart_turn_alarm_v2_qalart_sound_05_piano_chime",
+            AlertChannels.turnAlarmChannelIdFor("qalart_sound_05_piano_chime"),
+        )
+        assertEquals(
+            "qalart_operator_alerts_v2_qalart_sound_07_kalimba_rise",
+            AlertChannels.operatorAlertsChannelIdFor("qalart_sound_07_kalimba_rise"),
+        )
     }
 
     private fun findProjectFile(relativePath: String): File? {

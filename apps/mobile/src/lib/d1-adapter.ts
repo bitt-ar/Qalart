@@ -60,22 +60,25 @@ import type {
   UpdateSubQueueInput,
   UpdateTeamInput,
   UpdateTeamMemberInput,
+  UserStreamTokenResponse,
 } from '@qalart/shared';
 import { getApiBaseUrl } from './config';
 
 export class D1AdapterError extends Error {
   readonly status: number;
+  readonly code?: string;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.name = 'D1AdapterError';
     this.status = status;
+    this.code = code;
   }
 }
 
 export interface D1AdapterOptions {
   baseUrl?: string;
-  getIdToken: () => Promise<string | null>;
+  getIdToken: (forceRefresh?: boolean) => Promise<string | null>;
   fetchImpl?: typeof fetch;
 }
 
@@ -93,7 +96,7 @@ export class D1Adapter
     ArchiveRepository
 {
   private readonly baseUrl: string;
-  private readonly getIdToken: () => Promise<string | null>;
+  private readonly getIdToken: (forceRefresh?: boolean) => Promise<string | null>;
   private readonly fetchImpl: typeof fetch;
 
   constructor(options: D1AdapterOptions) {
@@ -111,35 +114,57 @@ export class D1Adapter
       throw new D1AdapterError(0, 'NEXT_PUBLIC_API_BASE_URL is not configured.');
     }
 
-    const headers = new Headers(init.headers);
-    headers.set('Accept', 'application/json');
-    if (auth.mode === 'operator') {
-      const idToken = await this.getIdToken();
-      if (idToken) {
-        headers.set('Authorization', `Bearer ${idToken}`);
+    const runFetch = async (forceRefresh: boolean): Promise<Response> => {
+      const headers = new Headers(init.headers);
+      headers.set('Accept', 'application/json');
+      if (auth.mode === 'operator') {
+        const idToken = await this.getIdToken(forceRefresh);
+        if (idToken) {
+          headers.set('Authorization', `Bearer ${idToken}`);
+        }
+      } else if (auth.mode === 'ticket' && auth.ticketToken) {
+        headers.set('Authorization', `Bearer ${auth.ticketToken}`);
       }
-    } else if (auth.mode === 'ticket' && auth.ticketToken) {
-      headers.set('Authorization', `Bearer ${auth.ticketToken}`);
-    }
-    if (init.body !== undefined && !headers.has('Content-Type')) {
-      headers.set('Content-Type', 'application/json');
-    }
+      if (init.body !== undefined && !headers.has('Content-Type')) {
+        headers.set('Content-Type', 'application/json');
+      }
 
-    const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
-      ...init,
-      headers,
-      cache: 'no-store',
-    });
+      return this.fetchImpl(`${this.baseUrl}${path}`, {
+        ...init,
+        headers,
+        cache: 'no-store',
+      });
+    };
+
+    let response = await runFetch(false);
+    if (response.status === 401 && auth.mode === 'operator') {
+      const refreshedToken = await this.getIdToken(true);
+      if (refreshedToken) {
+        const retryHeaders = new Headers(init.headers);
+        retryHeaders.set('Accept', 'application/json');
+        retryHeaders.set('Authorization', `Bearer ${refreshedToken}`);
+        if (init.body !== undefined && !retryHeaders.has('Content-Type')) {
+          retryHeaders.set('Content-Type', 'application/json');
+        }
+        response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+          ...init,
+          headers: retryHeaders,
+          cache: 'no-store',
+        });
+      }
+    }
 
     if (!response.ok) {
       let message = `HTTP ${response.status}`;
+      let code: string | undefined;
       try {
-        const body = (await response.json()) as { error?: string };
+        const body = (await response.json()) as { error?: string; code?: string };
         if (body?.error) message = body.error;
+        if (typeof body?.code === 'string' && body.code.length > 0) code = body.code;
       } catch {
         // Keep status-based message.
       }
-      throw new D1AdapterError(response.status, message);
+      throw new D1AdapterError(response.status, message, code);
     }
 
     return (await response.json()) as T;
@@ -517,13 +542,15 @@ export class D1Adapter
 
     if (!response.ok) {
       let message = `HTTP ${response.status}`;
+      let code: string | undefined;
       try {
-        const body = (await response.json()) as { error?: string };
+        const body = (await response.json()) as { error?: string; code?: string };
         if (body?.error) message = body.error;
+        if (typeof body?.code === 'string' && body.code.length > 0) code = body.code;
       } catch {
         // Keep status-based message.
       }
-      throw new D1AdapterError(response.status, message);
+      throw new D1AdapterError(response.status, message, code);
     }
 
     return (await response.json()) as UploadedImageResponse;
@@ -740,6 +767,12 @@ export class D1Adapter
       `/api/teams/${encodeURIComponent(teamId)}/leave`,
       { method: 'POST' },
     );
+  }
+
+  async mintUserStreamToken(): Promise<UserStreamTokenResponse> {
+    return this.request<UserStreamTokenResponse>('/api/stream-token/user', {
+      method: 'POST',
+    });
   }
 
   // =========================================================================

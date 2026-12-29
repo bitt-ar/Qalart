@@ -1,19 +1,20 @@
 package com.qalart.plugins.tvboard
 
-import android.view.WindowManager
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import com.qalart.R
 import com.qalart.plugins.printer.QrCodeMatrix
 
 /**
  * Native Kotlin Capacitor plugin (`QalartTvBoard`):
  * - `start`: binds active Wi-Fi IPv4 across ports `2000..2010` with per-start `SecureRandom`
- *   token path `/board/<token>/` and keeps the in-app screen awake via `FLAG_KEEP_SCREEN_ON`.
- * - `stop`: cleanly closes SSE streams + socket and clears `FLAG_KEEP_SCREEN_ON`.
+ *   token path `/board/<token>/` and launches [TvBoardForegroundService] so broadcasting
+ *   continues smoothly in the background even with the screen off.
+ * - `stop`: cleanly closes SSE streams + socket and stops [TvBoardForegroundService].
  * - `pushState`: updates thread-safe board snapshot and fans out SSE `state` event.
  * - `announceCall`: sends 10-second live call-out banner event with Caller Identity.
  */
@@ -44,10 +45,16 @@ class QalartTvBoardPlugin : Plugin() {
 
         try {
             val token = TvBoardHttpServer.generateSessionToken()
+            val chimeBytes = try {
+                context.resources.openRawResource(R.raw.tv_board_chime).use { it.readBytes() }
+            } catch (_: Exception) {
+                null
+            }
             val instance = TvBoardHttpServer(
                 bindAddress = chosenIp,
                 portRange = TvBoardHttpServer.DEFAULT_PORT_RANGE,
                 sessionToken = token,
+                chimeMp3Bytes = chimeBytes,
             )
             val url = instance.start()
             server = instance
@@ -58,7 +65,15 @@ class QalartTvBoardPlugin : Plugin() {
                 instance.pushState(initialState)
             }
 
-            setKeepScreenOn(true)
+            TvBoardForegroundService.onStoppedByUser = {
+                TvBoardForegroundService.onStoppedByUser = null
+                val current = server
+                server = null
+                current?.stop()
+                notifyListeners("tvBoardStopped", JSObject())
+            }
+            val storeTitle = initialState?.storeName?.ifBlank { "Qalart" } ?: "Qalart"
+            TvBoardForegroundService.start(context, url, storeTitle)
 
             val detected = JSArray()
             for (addr in lanIps) {
@@ -150,21 +165,14 @@ class QalartTvBoardPlugin : Plugin() {
     }
 
     private fun stopInternal() {
+        TvBoardForegroundService.onStoppedByUser = null
         val current = server
         server = null
         current?.stop()
-        setKeepScreenOn(false)
-    }
-
-    private fun setKeepScreenOn(enabled: Boolean) {
-        val hostActivity = activity ?: return
-        hostActivity.runOnUiThread {
-            val window = hostActivity.window ?: return@runOnUiThread
-            if (enabled) {
-                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            } else {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            }
+        try {
+            TvBoardForegroundService.stop(context)
+        } catch (_: Exception) {
+            // Ignore if context is detached during destroy.
         }
     }
 
@@ -214,6 +222,7 @@ class QalartTvBoardPlugin : Plugin() {
             locale = call.getString("locale")?.trim().orEmpty().ifEmpty { "en" },
             isOffline = call.getBoolean("isOffline", false) == true,
             isPaused = call.getBoolean("isPaused", false) == true,
+            voiceEnabled = call.getBoolean("voiceEnabled", true) == true,
             nowServingCode = call.getString("nowServingCode")?.trim()?.ifEmpty { null },
             nowServingGuest = call.getString("nowServingGuest")?.trim()?.ifEmpty { null },
             nowServingSubQueue = call.getString("nowServingSubQueue")?.trim()?.ifEmpty { null },

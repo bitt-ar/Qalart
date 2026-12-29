@@ -96,11 +96,32 @@ describe('Worker Catalog v2 HTTP + D1 seam (Ticket #22)', () => {
     });
     db = (await mf.getD1Database('DB')) as unknown as D1Database;
 
-    const mig0001 = readFileSync(resolve(import.meta.dirname, '../migrations/0001_initial_stores.sql'), 'utf8');
-    const mig0005 = readFileSync(resolve(import.meta.dirname, '../migrations/0005_catalog_v2.sql'), 'utf8');
-    for (const stmt of `${mig0001}\n${mig0005}`.split(/;\s*(?:\r?\n|$)/)) {
-      const cleaned = stmt.trim();
-      if (cleaned) await db.prepare(cleaned).run();
+    const migrationFiles = [
+      '0001_initial_stores.sql',
+      '0002_standard_queues_and_tickets.sql',
+      '0003_sub_queues.sql',
+      '0004_store_identity.sql',
+      '0005_catalog_v2.sql',
+      '0006_alerts.sql',
+      '0007_orders.sql',
+      '0008_teams.sql',
+      '0009_burdens_and_ledger.sql',
+      '0010_archive_daily_rollups.sql',
+      '0011_indexes_and_perf.sql',
+      '0012_immutable_order_cost_and_price_history.sql',
+    ];
+    for (const file of migrationFiles) {
+      const sql = readFileSync(resolve(import.meta.dirname, `../migrations/${file}`), 'utf8');
+      const statements = sql
+        .split(/\r?\n/)
+        .filter((line) => !line.trim().startsWith('--'))
+        .join('\n')
+        .split(';')
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0);
+      for (const stmt of statements) {
+        await db.prepare(stmt).run();
+      }
     }
 
     handler = createWorkerHandler({
@@ -119,6 +140,7 @@ describe('Worker Catalog v2 HTTP + D1 seam (Ticket #22)', () => {
   });
 
   beforeEach(async () => {
+    await db.prepare('DELETE FROM catalog_price_history').run();
     await db.prepare('DELETE FROM catalog_items').run();
     await db.prepare('DELETE FROM catalog_categories').run();
   });
@@ -530,5 +552,441 @@ describe('Worker Catalog v2 HTTP + D1 seam (Ticket #22)', () => {
     expect(verified.payload.scope).toBe('image_upload');
     expect(verified.payload.operatorId).toBe('op_img_01');
     expect(verified.payload.exp - verified.payload.iat).toBe(15 * 60 * 1000);
+  });
+
+  it('V7: records exactly one create row in catalog_price_history on item creation', async () => {
+    const opA = await signJwt('op_hist_v7', privateKey);
+    const cat = (await (
+      await api('/api/catalog/categories', {
+        method: 'POST',
+        token: opA,
+        body: { name: 'Espresso' },
+      })
+    ).json()) as { id: string };
+
+    const variants = [
+      { id: 'v_sm', label: 'Small', price: 3.5 },
+      { id: 'v_lg', label: 'Large', price: 4.75 },
+    ];
+    const itemRes = await api('/api/catalog/items', {
+      method: 'POST',
+      token: opA,
+      body: {
+        categoryId: cat.id,
+        name: 'Flat White',
+        price: 4.25,
+        costPrice: 1.35,
+        variants,
+      },
+    });
+    expect(itemRes.status).toBe(201);
+    const item = (await itemRes.json()) as { id: string; variants: unknown[] };
+
+    const rows = (
+      await db
+        .prepare(
+          'SELECT change_kind, price_minor, cost_minor, variants_json FROM catalog_price_history WHERE operator_id = ? AND catalog_item_id = ?',
+        )
+        .bind('op_hist_v7', item.id)
+        .all<{
+          change_kind: string;
+          price_minor: number | null;
+          cost_minor: number | null;
+          variants_json: string | null;
+        }>()
+    ).results;
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toEqual({
+      change_kind: 'create',
+      price_minor: 425,
+      cost_minor: 135,
+      variants_json: JSON.stringify(item.variants),
+    });
+  });
+
+  it('V8: ignores non-pricing PATCHes and records update rows for price, costPrice, and variants changes', async () => {
+    const opA = await signJwt('op_hist_v8', privateKey);
+    const cat = (await (
+      await api('/api/catalog/categories', {
+        method: 'POST',
+        token: opA,
+        body: { name: 'Mains' },
+      })
+    ).json()) as { id: string };
+
+    const created = (await (
+      await api('/api/catalog/items', {
+        method: 'POST',
+        token: opA,
+        body: {
+          categoryId: cat.id,
+          name: 'Burger',
+          price: 10.0,
+          costPrice: 3.5,
+          trackStock: true,
+          stock: 20,
+          variants: [{ id: 'v1', label: 'Single', price: 10.0 }],
+        },
+      })
+    ).json()) as { id: string; variants: unknown[] };
+
+    // Non-pricing edits must produce ZERO new history rows.
+    const namePatch = await api(`/api/catalog/items/${created.id}`, {
+      method: 'PATCH',
+      token: opA,
+      body: { name: 'Classic Burger', description: 'Updated desc', stock: 15, isAvailable: false },
+    });
+    expect(namePatch.status).toBe(200);
+
+    // No-op price PATCH with same effective minor value must also produce ZERO new rows.
+    const samePricePatch = await api(`/api/catalog/items/${created.id}`, {
+      method: 'PATCH',
+      token: opA,
+      body: { price: 10.0 },
+    });
+    expect(samePricePatch.status).toBe(200);
+
+    const afterNoOps = (
+      await db
+        .prepare('SELECT COUNT(*) AS cnt FROM catalog_price_history WHERE operator_id = ? AND catalog_item_id = ?')
+        .bind('op_hist_v8', created.id)
+        .first<{ cnt: number }>()
+    )?.cnt;
+    expect(afterNoOps).toBe(1);
+
+    // PATCH price -> 1 'update' row.
+    const pricePatch = await api(`/api/catalog/items/${created.id}`, {
+      method: 'PATCH',
+      token: opA,
+      body: { price: 11.5 },
+    });
+    expect(pricePatch.status).toBe(200);
+
+    // PATCH costPrice -> 1 'update' row.
+    const costPatch = await api(`/api/catalog/items/${created.id}`, {
+      method: 'PATCH',
+      token: opA,
+      body: { costPrice: 4.1 },
+    });
+    expect(costPatch.status).toBe(200);
+
+    // PATCH variants -> 1 'update' row with updated variants_json.
+    const nextVariants = [
+      { id: 'v1', label: 'Single', price: 11.5 },
+      { id: 'v2', label: 'Double', price: 14.5 },
+    ];
+    const variantsPatch = await api(`/api/catalog/items/${created.id}`, {
+      method: 'PATCH',
+      token: opA,
+      body: { variants: nextVariants },
+    });
+    expect(variantsPatch.status).toBe(200);
+    const updatedItem = (await variantsPatch.json()) as { variants: unknown[] };
+
+    const rows = (
+      await db
+        .prepare(
+          'SELECT change_kind, price_minor, cost_minor, variants_json FROM catalog_price_history WHERE operator_id = ? AND catalog_item_id = ? ORDER BY rowid ASC',
+        )
+        .bind('op_hist_v8', created.id)
+        .all<{
+          change_kind: string;
+          price_minor: number | null;
+          cost_minor: number | null;
+          variants_json: string | null;
+        }>()
+    ).results;
+
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toMatchObject({ change_kind: 'create', price_minor: 1000, cost_minor: 350 });
+    expect(rows[1]).toMatchObject({ change_kind: 'update', price_minor: 1150, cost_minor: 350 });
+    expect(rows[2]).toMatchObject({ change_kind: 'update', price_minor: 1150, cost_minor: 410 });
+    expect(rows[3]).toEqual({
+      change_kind: 'update',
+      price_minor: 1150,
+      cost_minor: 410,
+      variants_json: JSON.stringify(updatedItem.variants),
+    });
+  });
+
+  it('V9: records csv_create and csv_update rows on CSV import and skips duplicatePolicy=skip rows', async () => {
+    const opA = await signJwt('op_hist_v9', privateKey);
+
+    const cat = (await (
+      await api('/api/catalog/categories', {
+        method: 'POST',
+        token: opA,
+        body: { name: 'Drinks' },
+      })
+    ).json()) as { id: string };
+    const existing = (await (
+      await api('/api/catalog/items', {
+        method: 'POST',
+        token: opA,
+        body: { categoryId: cat.id, name: 'Iced Tea', price: 3.0, costPrice: 0.9 },
+      })
+    ).json()) as { id: string };
+
+    // 2 new + 1 skipped under duplicatePolicy='skip'
+    const skipImport = await api('/api/catalog/import', {
+      method: 'POST',
+      token: opA,
+      body: {
+        duplicatePolicy: 'skip',
+        rows: [
+          { category: 'Drinks', name: 'Iced Tea', price: 9.99, costPrice: 2.0, trackStock: false },
+          { category: 'Drinks', name: 'Matcha Latte', price: 5.2, costPrice: 1.8, trackStock: false },
+          { category: 'Bakery', name: 'Scone', price: 3.4, costPrice: 1.1, trackStock: false },
+        ],
+      },
+    });
+    expect(skipImport.status).toBe(200);
+    expect(await skipImport.json()).toEqual({
+      createdCategories: 1,
+      createdItems: 2,
+      updatedItems: 0,
+      skippedItems: 1,
+    });
+
+    // 1 updated under duplicatePolicy='update'
+    const updateImport = await api('/api/catalog/import', {
+      method: 'POST',
+      token: opA,
+      body: {
+        duplicatePolicy: 'update',
+        rows: [
+          { category: 'Drinks', name: 'iced tea', price: 3.75, costPrice: 1.05, trackStock: false },
+        ],
+      },
+    });
+    expect(updateImport.status).toBe(200);
+    expect(await updateImport.json()).toEqual({
+      createdCategories: 0,
+      createdItems: 0,
+      updatedItems: 1,
+      skippedItems: 0,
+    });
+
+    const rows = (
+      await db
+        .prepare(
+          'SELECT catalog_item_id, change_kind, price_minor, cost_minor FROM catalog_price_history WHERE operator_id = ? ORDER BY rowid ASC',
+        )
+        .bind('op_hist_v9')
+        .all<{
+          catalog_item_id: string;
+          change_kind: string;
+          price_minor: number | null;
+          cost_minor: number | null;
+        }>()
+    ).results;
+
+    // 1 initial 'create' + 2 'csv_create' + 1 'csv_update' (0 for skipped row)
+    expect(rows).toHaveLength(4);
+    expect(rows.filter((r) => r.change_kind === 'csv_create')).toHaveLength(2);
+    expect(rows.filter((r) => r.change_kind === 'csv_update')).toEqual([
+      { catalog_item_id: existing.id, change_kind: 'csv_update', price_minor: 375, cost_minor: 105 },
+    ]);
+  });
+
+  it('V10: writes persistent delete history rows on single and bulk delete without touching non-delete bulk actions', async () => {
+    const opA = await signJwt('op_hist_v10_a', privateKey);
+    const opB = await signJwt('op_hist_v10_b', privateKey);
+
+    const cat1 = (await (
+      await api('/api/catalog/categories', { method: 'POST', token: opA, body: { name: 'Cat1' } })
+    ).json()) as { id: string };
+    const cat2 = (await (
+      await api('/api/catalog/categories', { method: 'POST', token: opA, body: { name: 'Cat2' } })
+    ).json()) as { id: string };
+    const catB = (await (
+      await api('/api/catalog/categories', { method: 'POST', token: opB, body: { name: 'CatB' } })
+    ).json()) as { id: string };
+
+    const single = (await (
+      await api('/api/catalog/items', {
+        method: 'POST',
+        token: opA,
+        body: { categoryId: cat1.id, name: 'Single Del', price: 2.5 },
+      })
+    ).json()) as { id: string };
+    const bulk1 = (await (
+      await api('/api/catalog/items', {
+        method: 'POST',
+        token: opA,
+        body: { categoryId: cat1.id, name: 'Bulk 1', price: 3.0 },
+      })
+    ).json()) as { id: string };
+    const bulk2 = (await (
+      await api('/api/catalog/items', {
+        method: 'POST',
+        token: opA,
+        body: { categoryId: cat1.id, name: 'Bulk 2', price: 4.0 },
+      })
+    ).json()) as { id: string };
+    const foreign = (await (
+      await api('/api/catalog/items', {
+        method: 'POST',
+        token: opB,
+        body: { categoryId: catB.id, name: 'Foreign', price: 9.0 },
+      })
+    ).json()) as { id: string };
+
+    // Non-delete bulk actions must NOT write history rows.
+    await api('/api/catalog/items/bulk', {
+      method: 'POST',
+      token: opA,
+      body: { action: 'move_category', itemIds: [bulk1.id, bulk2.id], categoryId: cat2.id },
+    });
+    await api('/api/catalog/items/bulk', {
+      method: 'POST',
+      token: opA,
+      body: { action: 'set_available', itemIds: [bulk1.id], isAvailable: false },
+    });
+
+    const beforeDeletes = (
+      await db
+        .prepare('SELECT COUNT(*) AS cnt FROM catalog_price_history WHERE operator_id = ?')
+        .bind('op_hist_v10_a')
+        .first<{ cnt: number }>()
+    )?.cnt;
+    expect(beforeDeletes).toBe(3);
+
+    // Single delete.
+    const singleDel = await api(`/api/catalog/items/${single.id}`, {
+      method: 'DELETE',
+      token: opA,
+    });
+    expect(singleDel.status).toBe(200);
+
+    // Nonexistent delete must return 404 and write NO delete row.
+    const missingDel = await api('/api/catalog/items/item_does_not_exist', {
+      method: 'DELETE',
+      token: opA,
+    });
+    expect(missingDel.status).toBe(404);
+
+    // Bulk delete mixing owned IDs, a duplicate ID, a nonexistent ID, and another operator's ID.
+    const bulkDel = await api('/api/catalog/items/bulk', {
+      method: 'POST',
+      token: opA,
+      body: {
+        action: 'delete',
+        itemIds: [bulk1.id, bulk1.id, bulk2.id, 'item_missing_bulk', foreign.id],
+      },
+    });
+    expect(bulkDel.status).toBe(200);
+    expect(await bulkDel.json()).toEqual({ affected: 2 });
+
+    const remainingItems = (
+      await db
+        .prepare('SELECT COUNT(*) AS cnt FROM catalog_items WHERE operator_id = ?')
+        .bind('op_hist_v10_a')
+        .first<{ cnt: number }>()
+    )?.cnt;
+    expect(remainingItems).toBe(0);
+
+    const deleteRows = (
+      await db
+        .prepare(
+          "SELECT catalog_item_id, price_minor, cost_minor, variants_json FROM catalog_price_history WHERE operator_id = ? AND change_kind = 'delete'",
+        )
+        .bind('op_hist_v10_a')
+        .all<{
+          catalog_item_id: string;
+          price_minor: number | null;
+          cost_minor: number | null;
+          variants_json: string | null;
+        }>()
+    ).results;
+
+    expect(deleteRows).toHaveLength(3);
+    expect(deleteRows.map((r) => r.catalog_item_id).sort()).toEqual(
+      [single.id, bulk1.id, bulk2.id].sort(),
+    );
+    for (const row of deleteRows) {
+      expect(row.price_minor).toBeNull();
+      expect(row.cost_minor).toBeNull();
+      expect(row.variants_json).toBeNull();
+    }
+
+    // Foreign item has no delete history row.
+    const foreignDeleteRows = (
+      await db
+        .prepare(
+          "SELECT COUNT(*) AS cnt FROM catalog_price_history WHERE operator_id = ? AND catalog_item_id = ? AND change_kind = 'delete'",
+        )
+        .bind('op_hist_v10_b', foreign.id)
+        .first<{ cnt: number }>()
+    )?.cnt;
+    expect(foreignDeleteRows).toBe(0);
+  });
+
+  it('V11: GET /api/catalog/items/:id/history returns chronological history for owner and 404 for other operators', async () => {
+    const opA = await signJwt('op_hist_v11_a', privateKey);
+    const opB = await signJwt('op_hist_v11_b', privateKey);
+
+    const cat = (await (
+      await api('/api/catalog/categories', { method: 'POST', token: opA, body: { name: 'Tea' } })
+    ).json()) as { id: string };
+
+    const item = (await (
+      await api('/api/catalog/items', {
+        method: 'POST',
+        token: opA,
+        body: { categoryId: cat.id, name: 'Chai', price: 3.0, costPrice: 1.0 },
+      })
+    ).json()) as { id: string };
+
+    await api(`/api/catalog/items/${item.id}`, {
+      method: 'PATCH',
+      token: opA,
+      body: { price: 3.5 },
+    });
+    await api(`/api/catalog/items/${item.id}`, {
+      method: 'PATCH',
+      token: opA,
+      body: { price: 4.0, costPrice: 1.25 },
+    });
+
+    const histRes = await api(`/api/catalog/items/${item.id}/history`, { token: opA });
+    expect(histRes.status).toBe(200);
+    const body = (await histRes.json()) as {
+      history: Array<{
+        id: string;
+        catalogItemId: string;
+        changeKind: string;
+        priceMinor: number | null;
+        costMinor: number | null;
+        variantsJson: string | null;
+        effectiveAt: number;
+      }>;
+    };
+    expect(body.history).toHaveLength(3);
+    expect(body.history.map((h) => [h.changeKind, h.priceMinor, h.costMinor])).toEqual([
+      ['update', 400, 125],
+      ['update', 350, 100],
+      ['create', 300, 100],
+    ]);
+    expect(body.history[0]!.effectiveAt).toBeGreaterThanOrEqual(body.history[1]!.effectiveAt);
+    expect(body.history[1]!.effectiveAt).toBeGreaterThanOrEqual(body.history[2]!.effectiveAt);
+    for (const entry of body.history) {
+      expect(entry.catalogItemId).toBe(item.id);
+      expect(typeof entry.id).toBe('string');
+      expect(typeof entry.effectiveAt).toBe('number');
+    }
+
+    // Tenant isolation: Operator B probing Operator A's itemId gets 404.
+    const crossRes = await api(`/api/catalog/items/${item.id}/history`, { token: opB });
+    expect(crossRes.status).toBe(404);
+
+    // Nonexistent item returns 404.
+    const missingRes = await api('/api/catalog/items/item_nonexistent/history', { token: opA });
+    expect(missingRes.status).toBe(404);
+
+    // Unauthenticated request returns 401.
+    const unauthRes = await api(`/api/catalog/items/${item.id}/history`);
+    expect(unauthRes.status).toBe(401);
   });
 });

@@ -449,9 +449,13 @@ export async function verifyGuestTicketToken(
   });
   if (!result.ok) {
     const status = result.reason === 'not_configured' ? 500 : 401;
+    const message =
+      result.reason === 'not_configured'
+        ? 'Token signing is not configured.'
+        : 'Invalid or expired ticket token.';
     return {
       ok: false,
-      response: errorResponse(status, `Invalid ticket token: ${result.reason}.`, request, env),
+      response: errorResponse(status, message, request, env),
     };
   }
   if (result.payload.typ !== 'ticket' || typeof result.payload.ticketId !== 'string') {
@@ -488,11 +492,7 @@ async function computeAheadCount(
   queueId: string,
   ticket: TicketRow,
 ): Promise<number> {
-  if (
-    ticket.status !== 'waiting' &&
-    ticket.status !== 'called' &&
-    ticket.status !== 'en_route'
-  ) {
+  if (ticket.status !== 'waiting') {
     return 0;
   }
   const row = await db
@@ -500,7 +500,7 @@ async function computeAheadCount(
       `SELECT COUNT(*) AS cnt
        FROM tickets
        WHERE queue_id = ?
-         AND status IN ('waiting', 'called', 'en_route')
+         AND status = 'waiting'
          AND sort_order < ?`,
     )
     .bind(queueId, ticket.sort_order)
@@ -972,26 +972,103 @@ export async function handleRotateInvite(
   }
 
   const nextInviteToken = generateInviteToken();
-  await env.DB.batch([
-    env.DB.prepare(
-      `UPDATE queues
-       SET invite_token = ?, version = version + 1
-       WHERE id = ? AND operator_id = ?`,
-    ).bind(nextInviteToken, queueId, user.uid),
-  ]);
+  const checkSubQueues = await hasSubQueuesTable(env.DB);
+  const activeSubQueues = checkSubQueues
+    ? ((
+        await env.DB.prepare(
+          `SELECT id, code FROM sub_queues WHERE queue_id = ? AND deleted_at IS NULL`,
+        )
+          .bind(queueId)
+          .all<{ id: string; code: string }>()
+      ).results ?? [])
+    : [];
 
-  const updated = await loadOwnedQueue(env.DB, queueId, user.uid);
-  if (!updated) {
-    return errorResponse(500, 'Failed to read updated queue.', request, env);
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const nextCode = generateQueueCode();
+    if (nextCode === auth.queue.code) {
+      continue;
+    }
+    if (await isCodeTaken(env.DB, nextCode, checkSubQueues)) {
+      continue;
+    }
+
+    const allocatedCodes = new Set<string>([nextCode, auth.queue.code]);
+    const subCodeAssignments: Array<{ id: string; code: string }> = [];
+    let subAllocationFailed = false;
+
+    for (const sq of activeSubQueues) {
+      allocatedCodes.add(sq.code);
+      let nextSubCode: string | null = null;
+      for (let subTry = 0; subTry < 12; subTry += 1) {
+        const candidate = generateQueueCode();
+        if (allocatedCodes.has(candidate)) continue;
+        if (await isCodeTaken(env.DB, candidate, true)) continue;
+        nextSubCode = candidate;
+        allocatedCodes.add(candidate);
+        break;
+      }
+      if (!nextSubCode) {
+        subAllocationFailed = true;
+        break;
+      }
+      subCodeAssignments.push({ id: sq.id, code: nextSubCode });
+    }
+    if (subAllocationFailed) {
+      continue;
+    }
+
+    try {
+      const statements: D1PreparedStatement[] = [
+        env.DB.prepare(
+          `UPDATE queues
+           SET code = ?, invite_token = ?, version = version + 1
+           WHERE id = ? AND operator_id = ? AND version = ?`,
+        ).bind(nextCode, nextInviteToken, queueId, user.uid, auth.queue.version),
+      ];
+      for (const assignment of subCodeAssignments) {
+        statements.push(
+          env.DB.prepare(
+            `UPDATE sub_queues
+             SET code = ?
+             WHERE id = ? AND queue_id = ? AND deleted_at IS NULL
+               AND EXISTS (SELECT 1 FROM queues q WHERE q.id = ? AND q.version = ?)`,
+          ).bind(
+            assignment.code,
+            assignment.id,
+            queueId,
+            queueId,
+            auth.queue.version + 1,
+          ),
+        );
+      }
+
+      const batchResults = await env.DB.batch(statements);
+      if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
+        return errorResponse(409, 'Queue was modified concurrently; please retry.', request, env);
+      }
+
+      const updated = await loadOwnedQueue(env.DB, queueId, user.uid);
+      if (!updated) {
+        return errorResponse(500, 'Failed to read updated queue.', request, env);
+      }
+      if (hooks) {
+        scheduleDispatch(hooks.ctx, hooks.dispatch, {
+          type: 'queue_updated',
+          queueId: updated.id,
+          version: updated.version,
+        });
+      }
+      return jsonResponse(rowToQueue(updated), 200, request, env);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('UNIQUE') && msg.includes('code')) {
+        continue;
+      }
+      return errorResponse(500, 'Failed to rotate queue invite.', request, env);
+    }
   }
-  if (hooks) {
-    scheduleDispatch(hooks.ctx, hooks.dispatch, {
-      type: 'queue_updated',
-      queueId: updated.id,
-      version: updated.version,
-    });
-  }
-  return jsonResponse(rowToQueue(updated), 200, request, env);
+
+  return errorResponse(500, 'Could not allocate unique queue code.', request, env);
 }
 
 // ---------------------------------------------------------------------------
@@ -1627,6 +1704,8 @@ export async function handleGuestJoinQueue(
   }
   const initialOrderJson = resolvedOrder.value.orderJson;
   const initialOrderTotal = resolvedOrder.value.totalMinor;
+  const initialOrderCostMinor = resolvedOrder.value.orderCostMinor;
+  const initialCostedSalesMinor = resolvedOrder.value.costedSalesMinor;
 
   try {
     const subGuard = targetSubQueueId
@@ -1687,6 +1766,7 @@ export async function handleGuestJoinQueue(
          id, queue_id, sub_queue_id, ticket_seq, event_seq, code, status,
          guest_device_id, guest_name, locale, fcm_token, alarm_mode,
          called_by_identity, order_json, pending_change_json, order_total,
+         order_cost_minor, costed_sales_minor,
          created_at, called_at, en_route_at, completed_at, cancelled_at, sort_order
        )
        SELECT
@@ -1697,6 +1777,7 @@ export async function handleGuestJoinQueue(
            ELSE CAST(q.next_ticket_seq AS TEXT)
          END,
          'waiting', ?, ?, ?, NULL, 0, NULL, ?, NULL, ?,
+         ?, ?,
          ?, NULL, NULL, NULL, NULL,
          COALESCE((SELECT MAX(sort_order) FROM tickets WHERE queue_id = q.id), 0) + 1
        FROM queues q
@@ -1713,13 +1794,15 @@ export async function handleGuestJoinQueue(
     const insertStmt = targetSubQueueId
       ? env.DB.prepare(insertSql).bind(
           ticketId, targetSubQueueId, guestDeviceId, safeName, safeLocale,
-          initialOrderJson, initialOrderTotal, nowMs,
+          initialOrderJson, initialOrderTotal,
+          initialOrderCostMinor, initialCostedSalesMinor, nowMs,
           queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE,
           targetSubQueueId, MAX_ACTIVE_TICKETS_PER_QUEUE,
         )
       : env.DB.prepare(insertSql).bind(
           ticketId, targetSubQueueId, guestDeviceId, safeName, safeLocale,
-          initialOrderJson, initialOrderTotal, nowMs,
+          initialOrderJson, initialOrderTotal,
+          initialOrderCostMinor, initialCostedSalesMinor, nowMs,
           queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE,
         );
 

@@ -119,10 +119,17 @@ class QalartAlertsPlugin : Plugin() {
             return
         }
 
+        if (AlertHostConfig.resolvePinnedBaseUrl() == null) {
+            call.resolve(JSObject().put("started", false).put("reason", "base_url_unconfigured"))
+            return
+        }
+
         val ticketId = call.getString("ticketId")
         val ticketToken = call.getString("ticketToken")
         val ticketCode = call.getString("ticketCode") ?: ""
+        val queueName = call.getString("queueName") ?: ""
         val aheadCount = call.getInt("aheadCount", 0) ?: 0
+        val status = call.getString("status") ?: "waiting"
         val alarmMode = call.getBoolean("alarmMode", false) ?: false
 
         if (!AlertHostConfig.isValidTicketId(ticketId) || ticketToken.isNullOrBlank()) {
@@ -137,12 +144,65 @@ class QalartAlertsPlugin : Plugin() {
             putExtra(TicketLiveTrackingService.EXTRA_TICKET_ID, ticketId)
             putExtra(TicketLiveTrackingService.EXTRA_TICKET_TOKEN, ticketToken)
             putExtra(TicketLiveTrackingService.EXTRA_TICKET_CODE, ticketCode)
+            putExtra(TicketLiveTrackingService.EXTRA_QUEUE_NAME, queueName)
             putExtra(TicketLiveTrackingService.EXTRA_AHEAD_COUNT, aheadCount)
+            putExtra(TicketLiveTrackingService.EXTRA_TICKET_STATUS, status)
             putExtra(TicketLiveTrackingService.EXTRA_ALARM_MODE, alarmMode)
         }
         try {
             ContextCompat.startForegroundService(context, intent)
             call.resolve(JSObject().put("started", true))
+        } catch (err: Exception) {
+            call.resolve(JSObject().put("started", false).put("reason", err.message ?: "failed"))
+        }
+    }
+
+    @PluginMethod
+    fun syncTrackedTickets(call: PluginCall) {
+        if (!AlertHostConfig.isJsUrlOverrideAllowed(call.getString("url")) ||
+            !AlertHostConfig.isJsUrlOverrideAllowed(call.getString("baseUrl")) ||
+            !AlertHostConfig.isJsUrlOverrideAllowed(call.getString("host"))
+        ) {
+            call.reject("Custom tracking URLs are forbidden.")
+            return
+        }
+
+        val tickets = call.getArray("tickets")
+        if (tickets == null || tickets.length() == 0) {
+            val stopIntent = Intent(context, TicketLiveTrackingService::class.java).apply {
+                action = TicketLiveTrackingService.ACTION_STOP
+            }
+            try {
+                context.stopService(stopIntent)
+            } catch (_: Exception) {
+                // Ignore if not running.
+            }
+            TicketLiveTrackingService.cancelAllLiveChildNotifications(context)
+            TicketLiveTrackingService.clearTrackingState(context)
+            call.resolve(JSObject().put("started", false).put("count", 0))
+            return
+        }
+
+        if (AlertHostConfig.resolvePinnedBaseUrl() == null) {
+            call.resolve(JSObject().put("started", false).put("reason", "base_url_unconfigured"))
+            return
+        }
+
+        val parsed = TicketLiveTrackingService.parseTrackedTicketSpecs(tickets.toString())
+        if (parsed.isEmpty()) {
+            call.resolve(JSObject().put("started", false).put("count", 0))
+            return
+        }
+
+        AlertChannels.ensureChannels(context)
+
+        val intent = Intent(context, TicketLiveTrackingService::class.java).apply {
+            action = TicketLiveTrackingService.ACTION_SYNC_TICKETS
+            putExtra(TicketLiveTrackingService.EXTRA_TICKETS_JSON, tickets.toString())
+        }
+        try {
+            ContextCompat.startForegroundService(context, intent)
+            call.resolve(JSObject().put("started", true).put("count", parsed.size))
         } catch (err: Exception) {
             call.resolve(JSObject().put("started", false).put("reason", err.message ?: "failed"))
         }
@@ -192,7 +252,8 @@ class QalartAlertsPlugin : Plugin() {
                 .put("notificationsEnabled", report.notificationsEnabled)
                 .put("turnChannelBlocked", report.turnChannelBlocked)
                 .put("alarmChannelBlocked", report.alarmChannelBlocked)
-                .put("dndActive", report.dndActive),
+                .put("dndActive", report.dndActive)
+                .put("canUseFullScreenIntent", OemDiagnostics.canUseFullScreenIntent(context)),
         )
     }
 
@@ -218,6 +279,17 @@ class QalartAlertsPlugin : Plugin() {
             controller.isAppearanceLightNavigationBars = !dark
             call.resolve(JSObject().put("applied", true))
         }
+    }
+
+    @PluginMethod
+    fun setAlertSound(call: PluginCall) {
+        val rawSoundId = call.getString("soundId")
+        val saved = AlertChannels.setSelectedSoundId(context, rawSoundId)
+        if (saved == null) {
+            call.resolve(JSObject().put("applied", false))
+            return
+        }
+        call.resolve(JSObject().put("applied", true).put("soundId", saved))
     }
 
     companion object {

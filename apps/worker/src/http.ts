@@ -45,7 +45,7 @@ export function applySecurityHeaders(
   const allowedOrigin = resolveAllowedOrigin(request, env);
   if (allowedOrigin) {
     headers.set('Access-Control-Allow-Origin', allowedOrigin);
-    headers.set('Access-Control-Allow-Methods', 'GET, PATCH, POST, DELETE, OPTIONS');
+    headers.set('Access-Control-Allow-Methods', 'GET, PATCH, POST, PUT, DELETE, OPTIONS');
     headers.set(
       'Access-Control-Allow-Headers',
       'Authorization, Content-Type, X-Qalart-Fcm-Token, X-Qalart-Alarm-Mode, X-Qalart-Locale',
@@ -81,8 +81,10 @@ export function errorResponse(
   request: Request,
   env: WorkerEnv,
   extraHeaders?: Record<string, string>,
+  code?: string,
 ): Response {
-  return jsonResponse({ error: message }, status, request, env, extraHeaders);
+  const body = code ? { error: message, code } : { error: message };
+  return jsonResponse(body, status, request, env, extraHeaders);
 }
 
 export function isJsonContentType(request: Request): boolean {

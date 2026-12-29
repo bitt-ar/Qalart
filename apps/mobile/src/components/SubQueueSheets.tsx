@@ -10,7 +10,9 @@ import {
   type UpdateSubQueueInput,
 } from '@qalart/shared';
 import { useEffect, useRef, useState } from 'react';
-import { QIcon, QQrArt } from './QalartArt';
+import { QIcon } from './QalartArt';
+import { RealQrCode } from './RealQrCode';
+import { buildJoinQrPayload } from '@/lib/qr-encode';
 
 const LONG_PRESS_MS = 480;
 const POSITIVE_INT_RE = /^[1-9]\d*$/;
@@ -97,18 +99,20 @@ export function SubQueueListSection({
 }
 
 /**
- * 1:1 Forest Garden Sub-Queue row using .qp-line.sub / .qp-main / .qp-btn.
- * Intentionally has ZERO 3-dots menu button: long-press or right-click opens options,
- * and the aligned trailing QR button opens the QR sheet directly.
+ * 1:1 qalart-app.html renderQueues Sub-Queue row using .qp-line.sub / .qp-main / .qp-btn.
+ * Intentionally has ZERO 3-dots menu button, ZERO code chip badge, and ZERO "Open" pill:
+ * long-press or right-click opens options, and the trailing QR button opens the QR sheet.
  */
-function SubQueueRowCard({
+export function SubQueueRowCard({
   locale,
   subQueue,
+  isSelected = false,
   onOpenOptions,
   onOpenQr,
 }: {
   locale: LocaleCode;
   subQueue: SubQueue;
+  isSelected?: boolean;
   onOpenOptions: (subQueue: SubQueue) => void;
   onOpenQr: (subQueue: SubQueue) => void;
 }) {
@@ -149,9 +153,10 @@ function SubQueueRowCard({
   };
 
   const eff = subQueue.effectiveAvailability;
+  const count = subQueue.waitingCount ?? subQueue.activeCount ?? 0;
   return (
     <div
-      className={`qp-line sub${eff === 'open' ? ' on' : ''}`}
+      className={`qp-line sub${isSelected ? ' on' : ''}`}
       data-testid={`subq-row-${subQueue.code}`}
       onContextMenu={handleContextMenu}
     >
@@ -167,15 +172,13 @@ function SubQueueRowCard({
       >
         <span className="qp-txt">
           <b>{subQueue.name}</b>
-          <small className="num" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <span className="code-chip num">{subQueue.code}</span>
-            <span>
-              {subQueue.activeCount}
-              {subQueue.capacity !== null ? `/${subQueue.capacity}` : ''}
-            </span>
-          </small>
+          {eff !== 'open' && (
+            <small style={{ color: eff === 'full' ? 'var(--danger)' : 'var(--warn)' }}>
+              {availabilityLabel(locale, eff)}
+            </small>
+          )}
         </span>
-        <span className={availabilityChipClass(eff)}>{availabilityLabel(locale, eff)}</span>
+        {count > 0 && <span className="qp-count num">{count}</span>}
       </button>
       <button
         type="button"
@@ -429,7 +432,11 @@ export function SubQueueQrSheet({
           </div>
         </div>
         <div className="qr-preview-box">
-          <QQrArt name="qr_badge" size={126} />
+          <RealQrCode
+            payload={buildJoinQrPayload(subQueue.code)}
+            size={184}
+            label={t(locale, 'subq.qrCode')}
+          />
           <div className="qr-big-code num">{subQueue.code}</div>
           <span className={availabilityChipClass(subQueue.effectiveAvailability)}>
             {availabilityLabel(locale, subQueue.effectiveAvailability)}

@@ -20,7 +20,68 @@ import {
   type PublicCatalogResponse,
 } from '@qalart/shared';
 import type { VerifiedFirebaseUser } from './auth.js';
+import { type OracleImageDeleter } from './dispatch.js';
 import { errorResponse, isJsonContentType, jsonResponse } from './http.js';
+import {
+  majorToMinorOrNull,
+  priceHistoryIfExistsStmt,
+  priceHistoryStmt,
+} from './price-history.js';
+
+export interface CatalogCleanupHooks {
+  ctx?: Pick<ExecutionContext, 'waitUntil'>;
+  deleteOracleImage?: OracleImageDeleter;
+}
+
+async function cleanupUnreferencedOperatorImages(
+  db: D1Database,
+  operatorId: string,
+  candidatePaths: Array<string | null | undefined>,
+  hooks?: CatalogCleanupHooks,
+): Promise<void> {
+  if (!hooks?.deleteOracleImage) return;
+  const deleter = hooks.deleteOracleImage;
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const p of candidatePaths) {
+    if (
+      typeof p === 'string' &&
+      p.length > 0 &&
+      !seen.has(p) &&
+      imagePathMatchesOperator(p, operatorId)
+    ) {
+      seen.add(p);
+      unique.push(p);
+    }
+  }
+  if (unique.length === 0) return;
+
+  const runCleanup = async (): Promise<void> => {
+    const countResults = await db.batch<{ cnt: number }>(
+      unique.map((imgPath) =>
+        db
+          .prepare('SELECT COUNT(*) AS cnt FROM catalog_items WHERE operator_id = ? AND image_path = ?')
+          .bind(operatorId, imgPath),
+      ),
+    );
+    const deletions: Array<Promise<void>> = [];
+    for (let i = 0; i < unique.length; i += 1) {
+      const cnt = Number(countResults[i]?.results?.[0]?.cnt ?? 0);
+      if (cnt === 0) {
+        deletions.push(deleter(operatorId, unique[i]!));
+      }
+    }
+    if (deletions.length > 0) {
+      await Promise.allSettled(deletions);
+    }
+  };
+
+  if (hooks.ctx && typeof hooks.ctx.waitUntil === 'function') {
+    hooks.ctx.waitUntil(runCleanup().catch(() => undefined));
+    return;
+  }
+  await runCleanup().catch(() => undefined);
+}
 import type {
   CatalogCategoryRow,
   CatalogItemRow,
@@ -391,17 +452,18 @@ export async function handleCreateCatalogItem(
   const stock = v.trackStock ? (v.stock ?? 0) : null;
   const lowThreshold = v.trackStock ? (v.lowStockThreshold ?? null) : null;
   const isAvailable = v.isAvailable === false ? 0 : 1;
+  const variantsJson = JSON.stringify(v.variants ?? []);
 
-  const insertResult = await env.DB.prepare(
-    `INSERT INTO catalog_items (
-      id, operator_id, category_id, name, description, price, cost_price,
-      track_stock, stock, low_stock_threshold, is_available, variants_json,
-      image_path, food_art, sort_order, created_at, updated_at
-    )
-    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-    WHERE (SELECT COUNT(*) FROM catalog_items WHERE operator_id = ?) < ?`,
-  )
-    .bind(
+  const [insertResult] = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO catalog_items (
+        id, operator_id, category_id, name, description, price, cost_price,
+        track_stock, stock, low_stock_threshold, is_available, variants_json,
+        image_path, food_art, sort_order, created_at, updated_at
+      )
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+      WHERE (SELECT COUNT(*) FROM catalog_items WHERE operator_id = ?) < ?`,
+    ).bind(
       id,
       user.uid,
       v.categoryId,
@@ -413,7 +475,7 @@ export async function handleCreateCatalogItem(
       stock,
       lowThreshold,
       isAvailable,
-      JSON.stringify(v.variants ?? []),
+      variantsJson,
       v.imagePath ?? null,
       v.foodArt ?? null,
       v.sortOrder ?? 0,
@@ -421,10 +483,22 @@ export async function handleCreateCatalogItem(
       now,
       user.uid,
       CATALOG_LIMITS.maxItems,
-    )
-    .run();
+    ),
+    priceHistoryIfExistsStmt(
+      env.DB,
+      user.uid,
+      id,
+      'create',
+      {
+        priceMinor: majorToMinorOrNull(v.price),
+        costMinor: majorToMinorOrNull(v.costPrice),
+        variantsJson,
+      },
+      now,
+    ),
+  ]);
 
-  if ((insertResult.meta?.changes ?? 0) === 0) {
+  if ((insertResult?.meta?.changes ?? 0) === 0) {
     return errorResponse(
       409,
       `Catalog limit reached (maximum ${CATALOG_LIMITS.maxItems} items).`,
@@ -448,6 +522,7 @@ export async function handleUpdateCatalogItem(
   env: WorkerEnv,
   user: VerifiedFirebaseUser,
   itemId: string,
+  hooks?: CatalogCleanupHooks,
 ): Promise<Response> {
   const body = await readJsonBody(request, env, MAX_ITEM_BODY_BYTES);
   if (!body.ok) return body.response;
@@ -551,11 +626,42 @@ export async function handleUpdateCatalogItem(
   setClauses.push('updated_at = ?');
   bindings.push(now, itemId, user.uid);
 
-  await env.DB.prepare(
+  const nextPrice =
+    'price' in patch && patch.price !== undefined ? patch.price : existing.price;
+  const nextCostPrice =
+    'costPrice' in patch ? (patch.costPrice ?? null) : existing.cost_price;
+  const nextVariantsJson =
+    'variants' in patch ? JSON.stringify(patch.variants) : existing.variants_json;
+  const priceChanged =
+    ('price' in patch &&
+      majorToMinorOrNull(nextPrice) !== majorToMinorOrNull(existing.price)) ||
+    ('costPrice' in patch &&
+      majorToMinorOrNull(nextCostPrice) !== majorToMinorOrNull(existing.cost_price)) ||
+    ('variants' in patch && nextVariantsJson !== existing.variants_json);
+
+  const updateStmt = env.DB.prepare(
     `UPDATE catalog_items SET ${setClauses.join(', ')} WHERE id = ? AND operator_id = ?`,
-  )
-    .bind(...bindings)
-    .run();
+  ).bind(...bindings);
+
+  if (priceChanged) {
+    await env.DB.batch([
+      updateStmt,
+      priceHistoryStmt(
+        env.DB,
+        user.uid,
+        itemId,
+        'update',
+        {
+          priceMinor: majorToMinorOrNull(nextPrice),
+          costMinor: majorToMinorOrNull(nextCostPrice),
+          variantsJson: nextVariantsJson,
+        },
+        now,
+      ),
+    ]);
+  } else {
+    await updateStmt.run();
+  }
 
   const updated = await env.DB.prepare(
     'SELECT * FROM catalog_items WHERE id = ? AND operator_id = ? LIMIT 1',
@@ -564,6 +670,11 @@ export async function handleUpdateCatalogItem(
     .first<CatalogItemRow>();
 
   if (!updated) return errorResponse(500, 'Failed to read updated item.', request, env);
+
+  if (existing.image_path && existing.image_path !== updated.image_path) {
+    await cleanupUnreferencedOperatorImages(env.DB, user.uid, [existing.image_path], hooks);
+  }
+
   return jsonResponse(rowToItem(updated), 200, request, env);
 }
 
@@ -572,16 +683,42 @@ export async function handleDeleteCatalogItem(
   env: WorkerEnv,
   user: VerifiedFirebaseUser,
   itemId: string,
+  hooks?: CatalogCleanupHooks,
 ): Promise<Response> {
-  const result = await env.DB.prepare(
-    'DELETE FROM catalog_items WHERE id = ? AND operator_id = ?',
+  const existing = await env.DB.prepare(
+    'SELECT image_path FROM catalog_items WHERE id = ? AND operator_id = ? LIMIT 1',
   )
     .bind(itemId, user.uid)
-    .run();
+    .first<{ image_path: string | null }>();
 
-  if ((result.meta?.changes ?? 0) === 0) {
+  if (!existing) {
     return errorResponse(404, 'Catalog item not found.', request, env);
   }
+
+  const now = Date.now();
+  const [, result] = await env.DB.batch([
+    priceHistoryIfExistsStmt(
+      env.DB,
+      user.uid,
+      itemId,
+      'delete',
+      { priceMinor: null, costMinor: null, variantsJson: null },
+      now,
+    ),
+    env.DB.prepare('DELETE FROM catalog_items WHERE id = ? AND operator_id = ?').bind(
+      itemId,
+      user.uid,
+    ),
+  ]);
+
+  if ((result?.meta?.changes ?? 0) === 0) {
+    return errorResponse(404, 'Catalog item not found.', request, env);
+  }
+
+  if (existing?.image_path) {
+    await cleanupUnreferencedOperatorImages(env.DB, user.uid, [existing.image_path], hooks);
+  }
+
   return jsonResponse({ deleted: true, id: itemId }, 200, request, env);
 }
 
@@ -589,6 +726,7 @@ export async function handleBulkCatalogItems(
   request: Request,
   env: WorkerEnv,
   user: VerifiedFirebaseUser,
+  hooks?: CatalogCleanupHooks,
 ): Promise<Response> {
   const body = await readJsonBody(request, env, MAX_ITEM_BODY_BYTES);
   if (!body.ok) return body.response;
@@ -608,24 +746,63 @@ export async function handleBulkCatalogItems(
     if (!targetCat) return errorResponse(404, 'Target category not found.', request, env);
   }
 
-  const statements: D1PreparedStatement[] = action.itemIds.map((itemId) => {
-    if (action.action === 'move_category') {
-      return env.DB.prepare(
-        'UPDATE catalog_items SET category_id = ?, updated_at = ? WHERE id = ? AND operator_id = ?',
-      ).bind(action.categoryId, now, itemId, user.uid);
+  let oldImagePaths: Array<string | null> = [];
+  if (action.action === 'delete' && hooks?.deleteOracleImage && action.itemIds.length > 0) {
+    // Per-item selects keep D1 under its 100-bound-parameter limit for up to maxItems ids.
+    const imgRows = await env.DB.batch<{ image_path: string | null }>(
+      action.itemIds.map((itemId) =>
+        env.DB
+          .prepare(
+            'SELECT image_path FROM catalog_items WHERE operator_id = ? AND id = ? AND image_path IS NOT NULL',
+          )
+          .bind(user.uid, itemId),
+      ),
+    );
+    oldImagePaths = imgRows.flatMap((r) => (r.results ?? []).map((row) => row.image_path));
+  }
+
+  let affected = 0;
+  if (action.action === 'delete') {
+    const deleteStatements: D1PreparedStatement[] = [];
+    for (const itemId of action.itemIds) {
+      deleteStatements.push(
+        priceHistoryIfExistsStmt(
+          env.DB,
+          user.uid,
+          itemId,
+          'delete',
+          { priceMinor: null, costMinor: null, variantsJson: null },
+          now,
+        ),
+        env.DB.prepare('DELETE FROM catalog_items WHERE id = ? AND operator_id = ?').bind(
+          itemId,
+          user.uid,
+        ),
+      );
     }
-    if (action.action === 'set_available') {
+    const results = deleteStatements.length > 0 ? await env.DB.batch(deleteStatements) : [];
+    for (let i = 1; i < results.length; i += 2) {
+      affected += results[i]?.meta?.changes ?? 0;
+    }
+  } else {
+    const statements: D1PreparedStatement[] = action.itemIds.map((itemId) => {
+      if (action.action === 'move_category') {
+        return env.DB.prepare(
+          'UPDATE catalog_items SET category_id = ?, updated_at = ? WHERE id = ? AND operator_id = ?',
+        ).bind(action.categoryId, now, itemId, user.uid);
+      }
       return env.DB.prepare(
         'UPDATE catalog_items SET is_available = ?, updated_at = ? WHERE id = ? AND operator_id = ?',
       ).bind(action.isAvailable ? 1 : 0, now, itemId, user.uid);
-    }
-    return env.DB.prepare(
-      'DELETE FROM catalog_items WHERE id = ? AND operator_id = ?',
-    ).bind(itemId, user.uid);
-  });
+    });
+    const results = await env.DB.batch(statements);
+    affected = results.reduce((sum, r) => sum + (r.meta?.changes ?? 0), 0);
+  }
 
-  const results = await env.DB.batch(statements);
-  const affected = results.reduce((sum, r) => sum + (r.meta?.changes ?? 0), 0);
+  if (action.action === 'delete' && oldImagePaths.length > 0) {
+    await cleanupUnreferencedOperatorImages(env.DB, user.uid, oldImagePaths, hooks);
+  }
+
   return jsonResponse({ affected }, 200, request, env);
 }
 
@@ -740,6 +917,18 @@ export async function handleImportCatalogCsv(
           existingItemId,
           user.uid,
         ),
+        priceHistoryStmt(
+          env.DB,
+          user.uid,
+          existingItemId,
+          'csv_update',
+          {
+            priceMinor: majorToMinorOrNull(row.price),
+            costMinor: majorToMinorOrNull(row.costPrice),
+            variantsJson,
+          },
+          now,
+        ),
       );
     } else {
       if (itemByLowerName.size >= CATALOG_LIMITS.maxItems) {
@@ -774,6 +963,18 @@ export async function handleImportCatalogCsv(
           isAvailable,
           variantsJson,
           now,
+          now,
+        ),
+        priceHistoryStmt(
+          env.DB,
+          user.uid,
+          newItemId,
+          'csv_create',
+          {
+            priceMinor: majorToMinorOrNull(row.price),
+            costMinor: majorToMinorOrNull(row.costPrice),
+            variantsJson,
+          },
           now,
         ),
       );

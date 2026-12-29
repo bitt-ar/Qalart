@@ -10,7 +10,7 @@ import {
 } from '@qalart/shared';
 import type { VerifiedFirebaseUser } from './auth.js';
 import { errorResponse, isJsonContentType, jsonResponse } from './http.js';
-import { parseTicketOrderJson } from './orders.js';
+import { parseTicketOrderJson, resolveLegacyOrderCost, toMinorUnits } from './orders.js';
 import type { WorkerEnv } from './types.js';
 
 const MAX_DELETE_BODY_BYTES = 16 * 1024;
@@ -38,6 +38,8 @@ interface PruneTicketRow {
   status: string;
   order_total: number | null;
   order_json: string | null;
+  order_cost_minor: number | null;
+  costed_sales_minor: number;
   no_show_count: number | null;
   en_route_at: number | null;
   created_at: number;
@@ -57,6 +59,8 @@ interface RollupDelta {
   orderedTicketCount: number;
   emptyTicketCount: number;
   totalSalesMinor: number;
+  totalProductCostMinor: number;
+  totalCostedSalesMinor: number;
   waitSecSum: number;
   waitSamples: number;
   serviceSecSum: number;
@@ -702,6 +706,7 @@ export async function pruneExpiredClosedTickets(
     const selected = await db
       .prepare(
         `SELECT t.id, t.queue_id, q.operator_id, t.status, t.order_total, t.order_json,
+                t.order_cost_minor, t.costed_sales_minor,
                 ${noShowSelect}, t.en_route_at, t.created_at, t.called_at, t.completed_at, t.cancelled_at
          FROM tickets t
          INNER JOIN queues q ON q.id = t.queue_id
@@ -721,6 +726,39 @@ export async function pruneExpiredClosedTickets(
 
     const statements: D1PreparedStatement[] = [];
     if (hasRollups) {
+      const legacyOperatorIds = Array.from(
+        new Set(
+          rows
+            .filter((r) => r.status === 'completed' && r.order_cost_minor === null && r.order_json)
+            .map((r) => r.operator_id),
+        ),
+      );
+      const legacyCostMapByOperator = new Map<string, Map<string, number | null>>();
+      if (legacyOperatorIds.length > 0) {
+        const opPlaceholders = legacyOperatorIds.map(() => '?').join(', ');
+        const catRows = await db
+          .prepare(
+            `SELECT operator_id, id, cost_price
+             FROM catalog_items
+             WHERE operator_id IN (${opPlaceholders})`,
+          )
+          .bind(...legacyOperatorIds)
+          .all<{ operator_id: string; id: string; cost_price: number | null }>();
+        for (const c of catRows.results ?? []) {
+          let opMap = legacyCostMapByOperator.get(c.operator_id);
+          if (!opMap) {
+            opMap = new Map<string, number | null>();
+            legacyCostMapByOperator.set(c.operator_id, opMap);
+          }
+          opMap.set(
+            c.id,
+            c.cost_price !== null && Number.isFinite(c.cost_price)
+              ? toMinorUnits(c.cost_price)
+              : null,
+          );
+        }
+      }
+
       const rollupMap = new Map<string, RollupDelta>();
       for (const row of rows) {
         const terminalMs = row.completed_at ?? row.cancelled_at ?? row.created_at;
@@ -739,6 +777,8 @@ export async function pruneExpiredClosedTickets(
             orderedTicketCount: 0,
             emptyTicketCount: 0,
             totalSalesMinor: 0,
+            totalProductCostMinor: 0,
+            totalCostedSalesMinor: 0,
             waitSecSum: 0,
             waitSamples: 0,
             serviceSecSum: 0,
@@ -758,6 +798,17 @@ export async function pruneExpiredClosedTickets(
             delta.totalSalesMinor += orderTotal;
           } else {
             delta.emptyTicketCount += 1;
+          }
+          if (row.order_cost_minor !== null) {
+            delta.totalProductCostMinor += Math.max(0, Math.round(Number(row.order_cost_minor)));
+            delta.totalCostedSalesMinor += Math.max(0, Math.round(Number(row.costed_sales_minor ?? 0)));
+          } else if (row.order_json) {
+            const lines = parseTicketOrderJson(row.order_json, { includeCost: true });
+            const opCostMap =
+              legacyCostMapByOperator.get(row.operator_id) ?? new Map<string, number | null>();
+            const legacyCost = resolveLegacyOrderCost(lines, opCostMap);
+            delta.totalProductCostMinor += legacyCost.orderCostMinor;
+            delta.totalCostedSalesMinor += legacyCost.costedSalesMinor;
           }
         } else if (isCancelled) {
           delta.cancelledCount += 1;
@@ -792,8 +843,9 @@ export async function pruneExpiredClosedTickets(
                  queue_id, operator_id, day_utc,
                  served_count, cancelled_count, no_show_count, en_route_count,
                  ordered_ticket_count, empty_ticket_count, total_sales_minor,
+                 total_product_cost_minor, total_costed_sales_minor,
                  total_wait_sec, wait_samples, total_service_sec, service_samples
-               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(queue_id, day_utc) DO UPDATE SET
                  served_count = served_count + excluded.served_count,
                  cancelled_count = cancelled_count + excluded.cancelled_count,
@@ -802,6 +854,8 @@ export async function pruneExpiredClosedTickets(
                  ordered_ticket_count = ordered_ticket_count + excluded.ordered_ticket_count,
                  empty_ticket_count = empty_ticket_count + excluded.empty_ticket_count,
                  total_sales_minor = total_sales_minor + excluded.total_sales_minor,
+                 total_product_cost_minor = total_product_cost_minor + excluded.total_product_cost_minor,
+                 total_costed_sales_minor = total_costed_sales_minor + excluded.total_costed_sales_minor,
                  total_wait_sec = total_wait_sec + excluded.total_wait_sec,
                  wait_samples = wait_samples + excluded.wait_samples,
                  total_service_sec = total_service_sec + excluded.total_service_sec,
@@ -818,6 +872,8 @@ export async function pruneExpiredClosedTickets(
               delta.orderedTicketCount,
               delta.emptyTicketCount,
               delta.totalSalesMinor,
+              delta.totalProductCostMinor,
+              delta.totalCostedSalesMinor,
               Math.round(delta.waitSecSum),
               delta.waitSamples,
               Math.round(delta.serviceSecSum),

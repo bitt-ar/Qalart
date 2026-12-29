@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -439,6 +439,22 @@ describe('Respectful non-stacking lifecycle prompts state machine', () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
     await user.click(screen.getByTestId('lifecycle-accept-btn'));
     expect(onAccept).toHaveBeenCalledTimes(1);
+
+    const onRatingDismiss = vi.fn();
+    render(
+      <LifecyclePromptCard
+        kind="rating"
+        locale="en"
+        onAccept={vi.fn()}
+        onDismiss={onRatingDismiss}
+      />,
+    );
+    const ratingDialog = screen.getByRole('dialog', { name: 'Enjoying Qalart?' });
+    expect(ratingDialog).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onRatingDismiss).toHaveBeenCalledTimes(1);
+    fireEvent.click(ratingDialog);
+    expect(onRatingDismiss).toHaveBeenCalledTimes(2);
 
     const queue: PublicQueue = {
       id: 'q1',

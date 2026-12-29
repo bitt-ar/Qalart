@@ -15,7 +15,20 @@ export const THEME_PALETTES = [
 ] as const;
 export type ThemePalette = (typeof THEME_PALETTES)[number];
 
-export const BG_PATTERNS = ['cafe', 'waves', 'dots', 'plain'] as const;
+export const BG_PATTERNS = [
+  'cafe',
+  'restaurant',
+  'clinic',
+  'salon',
+  'office',
+  'retail',
+  'botanical',
+  'stars',
+  'waves',
+  'dots',
+  'grid',
+  'plain',
+] as const;
 export type BgPattern = (typeof BG_PATTERNS)[number];
 
 export const QUEUE_MODES = ['standard', 'product_menu'] as const;
@@ -199,6 +212,7 @@ export type AlertSettingsTarget =
   | 'app_notifications'
   | 'channel_turn_alert'
   | 'channel_turn_alarm'
+  | 'full_screen_intent'
   | 'dnd'
   | 'oem_battery'
   | 'none';
@@ -212,6 +226,7 @@ export interface AlertDiagnosticsResult {
   turnChannelBlocked?: boolean;
   alarmChannelBlocked?: boolean;
   dndActive?: boolean;
+  canUseFullScreenIntent?: boolean;
 }
 
 /** Private Operator-owned Main Queue stored in D1 `queues`. */
@@ -450,6 +465,23 @@ export interface StreamTokenResponse {
   queueId: string;
 }
 
+export const USER_STREAM_TOKEN_TTL_MS = 5 * 60 * 1000;
+
+export interface UserStreamTokenPayload {
+  typ: 'user_stream';
+  scope: 'user_stream';
+  sub: string;
+  email?: string;
+  iat: number;
+  exp: number;
+  [key: string]: unknown;
+}
+
+export interface UserStreamTokenResponse {
+  streamToken: string;
+  expiresAtMs: number;
+}
+
 export const QUEUE_DELTA_EVENT_TYPES = [
   'queue_updated',
   'queue_closed',
@@ -462,6 +494,12 @@ export const QUEUE_DELTA_EVENT_TYPES = [
   'ticket_cancelled',
   'ticket_banned',
   'team_kicked',
+  'team_invited',
+  'team_invitation_cancelled',
+  'team_invitation_responded',
+  'team_updated',
+  'team_member_updated',
+  'team_member_left',
   'change_request_submitted',
   'change_request_resolved',
 ] as const;
@@ -474,6 +512,8 @@ export interface QueueDeltaEvent {
   ticketId?: string;
   teamId?: string;
   targetUid?: string;
+  targetUids?: string[];
+  targetEmails?: string[];
   version: number;
   eventSeq?: number;
   payload?: Record<string, unknown>;
@@ -697,6 +737,13 @@ export interface TicketOrderItem {
   qty: number;
   unitPriceMinor: number;
   lineTotalMinor: number;
+  /**
+   * Frozen unit cost in integer minor units (owner-only; stripped on public/guest responses).
+   * - `undefined` = legacy pre-0012 line (key absent in JSON)
+   * - `null` = item had no `costPrice` set at order time
+   * - `number` = frozen unit cost in integer minor units
+   */
+  unitCostMinor?: number | null;
 }
 
 export interface TicketPendingChange {
@@ -950,6 +997,8 @@ export interface HubFinanceSummary {
   totalCostsMinor: number;
   netCashProfitMinor: number;
   productGrossMarginMinor: number;
+  productCostMinor?: number;
+  legacyCostedTicketCount?: number;
   costedSalesMinor: number;
   marginCoverageRatio: number;
   monthlyFixedBurdensMinor: number;

@@ -16,3 +16,6 @@ migrations_dir = "migrations"
 [vars]
 PUBLIC_BASE_URL = "https://qalart-22edwadwq134r.quantomatter.uk"
 FIREBASE_PROJECT_ID = "queue-alert-flutter-1234"
+
+[triggers]
+crons = ["17 3 * * *"]

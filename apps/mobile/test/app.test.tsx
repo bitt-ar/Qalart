@@ -1,8 +1,10 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Store, StoreRepository } from '@qalart/shared';
+import { LegalModal } from '@/components/LegalModal';
+import { NotificationSettingsSheet } from '@/components/NotificationSettingsSheet';
 import { QalartApp } from '@/components/QalartApp';
 import type { AuthBridge } from '@/lib/auth';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
@@ -56,7 +58,7 @@ describe('Qalart v2.0 mobile client seams', () => {
 
     // Open and close Help & Legal full-screen page.
     fireEvent.click(screen.getByRole('button', { name: 'Help' }));
-    expect(screen.getByRole('dialog', { name: 'Help & Legal' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Help' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
 
     // Swipe horizontally from Slide 1 -> Slide 2 -> Slide 3 -> Slide 4.
@@ -73,10 +75,10 @@ describe('Qalart v2.0 mobile client seams', () => {
       expect(screen.getByText(expectedTitle)).toBeInTheDocument();
     }
 
-    // Toggle Turn Alerts setup pill on Slide 4 and tap Get Started.
-    const notifPill = screen.getByRole('button', { name: 'Enable notifications' });
+    // Toggle Turn Alerts setup pill on Slide 4 (enables notifications + alarm mode) and tap Get Started.
+    const notifPill = screen.getByRole('button', { name: 'Enable notifications & alarm' });
     fireEvent.click(notifPill);
-    expect(screen.getByRole('button', { name: 'Notifications on' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Notifications & alarm on' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -111,7 +113,7 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(screen.getByRole('button', { name: 'Join Queue' })).toBeInTheDocument();
   });
 
-  it('handles Google Sign-In failure fallback, retry, and Operator Home with Search + Bell only', async () => {
+  it('handles Google Sign-In failure fallback, retry, and Operator Home with Search + QR only', async () => {
     const signInMock = vi
       .fn()
       .mockResolvedValueOnce({
@@ -159,23 +161,41 @@ describe('Qalart v2.0 mobile client seams', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect((await screen.findAllByText('Garden Bistro')).length).toBeGreaterThanOrEqual(1);
 
-    // Operator top bar strictly matches qalart-app.html: Menu + Store selector + Search + Notifications (no QR button).
+    // Operator top bar: Menu + Store selector + Search + Queue QR (no Bell/Notifications button).
     const header = screen.getByRole('banner');
     const headerButtons = header.querySelectorAll('button');
     expect(headerButtons).toHaveLength(4);
     expect(screen.getByRole('button', { name: 'Menu' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'All queues' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'QR code' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Notifications' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Scan QR' })).not.toBeInTheDocument();
 
-    // Exact Operator bottom-nav tabs: Home | Order | + | Store | Reports.
+    // Exact Operator bottom-nav tabs: Home | Join | + | Store | Reports.
     const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
     expect(nav.querySelectorAll('button')).toHaveLength(5);
     expect(nav).toHaveTextContent('Home');
-    expect(nav).toHaveTextContent('Order');
+    expect(nav).toHaveTextContent('Join');
     expect(nav).toHaveTextContent('Store');
     expect(nav).toHaveTextContent('Reports');
+
+    // Opening Join keeps the owner signed in inside the operator shell (no switch to Guest mode / logout).
+    fireEvent.click(screen.getByRole('button', { name: 'Join queue' }));
+    expect(await screen.findByText('No active passes')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Scan QR' })).toBeInTheDocument();
+    const navOnJoin = screen.getByRole('navigation', { name: 'Primary navigation' });
+    expect(navOnJoin).toHaveTextContent('Store');
+    expect(navOnJoin).toHaveTextContent('Reports');
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    const joinDrawer = screen.getByTestId('app-drawer');
+    expect(joinDrawer).toHaveTextContent('Hello, Garden');
+    expect(joinDrawer).toHaveTextContent('Garden Bistro');
+    expect(joinDrawer).toHaveTextContent('Log out');
+    expect(joinDrawer).not.toHaveTextContent('Guest mode');
+    fireEvent.click(joinDrawer);
+    fireEvent.click(screen.getByRole('button', { name: 'Home' }));
+    expect(await screen.findByRole('button', { name: 'All queues' })).toBeInTheDocument();
 
     // Exact 1:1 Drawer opens from Menu button — NO × close button, NO Language/Dark Mode inside Drawer.
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
@@ -183,7 +203,7 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(drawer).toHaveTextContent('Hello, Garden');
     expect(drawer).toHaveTextContent('Garden Bistro');
     expect(drawer).toHaveTextContent('Archive');
-    expect(drawer).toHaveTextContent('Notifications');
+    expect(drawer).not.toHaveTextContent('Notifications');
     expect(drawer).toHaveTextContent('Teams');
     expect(drawer).toHaveTextContent('Fullscreen Display');
     expect(drawer).toHaveTextContent('Reports');
@@ -206,8 +226,11 @@ describe('Qalart v2.0 mobile client seams', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByTestId('app-drawer')).not.toBeInTheDocument();
 
-    // Open curved radial + arc menu.
+    // Single tap opens New Main Queue sheet; long-press / contextmenu opens full radial + arc menu.
     fireEvent.click(screen.getByRole('button', { name: 'Quick actions' }));
+    expect(screen.getByRole('dialog', { name: 'New Main Queue' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Quick actions' }));
     expect(screen.getByRole('menu', { name: 'Quick actions' })).toBeInTheDocument();
     expect(screen.getAllByRole('menuitem')).toHaveLength(4);
   });
@@ -240,17 +263,19 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(screen.queryByRole('banner')).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).not.toBeInTheDocument();
 
-    // Open Theme full-page sheet: verify 6 themes & 4 backgrounds.
+    // Open Theme full-page sheet: verify 6 themes & 12 backgrounds.
     fireEvent.click(screen.getByTestId('settings-theme-row'));
     const themeSheet = screen.getByTestId('theme-sheet');
     expect(themeSheet.querySelectorAll('.theme-card')).toHaveLength(6);
-    expect(themeSheet.querySelectorAll('.bg-card')).toHaveLength(4);
+    expect(themeSheet.querySelectorAll('.bg-card')).toHaveLength(12);
     expect(themeSheet.querySelector('[aria-label="Close"]')).toBeNull();
 
-    // Switch color palette & background pattern.
+    // Switch color palette & background pattern (including a newly added pattern).
     fireEvent.click(themeSheet.querySelector('[data-theme-id="ocean"]')!);
-    fireEvent.click(themeSheet.querySelector('[data-bg-id="waves"]')!);
+    fireEvent.click(themeSheet.querySelector('[data-bg-id="botanical"]')!);
     expect(document.documentElement.getAttribute('data-theme')).toBe('ocean');
+    expect(document.documentElement.getAttribute('data-bg')).toBe('botanical');
+    fireEvent.click(themeSheet.querySelector('[data-bg-id="waves"]')!);
     expect(document.documentElement.getAttribute('data-bg')).toBe('waves');
 
     // Go back to Settings via back arrow.
@@ -263,7 +288,7 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(aboutSheet).toHaveTextContent('Version 2.0.0');
     expect(aboutSheet).toHaveTextContent('Share App');
     expect(aboutSheet).toHaveTextContent('Rate App');
-    expect(aboutSheet).toHaveTextContent('Help & Legal');
+    expect(aboutSheet).toHaveTextContent('Help');
     fireEvent.click(aboutSheet.querySelector('[aria-label="Back"]')!);
 
     // Toggle Dark Mode — MUST keep data-theme="ocean" while adding .q-dark on .q-root!
@@ -272,9 +297,9 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(root.className).toContain('q-dark');
     expect(document.documentElement.getAttribute('data-theme')).toBe('ocean');
 
-    // Open Language sheet and select Arabic RTL.
+    // Open Language full-page sheet and select Arabic RTL.
     fireEvent.click(screen.getByRole('button', { name: /Language/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'العربية' }));
+    fireEvent.click(screen.getByRole('button', { name: /العربية/i }));
     expect(root).toHaveAttribute('dir', 'rtl');
     expect(root).toHaveAttribute('lang', 'ar');
   });
@@ -411,6 +436,59 @@ describe('Qalart v2.0 mobile client seams', () => {
         expect(content, file).not.toContain('USE_FULL_SCREEN_INTENT');
         expect(content, file).not.toContain('REQUEST_IGNORE_BATTERY_OPTIMIZATIONS');
       }
+    }
+  });
+
+  it('uses updated v2.0 copy in LegalModal FAQ and Privacy tabs', () => {
+    render(<LegalModal kind="faq" locale="en" onClose={vi.fn()} />);
+    const dialog = screen.getByRole('dialog', { name: 'Help' });
+    expect(dialog.textContent).not.toMatch(/Bell sheet|demo session|seeded store records/i);
+    expect(dialog.textContent).toMatch(/Notification Settings/i);
+
+    fireEvent.click(within(dialog).getByRole('tab', { name: 'Privacy' }));
+    expect(dialog.textContent).not.toMatch(/Bell sheet|demo session|seeded store records/i);
+    expect(dialog.textContent).toMatch(/Notification Settings/i);
+  });
+
+  it('intercepts Hardware Back inside NotificationSettingsSheet Alert Sound picker', async () => {
+    const win = window as Window & { __QALART_HANDLE_BACK__?: () => boolean };
+    const parentBack = vi.fn(() => true);
+    win.__QALART_HANDLE_BACK__ = parentBack;
+    const onClose = vi.fn();
+
+    try {
+      render(
+        <NotificationSettingsSheet
+          locale="en"
+          notificationsEnabled
+          notifSound
+          notifVib
+          alarmMode={false}
+          onToggleNotifications={vi.fn()}
+          onToggleSound={vi.fn()}
+          onToggleVib={vi.fn()}
+          onToggleAlarmMode={vi.fn()}
+          onClose={onClose}
+        />,
+      );
+
+      fireEvent.click(screen.getByTestId('alert-sound-picker-row'));
+      expect(await screen.findByTestId('alert-sound-sheet')).toBeInTheDocument();
+
+      let handled = false;
+      act(() => {
+        handled = win.__QALART_HANDLE_BACK__?.() ?? false;
+      });
+      expect(handled).toBe(true);
+      expect(parentBack).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(screen.queryByTestId('alert-sound-sheet')).not.toBeInTheDocument();
+      });
+      expect(screen.getByTestId('alert-sound-picker-row')).toBeInTheDocument();
+      expect(win.__QALART_HANDLE_BACK__).toBe(parentBack);
+    } finally {
+      delete win.__QALART_HANDLE_BACK__;
     }
   });
 });

@@ -1,5 +1,6 @@
 'use client';
 
+import { Capacitor } from '@capacitor/core';
 import {
   CATALOG_LIMITS,
   generateSampleCsv,
@@ -13,8 +14,22 @@ import {
   type CurrencyCode,
   type LocaleCode,
 } from '@qalart/shared';
-import { useState, type ChangeEvent } from 'react';
+import { useCallback, useRef, useState, type ChangeEvent } from 'react';
+import { closeSubScreen } from '@/lib/motion';
+import { saveNativeFileToDownloads } from '@/lib/printer';
 import { QFoodArt, QIcon, type QalartFoodName } from './QalartArt';
+
+const CSV_SUMMARY_FORMAT: Record<
+  LocaleCode,
+  (created: number, updated: number, skipped: number) => string
+> = {
+  en: (c, u, s) => `${c} new · ${u} updated · ${s} skipped`,
+  ar: (c, u, s) => `${c} جديد · ${u} محدّث · ${s} تم تخطيه`,
+  fr: (c, u, s) => `${c} nouveaux · ${u} mis à jour · ${s} ignorés`,
+  es: (c, u, s) => `${c} nuevos · ${u} actualizados · ${s} omitidos`,
+  de: (c, u, s) => `${c} neu · ${u} aktualisiert · ${s} übersprungen`,
+  tr: (c, u, s) => `${c} yeni · ${u} güncellendi · ${s} atlandı`,
+};
 
 export interface CsvImportViewProps {
   locale: LocaleCode;
@@ -79,11 +94,30 @@ export function CsvImportView({
   const [duplicatePolicy, setDuplicatePolicy] = useState<CatalogDuplicatePolicy>('update');
   const [importing, setImporting] = useState(false);
   const [result, setResult] = useState<CatalogImportResult | null>(null);
+  const screenRef = useRef<HTMLDivElement | null>(null);
+  const handleBack = useCallback(() => {
+    closeSubScreen(screenRef.current, onBack);
+  }, [onBack]);
 
   const remainingCapacity = Math.max(0, CATALOG_LIMITS.maxItems - existingItemCount);
 
-  const handleDownloadSample = () => {
+  const handleDownloadSample = async () => {
     const csv = generateSampleCsv();
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const bytes = new TextEncoder().encode(csv);
+        let binary = '';
+        for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
+        await saveNativeFileToDownloads({
+          filename: 'qalart-catalog-sample.csv',
+          mimeType: 'text/csv',
+          base64: btoa(binary),
+        });
+      } catch {
+        // Ignore best-effort sample download errors.
+      }
+      return;
+    }
     try {
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -159,13 +193,13 @@ export function CsvImportView({
 
   if (result) {
     return (
-      <div className="screen qs-import" id="screen-csv-import">
+      <div ref={screenRef} className="screen qs-import" id="screen-csv-import">
         <div className="sub-top">
           <button
             type="button"
             className="icon-btn flat"
             aria-label={t(locale, 'common.back')}
-            onClick={onBack}
+            onClick={handleBack}
           >
             <QIcon name="back" size={18} className="q-flip-rtl" />
           </button>
@@ -179,9 +213,9 @@ export function CsvImportView({
           </span>
           <strong>{t(locale, 'catalog.csvDoneTitle')}</strong>
           <p className="num">
-            {result.createdItems} new · {result.updatedItems} updated · {result.skippedItems} skipped
+            {CSV_SUMMARY_FORMAT[locale](result.createdItems, result.updatedItems, result.skippedItems)}
           </p>
-          <button type="button" className="btn forest aui-ripple" onClick={onBack}>
+          <button type="button" className="btn forest aui-ripple" onClick={handleBack}>
             {t(locale, 'common.done')}
           </button>
         </div>
@@ -190,25 +224,18 @@ export function CsvImportView({
   }
 
   return (
-    <div className="screen qs-import" id="screen-csv-import">
+    <div ref={screenRef} className="screen qs-import" id="screen-csv-import">
       <div className="sub-top">
         <button
           type="button"
           className="icon-btn flat"
           aria-label={t(locale, 'common.back')}
-          onClick={onBack}
+          onClick={handleBack}
         >
           <QIcon name="back" size={18} className="q-flip-rtl" />
         </button>
         <h2 className="sub-title">{t(locale, 'catalog.csvTitle')}</h2>
         <div className="sub-spacer" />
-      </div>
-
-      {/* Rule pills */}
-      <div className="q-chips" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-        <span className="badge butter">{t(locale, 'catalog.csvRuleSize')}</span>
-        <span className="badge butter">{t(locale, 'catalog.csvRuleRows')}</span>
-        <span className="badge butter">{t(locale, 'catalog.csvRuleCols')}</span>
       </div>
 
       {!picked ? (
@@ -219,6 +246,17 @@ export function CsvImportView({
             </span>
             <strong>{t(locale, 'catalog.csvDropTitle')}</strong>
             <span>{t(locale, 'catalog.csvDropSub')}</span>
+            <span
+              className="q-meta num"
+              style={{
+                marginTop: 8,
+                fontSize: 11.5,
+                opacity: 0.85,
+                textAlign: 'center',
+              }}
+            >
+              {t(locale, 'catalog.csvRuleSize')} · {t(locale, 'catalog.csvRuleRows')} · {t(locale, 'catalog.csvRuleCols')}
+            </span>
             <input
               type="file"
               data-testid="csv-file-input"

@@ -12,10 +12,23 @@ import {
   type Ticket,
 } from '@qalart/shared';
 import { useEffect, useRef, useState } from 'react';
-import { RollingTicketCode, SwipeQueueRow } from '@/lib/motion';
+import { getApiBaseUrl } from '@/lib/config';
+import {
+  NO_SHOW_LATE_MS,
+  QCallClock,
+  QDropdownMenu,
+  RollingTicketCode,
+  SwipeQueueRow,
+  closeSubScreen,
+  type QMenuItem,
+} from '@/lib/motion';
+import { celebrateServed } from '@/lib/celebrate';
 import { getSpecialtyMeta } from '@/lib/specialty';
-import { QIcon, QQrArt, QScene, QTicketArt } from './QalartArt';
-import { SubQueueListSection } from './SubQueueSheets';
+import { filterWaitingTicketsLowestFirst, pickNowServingTicket } from '@/lib/tv-board';
+import { QFoodArt, QIcon, QScene, QTicketArt, type QalartFoodName } from './QalartArt';
+import { RealQrCode } from './RealQrCode';
+import { buildJoinQrPayload } from '@/lib/qr-encode';
+import { SubQueueRowCard } from './SubQueueSheets';
 import { ChangeRequestDiffCard } from './TicketOrderTray';
 
 const LONG_PRESS_MS = 480;
@@ -83,13 +96,67 @@ const SALES_LABEL: Record<LocaleCode, string> = {
   tr: 'Satış',
 };
 
+const NO_GUEST_AT_COUNTER_LABEL: Record<LocaleCode, string> = {
+  en: 'No guest at the counter',
+  ar: 'لا يوجد ضيف على الشباك',
+  fr: 'Aucun client au comptoir',
+  es: 'Sin cliente en el mostrador',
+  de: 'Kein Gast am Schalter',
+  tr: 'Gişede misafir yok',
+};
+
+const NEXT_LABEL: Record<LocaleCode, string> = {
+  en: 'Next',
+  ar: 'التالي',
+  fr: 'Suivant',
+  es: 'Siguiente',
+  de: 'Nächster',
+  tr: 'Sıradaki',
+};
+
+const CALL_NEXT_LABEL: Record<LocaleCode, string> = {
+  en: 'Call Next',
+  ar: 'نداء التالي',
+  fr: 'Appeler le suivant',
+  es: 'Llamar siguiente',
+  de: 'Nächsten rufen',
+  tr: 'Sıradakini çağır',
+};
+
+const NO_ONE_WAITING_LABEL: Record<LocaleCode, string> = {
+  en: 'No one is waiting yet. Share your QR code.',
+  ar: 'لا يوجد أحد في الانتظار بعد. شارك رمز QR الخاص بك.',
+  fr: 'Personne n’attend encore. Partagez votre code QR.',
+  es: 'Nadie espera todavía. Comparte tu código QR.',
+  de: 'Niemand wartet bisher. Teile deinen QR-Code.',
+  tr: 'Henüz bekleyen yok. QR kodunu paylaş.',
+};
+
+const NO_GUESTS_IN_SUB_LABEL: Record<LocaleCode, (name: string) => string> = {
+  en: (name) => `No guests in ${name} yet. Share its QR code.`,
+  ar: (name) => `لا يوجد ضيوف في ${name} بعد. شارك رمز QR الخاص به.`,
+  fr: (name) => `Aucun client dans ${name} encore. Partagez son code QR.`,
+  es: (name) => `Aún no hay clientes en ${name}. Comparte su código QR.`,
+  de: (name) => `Noch keine Gäste in ${name}. Teile seinen QR-Code.`,
+  tr: (name) => `${name} içinde henüz misafir yok. QR kodunu paylaş.`,
+};
+
+const NEW_SUB_QUEUE_LABEL: Record<LocaleCode, string> = {
+  en: 'New sub-queue',
+  ar: 'طابور فرعي جديد',
+  fr: 'Nouvelle sous-file',
+  es: 'Nueva sub-cola',
+  de: 'Neue Unterwarteschlange',
+  tr: 'Yeni alt sıra',
+};
+
 const LOW_STOCK_LABEL: Record<LocaleCode, string> = {
   en: 'Low stock',
   ar: 'مخزون منخفض',
   fr: 'Stock bas',
   es: 'Stock bajo',
-  de: 'Niedrig',
-  tr: 'Az stok',
+  de: 'Wenig Bestand',
+  tr: 'Düşük stok',
 };
 
 const SWIPE_HINT_LABEL: Record<LocaleCode, string> = {
@@ -119,6 +186,62 @@ const NO_ORDER_YET_LABEL: Record<LocaleCode, string> = {
   tr: 'Sipariş yok',
 };
 
+const NO_ORDER_TAP_LABEL: Record<LocaleCode, string> = {
+  en: 'No order yet · tap to add items',
+  ar: 'بلا طلب بعد · اضغط لإضافة أصناف',
+  fr: 'Sans commande · toucher pour ajouter',
+  es: 'Sin pedido · toca para añadir',
+  de: 'Keine Bestellung · tippen zum Hinzufügen',
+  tr: 'Sipariş yok · ürün eklemek için dokun',
+};
+
+const MOVE_SHORT_LABEL: Record<LocaleCode, string> = {
+  en: 'Move',
+  ar: 'نقل',
+  fr: 'Dépl.',
+  es: 'Mover',
+  de: 'Versch.',
+  tr: 'Taşı',
+};
+
+const MINUTE_UNIT: Record<LocaleCode, string> = {
+  en: 'min',
+  ar: 'د',
+  fr: 'min',
+  es: 'min',
+  de: 'min',
+  tr: 'dk',
+};
+
+const VALID_FOOD_ARTS = new Set<string>([
+  'matcha_cup',
+  'coffee_cup',
+  'tea_pot',
+  'croissant',
+  'bread_loaf',
+  'baguette',
+  'burger',
+  'layer_cake',
+  'juice_glass',
+]);
+
+const ORDER_TONE_CLASSES = ['bg-mint', 'bg-sky', 'bg-butter', 'bg-peach', 'bg-lav'] as const;
+
+function resolveFoodArt(foodArt: string | null | undefined): QalartFoodName {
+  if (foodArt && VALID_FOOD_ARTS.has(foodArt)) {
+    return foodArt as QalartFoodName;
+  }
+  return 'coffee_cup';
+}
+
+function resolveOrderImageUrl(imagePath: string | null | undefined): string | null {
+  if (!imagePath) return null;
+  if (/^(https?:|data:|blob:)/i.test(imagePath)) return imagePath;
+  const base = getApiBaseUrl();
+  if (!base) return null;
+  return `${base.replace(/\/$/, '')}/${imagePath.replace(/^\//, '')}`;
+}
+
 function waitMinutes(createdAtMs: number): number | null {
   if (!Number.isFinite(createdAtMs) || createdAtMs <= 0) return null;
   return Math.max(0, Math.floor((Date.now() - createdAtMs) / 60_000));
@@ -146,16 +269,24 @@ function QueueDirectoryCard({
   queue,
   isSelected,
   locale,
+  subQueues = [],
   onSelect,
   onOpenOptions,
   onOpenQr,
+  onAddSubQueue,
+  onOpenSubQueueOptions,
+  onOpenSubQueueQr,
 }: {
   queue: MainQueue;
   isSelected: boolean;
   locale: LocaleCode;
+  subQueues?: SubQueue[];
   onSelect: (queue: MainQueue) => void;
   onOpenOptions: (queue: MainQueue) => void;
   onOpenQr?: (queue: MainQueue) => void;
+  onAddSubQueue?: (queueId: string) => void;
+  onOpenSubQueueOptions?: (queueId: string, subQueue: SubQueue) => void;
+  onOpenSubQueueQr?: (subQueue: SubQueue) => void;
 }) {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressedRef = useRef(false);
@@ -237,6 +368,24 @@ function QueueDirectoryCard({
           </button>
         )}
       </div>
+      {subQueues.map((sq) => (
+        <SubQueueRowCard
+          key={sq.id}
+          locale={locale}
+          subQueue={sq}
+          onOpenOptions={(picked) => onOpenSubQueueOptions?.(queue.id, picked)}
+          onOpenQr={(picked) => onOpenSubQueueQr?.(picked)}
+        />
+      ))}
+      {isSelected && onAddSubQueue && (
+        <button
+          type="button"
+          className="qp-add"
+          onClick={() => onAddSubQueue(queue.id)}
+        >
+          <QIcon name="plus" size={14} /> {t(locale, 'subq.addBtn')}
+        </button>
+      )}
     </div>
   );
 }
@@ -245,9 +394,13 @@ export interface QueuesDirectoryProps {
   locale: LocaleCode;
   queues: MainQueue[];
   activeQueueId: string | null;
+  subQueuesByQueueId?: Record<string, SubQueue[]>;
   onSelectQueue: (queue: MainQueue) => void;
   onOpenOptions: (queue: MainQueue) => void;
   onOpenQr?: (queue: MainQueue) => void;
+  onAddSubQueue?: (queueId: string) => void;
+  onOpenSubQueueOptions?: (queueId: string, subQueue: SubQueue) => void;
+  onOpenSubQueueQr?: (subQueue: SubQueue) => void;
   onOpenCreate: () => void;
   onBack?: () => void;
 }
@@ -256,21 +409,26 @@ export function QueuesDirectory({
   locale,
   queues,
   activeQueueId,
+  subQueuesByQueueId,
   onSelectQueue,
   onOpenOptions,
   onOpenQr,
+  onAddSubQueue,
+  onOpenSubQueueOptions,
+  onOpenSubQueueQr,
   onOpenCreate,
   onBack,
 }: QueuesDirectoryProps) {
+  const screenRef = useRef<HTMLElement | null>(null);
   return (
-    <section className="screen" id="screen-queues" aria-label={t(locale, 'queue.directoryTitle')}>
+    <section ref={screenRef} className="screen" id="screen-queues" aria-label={t(locale, 'queue.directoryTitle')}>
       <div className="sub-top" style={{ paddingInline: 0 }}>
         {onBack ? (
           <button
             type="button"
             className="icon-btn flat"
             aria-label={t(locale, 'common.back')}
-            onClick={onBack}
+            onClick={() => closeSubScreen(screenRef.current, onBack)}
           >
             <QIcon name="back" size={18} className="q-flip-rtl" />
           </button>
@@ -306,9 +464,13 @@ export function QueuesDirectory({
                 queue={q}
                 isSelected={q.id === activeQueueId}
                 locale={locale}
+                subQueues={subQueuesByQueueId?.[q.id] ?? []}
                 onSelect={onSelectQueue}
                 onOpenOptions={onOpenOptions}
                 onOpenQr={onOpenQr}
+                onAddSubQueue={onAddSubQueue}
+                onOpenSubQueueOptions={onOpenSubQueueOptions}
+                onOpenSubQueueQr={onOpenSubQueueQr}
               />
             ))}
           </div>
@@ -351,8 +513,27 @@ function SlideToComplete({
   const justCompletedRef = useRef(false);
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [doneFlash, setDoneFlash] = useState(false);
+  const doneTimerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (doneTimerRef.current !== null) window.clearTimeout(doneTimerRef.current);
+    },
+    [],
+  );
 
   const isRtl = getLocaleDirection(locale) === 'rtl';
+
+  const triggerComplete = () => {
+    setDoneFlash(true);
+    if (doneTimerRef.current !== null) window.clearTimeout(doneTimerRef.current);
+    doneTimerRef.current = window.setTimeout(() => {
+      setDoneFlash(false);
+      doneTimerRef.current = null;
+    }, 360);
+    onComplete();
+  };
 
   const maxOffset = () => {
     const w = trackRef.current?.clientWidth ?? 240;
@@ -360,6 +541,7 @@ function SlideToComplete({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
     if (disabled) return;
     if (!Number.isFinite(e.clientX)) return;
     startXRef.current = e.clientX;
@@ -399,14 +581,14 @@ function SlideToComplete({
     setDragX(0);
     if (shouldComplete && !disabled) {
       justCompletedRef.current = true;
-      onComplete();
+      triggerComplete();
     }
   };
 
   return (
     <div
       ref={trackRef}
-      className={`q-slide${dragging ? ' dragging' : ''}`}
+      className={`q-slide${dragging ? ' dragging' : ''}${doneFlash ? ' done' : ''}`}
       role="button"
       tabIndex={0}
       aria-label={`${SLIDE_TO_COMPLETE_LABEL[locale]} ${ticketCode}`}
@@ -416,25 +598,27 @@ function SlideToComplete({
       onPointerUp={() => finishDrag(true)}
       onPointerCancel={() => finishDrag(false)}
       onLostPointerCapture={() => finishDrag(false)}
-      onClick={() => {
+      onClick={(e) => {
+        e.stopPropagation();
         const dragged = maxDraggedRef.current;
         const justCompleted = justCompletedRef.current;
         maxDraggedRef.current = 0;
         justCompletedRef.current = false;
         if (!disabled && dragged < 8 && !justCompleted) {
-          onComplete();
+          triggerComplete();
         }
       }}
       onKeyDown={(e) => {
         if ((e.key === 'Enter' || e.key === ' ') && !disabled) {
           e.preventDefault();
-          onComplete();
+          e.stopPropagation();
+          triggerComplete();
         }
       }}
     >
       <span
         className="q-slide-fill"
-        style={{ width: `${46 + dragX}px`, opacity: dragX > 4 ? 1 : 0 }}
+        style={{ width: `${46 + dragX}px`, opacity: dragX > 4 || doneFlash ? 1 : 0 }}
       />
       <span className="q-slide-label">{SLIDE_TO_COMPLETE_LABEL[locale]}</span>
       <span
@@ -443,6 +627,9 @@ function SlideToComplete({
       >
         <span className="a">
           <QIcon name="chevron_right" size={20} className="q-flip-rtl" />
+        </span>
+        <span className="b">
+          <QIcon name="check" size={20} />
         </span>
       </span>
     </div>
@@ -467,6 +654,7 @@ export interface ActiveQueueLivePanelProps {
   onOpenStore?: () => void;
   onSelectQueue?: (queue: MainQueue) => void;
   onOpenQueueMenu: (queue: MainQueue) => void;
+  onResumeQueue?: (queue: MainQueue) => void;
   onOpenCreate: () => void;
   onRefresh: () => void;
   onCallTicket: (ticket: Ticket) => void;
@@ -500,6 +688,7 @@ export function ActiveQueueLivePanel({
   onOpenStore,
   onSelectQueue,
   onOpenQueueMenu,
+  onResumeQueue,
   onOpenCreate,
   onRefresh,
   onCallTicket,
@@ -517,15 +706,25 @@ export function ActiveQueueLivePanel({
   const specMeta = getSpecialtyMeta(specialty);
   const isRtl = getLocaleDirection(locale) === 'rtl';
   const [subFilterId, setSubFilterId] = useState<string>('all');
+  const [subMenuAnchor, setSubMenuAnchor] = useState<HTMLElement | null>(null);
+  const subMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const queueTabsRef = useRef<HTMLDivElement | null>(null);
   const [actionTicket, setActionTicket] = useState<Ticket | null>(null);
 
   useEffect(() => {
     setSubFilterId('all');
+    setSubMenuAnchor(null);
+    const row = queueTabsRef.current;
+    const on = row?.querySelector('.on') as HTMLElement | null;
+    if (row && on) {
+      row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - 24);
+    }
   }, [activeQueue?.id]);
 
   if (!activeQueue) {
     return (
       <div
+        key="home-empty"
         className="empty-state aui-stagger"
         style={{ marginTop: 8 }}
         data-specialty={specMeta.id}
@@ -555,8 +754,7 @@ export function ActiveQueueLivePanel({
   const activeTickets = tickets.filter(
     (tk) => tk.status === 'waiting' || tk.status === 'called' || tk.status === 'en_route',
   );
-  const servingTicket =
-    activeTickets.find((tk) => tk.status === 'called' || tk.status === 'en_route') ?? null;
+  const servingTicket = pickNowServingTicket(activeTickets, activeQueue.nowServingSeq);
   const needle = searchQuery.trim().toLowerCase();
   const waitingList = activeTickets.filter((tk) => {
     if (subFilterId !== 'all' && tk.subQueueId !== subFilterId) return false;
@@ -569,8 +767,19 @@ export function ActiveQueueLivePanel({
   });
   const activeSubFilter =
     subFilterId !== 'all' ? (subQueueById.get(subFilterId) ?? null) : null;
-  const formatMoney = (minor: number) =>
-    new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(minor / 100);
+  const formatMoney = (minor: number) => {
+    const intlLocale = locale === 'ar' ? 'en-US' : `${locale}-u-nu-latn`;
+    try {
+      return new Intl.NumberFormat(intlLocale, {
+        style: 'currency',
+        currency,
+        numberingSystem: 'latn',
+        maximumFractionDigits: 2,
+      }).format(minor / 100);
+    } catch {
+      return `${currency} ${(minor / 100).toFixed(2)}`;
+    }
+  };
   const waitingCount = queueState?.waitingCount ?? activeQueue.waitingCount ?? 0;
   const statusLabel =
     activeQueue.status === 'open'
@@ -578,13 +787,13 @@ export function ActiveQueueLivePanel({
       : activeQueue.status === 'paused'
         ? t(locale, 'queue.statusPaused')
         : t(locale, 'queue.statusClosed');
-  const firstWaiting = activeTickets.find((tk) => tk.status === 'waiting') ?? null;
+  const firstWaiting = filterWaitingTicketsLowestFirst(activeTickets)[0] ?? null;
 
   return (
-    <div id="screen-home">
+    <div key="home-active" id="screen-home" data-tour="operator-stage">
       {/* Horizontal scrollable queue chips (1:1 renderHome .q-bar .q-chips) */}
       <div className="q-bar">
-        <div className="q-chips" id="homeQueueTabs" role="tablist">
+        <div ref={queueTabsRef} className="q-chips" id="homeQueueTabs" role="tablist">
           {chipQueues.map((q) => {
             const isActive = q.id === activeQueue.id;
             const chipWaiting = isActive
@@ -604,23 +813,11 @@ export function ActiveQueueLivePanel({
                 }}
               >
                 <span>{q.name}</span>
-                {isActive && (
-                  <span className={`q-chip-status ${q.status}`}>{statusLabel}</span>
-                )}
                 {chipWaiting > 0 && <b className="num">{chipWaiting}</b>}
               </button>
             );
           })}
         </div>
-        <button
-          type="button"
-          className="icon-btn flat"
-          aria-label={t(locale, 'queue.refreshBtn')}
-          disabled={busy}
-          onClick={onRefresh}
-        >
-          <QIcon name="refresh" size={17} />
-        </button>
       </div>
 
       {errorMessage && (
@@ -629,58 +826,96 @@ export function ActiveQueueLivePanel({
         </div>
       )}
 
-      {/* Perforated Now Serving ticket card (1:1 renderHome .q-tk) */}
+      {/* Perforated Now Serving ticket card (.q-tk green hero style in all states) */}
       {activeQueue.status === 'paused' ? (
         <div
-          className="ticket-card"
-          data-specialty={specMeta.id}
-          data-specialty-art={specMeta.bizKey}
-          data-testid="operator-hero-card"
-        >
-          <div className="tk-head">
-            <div>
-              <div className="tk-label">
-                {t(locale, 'queue.statusPaused')} · {activeQueue.name}
-              </div>
-              <div className="tk-code num">
-                {activeQueue.nowServingSeq > 0
-                  ? formatTicketCode(activeQueue.nowServingSeq)
-                  : t(locale, 'queue.statusPaused')}
-              </div>
-              <div className="tk-name">{activeQueue.code}</div>
-            </div>
-            <span className="chip warn">{t(locale, 'queue.statusPaused')}</span>
-          </div>
-          <div className="tk-dash" />
-          <div className="tk-meta">
-            <span>
-              {t(locale, 'operator.waitingLabel')}{' '}
-              <strong className="num">{waitingCount}</strong>
-            </span>
-          </div>
-          <div className="btn-row" style={{ marginTop: 12 }}>
-            <button
-              type="button"
-              className="btn forest aui-ripple"
-              onClick={() => onOpenQueueMenu(activeQueue)}
-            >
-              <QIcon name="play" size={16} />
-              <span>{t(locale, 'queue.resume')}</span>
-            </button>
-          </div>
-        </div>
-      ) : servingTicket ? (
-        <div
           className="q-tk"
+          style={{ cursor: 'default' }}
           role="region"
-          aria-label={t(locale, 'operator.servingLabel')}
+          aria-label={t(locale, 'queue.statusPaused')}
           data-specialty={specMeta.id}
           data-testid="operator-hero-card"
         >
           <div className="q-tk-head" data-specialty-art={specMeta.bizKey}>
             <QTicketArt bizType={specMeta.bizKey} />
             <div className="q-tk-top">
-              <span>{t(locale, 'operator.servingLabel')}</span>
+              <span>
+                <span>{t(locale, 'queue.statusPaused')} · {activeQueue.name}</span>
+              </span>
+              <span className="q-tk-pill num">{t(locale, 'queue.statusPaused')}</span>
+            </div>
+            <div className="q-tk-code">
+              <span className="aui-num num">
+                {servingTicket ? servingTicket.code : '—'}
+              </span>
+            </div>
+            <div className="q-tk-name">{activeQueue.code}</div>
+          </div>
+          <div className="q-tk-tear" aria-hidden="true" />
+          <div className="q-tk-body">
+            <div className="tk-meta" style={{ paddingTop: 6 }}>
+              <span>
+                {t(locale, 'operator.waitingLabel')}{' '}
+                <strong className="num">{waitingCount}</strong>
+              </span>
+            </div>
+            <div className="q-tk-actions">
+              <button
+                type="button"
+                className="btn forest lg aui-ripple"
+                style={{ flex: 1, height: 46, borderRadius: 999 }}
+                onClick={() => (onResumeQueue ? onResumeQueue(activeQueue) : onOpenQueueMenu(activeQueue))}
+              >
+                <QIcon name="play" size={16} />
+                <span>{t(locale, 'queue.resume')}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : servingTicket ? (() => {
+        const servingSubQueue = servingTicket.subQueueId
+          ? subQueueById.get(servingTicket.subQueueId)
+          : undefined;
+        const servingLines = servingTicket.orderItems ?? [];
+        const servingCalledMs =
+          servingTicket.status === 'called' &&
+          typeof servingTicket.calledAtMs === 'number' &&
+          servingTicket.calledAtMs > 0
+            ? servingTicket.calledAtMs
+            : null;
+        const servingIsLate =
+          servingCalledMs !== null && Date.now() - servingCalledMs >= NO_SHOW_LATE_MS;
+        const servingTotalMinor =
+          servingTicket.orderTotalMinor > 0
+            ? servingTicket.orderTotalMinor
+            : servingLines.reduce((sum, l) => sum + l.lineTotalMinor, 0);
+        return (
+        <div
+          className="q-tk"
+          role={onOpenTicketOrder ? 'button' : 'region'}
+          tabIndex={onOpenTicketOrder ? 0 : undefined}
+          aria-label={t(locale, 'operator.servingLabel')}
+          data-specialty={specMeta.id}
+          data-testid="operator-hero-card"
+          onClick={onOpenTicketOrder ? () => onOpenTicketOrder(servingTicket) : undefined}
+          onKeyDown={
+            onOpenTicketOrder
+              ? (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onOpenTicketOrder(servingTicket);
+                  }
+                }
+              : undefined
+          }
+        >
+          <div className="q-tk-head" data-specialty-art={specMeta.bizKey}>
+            <QTicketArt bizType={specMeta.bizKey} />
+            <div className="q-tk-top">
+              <span>
+                <span>{t(locale, 'operator.servingLabel')}</span>
+                {servingSubQueue && <span className="subq-tag">{servingSubQueue.name}</span>}
+              </span>
               <span
                 className="q-tk-pill num"
                 data-testid="operator-serving-status-pill"
@@ -688,80 +923,66 @@ export function ActiveQueueLivePanel({
                 {servingTicket.status === 'en_route'
                   ? t(locale, 'guest.statusEnRoute')
                   : t(locale, 'guest.statusCalled')}
+                {servingCalledMs !== null && (
+                  <>
+                    {' · '}
+                    <QCallClock sinceMs={servingCalledMs} />
+                  </>
+                )}
               </span>
             </div>
             <div className="q-tk-code">
               <RollingTicketCode code={servingTicket.code} id="homeServingNum" />
             </div>
-            <div className="q-tk-name" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <span>{servingTicket.guestName || activeQueue.name}</span>
-              {onOpenTicketOrder && (
-                <button
-                  type="button"
-                  className="btn sm well"
-                  data-testid={`open-order-${servingTicket.code}`}
-                  onClick={() => onOpenTicketOrder(servingTicket)}
-                >
-                  <QIcon name="store" size={13} />
-                  <span>{t(locale, 'order.openOrderBtn')}</span>
-                </button>
-              )}
+            <div className="q-tk-name">
+              {servingTicket.guestName || activeQueue.name}
             </div>
           </div>
           <div className="q-tk-tear" aria-hidden="true" />
           <div className="q-tk-body">
-            {servingTicket.orderTotalMinor > 0 && (
+            {servingLines.length > 0 ? (
+              <>
+                {servingLines.slice(0, 3).map((it, idx) => {
+                  const thumbSrc = resolveOrderImageUrl(it.imagePath);
+                  const tone = ORDER_TONE_CLASSES[idx % ORDER_TONE_CLASSES.length];
+                  const lineLabel = it.variantLabel ? `${it.name} (${it.variantLabel})` : it.name;
+                  return (
+                    <div key={`${it.itemId}-${it.variantId ?? idx}`} className="q-line">
+                      <span className={`q-thumb ${tone}`}>
+                        {thumbSrc ? (
+                          <img src={thumbSrc} alt="" />
+                        ) : (
+                          <QFoodArt name={resolveFoodArt(it.foodArt)} size={28} />
+                        )}
+                      </span>
+                      <span className="q-line-name">
+                        <b className="num">{it.qty}×</b> {lineLabel}
+                      </span>
+                      <span className="num">
+                        <bdi dir="ltr">{formatMoney(it.lineTotalMinor)}</bdi>
+                      </span>
+                    </div>
+                  );
+                })}
+                {servingLines.length > 3 && (
+                  <div className="q-line-more num">+{servingLines.length - 3} more</div>
+                )}
+                <div className="q-line-total">
+                  <span>{t(locale, 'order.totalLabel')}</span>
+                  <span className="num">
+                    <bdi dir="ltr">{formatMoney(servingTotalMinor)}</bdi>
+                  </span>
+                </div>
+              </>
+            ) : servingTotalMinor > 0 ? (
               <div className="q-line-total" style={{ marginTop: 0, marginBottom: 12, borderTop: 'none', paddingTop: 0 }}>
-                <span>{t(locale, 'order.openOrderBtn')}</span>
-                <span className="num">{formatMoney(servingTicket.orderTotalMinor)}</span>
-              </div>
-            )}
-            <div className="q-tk-actions">
-              <SlideToComplete
-                locale={locale}
-                ticketCode={servingTicket.code}
-                disabled={busy}
-                onComplete={() => onCompleteTicket(servingTicket)}
-              />
-              <button
-                type="button"
-                className="q-bell"
-                aria-label={t(locale, 'queue.callBtn')}
-                disabled={busy}
-                onClick={() => onCallTicket(servingTicket)}
-              >
-                <QIcon name="bell" size={20} />
-              </button>
-            </div>
-            {servingTicket.status === 'en_route' ? (
-              <div
-                className="info-banner mint"
-                role="status"
-                data-testid="operator-en-route-banner"
-                style={{ marginTop: 10, marginBottom: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
-              >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <QIcon name="check" size={15} />
-                  <span>{t(locale, 'operator.enRouteNote')}</span>
-                </span>
-                <span style={{ fontSize: 11.5, opacity: 0.85 }}>
-                  {t(locale, 'operator.enRouteCalmHint')}
+                <span>{t(locale, 'order.totalLabel')}</span>
+                <span className="num">
+                  <bdi dir="ltr">{formatMoney(servingTotalMinor)}</bdi>
                 </span>
               </div>
             ) : (
-              <div className="noshow" data-testid="operator-noshow-row">
-                <span className="noshow-lbl">
-                  <QIcon name="clock" size={15} />
-                  <span>{NOT_HERE_YET_LABEL[locale]}</span>
-                </span>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => onMoveBackTicket(servingTicket)}
-                >
-                  <QIcon name="refresh" size={13} /> {MOVE_TO_END_LABEL[locale]}
-                </button>
-              </div>
+              <div className="q-line-empty">{NO_ORDER_TAP_LABEL[locale]}</div>
             )}
             {onApproveChange && onDeclineChange && (
               <ChangeRequestDiffCard
@@ -773,65 +994,126 @@ export function ActiveQueueLivePanel({
                 onDecline={onDeclineChange}
               />
             )}
+            <div className="q-tk-actions">
+              <SlideToComplete
+                locale={locale}
+                ticketCode={servingTicket.code}
+                disabled={busy}
+                onComplete={() => {
+                  const card = document.querySelector('#screen-home [data-testid="operator-hero-card"]');
+                  celebrateServed(card, servingTicket.code, SERVED_LABEL[locale]);
+                  onCompleteTicket(servingTicket);
+                }}
+              />
+              <button
+                type="button"
+                className="q-bell aui-ripple"
+                aria-label={t(locale, 'queue.callBtn')}
+                disabled={busy}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onCallTicket(servingTicket);
+                }}
+              >
+                <QIcon name="bell" size={20} />
+              </button>
+            </div>
+            {servingTicket.status === 'en_route' ? (
+              <div
+                className="info-banner mint"
+                role="status"
+                data-testid="operator-en-route-banner"
+                style={{ marginTop: 10, marginBottom: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <QIcon name="check" size={15} />
+                  <span>{t(locale, 'operator.enRouteNote')}</span>
+                </span>
+                <span style={{ fontSize: 11.5, opacity: 0.85 }}>
+                  {t(locale, 'operator.enRouteCalmHint')}
+                </span>
+              </div>
+            ) : (
+              <div
+                className={`noshow${servingIsLate ? ' late' : ''}`}
+                data-testid="operator-noshow-row"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <span className="noshow-lbl">
+                  <QIcon name="clock" size={15} />
+                  <span>{NOT_HERE_YET_LABEL[locale]}</span>
+                </span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onMoveBackTicket(servingTicket);
+                  }}
+                >
+                  <QIcon name="refresh" size={13} /> {MOVE_TO_END_LABEL[locale]}
+                </button>
+              </div>
+            )}
           </div>
         </div>
-      ) : (
+        );
+      })() : (
         <div
-          className="ticket-card pass-ticket"
+          className="q-tk"
+          style={{ cursor: 'default' }}
+          role="region"
+          aria-label={t(locale, 'operator.servingLabel')}
           data-specialty={specMeta.id}
           data-testid="operator-hero-card"
         >
-          <div className="pass-biz-art" data-specialty-art={specMeta.bizKey}>
+          <div className="q-tk-head" data-specialty-art={specMeta.bizKey}>
             <QTicketArt bizType={specMeta.bizKey} />
-            <span className="pass-biz-lbl">{t(locale, specMeta.nameKey)}</span>
-          </div>
-          <div className="tk-head">
-            <div>
-              <div className="tk-label">
-                {t(locale, 'operator.servingLabel')} · {activeQueue.name}
-              </div>
-              <div className="tk-code num">
-                {activeQueue.nowServingSeq > 0
-                  ? formatTicketCode(activeQueue.nowServingSeq)
-                  : '—'}
-              </div>
-              <div className="tk-name">
-                {activeQueue.code} · {t(locale, 'operator.waitingLabel')}: {waitingCount}
-              </div>
+            <div className="q-tk-top">
+              <span>
+                <span>{t(locale, 'operator.servingLabel')} · {activeQueue.name}</span>
+              </span>
+              <span className="q-tk-pill num">{statusLabel}</span>
             </div>
-            <span className={`chip ${queueToneClass(activeQueue.status)}`}>
-              {statusLabel}
-            </span>
+            <div className="q-tk-code">
+              <span className="aui-num num">—</span>
+            </div>
+            <div
+              className="q-tk-name"
+              style={{ maxWidth: '50%', whiteSpace: 'normal', lineHeight: 1.25 }}
+            >
+              {NO_GUEST_AT_COUNTER_LABEL[locale]}
+            </div>
           </div>
-          {firstWaiting && (
-            <>
-              <div className="tk-dash" />
-              <div className="btn-row">
-                <button
-                  type="button"
-                  className="btn forest sheet-full aui-ripple"
-                  disabled={busy}
-                  onClick={() => onCallTicket(firstWaiting)}
-                >
-                  <QIcon name="bell" size={16} />
-                  <span>
-                    {t(locale, 'queue.callBtn')} {firstWaiting.code}
-                  </span>
-                </button>
-              </div>
-            </>
-          )}
+          <div className="q-tk-tear" aria-hidden="true" />
+          <div className="q-tk-body">
+            <div className="tk-meta" style={{ paddingTop: 6 }}>
+              <span>
+                {t(locale, 'operator.waitingLabel')}{' '}
+                <strong className="num">{waitingCount}</strong>
+              </span>
+              <span>·</span>
+              <span>
+                {NEXT_LABEL[locale]}{' '}
+                <strong className="num">{firstWaiting ? firstWaiting.code : '—'}</strong>
+              </span>
+            </div>
+            <div className="q-tk-actions">
+              <button
+                type="button"
+                className="btn forest lg aui-ripple"
+                style={{ flex: 1, height: 46, borderRadius: 999 }}
+                disabled={busy || !firstWaiting}
+                onClick={() => {
+                  if (firstWaiting) onCallTicket(firstWaiting);
+                }}
+              >
+                {firstWaiting ? `${t(locale, 'queue.callBtn')} ${firstWaiting.code}` : CALL_NEXT_LABEL[locale]}
+              </button>
+            </div>
+          </div>
         </div>
-      )}
-
-      {onAddSubQueue && onOpenSubQueueOptions && onOpenSubQueueQr && (
-        <SubQueueListSection
-          locale={locale}
-          subQueues={subQueues}
-          onAdd={onAddSubQueue}
-          onOpenOptions={onOpenSubQueueOptions}
-          onOpenQr={onOpenSubQueueQr}
-        />
       )}
 
       {/* Up Next Section (1:1 renderHome .q-line-list + .swipe-row.q-swipe) */}
@@ -842,31 +1124,62 @@ export function ActiveQueueLivePanel({
             <span className="up-count num">{waitingList.length}</span>
           )}
         </h3>
-        {subQueues.length > 0 ? (
-          <button
-            type="button"
-            className="qm-btn aui-ripple"
-            aria-label={activeSubFilter ? activeSubFilter.name : ALL_LABEL[locale]}
-            onClick={() => {
-              const ids = ['all', ...subQueues.map((sq) => sq.id)];
-              const idx = ids.indexOf(subFilterId);
-              setSubFilterId(ids[(idx + 1) % ids.length] ?? 'all');
-            }}
-          >
-            <span>{activeSubFilter ? activeSubFilter.name : ALL_LABEL[locale]}</span>
-            <QIcon name="chevron_down" size={14} />
-          </button>
-        ) : (
-          <span className="chip num">v{activeQueue.version}</span>
+        {subQueues.length > 0 && (
+          <>
+            <button
+              ref={subMenuBtnRef}
+              type="button"
+              className="qm-btn aui-ripple"
+              style={{ maxWidth: '58%' }}
+              aria-haspopup="menu"
+              aria-expanded={Boolean(subMenuAnchor)}
+              aria-label={activeSubFilter ? activeSubFilter.name : ALL_LABEL[locale]}
+              onClick={() => {
+                setSubMenuAnchor((prev) => (prev ? null : subMenuBtnRef.current));
+              }}
+            >
+              <span>{activeSubFilter ? activeSubFilter.name : ALL_LABEL[locale]}</span>
+              <QIcon name="chevron_down" size={14} />
+            </button>
+            <QDropdownMenu
+              anchorEl={subMenuAnchor}
+              onClose={() => setSubMenuAnchor(null)}
+              items={[
+                {
+                  id: 'all',
+                  label: ALL_LABEL[locale],
+                  checked: subFilterId === 'all',
+                  onPick: () => setSubFilterId('all'),
+                },
+                ...subQueues.map((sq): QMenuItem => ({
+                  id: sq.id,
+                  label: sq.name,
+                  count: activeTickets.filter((tk) => tk.subQueueId === sq.id).length,
+                  checked: subFilterId === sq.id,
+                  onPick: () => setSubFilterId(sq.id),
+                })),
+                ...(onAddSubQueue
+                  ? [
+                      { sep: true as const },
+                      {
+                        id: 'add-sub-queue',
+                        label: NEW_SUB_QUEUE_LABEL[locale],
+                        icon: <QIcon name="plus" size={16} />,
+                        onPick: onAddSubQueue,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </>
         )}
       </div>
 
       {waitingList.length === 0 ? (
         <div className="card empty-mini">
-          <div style={{ fontWeight: 800, color: 'var(--ink)', marginBottom: 2 }}>
-            {t(locale, 'queue.noTicketsTitle')}
-          </div>
-          <div>{t(locale, 'queue.noTicketsBody')}</div>
+          {activeSubFilter
+            ? NO_GUESTS_IN_SUB_LABEL[locale](activeSubFilter.name)
+            : NO_ONE_WAITING_LABEL[locale]}
         </div>
       ) : (
         <>
@@ -913,20 +1226,80 @@ export function ActiveQueueLivePanel({
                             <span className="chip warn" style={{ fontSize: 10.5, padding: '2px 7px' }}>
                               {t(locale, 'order.changeRequestLabel')}
                             </span>
+                          ) : (tk.orderItems?.length ?? 0) > 0 ? (
+                            <>
+                              <span className="q-art" aria-hidden="true">
+                                {(tk.orderItems ?? []).slice(0, 3).map((it, i) => {
+                                  const thumbSrc = resolveOrderImageUrl(it.imagePath);
+                                  const artTone = ORDER_TONE_CLASSES[i % ORDER_TONE_CLASSES.length];
+                                  return (
+                                    <i key={`${it.itemId}-${it.variantId ?? i}`} className={artTone}>
+                                      {thumbSrc ? (
+                                        <img src={thumbSrc} alt="" />
+                                      ) : (
+                                        <QFoodArt name={resolveFoodArt(it.foodArt)} size={18} />
+                                      )}
+                                    </i>
+                                  );
+                                })}
+                              </span>
+                              <span>
+                                <bdi dir="ltr">{formatMoney(tk.orderTotalMinor)}</bdi>
+                              </span>
+                            </>
                           ) : tk.orderTotalMinor > 0 ? (
-                            <span>{formatMoney(tk.orderTotalMinor)}</span>
+                            <span>
+                              <bdi dir="ltr">{formatMoney(tk.orderTotalMinor)}</bdi>
+                            </span>
                           ) : (
                             <span>{NO_ORDER_YET_LABEL[locale]}</span>
                           )}
                         </span>
                       </span>
-                      <span className={`q-time num${tk.status === 'called' ? ' is-called' : ''}`}>
+                      <span
+                        className={`q-time num${
+                          tk.status === 'called'
+                            ? ` is-called${
+                                typeof tk.calledAtMs === 'number' &&
+                                tk.calledAtMs > 0 &&
+                                Date.now() - tk.calledAtMs >= NO_SHOW_LATE_MS
+                                  ? ' late'
+                                  : ''
+                              }`
+                            : ''
+                        }`}
+                      >
                         {tk.status === 'called' || tk.status === 'en_route' ? (
-                          <span className={`chip${tone ? ` ${tone}` : ''}`}>{statusText}</span>
+                          <>
+                            <span className={`chip${tone ? ` ${tone}` : ''}`}>
+                              {statusText}
+                              {tk.status === 'called' &&
+                                typeof tk.calledAtMs === 'number' &&
+                                tk.calledAtMs > 0 && (
+                                  <>
+                                    {' '}
+                                    <QCallClock sinceMs={tk.calledAtMs} />
+                                  </>
+                                )}
+                            </span>
+                            {tk.status === 'called' && (
+                              <button
+                                type="button"
+                                className="noshow-btn"
+                                disabled={busy}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onMoveBackTicket(tk);
+                                }}
+                              >
+                                <QIcon name="refresh" size={13} /> {MOVE_SHORT_LABEL[locale]}
+                              </button>
+                            )}
+                          </>
                         ) : mins !== null ? (
                           <>
                             <b>{mins}</b>
-                            <small>min</small>
+                            <small>{MINUTE_UNIT[locale]}</small>
                           </>
                         ) : (
                           <span className="chip">{statusText}</span>
@@ -966,7 +1339,7 @@ export function ActiveQueueLivePanel({
       )}
 
       {/* Exact 1:1 Today summary strip (qalart-app.html L7495–7500) */}
-      <div className="section-head" style={{ marginTop: 18 }}>
+      <div className="section-head">
         <h3 className="section-title">{TODAY_LABEL[locale]}</h3>
       </div>
       <div className="q-day" data-testid="operator-day-summary">
@@ -975,7 +1348,9 @@ export function ActiveQueueLivePanel({
           <span>{SERVED_LABEL[locale]}</span>
         </button>
         <button type="button" className="aui-ripple" onClick={onOpenReports}>
-          <b className="num">{formatMoney(salesTotalMinor)}</b>
+          <b className="num">
+            <bdi dir="ltr">{formatMoney(salesTotalMinor)}</bdi>
+          </b>
           <span>{SALES_LABEL[locale]}</span>
         </button>
         <button
@@ -1031,6 +1406,8 @@ export function ActiveQueueLivePanel({
                 disabled={busy}
                 onClick={() => {
                   const tk = actionTicket;
+                  const row = document.querySelector(`[data-testid="ticket-row-${tk.code}"]`);
+                  celebrateServed(row, tk.code, SERVED_LABEL[locale]);
                   setActionTicket(null);
                   onCompleteTicket(tk);
                 }}
@@ -1361,18 +1738,13 @@ export function QueueQrSheet({
           </div>
         </div>
         <div className="qr-preview-box">
-          <QQrArt name="qr_badge" size={126} />
+          <RealQrCode
+            payload={buildJoinQrPayload(queue.code, queue.inviteToken)}
+            size={184}
+            label={t(locale, 'queue.qrCode')}
+          />
           <span className="tk-label">{t(locale, 'queue.joinCodeLabel')}</span>
           <div className="qr-big-code num">{queue.code}</div>
-          <span className="tk-label" style={{ marginTop: 4 }}>
-            {t(locale, 'queue.inviteTokenLabel')}
-          </span>
-          <code
-            className="num"
-            style={{ fontSize: 12, color: 'var(--muted)', wordBreak: 'break-all' }}
-          >
-            {queue.inviteToken}
-          </code>
         </div>
         {rotatedNotice && (
           <div className="info-banner mint">{t(locale, 'queue.inviteRotated')}</div>

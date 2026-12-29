@@ -1,0 +1,47 @@
+# Secrets & local-only credentials/docs (never index)
+ORACLE_SERVER.md
+qalart_signing_backup.zip
+*.jks
+*.keystore
+*.der
+*.p12
+*.pem
+key.properties
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+.env
+.env.*
+
+# Large static prototypes & design dumps (keep graph focused on live app code)
+design-system/
+qalart-app.html
+qalart-app.original.backup.html
+qalart-current-ui.html
+prototype-*.html
+PRODUCT_IDEAS.md
+
+# Generated/build/dependency directories
+node_modules/
+.next/
+out/
+dist/
+coverage/
+.turbo/
+.wrangler/
+apps/mobile/android/.gradle/
+apps/mobile/android/build/
+apps/mobile/android/app/build/
+apps/mobile/android/app/src/main/assets/public/
+apps/mobile/android/capacitor-cordova-android-plugins/
+apps/mobile/android/local.properties
+*.tsbuildinfo
+*.apk
+*.aab
+
+# Media, binaries & lockfiles
+docs/play-store-assets/
+docs/play-store-demo-catalog-100.csv
+assets/
+package-lock.json
+graphify-out/

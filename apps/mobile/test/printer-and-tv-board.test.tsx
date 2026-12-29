@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -16,8 +16,14 @@ import {
 import { AppShell } from '@/components/AppShell';
 import { CounterSignView } from '@/components/CounterSignView';
 import { StoreIdentitySheet } from '@/components/StoreIdentitySheet';
+import { GuestQueueView } from '@/components/GuestQueueView';
+import { TvBoardView } from '@/components/TvBoardView';
 import { buildReceiptOptionsFromTicket, type QalartPrinterBridge } from '@/lib/printer';
-import type { QalartTvBoardBridge } from '@/lib/tv-board';
+import {
+  pickNowServingTicket,
+  sortTvWaitingList,
+  type QalartTvBoardBridge,
+} from '@/lib/tv-board';
 
 const sseHandlers: {
   onEvent?: (ev: QueueDeltaEvent) => void;
@@ -351,7 +357,11 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     );
 
     await user.click(screen.getByTestId('counter-sign-subq-TBL001'));
-    expect(screen.getAllByText('TBL001').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole('button', { name: /Copy code/i })).toHaveTextContent('TBL001');
+    expect(screen.getByRole('img', { name: /Table 1/i })).toHaveAttribute(
+      'data-qr-payload',
+      'qalart://join?code=TBL001',
+    );
     expect(screen.queryByText('{{CODE}}')).toBeNull();
 
     await user.click(screen.getByTestId('open-poster-dialog-btn'));
@@ -658,5 +668,408 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
       />,
     );
     await waitFor(() => expect(tvBoard2.stop).toHaveBeenCalledTimes(1));
+  });
+
+  it('handles all serving/next rules: initial -> call #1 -> #1 confirms (en_route) + call #5 -> #5 serving, #2 next; #2 called + call #5 -> #2 stays serving, #5 marked Called', () => {
+    const base = makeTickets()[0]!;
+    const mk = (seq: number, status: Ticket['status'], calledAtMs: number | null = null): Ticket => ({
+      ...base,
+      id: `t${seq}`,
+      ticketSeq: seq,
+      code: `#${String(seq).padStart(3, '0')}`,
+      status,
+      sortOrder: seq,
+      calledAtMs,
+    });
+
+    // 1. All waiting: 1, 2, 3, 4, 5, 6 -> serving = none, next = #001
+    const allWaiting = [mk(3, 'waiting'), mk(1, 'waiting'), mk(2, 'waiting'), mk(4, 'waiting'), mk(5, 'waiting'), mk(6, 'waiting')];
+    expect(pickNowServingTicket(allWaiting, 0)).toBeNull();
+    expect(sortTvWaitingList(allWaiting, null).map((tk) => tk.code)).toEqual([
+      '#001', '#002', '#003', '#004', '#005', '#006',
+    ]);
+
+    // 2. Call #1 -> serving = #001, next = #002
+    const called1 = [mk(1, 'called', 1000), mk(2, 'waiting'), mk(3, 'waiting'), mk(4, 'waiting'), mk(5, 'waiting'), mk(6, 'waiting')];
+    expect(pickNowServingTicket(called1, 1)?.code).toBe('#001');
+    expect(sortTvWaitingList(called1, 't1').map((tk) => tk.code)).toEqual([
+      '#002', '#003', '#004', '#005', '#006',
+    ]);
+
+    // 3. #1 confirmed (en_route), then operator calls #5 -> serving = #005, next = #002, #001 shown En Route
+    const enRoute1Called5 = [
+      mk(1, 'en_route', 1000),
+      mk(2, 'waiting'),
+      mk(3, 'waiting'),
+      mk(4, 'waiting'),
+      mk(5, 'called', 5000),
+      mk(6, 'waiting'),
+    ];
+    const servingA = pickNowServingTicket(enRoute1Called5, 5);
+    expect(servingA?.code).toBe('#005');
+    expect(sortTvWaitingList(enRoute1Called5, servingA?.id).map((tk) => tk.code)).toEqual([
+      '#002', '#003', '#004', '#006', '#001',
+    ]);
+
+    // Render TvBoardView for enRoute1Called5
+    const viewA = render(
+      <TvBoardView
+        locale="en"
+        storeName="Forest Cafe"
+        queue={makeQueue({ nowServingSeq: 5 })}
+        tickets={enRoute1Called5}
+        lastAnnouncement={{ ticketCode: '#005', calledByIdentity: 'Counter 1' }}
+        session={{
+          broadcasting: false,
+          url: null,
+          ip: null,
+          port: null,
+          detectedIps: [],
+          setupQrSvg: null,
+          clients: 0,
+          error: null,
+        }}
+        onBack={() => undefined}
+        onToggleBroadcast={() => undefined}
+      />,
+    );
+    expect(viewA.container.querySelector('#tvServingNum')).toHaveTextContent('#005');
+    expect(
+      Array.from(viewA.container.querySelectorAll('.tv-preview-card .row-wrap .chip')).map((el) =>
+        el.textContent?.trim(),
+      ),
+    ).toEqual(['#002', '#003', '#004', '#006', '#001 · En Route']);
+    viewA.unmount();
+
+    // 4. #2 still called (NOT confirmed yet), operator also calls #5 -> #002 stays serving, #005 marked Called first in UP NEXT
+    const called2Called5 = [mk(5, 'called', 5000), mk(3, 'waiting'), mk(2, 'called', 1000), mk(4, 'waiting')];
+    const servingB = pickNowServingTicket(called2Called5, 5);
+    expect(servingB?.code).toBe('#002');
+    const viewB = render(
+      <TvBoardView
+        locale="en"
+        storeName="Forest Cafe"
+        queue={makeQueue({ nowServingSeq: 5 })}
+        tickets={called2Called5}
+        lastAnnouncement={{ ticketCode: '#005', calledByIdentity: 'Counter 1' }}
+        session={{
+          broadcasting: false,
+          url: null,
+          ip: null,
+          port: null,
+          detectedIps: [],
+          setupQrSvg: null,
+          clients: 0,
+          error: null,
+        }}
+        onBack={() => undefined}
+        onToggleBroadcast={() => undefined}
+      />,
+    );
+    expect(viewB.container.querySelector('#tvServingNum')).toHaveTextContent('#002');
+    expect(viewB.getByTestId('tv-call-banner')).toHaveTextContent('#005');
+    expect(
+      Array.from(viewB.container.querySelectorAll('.tv-preview-card .row-wrap .chip')).map((el) =>
+        el.textContent?.trim(),
+      ),
+    ).toEqual(['#005 · Called', '#003', '#004']);
+  });
+
+  it('caps .fx-queue at 5 dots and shows +95 pill, 100 ahead, and 200 min when aheadCount = 100', () => {
+    const queue = makeQueue({ code: 'HND100', name: 'Busy Line' });
+    const { container } = render(
+      <GuestQueueView
+        locale="en"
+        notificationsEnabled
+        queueRepository={makeQueueRepo({
+          queue,
+          tickets: [],
+          subQueues: [],
+          waitingCount: 100,
+          servingCount: 0,
+        })}
+        initialTicketState={{
+          ticket: {
+            ...makeTickets()[1]!,
+            id: 'tk_101',
+            code: '#101',
+            ticketSeq: 101,
+            sortOrder: 101,
+            status: 'waiting',
+          },
+          queue: {
+            id: queue.id,
+            name: queue.name,
+            code: queue.code,
+            status: 'open',
+            capacity: null,
+            version: 1,
+            nowServingSeq: 0,
+            createdAtMs: 1_700_000_000_000,
+          },
+          store: {
+            id: 'store_1',
+            displayName: 'Forest Cafe',
+            specialty: 'cafe_bakery',
+            openingHours: '08:00 - 22:00',
+            locale: 'en',
+            currency: 'USD',
+            queueMode: 'standard',
+            subQueuePickerEnabled: false,
+            allowGuestOrders: false,
+            allowJoinWithoutOrdering: true,
+          },
+          aheadCount: 100,
+          ticketToken: 'tok_100',
+          reopened: false,
+        }}
+      />,
+    );
+    const fx = container.querySelector('.fx-queue');
+    expect(fx).not.toBeNull();
+    expect(fx!.querySelectorAll('i')).toHaveLength(5);
+    expect(fx!.querySelector('b')?.textContent).toBe('+95');
+    expect(container.querySelector('.pass-nums')?.textContent).toContain('100');
+    expect(container.querySelector('.pass-nums')?.textContent).toContain('200 min');
+  });
+
+  it('opens the standalone info guide page in TvBoardView with zero modal/green borders and exposes Voice/Chime controls', async () => {
+    const user = userEvent.setup();
+    const onToggleVoice = vi.fn();
+    render(
+      <TvBoardView
+        locale="en"
+        storeName="Forest Cafe"
+        queue={makeQueue()}
+        tickets={[]}
+        voiceEnabled
+        onToggleVoice={onToggleVoice}
+        session={{
+          broadcasting: false,
+          url: null,
+          ip: null,
+          port: null,
+          detectedIps: [],
+          setupQrSvg: null,
+          clients: 0,
+          error: null,
+        }}
+        onBack={() => undefined}
+        onToggleBroadcast={() => undefined}
+      />,
+    );
+
+    const voiceToggle = screen.getByTestId('tv-voice-toggle');
+    expect(voiceToggle).toBeChecked();
+    await user.click(voiceToggle);
+    expect(onToggleVoice).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('tv-chime-preview-btn')).toHaveTextContent(/Always on/i);
+
+    const infoBtn = screen.getByTestId('tv-info-btn');
+    expect(infoBtn.className).not.toContain('flat');
+    await user.click(infoBtn);
+    const page = screen.getByTestId('tv-info-page');
+    expect(page).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(page.querySelector('.chip.mint')).toBeNull();
+    expect(page).toHaveTextContent(/Unrestricted/i);
+    expect(page).toHaveTextContent(/background/i);
+    await user.click(screen.getByTestId('tv-info-back-btn'));
+    await waitFor(() => expect(screen.queryByTestId('tv-info-page')).toBeNull());
+    const boardScreen = screen.getByTestId('tv-board-screen');
+    expect(boardScreen).toBeInTheDocument();
+    expect(boardScreen.classList.contains('q-screen-exit')).toBe(false);
+  });
+
+  it('hides Other Detected IPs when broadcasting is false and resets TV session when native onStopped fires', async () => {
+    const user = userEvent.setup();
+    const otherIpsLabel = t('en', 'tv.otherIps');
+    const view = render(
+      <TvBoardView
+        locale="en"
+        storeName="Forest Cafe"
+        queue={makeQueue()}
+        tickets={[]}
+        session={{
+          broadcasting: false,
+          url: null,
+          ip: null,
+          port: null,
+          detectedIps: ['192.168.1.24', '10.0.0.14'],
+          setupQrSvg: null,
+          clients: 0,
+          error: null,
+        }}
+        onBack={() => undefined}
+        onToggleBroadcast={() => undefined}
+      />,
+    );
+    expect(view.queryByText(otherIpsLabel)).toBeNull();
+    view.unmount();
+
+    let stoppedCb: (() => void) | null = null;
+    const unsubscribe = vi.fn();
+    const tvBoard: QalartTvBoardBridge = {
+      ...makeMockTvBoardBridge(),
+      onStopped: vi.fn((cb) => {
+        stoppedCb = cb;
+        return unsubscribe;
+      }),
+    };
+    const state: QueueStateResponse = {
+      queue: makeQueue({ teamId: null }),
+      tickets: makeTickets(),
+      subQueues: [],
+      waitingCount: 1,
+      servingCount: 1,
+    };
+
+    const app = render(
+      <AppShell
+        role="operator"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled
+        store={makeStore()}
+        storeStatus="synced"
+        queueRepository={makeQueueRepo(state)}
+        catalogRepository={makeCatalogRepo()}
+        tvBoardBridge={tvBoard}
+        onChangeLocale={() => undefined}
+        onChangeTheme={() => undefined}
+        onToggleNotifications={() => undefined}
+        onUpdateStore={async () => undefined}
+        onSwitchRole={() => undefined}
+        onReplayOnboarding={() => undefined}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: /menu/i }));
+    await user.click(screen.getByTestId('drawer-tv-board-item'));
+    await user.click(screen.getByTestId('tv-broadcast-toggle'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('tv-lan-url')).toBeInTheDocument();
+      expect(screen.getByText(otherIpsLabel)).toBeInTheDocument();
+    });
+
+    // Simulate user tapping Stop in the Android foreground notification.
+    expect(stoppedCb).not.toBeNull();
+    stoppedCb!();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('tv-broadcast-toggle')).not.toBeChecked();
+      expect(screen.queryByTestId('tv-lan-url')).toBeNull();
+      expect(screen.queryByText(otherIpsLabel)).toBeNull();
+    });
+    expect(tvBoard.stop).not.toHaveBeenCalled();
+
+    app.unmount();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes TvBoardView info page on first hardware back without popping tv-board-screen', async () => {
+    const user = userEvent.setup();
+    const state: QueueStateResponse = {
+      queue: makeQueue({ teamId: null }),
+      tickets: makeTickets(),
+      subQueues: [],
+      waitingCount: 1,
+      servingCount: 1,
+    };
+
+    render(
+      <AppShell
+        role="operator"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled
+        store={makeStore()}
+        storeStatus="synced"
+        queueRepository={makeQueueRepo(state)}
+        catalogRepository={makeCatalogRepo()}
+        tvBoardBridge={makeMockTvBoardBridge()}
+        onChangeLocale={() => undefined}
+        onChangeTheme={() => undefined}
+        onToggleNotifications={() => undefined}
+        onUpdateStore={async () => undefined}
+        onSwitchRole={() => undefined}
+        onReplayOnboarding={() => undefined}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: /menu/i }));
+    await user.click(screen.getByTestId('drawer-tv-board-item'));
+    await user.click(screen.getByTestId('tv-info-btn'));
+    expect(screen.getByTestId('tv-info-page')).toBeInTheDocument();
+
+    const handleBack = (window as Window & { __QALART_HANDLE_BACK__?: () => boolean })
+      .__QALART_HANDLE_BACK__;
+    act(() => {
+      expect(handleBack?.()).toBe(true);
+    });
+    await waitFor(() => expect(screen.queryByTestId('tv-info-page')).toBeNull());
+    expect(screen.getByTestId('tv-board-screen')).toBeInTheDocument();
+
+    act(() => {
+      expect(handleBack?.()).toBe(true);
+    });
+    await waitFor(() => expect(screen.queryByTestId('tv-board-screen')).toBeNull());
+    expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument();
+  });
+
+  it('bounds Home Today served count strictly to today local calendar day', async () => {
+    const now = new Date();
+    const todayNoon = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0).getTime();
+    const yesterdayNoon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0).getTime();
+    const tomorrowNoon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0).getTime();
+    const base = makeTickets()[0]!;
+    const completed = (id: string, code: string, completedAtMs: number): Ticket => ({
+      ...base,
+      id,
+      code,
+      status: 'completed',
+      completedAtMs,
+      createdAtMs: completedAtMs - 10_000,
+    });
+    const state: QueueStateResponse = {
+      queue: makeQueue({ teamId: null }),
+      tickets: [
+        completed('tk_today', '#C-1', todayNoon),
+        completed('tk_yesterday', '#C-2', yesterdayNoon),
+        completed('tk_tomorrow', '#C-3', tomorrowNoon),
+      ],
+      subQueues: [],
+      waitingCount: 0,
+      servingCount: 0,
+    };
+
+    render(
+      <AppShell
+        role="operator"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled
+        store={makeStore()}
+        storeStatus="synced"
+        queueRepository={makeQueueRepo(state)}
+        catalogRepository={makeCatalogRepo()}
+        tvBoardBridge={makeMockTvBoardBridge()}
+        onChangeLocale={() => undefined}
+        onChangeTheme={() => undefined}
+        onToggleNotifications={() => undefined}
+        onUpdateStore={async () => undefined}
+        onSwitchRole={() => undefined}
+        onReplayOnboarding={() => undefined}
+      />,
+    );
+
+    await waitFor(() => {
+      const daySummary = screen.getByTestId('operator-day-summary');
+      const servedButton = within(daySummary).getByText('Served').closest('button');
+      expect(servedButton?.querySelector('b')?.textContent).toBe('1');
+    });
   });
 });

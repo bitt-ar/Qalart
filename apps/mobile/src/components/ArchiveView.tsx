@@ -11,7 +11,7 @@ import {
   type LocaleCode,
   type Ticket,
 } from '@qalart/shared';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import {
   buildReceiptOptionsFromTicket,
   capacitorPrinterBridge,
@@ -23,9 +23,22 @@ import {
   loadGuestArchivedPasses,
   loadPrinterConfig,
 } from '@/lib/storage';
-import { QFoodArt, QIcon, QQrArt, QScene } from './QalartArt';
+import { closeSubScreen } from '@/lib/motion';
+import {
+  clearCachedArchive,
+  readCachedArchiveEntry,
+  writeCachedArchiveEntry,
+  type ArchiveCacheEntry,
+} from '@/lib/screen-cache';
+import { QFoodArt, QIcon, QScene } from './QalartArt';
+import { RealQrCode } from './RealQrCode';
+import { buildJoinQrPayload } from '@/lib/qr-encode';
 
 export type ArchiveTab = 'queues' | 'tickets';
+
+export type { ArchiveCacheEntry };
+
+const ARCHIVE_CACHE_TTL_MS = 5 * 60_000;
 
 export interface ArchiveViewProps {
   role: 'operator' | 'guest';
@@ -36,6 +49,8 @@ export interface ArchiveViewProps {
   storeAddress?: string;
   receiptFooter?: string;
   archiveRepository?: ArchiveRepository;
+  archiveCacheRef?: MutableRefObject<Map<string, ArchiveCacheEntry>>;
+  cacheOwnerKey?: string | null;
   printerBridge?: QalartPrinterBridge;
   onBack: () => void;
 }
@@ -154,6 +169,8 @@ export function ArchiveView({
   storeAddress,
   receiptFooter,
   archiveRepository,
+  archiveCacheRef,
+  cacheOwnerKey = null,
   printerBridge = capacitorPrinterBridge,
   onBack,
 }: ArchiveViewProps) {
@@ -168,11 +185,28 @@ export function ArchiveView({
   const [toastMsg, setToastMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const loadSeqRef = useRef(0);
 
-  const [queues, setQueues] = useState<ArchivedQueue[]>([]);
-  const [tickets, setTickets] = useState<ArchivedTicket[]>([]);
-  const [guestPasses, setGuestPasses] = useState<GuestArchivedPass[]>([]);
+  const initialCacheKey = isGuest ? 'guest' : 'queues:';
+  const initialArchiveCache =
+    archiveCacheRef?.current.get(initialCacheKey) ??
+    readCachedArchiveEntry(cacheOwnerKey, initialCacheKey) ??
+    undefined;
+  const initialTicketsCache = !isGuest
+    ? (archiveCacheRef?.current.get('tickets:') ??
+        readCachedArchiveEntry(cacheOwnerKey, 'tickets:') ??
+        undefined)
+    : undefined;
+  const [queues, setQueues] = useState<ArchivedQueue[]>(
+    () => initialArchiveCache?.queues ?? [],
+  );
+  const [tickets, setTickets] = useState<ArchivedTicket[]>(
+    () => initialArchiveCache?.tickets ?? initialTicketsCache?.tickets ?? [],
+  );
+  const [guestPasses, setGuestPasses] = useState<GuestArchivedPass[]>(
+    () => initialArchiveCache?.guestPasses ?? [],
+  );
 
   const [selecting, setSelecting] = useState(false);
+  const screenRef = useRef<HTMLElement | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [inspector, setInspector] = useState<InspectorState>(null);
@@ -193,15 +227,45 @@ export function ArchiveView({
     return () => window.clearTimeout(timer);
   }, [debouncedSearch, search]);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (force = false) => {
     const seq = ++loadSeqRef.current;
     const query = debouncedSearch || undefined;
-    setLoading(true);
+    const cacheKey = isGuest
+      ? 'guest'
+      : drillQueue
+        ? `q:${drillQueue.id}:${query ?? ''}`
+        : `${tab}:${query ?? ''}`;
+    const cached =
+      archiveCacheRef?.current.get(cacheKey) ??
+      readCachedArchiveEntry(cacheOwnerKey, cacheKey) ??
+      undefined;
+    if (!force && cached && Date.now() - cached.fetchedAt < ARCHIVE_CACHE_TTL_MS) {
+      if (isGuest && cached.guestPasses) setGuestPasses(cached.guestPasses);
+      else if (drillQueue && cached.tickets) setTickets(cached.tickets);
+      else if (tab === 'queues' && cached.queues) setQueues(cached.queues);
+      else if (cached.tickets) setTickets(cached.tickets);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
+    if (cached) {
+      if (isGuest && cached.guestPasses) setGuestPasses(cached.guestPasses);
+      else if (drillQueue && cached.tickets) setTickets(cached.tickets);
+      else if (tab === 'queues' && cached.queues) setQueues(cached.queues);
+      else if (cached.tickets) setTickets(cached.tickets);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
       if (isGuest) {
         const localPasses = await loadGuestArchivedPasses();
         if (seq !== loadSeqRef.current) return;
+        const entry: ArchiveCacheEntry = { guestPasses: localPasses, fetchedAt: Date.now() };
+        archiveCacheRef?.current.set(cacheKey, entry);
+        writeCachedArchiveEntry(cacheOwnerKey, cacheKey, entry);
         setGuestPasses(localPasses);
       } else if (archiveRepository) {
         if (drillQueue) {
@@ -210,6 +274,9 @@ export function ArchiveView({
             limit: ARCHIVE_LIMITS.defaultTicketListLimit,
           });
           if (seq !== loadSeqRef.current) return;
+          const entry: ArchiveCacheEntry = { tickets: res.tickets, fetchedAt: Date.now() };
+          archiveCacheRef?.current.set(cacheKey, entry);
+          writeCachedArchiveEntry(cacheOwnerKey, cacheKey, entry);
           setTickets(res.tickets);
         } else if (tab === 'queues') {
           const res = await archiveRepository.listArchivedQueues({
@@ -217,6 +284,9 @@ export function ArchiveView({
             limit: ARCHIVE_LIMITS.defaultQueueListLimit,
           });
           if (seq !== loadSeqRef.current) return;
+          const entry: ArchiveCacheEntry = { queues: res.queues, fetchedAt: Date.now() };
+          archiveCacheRef?.current.set(cacheKey, entry);
+          writeCachedArchiveEntry(cacheOwnerKey, cacheKey, entry);
           setQueues(res.queues);
         } else {
           const res = await archiveRepository.listArchivedTickets({
@@ -224,18 +294,23 @@ export function ArchiveView({
             limit: ARCHIVE_LIMITS.defaultTicketListLimit,
           });
           if (seq !== loadSeqRef.current) return;
+          const entry: ArchiveCacheEntry = { tickets: res.tickets, fetchedAt: Date.now() };
+          archiveCacheRef?.current.set(cacheKey, entry);
+          writeCachedArchiveEntry(cacheOwnerKey, cacheKey, entry);
           setTickets(res.tickets);
         }
       }
     } catch {
       if (seq !== loadSeqRef.current) return;
-      setError(t(locale, 'archive.loadError'));
+      if (!cached) {
+        setError(t(locale, 'archive.loadError'));
+      }
     } finally {
       if (seq === loadSeqRef.current) {
         setLoading(false);
       }
     }
-  }, [archiveRepository, debouncedSearch, drillQueue, isGuest, locale, tab]);
+  }, [archiveCacheRef, archiveRepository, cacheOwnerKey, debouncedSearch, drillQueue, isGuest, locale, tab]);
 
   useEffect(() => {
     void loadData();
@@ -346,15 +421,21 @@ export function ArchiveView({
       if (isGuest) {
         const next = await deleteGuestArchivedPasses(selectedIds);
         setGuestPasses(next);
+        archiveCacheRef?.current.clear();
+        clearCachedArchive(cacheOwnerKey);
       } else if (archiveRepository) {
         if (activeDeleteKind === 'queues') {
           const res = await archiveRepository.deleteArchivedQueues(selectedIds);
           const deletedSet = new Set(res.deletedIds);
           setQueues((prev) => prev.filter((q) => !deletedSet.has(q.id)));
+          archiveCacheRef?.current.clear();
+          clearCachedArchive(cacheOwnerKey);
         } else {
           const res = await archiveRepository.deleteArchivedTickets(selectedIds);
           const deletedSet = new Set(res.deletedIds);
           setTickets((prev) => prev.filter((tk) => !deletedSet.has(tk.id)));
+          archiveCacheRef?.current.clear();
+          clearCachedArchive(cacheOwnerKey);
         }
       }
       setToastMsg({ kind: 'ok', text: `${selectedIds.length} · ${t(locale, 'archive.deletedToast')}` });
@@ -436,7 +517,7 @@ export function ArchiveView({
       setToastMsg(null);
       return;
     }
-    onBack();
+    closeSubScreen(screenRef.current, onBack);
   };
 
   const isTicketList = Boolean(isGuest || drillQueue || tab === 'tickets');
@@ -450,7 +531,7 @@ export function ArchiveView({
         : t(locale, 'archive.tabQueues').toLowerCase();
 
   return (
-    <section className="screen" id="screen-archive" data-testid="archive-screen">
+    <section ref={screenRef} className="screen" id="screen-archive" data-testid="archive-screen">
       <div className="sub-top" style={{ gridTemplateColumns: '44px 1fr auto' }}>
         <button
           type="button"
@@ -913,7 +994,11 @@ export function ArchiveView({
                 padding: 14,
               }}
             >
-              <QQrArt name="counter_stand" size={180} code={inspector.code} />
+              <RealQrCode
+                payload={buildJoinQrPayload(inspector.code)}
+                size={180}
+                label={t(locale, 'archive.queueQr')}
+              />
               <div
                 className="num"
                 style={{

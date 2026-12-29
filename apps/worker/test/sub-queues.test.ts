@@ -95,22 +95,20 @@ describe('Sub-Queues, Sub-Queue Picker, Manual Release & Sub-Queue Switch (Ticke
   let opToken: string;
   let otherOpToken: string;
 
-  const migration0001 = readFileSync(
-    resolve(import.meta.dirname, '../migrations/0001_initial_stores.sql'),
-    'utf8',
-  );
-  const migration0002 = readFileSync(
-    resolve(import.meta.dirname, '../migrations/0002_standard_queues_and_tickets.sql'),
-    'utf8',
-  );
-  const migration0003 = readFileSync(
-    resolve(import.meta.dirname, '../migrations/0003_sub_queues.sql'),
-    'utf8',
-  );
-  const migration0004 = readFileSync(
-    resolve(import.meta.dirname, '../migrations/0004_store_identity.sql'),
-    'utf8',
-  );
+  const migrations = [
+    '0001_initial_stores.sql',
+    '0002_standard_queues_and_tickets.sql',
+    '0003_sub_queues.sql',
+    '0004_store_identity.sql',
+    '0005_catalog_v2.sql',
+    '0006_alerts.sql',
+    '0007_orders.sql',
+    '0008_teams.sql',
+    '0009_burdens_and_ledger.sql',
+    '0010_archive_daily_rollups.sql',
+    '0011_indexes_and_perf.sql',
+    '0012_immutable_order_cost_and_price_history.sql',
+  ].map((file) => readFileSync(resolve(import.meta.dirname, `../migrations/${file}`), 'utf8'));
 
   beforeAll(async () => {
     mf = new Miniflare({
@@ -140,26 +138,30 @@ describe('Sub-Queues, Sub-Queue Picker, Manual Release & Sub-Queue Switch (Ticke
   });
 
   beforeEach(async () => {
+    await db.exec('DROP VIEW IF EXISTS v_public_catalog_items;');
     await db.exec('DROP VIEW IF EXISTS v_public_sub_queues;');
     await db.exec('DROP VIEW IF EXISTS v_public_queues;');
     await db.exec('DROP VIEW IF EXISTS v_public_stores;');
+    await db.exec('DROP TABLE IF EXISTS catalog_price_history;');
+    await db.exec('DROP TABLE IF EXISTS daily_queue_rollups;');
+    await db.exec('DROP TABLE IF EXISTS burden_presets;');
+    await db.exec('DROP TABLE IF EXISTS burdens;');
+    await db.exec('DROP TABLE IF EXISTS burden_custom_categories;');
+    await db.exec('DROP TABLE IF EXISTS team_invitations;');
+    await db.exec('DROP TABLE IF EXISTS team_members;');
+    await db.exec('DROP TABLE IF EXISTS teams;');
+    await db.exec('DROP TABLE IF EXISTS catalog_items;');
+    await db.exec('DROP TABLE IF EXISTS catalog_categories;');
     await db.exec('DROP TABLE IF EXISTS sub_queues;');
     await db.exec('DROP TABLE IF EXISTS queue_bans;');
     await db.exec('DROP TABLE IF EXISTS tickets;');
     await db.exec('DROP TABLE IF EXISTS queues;');
     await db.exec('DROP TABLE IF EXISTS operator_devices;');
     await db.exec('DROP TABLE IF EXISTS stores;');
-    for (const stmt of runMigrationSql(migration0001)) {
-      await db.prepare(stmt).run();
-    }
-    for (const stmt of runMigrationSql(migration0002)) {
-      await db.prepare(stmt).run();
-    }
-    for (const stmt of runMigrationSql(migration0003)) {
-      await db.prepare(stmt).run();
-    }
-    for (const stmt of runMigrationSql(migration0004)) {
-      await db.prepare(stmt).run();
+    for (const sql of migrations) {
+      for (const stmt of runMigrationSql(sql)) {
+        await db.prepare(stmt).run();
+      }
     }
   });
 
@@ -762,5 +764,39 @@ describe('Sub-Queues, Sub-Queue Picker, Manual Release & Sub-Queue Switch (Ticke
         body: JSON.stringify({ targetSubQueueId: subA2.id }),
       })).status,
     ).toBe(403);
+  });
+
+  it('rotates active sub-queue codes alongside main queue code & inviteToken (H1 security fix)', async () => {
+    await createStore(true);
+    const queue = await createQueue('Protected Counter');
+    const sub = await createSubQueue(queue.id, { name: 'Window 1' });
+    const existing = (await (await joinGuest(sub.code, 'guest_before_rot', { guestName: 'Maya' })).json()) as GuestTicketStateResponse;
+
+    const rotateRes = await call(`/api/queues/${queue.id}/rotate-invite`, {
+      method: 'POST',
+      headers: opHeaders(),
+    });
+    expect(rotateRes.status).toBe(200);
+    const rotated = (await rotateRes.json()) as MainQueue;
+    expect(rotated.code).not.toBe(queue.code);
+
+    // Old sub-queue code can no longer lookup or join (cannot leak new main code either!)
+    expect((await call(`/api/public/queues/lookup?code=${sub.code}`)).status).toBe(404);
+    expect((await joinGuest(sub.code, 'guest_old_sub')).status).toBe(404);
+
+    // Fresh sub-queue code works cleanly
+    const stateRes = await call(`/api/queues/${queue.id}/state`, { headers: opHeaders() });
+    expect(stateRes.status).toBe(200);
+    const opState = (await stateRes.json()) as QueueStateResponse;
+    const rotatedSub = (opState.subQueues ?? []).find((sq) => sq.id === sub.id)!;
+    expect(rotatedSub.code).not.toBe(sub.code);
+    expect((await call(`/api/public/queues/lookup?code=${rotatedSub.code}`)).status).toBe(200);
+    expect((await joinGuest(rotatedSub.code, 'guest_new_sub')).status).toBe(201);
+
+    // Existing guest remains active and unaffected
+    const guestStateRes = await call(`/api/tickets/${existing.ticket.id}/state`, {
+      headers: guestHeaders(existing.ticketToken),
+    });
+    expect(guestStateRes.status).toBe(200);
   });
 });

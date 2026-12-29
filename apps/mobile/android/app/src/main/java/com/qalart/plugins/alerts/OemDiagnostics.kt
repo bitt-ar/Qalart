@@ -33,9 +33,28 @@ object OemDiagnostics {
     const val TARGET_APP_NOTIFICATIONS = "app_notifications"
     const val TARGET_CHANNEL_TURN_ALERT = "channel_turn_alert"
     const val TARGET_CHANNEL_TURN_ALARM = "channel_turn_alarm"
+    const val TARGET_FULL_SCREEN_INTENT = "full_screen_intent"
     const val TARGET_DND = "dnd"
     const val TARGET_OEM_BATTERY = "oem_battery"
     const val TARGET_NONE = "none"
+
+    /**
+     * Checks whether Android allows this app to launch full-screen lock-screen turn alarms.
+     * Pre-Android 14 always permits it; Android 14+ (API 34) requires user opt-in unless Play
+     * auto-grants the permission.
+     */
+    fun canUseFullScreenIntent(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return true
+        }
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return false
+        return try {
+            nm.canUseFullScreenIntent()
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     private val AGGRESSIVE_OEMS = setOf("samsung", "xiaomi", "redmi", "poco", "oppo", "realme", "oneplus", "vivo")
 
@@ -102,10 +121,14 @@ object OemDiagnostics {
         var turnImportance = NotificationManager.IMPORTANCE_HIGH
         var alarmImportance = NotificationManager.IMPORTANCE_HIGH
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm != null) {
-            nm.getNotificationChannel(AlertChannels.CHANNEL_TURN_ALERT)?.let {
+            val turnChannelId = AlertChannels.resolveTurnAlertChannelId(context)
+            val alarmChannelId = AlertChannels.resolveTurnAlarmChannelId(context)
+            (nm.getNotificationChannel(turnChannelId)
+                ?: nm.getNotificationChannel(AlertChannels.CHANNEL_TURN_ALERT))?.let {
                 turnImportance = it.importance
             }
-            nm.getNotificationChannel(AlertChannels.CHANNEL_TURN_ALARM)?.let {
+            (nm.getNotificationChannel(alarmChannelId)
+                ?: nm.getNotificationChannel(AlertChannels.CHANNEL_TURN_ALARM))?.let {
                 alarmImportance = it.importance
             }
         }
@@ -129,13 +152,20 @@ object OemDiagnostics {
 
     fun openNotificationSettings(context: Context, target: String?): Boolean {
         val intents = mutableListOf<Intent>()
+        if (target == TARGET_FULL_SCREEN_INTENT && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            intents.add(
+                Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                    data = Uri.parse("package:${context.packageName}")
+                },
+            )
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             when (target) {
                 TARGET_CHANNEL_TURN_ALERT -> {
                     intents.add(
                         Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
                             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                            putExtra(Settings.EXTRA_CHANNEL_ID, AlertChannels.CHANNEL_TURN_ALERT)
+                            putExtra(Settings.EXTRA_CHANNEL_ID, AlertChannels.resolveTurnAlertChannelId(context))
                         },
                     )
                 }
@@ -143,7 +173,7 @@ object OemDiagnostics {
                     intents.add(
                         Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
                             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                            putExtra(Settings.EXTRA_CHANNEL_ID, AlertChannels.CHANNEL_TURN_ALARM)
+                            putExtra(Settings.EXTRA_CHANNEL_ID, AlertChannels.resolveTurnAlarmChannelId(context))
                         },
                     )
                 }

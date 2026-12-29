@@ -44,8 +44,10 @@ import {
   handleUpdateCatalogItem,
   handleUpdateCategory,
 } from './catalog.js';
+import { handleGetItemPriceHistory } from './price-history.js';
 import {
   createOracleDispatcher,
+  createOracleImageDeleter,
   type OracleDispatcherOptions,
   type QueueDeltaDispatcher,
 } from './dispatch.js';
@@ -109,6 +111,7 @@ import {
   handleKickTeamMember,
   handleLeaveTeam,
   handleListTeams,
+  handleMintUserStreamToken,
   handleRejectTeamInvitation,
   handleUpdateMyTeamMember,
   handleUpdateTeam,
@@ -385,14 +388,44 @@ export function createWorkerHandler(
     now: options.rateLimit?.now,
     store: options.rateLimit?.lookupStore,
   });
+  const ticketStateLimiter = createRateLimiter({
+    maxRequests: 60,
+    windowMs,
+    now: options.rateLimit?.now,
+  });
+  const ticketMutationLimiter = createRateLimiter({
+    maxRequests: 20,
+    windowMs,
+    now: options.rateLimit?.now,
+  });
 
   return {
+    async scheduled(
+      _controller: ScheduledController,
+      env: WorkerEnv,
+      ctx?: ExecutionContext,
+    ): Promise<void> {
+      const task = pruneExpiredClosedTickets(env.DB, Date.now(), 90).catch((err) => {
+        console.error('[qalart-worker] scheduled prune error:', err instanceof Error ? err.message : String(err));
+      });
+      if (ctx && typeof ctx.waitUntil === 'function') {
+        ctx.waitUntil(task);
+      } else {
+        await task;
+      }
+    },
+
     async fetch(request: Request, env: WorkerEnv, ctx?: ExecutionContext): Promise<Response> {
+      try {
       const dispatchHooks = {
         ctx,
         dispatch:
           options.dispatchEvent ?? createOracleDispatcher(env, options.dispatcherOptions),
         fcm: options.fcmDispatcher ?? createFcmDispatcher(env, options.fcmOptions),
+      };
+      const catalogCleanupHooks = {
+        ctx,
+        deleteOracleImage: createOracleImageDeleter(env, options.dispatcherOptions),
       };
       const url = new URL(request.url);
       const { pathname } = url;
@@ -477,6 +510,12 @@ export function createWorkerHandler(
       const guestStateMatch = /^\/api\/tickets\/([^/]+)\/state$/.exec(pathname);
       if (guestStateMatch?.[1]) {
         if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
+        const limit = ticketStateLimiter.check(getClientIp(request));
+        if (!limit.allowed) {
+          return errorResponse(429, 'Too many requests.', request, env, {
+            'Retry-After': String(limit.retryAfterSeconds),
+          });
+        }
         const ticketId = safeDecodeSegment(guestStateMatch[1]);
         if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
         return handleGuestGetTicketState(request, env, ticketId);
@@ -485,6 +524,12 @@ export function createWorkerHandler(
       const guestEnRouteMatch = /^\/api\/tickets\/([^/]+)\/en-route$/.exec(pathname);
       if (guestEnRouteMatch?.[1]) {
         if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+        const limit = ticketMutationLimiter.check(getClientIp(request));
+        if (!limit.allowed) {
+          return errorResponse(429, 'Too many requests.', request, env, {
+            'Retry-After': String(limit.retryAfterSeconds),
+          });
+        }
         const ticketId = safeDecodeSegment(guestEnRouteMatch[1]);
         if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
         return handleGuestEnRoute(request, env, ticketId, dispatchHooks);
@@ -493,6 +538,12 @@ export function createWorkerHandler(
       const guestAlertPrefsMatch = /^\/api\/tickets\/([^/]+)\/alert-prefs$/.exec(pathname);
       if (guestAlertPrefsMatch?.[1]) {
         if (method !== 'PATCH') return errorResponse(405, 'Method not allowed.', request, env);
+        const limit = ticketMutationLimiter.check(getClientIp(request));
+        if (!limit.allowed) {
+          return errorResponse(429, 'Too many requests.', request, env, {
+            'Retry-After': String(limit.retryAfterSeconds),
+          });
+        }
         const ticketId = safeDecodeSegment(guestAlertPrefsMatch[1]);
         if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
         return handleGuestUpdateAlertPrefs(request, env, ticketId);
@@ -514,6 +565,12 @@ export function createWorkerHandler(
       const guestCancelMatch = /^\/api\/tickets\/([^/]+)\/cancel$/.exec(pathname);
       if (guestCancelMatch?.[1]) {
         if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+        const limit = ticketMutationLimiter.check(getClientIp(request));
+        if (!limit.allowed) {
+          return errorResponse(429, 'Too many requests.', request, env, {
+            'Retry-After': String(limit.retryAfterSeconds),
+          });
+        }
         const ticketId = safeDecodeSegment(guestCancelMatch[1]);
         if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
         return handleGuestCancelTicket(request, env, ticketId, dispatchHooks);
@@ -521,6 +578,12 @@ export function createWorkerHandler(
 
       const guestChangeRequestMatch = /^\/api\/tickets\/([^/]+)\/change-request$/.exec(pathname);
       if (guestChangeRequestMatch?.[1]) {
+        const limit = ticketMutationLimiter.check(getClientIp(request));
+        if (!limit.allowed) {
+          return errorResponse(429, 'Too many requests.', request, env, {
+            'Retry-After': String(limit.retryAfterSeconds),
+          });
+        }
         const ticketId = safeDecodeSegment(guestChangeRequestMatch[1]);
         if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
         if (method === 'POST') {
@@ -535,6 +598,12 @@ export function createWorkerHandler(
       const guestSwitchMatch = /^\/api\/tickets\/([^/]+)\/switch-sub-queue$/.exec(pathname);
       if (guestSwitchMatch?.[1]) {
         if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+        const limit = ticketMutationLimiter.check(getClientIp(request));
+        if (!limit.allowed) {
+          return errorResponse(429, 'Too many requests.', request, env, {
+            'Retry-After': String(limit.retryAfterSeconds),
+          });
+        }
         const ticketId = safeDecodeSegment(guestSwitchMatch[1]);
         if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
         return handleGuestSwitchSubQueue(request, env, ticketId, dispatchHooks);
@@ -598,7 +667,9 @@ export function createWorkerHandler(
         }
 
         if (pathname === '/api/catalog/items/bulk') {
-          if (method === 'POST') return handleBulkCatalogItems(request, env, authResult.user);
+          if (method === 'POST') {
+            return handleBulkCatalogItems(request, env, authResult.user, catalogCleanupHooks);
+          }
           return errorResponse(405, 'Method not allowed.', request, env);
         }
 
@@ -607,15 +678,23 @@ export function createWorkerHandler(
           return errorResponse(405, 'Method not allowed.', request, env);
         }
 
+        const itemHistoryMatch = /^\/api\/catalog\/items\/([^/]+)\/history$/.exec(pathname);
+        if (itemHistoryMatch?.[1]) {
+          if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
+          const itemId = safeDecodeSegment(itemHistoryMatch[1]);
+          if (!itemId) return errorResponse(400, 'Invalid item identifier.', request, env);
+          return handleGetItemPriceHistory(request, env, authResult.user, itemId);
+        }
+
         const itemMatch = /^\/api\/catalog\/items\/([^/]+)$/.exec(pathname);
         if (itemMatch?.[1]) {
           const itemId = safeDecodeSegment(itemMatch[1]);
           if (!itemId) return errorResponse(400, 'Invalid item identifier.', request, env);
           if (method === 'PATCH') {
-            return handleUpdateCatalogItem(request, env, authResult.user, itemId);
+            return handleUpdateCatalogItem(request, env, authResult.user, itemId, catalogCleanupHooks);
           }
           if (method === 'DELETE') {
-            return handleDeleteCatalogItem(request, env, authResult.user, itemId);
+            return handleDeleteCatalogItem(request, env, authResult.user, itemId, catalogCleanupHooks);
           }
           return errorResponse(405, 'Method not allowed.', request, env);
         }
@@ -626,6 +705,17 @@ export function createWorkerHandler(
         }
 
         return errorResponse(404, 'Not found.', request, env);
+      }
+
+      // User/Team real-time SSE stream token (Firebase RS256 auth)
+      if (pathname === '/api/stream-token/user') {
+        if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+        const authResult = await verifier.verifyIdToken(
+          request.headers.get('Authorization'),
+          env.FIREBASE_PROJECT_ID,
+        );
+        if (!authResult.ok) return errorResponse(401, authResult.error, request, env);
+        return handleMintUserStreamToken(request, env, authResult.user);
       }
 
       // Operator Teams, Invitations, Caller Identity & instant leave/kick eviction (Ticket #24)
@@ -657,9 +747,9 @@ export function createWorkerHandler(
             return errorResponse(400, 'Invalid invitation identifier.', request, env);
           }
           if (invActionMatch[2] === 'accept') {
-            return handleAcceptTeamInvitation(request, env, authResult.user, invitationId);
+            return handleAcceptTeamInvitation(request, env, authResult.user, invitationId, dispatchHooks);
           }
-          return handleRejectTeamInvitation(request, env, authResult.user, invitationId);
+          return handleRejectTeamInvitation(request, env, authResult.user, invitationId, dispatchHooks);
         }
 
         const teamInvItemMatch =
@@ -671,7 +761,7 @@ export function createWorkerHandler(
           if (!teamId || !invitationId) {
             return errorResponse(400, 'Invalid team or invitation identifier.', request, env);
           }
-          return handleCancelTeamInvitation(request, env, authResult.user, teamId, invitationId);
+          return handleCancelTeamInvitation(request, env, authResult.user, teamId, invitationId, dispatchHooks);
         }
 
         const teamInvMatch = /^\/api\/teams\/([^/]+)\/invitations$/.exec(pathname);
@@ -1014,6 +1104,13 @@ export function createWorkerHandler(
       }
 
       return errorResponse(404, 'Not found.', request, env);
+      } catch (err) {
+        console.error(
+          '[qalart-worker] unhandled error:',
+          err instanceof Error ? err.message : String(err),
+        );
+        return errorResponse(500, 'Internal server error.', request, env);
+      }
     },
   };
 }

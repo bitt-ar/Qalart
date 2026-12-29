@@ -1,5 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import type { LocaleCode } from '@qalart/shared';
+import type { LocaleCode, Ticket } from '@qalart/shared';
 
 export interface TvBoardWaitingEntryPayload {
   ticketCode: string;
@@ -16,6 +16,7 @@ export interface TvBoardStatePayload {
   locale: LocaleCode;
   isOffline: boolean;
   isPaused: boolean;
+  voiceEnabled?: boolean;
   nowServingCode?: string | null;
   nowServingGuest?: string | null;
   nowServingSubQueue?: string | null;
@@ -43,6 +44,61 @@ export interface TvBoardStartResult {
   error?: string;
 }
 
+function compareByQueueOrder(a: Ticket, b: Ticket): number {
+  return a.sortOrder - b.sortOrder || a.ticketSeq - b.ticketSeq || a.createdAtMs - b.createdAtMs;
+}
+
+/**
+ * Pick the ticket that should appear as NOW SERVING.
+ * Priority:
+ *   1. `called` tickets beat `en_route` tickets — if #1 confirmed (`en_route`) and
+ *      the operator calls #5 (`called`), #5 takes NOW SERVING while #1 moves to UP NEXT.
+ *   2. Within the same priority tier (`called`, then `en_route`), keep the lowest
+ *      queue-order (`sortOrder` / `ticketSeq`) ticket pinned — e.g. if #2 is still
+ *      `called` (not yet confirmed `en_route`) and #5 is called, #2 stays NOW SERVING
+ *      while #5 is announced via `announceCall` and highlighted in UP NEXT.
+ */
+export function pickNowServingTicket(
+  tickets: Ticket[],
+  _nowServingSeq?: number | null,
+): Ticket | null {
+  const called = tickets.filter((tk) => tk.status === 'called');
+  if (called.length > 0) {
+    return [...called].sort(compareByQueueOrder)[0]!;
+  }
+  const enRoute = tickets.filter((tk) => tk.status === 'en_route');
+  if (enRoute.length > 0) {
+    return [...enRoute].sort(compareByQueueOrder)[0]!;
+  }
+  return null;
+}
+
+/**
+ * Waiting tickets ordered strictly lowest position / ticket number first.
+ */
+export function filterWaitingTicketsLowestFirst(tickets: Ticket[]): Ticket[] {
+  return tickets.filter((tk) => tk.status === 'waiting').sort(compareByQueueOrder);
+}
+
+/**
+ * UP NEXT list for TV Board: excludes the currently serving ticket so it never
+ * appears twice. Orders:
+ *   1. Any additional `called` tickets (lowest position first, marked Called)
+ *   2. `waiting` tickets (lowest position first — so e.g. #2 is Next after #1 confirmed and #5 was called)
+ *   3. Any `en_route` tickets (lowest position first, marked En Route)
+ */
+export function sortTvWaitingList(tickets: Ticket[], servingId?: string | null): Ticket[] {
+  const others = tickets.filter(
+    (tk) =>
+      tk.id !== servingId &&
+      (tk.status === 'waiting' || tk.status === 'called' || tk.status === 'en_route'),
+  );
+  const otherCalled = others.filter((tk) => tk.status === 'called').sort(compareByQueueOrder);
+  const waiting = others.filter((tk) => tk.status === 'waiting').sort(compareByQueueOrder);
+  const otherEnRoute = others.filter((tk) => tk.status === 'en_route').sort(compareByQueueOrder);
+  return [...otherCalled, ...waiting, ...otherEnRoute];
+}
+
 interface QalartTvBoardNativePlugin {
   start(options?: Partial<TvBoardStatePayload>): Promise<TvBoardStartResult>;
   stop(): Promise<{ ok: boolean }>;
@@ -50,6 +106,10 @@ interface QalartTvBoardNativePlugin {
   announceCall(
     options: TvBoardAnnounceOptions,
   ): Promise<{ ok: boolean; expiresAtMs?: number; clients?: number; error?: string }>;
+  addListener?(
+    eventName: 'tvBoardStopped',
+    listenerFunc: () => void,
+  ): Promise<{ remove: () => Promise<void> }>;
 }
 
 const NativeTvBoard = registerPlugin<QalartTvBoardNativePlugin>('QalartTvBoard');
@@ -61,6 +121,7 @@ export interface QalartTvBoardBridge {
   announceCall(
     options: TvBoardAnnounceOptions,
   ): Promise<{ ok: boolean; expiresAtMs?: number; clients?: number; error?: string }>;
+  onStopped?(cb: () => void): () => void;
 }
 
 export const capacitorTvBoardBridge: QalartTvBoardBridge = {
@@ -128,6 +189,34 @@ export const capacitorTvBoardBridge: QalartTvBoardBridge = {
       };
     }
   },
+
+  onStopped(cb: () => void): () => void {
+    if (!Capacitor.isNativePlatform() || typeof NativeTvBoard.addListener !== 'function') {
+      return () => undefined;
+    }
+    let disposed = false;
+    let handle: { remove: () => Promise<void> } | null = null;
+    void Promise.resolve(
+      NativeTvBoard.addListener('tvBoardStopped', () => {
+        if (!disposed) cb();
+      }),
+    )
+      .then((h) => {
+        if (disposed) {
+          void h.remove();
+        } else {
+          handle = h;
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+      if (handle) {
+        void handle.remove();
+        handle = null;
+      }
+    };
+  },
 };
 
 /**
@@ -188,5 +277,47 @@ export function stopLocalTvBoardIfHosting(teamId: string): void {
     } catch {
       // Never block eviction cleanup if a TV board listener throws.
     }
+  }
+}
+
+const TV_VOICE_STORAGE_KEY = 'qalart_tv_voice_enabled';
+let previewChimeAudio: HTMLAudioElement | null = null;
+
+export function loadTvVoiceEnabled(): boolean {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return true;
+    const raw = window.localStorage.getItem(TV_VOICE_STORAGE_KEY);
+    if (raw === '0' || raw === 'false') return false;
+  } catch {
+    // Ignore storage access restrictions.
+  }
+  return true;
+}
+
+export function saveTvVoiceEnabled(enabled: boolean): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(TV_VOICE_STORAGE_KEY, enabled ? '1' : '0');
+    }
+  } catch {
+    // Ignore storage access restrictions.
+  }
+}
+
+export function previewTvBoardChime(): void {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
+  try {
+    if (previewChimeAudio) {
+      previewChimeAudio.pause();
+      previewChimeAudio.currentTime = 0;
+    }
+    const audio = new Audio('/sounds/tv-board-chime.mp3');
+    previewChimeAudio = audio;
+    const p = audio.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => undefined);
+    }
+  } catch {
+    // Ignore audio playback restrictions in non-browser/jsdom environments.
   }
 }

@@ -241,6 +241,11 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
       />,
     );
 
+    // Home stays 1:1 clean (no Sub-Queues list on Home); Sub-Queues live inside Queues directory
+    await screen.findByTestId('operator-hero-card');
+    expect(screen.queryByTestId('subq-row-TBL111')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'All queues' }));
+
     const row = await screen.findByTestId('subq-row-TBL111');
     expect(within(row).getByTestId('subq-qr-TBL111')).toBeInTheDocument();
     // Zero 3-dots menu button clutter
@@ -270,8 +275,11 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
     });
     expect(await screen.findByTestId('subq-row-TBL111')).toBeInTheDocument();
 
-    // Store Identity Preferences exposes Sub-Queue Picker toggle
-    fireEvent.click(screen.getByRole('button', { name: /Store Identity/i }));
+    // Store Identity Preferences exposes Sub-Queue Picker toggle (back to Home -> Drawer -> Settings)
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Menu' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Settings$/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Store/i }));
     const storeDlg = await screen.findByRole('dialog', { name: 'Store Identity' });
     const pickerToggle = within(storeDlg).getByRole('checkbox', { name: 'Sub-Queue Picker' });
     expect(pickerToggle).not.toBeChecked();
@@ -318,6 +326,11 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
         queueRepository={queueRepo}
       />,
     );
+
+    // Home stays 1:1 clean (no Sub-Queues list on Home); Sub-Queues live inside Queues directory
+    await screen.findByTestId('operator-hero-card');
+    expect(screen.queryByTestId('subq-row-TBL111')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'All queues' }));
 
     const row = await screen.findByTestId('subq-row-TBL111');
     vi.useFakeTimers();
@@ -377,6 +390,11 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
         queueRepository={queueRepo}
       />,
     );
+
+    // Home stays 1:1 clean (no Sub-Queues list on Home); Sub-Queues live inside Queues directory
+    await screen.findByTestId('operator-hero-card');
+    expect(screen.queryByTestId('subq-row-TBL111')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'All queues' }));
 
     const row = await screen.findByTestId('subq-row-TBL111');
     fireEvent.contextMenu(row);

@@ -236,7 +236,7 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     const pass = await screen.findByTestId('guest-ticket-card');
     expect(pass).toHaveAttribute('data-specialty', 'clinic_pharmacy');
     expect(pass.querySelector('[data-specialty-art="clinic"]')).toBeTruthy();
-    expect(within(pass).getByText('Clinic & Pharmacy')).toBeInTheDocument();
+    expect(within(pass).getByText('Clinic')).toBeInTheDocument();
   });
 
   it('ignores stale out-of-order deep-link lookups so slow lookup A cannot spoof deep link B (D2)', async () => {
@@ -504,35 +504,48 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
       expect(heroBefore.querySelector('[data-specialty-art="cafe"]')).toBeTruthy();
     });
 
-    // Open Store Identity sheet via Store Identity row.
-    fireEvent.click(screen.getByRole('button', { name: /Store Identity/i }));
+    // Open Store Identity sheet via Drawer -> Settings -> Store & Printer.
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Settings$/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Store/i }));
     const dialog = await screen.findByRole('dialog', { name: 'Store Identity' });
 
-    // Assert vertical list (biz-list radiogroup, NOT a 2-column grid) with all 6 QalartArt QBizArt SVGs.
-    const list = within(dialog).getByTestId('specialty-vertical-list');
+    // Open dedicated Queue & Business Type picker page.
+    fireEvent.click(within(dialog).getByTestId('open-biztype-row'));
+    const bizSheet = await screen.findByTestId('biztype-sheet');
+    const list = within(bizSheet).getByTestId('specialty-vertical-list');
     expect(list.className).toContain('biz-list');
     expect(list.className).not.toContain('tile-grid');
     expect(within(list).getAllByRole('radio')).toHaveLength(6);
 
     for (const [bizKey, title] of [
-      ['cafe', 'Café & Bakery'],
-      ['restaurant', 'Restaurant & Dining'],
-      ['clinic', 'Clinic & Pharmacy'],
-      ['salon', 'Barber & Salon'],
-      ['office', 'Bank & Service Desk'],
-      ['retail', 'Retail & General'],
+      ['cafe', 'Café'],
+      ['restaurant', 'Restaurant'],
+      ['clinic', 'Clinic'],
+      ['salon', 'Salon'],
+      ['office', 'Service Desk'],
+      ['retail', 'Retail'],
     ] as const) {
       expect(within(list).getByText(title)).toBeInTheDocument();
       expect(list.querySelector(`[data-specialty-art="${bizKey}"]`)).toBeTruthy();
     }
 
-    // Select Bank & Service Desk and update Basic Information, Opening Hours, and Currency.
+    // Select Bank & Service Desk (auto-saves and returns to Store Identity).
     fireEvent.click(within(list).getByTestId('specialty-option-bank_service'));
-    fireEvent.change(within(dialog).getByLabelText('Phone'), { target: { value: '+49 30 123456' } });
-    fireEvent.change(within(dialog).getByLabelText('Address'), { target: { value: '7 Market Square' } });
-    fireEvent.change(within(dialog).getByLabelText('Opening Hours'), { target: { value: '09:00 - 17:00' } });
-    fireEvent.change(within(dialog).getByLabelText('Currency'), { target: { value: 'EUR' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save Store' }));
+    const mainDialog = await screen.findByRole('dialog', { name: 'Store Identity' });
+
+    // Opening Hours live directly inside Basic Information; Currency opens a clean dedicated picker sheet.
+    expect(within(mainDialog).queryByTestId('open-hours-currency-row')).not.toBeInTheDocument();
+    expect(within(mainDialog).queryByRole('button', { name: 'Save Store' })).not.toBeInTheDocument();
+    fireEvent.change(within(mainDialog).getByLabelText('Opening Time'), { target: { value: '09:00' } });
+    fireEvent.change(within(mainDialog).getByLabelText('Closing Time'), { target: { value: '17:00' } });
+    fireEvent.click(within(mainDialog).getByTestId('open-currency-picker-btn'));
+    const curSheet = await screen.findByTestId('currency-picker-sheet');
+    fireEvent.click(within(curSheet).getByTestId('currency-option-EUR'));
+    const refreshedMain = await screen.findByRole('dialog', { name: 'Store Identity' });
+    fireEvent.change(within(refreshedMain).getByLabelText('Phone'), { target: { value: '+49 30 123456' } });
+    fireEvent.change(within(refreshedMain).getByLabelText('Address'), { target: { value: '7 Market Square' } });
+    fireEvent.click(within(refreshedMain).getByRole('button', { name: 'Back' }));
 
     await waitFor(() => {
       expect(storeRepo.updateMyStore).toHaveBeenCalledWith({
@@ -545,6 +558,9 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
         receiptFooter: 'Thanks!',
       });
     });
+
+    // Return from Settings to Home to inspect adapted Operator artwork.
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
 
     // Operator hero AND ticket row immediately adapt to bank_service (QalartArt key 'office')!
     const heroAfter = await screen.findByTestId('operator-hero-card');
@@ -767,7 +783,7 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     expect(joinQueueAsGuest).not.toHaveBeenCalled();
   });
 
-  it('hides completed and cancelled tickets from Active passes on Guest Home', async () => {
+  it('keeps completed ticket visible with Completed stamp (not Active passes) until cleared, and hides cancelled tickets', async () => {
     const completedState: GuestTicketStateResponse = {
       ...makeTicketResponse('cafe_bakery', 'Roast Lab'),
       ticket: {
@@ -776,21 +792,71 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
         completedAtMs: 1_766_000_050_000,
       },
     };
+    const onTicketCompleted = vi.fn();
     const { GuestQueueView } = await import('@/components/GuestQueueView');
-    render(
+    const { unmount } = render(
       <GuestQueueView
         locale="en"
         notificationsEnabled
         queueRepository={makeQueueRepo()}
         initialTicketState={completedState}
+        onTicketCompleted={onTicketCompleted}
       />,
     );
 
-    // Completed pass is visible on the Pass screen with "Join Another Queue" action.
+    // Completed pass is visible on the Pass screen with "Join Another Queue" action,
+    // without replaying confetti/stamp or inflating completedTicketsCount on mount.
     expect(await screen.findByTestId('guest-ticket-card')).toBeInTheDocument();
-    // Navigating back to Guest Home must NOT list the completed ticket under Active passes.
+    expect(document.querySelectorAll('.step-bar .step.done').length).toBe(3);
+    expect(onTicketCompleted).not.toHaveBeenCalled();
+    expect(document.querySelector('.fx-stamp')).toBeNull();
+    expect(document.querySelector('.fx-rain')).toBeNull();
+    // Navigating back to Guest Home keeps the completed card visible with the .is-done stamp,
+    // NOT listed under "Active passes".
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    expect(await screen.findByText('No active passes')).toBeInTheDocument();
+    const homeCard = await screen.findByTestId('guest-ticket-card');
+    expect(homeCard.className).toContain('is-done');
+    expect(screen.getByTestId('guest-pass-done-stamp')).toBeInTheDocument();
     expect(screen.queryByText('Active passes')).not.toBeInTheDocument();
+    // Right-click / long-press opens exact Pass Options sheet (Open Pass, Move to Archive; no Leave Queue on completed).
+    fireEvent.contextMenu(homeCard);
+    const passMenu = await screen.findByTestId('guest-pass-menu-sheet');
+    expect(passMenu).toHaveTextContent('Open Pass');
+    expect(passMenu).toHaveTextContent('Move to Archive');
+    expect(passMenu).not.toHaveTextContent('Leave Queue');
+    fireEvent.click(within(passMenu).getByRole('button', { name: /Open Pass/i }));
+    // Clicking "Join Another Queue" opens the Join Queue sheet WITHOUT deleting the completed pass early;
+    // pressing Escape keeps the completed pass visible.
+    fireEvent.click(await screen.findByRole('button', { name: 'Join Another Queue' }));
+    expect(await screen.findByRole('dialog', { name: 'Join a Queue' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Join a Queue' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('guest-ticket-card')).toBeInTheDocument();
+    // Moving to Archive explicitly clears it from Join Home back to "No active passes".
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.contextMenu(await screen.findByTestId('guest-ticket-card'));
+    const archiveMenu = await screen.findByTestId('guest-pass-menu-sheet');
+    fireEvent.click(within(archiveMenu).getByRole('button', { name: /Move to Archive/i }));
+    expect(await screen.findByText('No active passes')).toBeInTheDocument();
+    unmount();
+
+    const cancelledState: GuestTicketStateResponse = {
+      ...makeTicketResponse('cafe_bakery', 'Roast Lab'),
+      ticket: {
+        ...makeTicketResponse('cafe_bakery', 'Roast Lab').ticket,
+        status: 'cancelled',
+        cancelledAtMs: 1_766_000_050_000,
+      },
+    };
+    render(
+      <GuestQueueView
+        locale="en"
+        notificationsEnabled
+        queueRepository={makeQueueRepo()}
+        initialTicketState={cancelledState}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Back' }));
+    expect(await screen.findByText('No active passes')).toBeInTheDocument();
   });
 });

@@ -91,14 +91,20 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
   let opToken: string;
   let otherOpToken: string;
 
-  const migration0001 = readFileSync(
-    resolve(import.meta.dirname, '../migrations/0001_initial_stores.sql'),
-    'utf8',
-  );
-  const migration0002 = readFileSync(
-    resolve(import.meta.dirname, '../migrations/0002_standard_queues_and_tickets.sql'),
-    'utf8',
-  );
+  const migrations = [
+    '0001_initial_stores.sql',
+    '0002_standard_queues_and_tickets.sql',
+    '0003_sub_queues.sql',
+    '0004_store_identity.sql',
+    '0005_catalog_v2.sql',
+    '0006_alerts.sql',
+    '0007_orders.sql',
+    '0008_teams.sql',
+    '0009_burdens_and_ledger.sql',
+    '0010_archive_daily_rollups.sql',
+    '0011_indexes_and_perf.sql',
+    '0012_immutable_order_cost_and_price_history.sql',
+  ].map((file) => readFileSync(resolve(import.meta.dirname, `../migrations/${file}`), 'utf8'));
 
   beforeAll(async () => {
     rsa = await createRsaKeyMaterial();
@@ -117,24 +123,39 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
       HMAC_SECRET: HMAC_PRIMARY,
       HMAC_SECRET_PREV: HMAC_PREV,
     };
-    worker = createWorkerHandler({
-      fetchJwks: async () => ({ jwks: rsa.jwks, maxAgeSeconds: 300 }),
-    });
   });
 
   beforeEach(async () => {
+    worker = createWorkerHandler({
+      fetchJwks: async () => ({ jwks: rsa.jwks, maxAgeSeconds: 300 }),
+    });
     await db.exec('PRAGMA foreign_keys = OFF;');
+    await db.exec('DROP VIEW IF EXISTS v_public_catalog_items;');
+    await db.exec('DROP VIEW IF EXISTS v_public_sub_queues;');
     await db.exec('DROP VIEW IF EXISTS v_public_queues;');
+    await db.exec('DROP VIEW IF EXISTS v_public_stores;');
+    await db.exec('DROP TABLE IF EXISTS catalog_price_history;');
+    await db.exec('DROP TABLE IF EXISTS daily_queue_rollups;');
+    await db.exec('DROP TABLE IF EXISTS burden_presets;');
+    await db.exec('DROP TABLE IF EXISTS burdens;');
+    await db.exec('DROP TABLE IF EXISTS burden_custom_categories;');
+    await db.exec('DROP TABLE IF EXISTS team_invitations;');
+    await db.exec('DROP TABLE IF EXISTS team_members;');
+    await db.exec('DROP TABLE IF EXISTS teams;');
+    await db.exec('DROP TABLE IF EXISTS catalog_items;');
+    await db.exec('DROP TABLE IF EXISTS catalog_categories;');
     await db.exec('DROP TABLE IF EXISTS queue_bans;');
     await db.exec('DROP TABLE IF EXISTS tickets;');
+    await db.exec('DROP TABLE IF EXISTS sub_queues;');
     await db.exec('DROP TABLE IF EXISTS queues;');
-    await db.exec('DROP VIEW IF EXISTS v_public_stores;');
     await db.exec('DROP TABLE IF EXISTS operator_devices;');
     await db.exec('DROP TABLE IF EXISTS stores;');
     await db.exec('PRAGMA foreign_keys = ON;');
 
-    for (const stmt of [...runMigrationSql(migration0001), ...runMigrationSql(migration0002)]) {
-      await db.prepare(stmt).run();
+    for (const sql of migrations) {
+      for (const stmt of runMigrationSql(sql)) {
+        await db.prepare(stmt).run();
+      }
     }
   });
 
@@ -224,13 +245,15 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
     // Joining while paused fails with 409
     expect((await joinGuest(created.code, 'dev_guest_paused')).status).toBe(409);
 
-    // Rotate invite token -> version bumps to 3, token changes
+    // Rotate invite token -> version bumps to 3, BOTH code and token change
     const rotateRes = await call(`/api/queues/${created.id}/rotate-invite`, {
       method: 'POST',
       ...authJson(opToken),
     });
     expect(rotateRes.status).toBe(200);
     const rotated = (await rotateRes.json()) as MainQueue;
+    expect(rotated.code).toMatch(/^[A-Z0-9]{6}$/);
+    expect(rotated.code).not.toBe(created.code);
     expect(rotated.inviteToken).not.toBe(created.inviteToken);
     expect(rotated.version).toBe(3);
 
@@ -243,9 +266,11 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
     expect(resumed.status).toBe('open');
     expect(resumed.version).toBe(4);
 
-    // Old invite token rejected on join; new invite token accepted
-    expect((await joinGuest(created.code, 'dev_guest_old_inv', 'Ali', created.inviteToken)).status).toBe(403);
-    const joinedOk = await joinGuest(created.code, 'dev_guest_new_inv', 'Ali', rotated.inviteToken);
+    // Old code and old invite token rejected on join; new code + new invite token accepted
+    expect((await joinGuest(created.code, 'dev_guest_old_code', 'Ali')).status).toBe(404);
+    expect((await joinGuest(created.code, 'dev_guest_old_qr', 'Ali', created.inviteToken)).status).toBe(404);
+    expect((await joinGuest(rotated.code, 'dev_guest_old_inv', 'Ali', created.inviteToken)).status).toBe(403);
+    const joinedOk = await joinGuest(rotated.code, 'dev_guest_new_inv', 'Ali', rotated.inviteToken);
     expect(joinedOk.status).toBe(201);
 
     // Listed in active queues with waitingCount = 1
@@ -269,7 +294,7 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
       queues: MainQueue[];
     };
     expect(listAfterClose.queues).toHaveLength(0);
-    expect((await joinGuest(created.code, 'dev_guest_closed')).status).toBe(409);
+    expect((await joinGuest(rotated.code, 'dev_guest_closed')).status).toBe(409);
 
     const stateAfterClose = (await (
       await call(`/api/queues/${created.id}/state`, authJson(opToken))
@@ -295,6 +320,7 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
       'name',
       'now_serving_seq',
       'status',
+      'sub_queue_picker_enabled',
       'version',
     ]);
     expect('operator_id' in row!).toBe(false);
@@ -314,6 +340,7 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
       'name',
       'nowServingSeq',
       'status',
+      'subQueuePickerEnabled',
       'version',
     ]);
     expect(pub.queue.code).toBe(created.code);
@@ -710,6 +737,8 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
     const rotated = (await (
       await call(`/api/queues/${created.id}/rotate-invite`, { method: 'POST', ...authJson(opToken) })
     ).json()) as MainQueue;
+    expect(rotated.code).toMatch(/^[A-Z0-9]{6}$/);
+    expect(rotated.code).not.toBe(created.code);
     expect(rotated.inviteToken).not.toBe(created.inviteToken);
 
     const pauseRes = await call(`/api/queues/${created.id}`, {
@@ -718,8 +747,11 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
     });
     expect(pauseRes.status).toBe(200);
 
-    // Existing active ticket STILL reopens with old invite token while paused!
-    const reopenRes = await joinGuest(created.code, 'dev_reopen_1', 'Maya', created.inviteToken);
+    // Old code no longer resolves after rotation
+    expect((await joinGuest(created.code, 'dev_reopen_1', 'Maya', created.inviteToken)).status).toBe(404);
+
+    // Existing active ticket STILL reopens via new code with old invite token while paused!
+    const reopenRes = await joinGuest(rotated.code, 'dev_reopen_1', 'Maya', created.inviteToken);
     expect(reopenRes.status).toBe(200);
     const reopened = (await reopenRes.json()) as GuestTicketStateResponse;
     expect(reopened.reopened).toBe(true);
@@ -727,14 +759,55 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
     expect(reopened.ticketToken).toBeTruthy();
 
     // A brand-new device is rejected while paused (409)
-    expect((await joinGuest(created.code, 'dev_new_while_paused', 'New', rotated.inviteToken)).status).toBe(409);
+    expect((await joinGuest(rotated.code, 'dev_new_while_paused', 'New', rotated.inviteToken)).status).toBe(409);
 
     // If device is banned, reopen is blocked with 403 even while paused
     await call(`/api/queues/${created.id}/tickets/${joined.ticket.id}/ban`, {
       method: 'POST',
       ...authJson(opToken),
     });
-    expect((await joinGuest(created.code, 'dev_reopen_1', 'Maya', rotated.inviteToken)).status).toBe(403);
+    expect((await joinGuest(rotated.code, 'dev_reopen_1', 'Maya', rotated.inviteToken)).status).toBe(403);
+  });
+
+  it('rotates both 6-char join code and inviteToken while keeping existing guests active', async () => {
+    const created = await createQueue('Rotate Both Desk');
+    const existingRes = await joinGuest(created.code, 'dev_before_rotate', 'Lina', created.inviteToken);
+    expect(existingRes.status).toBe(201);
+    const existing = (await existingRes.json()) as GuestTicketStateResponse;
+
+    const rotateRes = await call(`/api/queues/${created.id}/rotate-invite`, {
+      method: 'POST',
+      ...authJson(opToken),
+    });
+    expect(rotateRes.status).toBe(200);
+    const rotated = (await rotateRes.json()) as MainQueue;
+    expect(rotated.code).toMatch(/^[A-Z0-9]{6}$/);
+    expect(rotated.code).not.toBe(created.code);
+    expect(rotated.inviteToken).not.toBe(created.inviteToken);
+    expect(rotated.version).toBe(existing.queue.version + 1);
+
+    // Old code alone, old QR (oldCode + oldToken), and newCode + oldToken are all rejected
+    expect((await joinGuest(created.code, 'dev_old_code_only', 'Old1')).status).toBe(404);
+    expect((await joinGuest(created.code, 'dev_old_qr', 'Old2', created.inviteToken)).status).toBe(404);
+    expect((await joinGuest(rotated.code, 'dev_new_code_old_tok', 'Old3', created.inviteToken)).status).toBe(403);
+
+    // Old code lookup returns 404; new code lookup succeeds
+    expect((await call(`/api/public/queues/lookup?code=${created.code}`)).status).toBe(404);
+    expect((await call(`/api/public/queues/lookup?code=${rotated.code}`)).status).toBe(200);
+
+    // New code alone and new QR (newCode + newToken) both succeed
+    expect((await joinGuest(rotated.code, 'dev_new_code_only', 'New1')).status).toBe(201);
+    expect((await joinGuest(rotated.code, 'dev_new_qr', 'New2', rotated.inviteToken)).status).toBe(201);
+
+    // Existing guest who joined before rotation stays active and unaffected
+    const stateRes = await call(`/api/tickets/${existing.ticket.id}/state`, {
+      headers: { Authorization: `Bearer ${existing.ticketToken}` },
+    });
+    expect(stateRes.status).toBe(200);
+    const state = (await stateRes.json()) as GuestTicketStateResponse;
+    expect(state.ticket.id).toBe(existing.ticket.id);
+    expect(state.ticket.status).toBe('waiting');
+    expect(state.queue.code).toBe(rotated.code);
   });
 
   it('treats closed queues as immutable/read-only (F4) and rejects explicit empty inviteToken (F2)', async () => {
@@ -930,5 +1003,112 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
       await db.prepare('SELECT version FROM queues WHERE id = ?').bind(created.id).first<{ version: number }>()
     )!.version;
     expect(versionAfter).toBe(versionBefore);
+  });
+
+  it('decrements aheadCount immediately on cancel ahead and mid-queue call, and returns accurate 100-ahead count', async () => {
+    const created = await createQueue('Order Position Check');
+    const guests: GuestTicketStateResponse[] = [];
+    for (let i = 1; i <= 5; i += 1) {
+      const res = await joinGuest(created.code, `dev_pos_${i}`, `Guest ${i}`);
+      expect(res.status).toBe(201);
+      guests.push((await res.json()) as GuestTicketStateResponse);
+    }
+
+    const getState = async (idx: number) => {
+      const g = guests[idx]!;
+      const res = await call(`/api/tickets/${g.ticket.id}/state`, {
+        headers: { Authorization: `Bearer ${g.ticketToken}` },
+      });
+      expect(res.status).toBe(200);
+      return (await res.json()) as GuestTicketStateResponse;
+    };
+
+    // Initial FIFO waiting aheadCounts: 0, 1, 2, 3, 4
+    expect([
+      (await getState(0)).aheadCount,
+      (await getState(1)).aheadCount,
+      (await getState(2)).aheadCount,
+      (await getState(3)).aheadCount,
+      (await getState(4)).aheadCount,
+    ]).toEqual([0, 1, 2, 3, 4]);
+
+    // Cancel #002 -> #003, #004, #005 all drop by 1 (1, 2, 3)
+    const cancelRes = await call(`/api/tickets/${guests[1]!.ticket.id}/cancel`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${guests[1]!.ticketToken}` },
+    });
+    expect(cancelRes.status).toBe(200);
+    expect([
+      (await getState(0)).aheadCount,
+      (await getState(2)).aheadCount,
+      (await getState(3)).aheadCount,
+      (await getState(4)).aheadCount,
+    ]).toEqual([0, 1, 2, 3]);
+
+    // Call #004 from the middle -> #004 gets 0, #005 drops by 1 (3 -> 2), #001 & #003 unchanged
+    const callMidRes = await call(`/api/queues/${created.id}/tickets/${guests[3]!.ticket.id}/call`, {
+      method: 'POST',
+      ...authJson(opToken),
+    });
+    expect(callMidRes.status).toBe(200);
+    const callMid = (await callMidRes.json()) as TicketMutationResponse;
+    expect(callMid.queue.nowServingSeq).toBe(4);
+    expect([
+      (await getState(0)).aheadCount,
+      (await getState(2)).aheadCount,
+      (await getState(3)).aheadCount,
+      (await getState(4)).aheadCount,
+    ]).toEqual([0, 1, 0, 2]);
+
+    // Calling #001 while #004 is still called sets nowServingSeq=1 and drops #003 from 1 -> 0
+    const callFirstRes = await call(`/api/queues/${created.id}/tickets/${guests[0]!.ticket.id}/call`, {
+      method: 'POST',
+      ...authJson(opToken),
+    });
+    expect(callFirstRes.status).toBe(200);
+    const callFirst = (await callFirstRes.json()) as TicketMutationResponse;
+    expect(callFirst.queue.nowServingSeq).toBe(1);
+    expect([
+      (await getState(0)).aheadCount,
+      (await getState(2)).aheadCount,
+      (await getState(3)).aheadCount,
+      (await getState(4)).aheadCount,
+    ]).toEqual([0, 0, 0, 1]);
+
+    // Move #004 to back -> returns to waiting behind #005 with aheadCount = 2 (#003, #005)
+    const moveRes = await call(`/api/queues/${created.id}/tickets/${guests[3]!.ticket.id}/move-to-back`, {
+      method: 'POST',
+      ...authJson(opToken),
+    });
+    expect(moveRes.status).toBe(200);
+    expect((await getState(3)).aheadCount).toBe(2);
+    expect((await getState(4)).aheadCount).toBe(1);
+
+    // Seed 98 more waiting tickets ahead of a new #104 ticket -> verify aheadCount = 100
+    const q100 = await createQueue('Hundred Ahead Queue', null);
+    const nowMs = Date.now();
+    await db
+      .prepare(
+        `WITH RECURSIVE cnt(x) AS (
+           SELECT 1
+           UNION ALL
+           SELECT x + 1 FROM cnt WHERE x < 100
+         )
+         INSERT INTO tickets (
+           id, queue_id, sub_queue_id, ticket_seq, event_seq, code, status,
+           guest_device_id, guest_name, locale, alarm_mode, order_total,
+           created_at, sort_order
+         )
+         SELECT
+           'tk_100_' || x, ?, NULL, x, 1, '#' || printf('%03d', x), 'waiting',
+           'dev_100_' || x, '', 'en', 0, 0, ? + x, x
+         FROM cnt`,
+      )
+      .bind(q100.id, nowMs)
+      .run();
+    const g101Res = await joinGuest(q100.code, 'dev_100_101', 'Guest 101');
+    expect(g101Res.status).toBe(201);
+    const g101 = (await g101Res.json()) as GuestTicketStateResponse;
+    expect(g101.aheadCount).toBe(100);
   });
 });

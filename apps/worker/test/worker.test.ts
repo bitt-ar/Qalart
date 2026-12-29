@@ -83,14 +83,20 @@ describe('Cloudflare Worker HTTP + D1 seam', () => {
   let rsaPrimary: Awaited<ReturnType<typeof createRsaKeyMaterial>>;
   let rsaOther: Awaited<ReturnType<typeof createRsaKeyMaterial>>;
   let worker: ExportedHandler<WorkerEnv>;
-  const migrationSql = readFileSync(
-    resolve(import.meta.dirname, '../migrations/0001_initial_stores.sql'),
-    'utf8',
-  );
-  const storeIdentityMigrationSql = readFileSync(
-    resolve(import.meta.dirname, '../migrations/0004_store_identity.sql'),
-    'utf8',
-  );
+  const migrations = [
+    '0001_initial_stores.sql',
+    '0002_standard_queues_and_tickets.sql',
+    '0003_sub_queues.sql',
+    '0004_store_identity.sql',
+    '0005_catalog_v2.sql',
+    '0006_alerts.sql',
+    '0007_orders.sql',
+    '0008_teams.sql',
+    '0009_burdens_and_ledger.sql',
+    '0010_archive_daily_rollups.sql',
+    '0011_indexes_and_perf.sql',
+    '0012_immutable_order_cost_and_price_history.sql',
+  ].map((file) => readFileSync(resolve(import.meta.dirname, `../migrations/${file}`), 'utf8'));
 
   beforeAll(async () => {
     rsaPrimary = await createRsaKeyMaterial();
@@ -117,9 +123,28 @@ describe('Cloudflare Worker HTTP + D1 seam', () => {
   });
 
   beforeEach(async () => {
+    await db.exec('PRAGMA foreign_keys = OFF;');
+    await db.exec('DROP VIEW IF EXISTS v_public_catalog_items;');
+    await db.exec('DROP VIEW IF EXISTS v_public_sub_queues;');
+    await db.exec('DROP VIEW IF EXISTS v_public_queues;');
     await db.exec('DROP VIEW IF EXISTS v_public_stores;');
+    await db.exec('DROP TABLE IF EXISTS catalog_price_history;');
+    await db.exec('DROP TABLE IF EXISTS daily_queue_rollups;');
+    await db.exec('DROP TABLE IF EXISTS burden_presets;');
+    await db.exec('DROP TABLE IF EXISTS burdens;');
+    await db.exec('DROP TABLE IF EXISTS burden_custom_categories;');
+    await db.exec('DROP TABLE IF EXISTS team_invitations;');
+    await db.exec('DROP TABLE IF EXISTS team_members;');
+    await db.exec('DROP TABLE IF EXISTS teams;');
+    await db.exec('DROP TABLE IF EXISTS catalog_items;');
+    await db.exec('DROP TABLE IF EXISTS catalog_categories;');
+    await db.exec('DROP TABLE IF EXISTS queue_bans;');
+    await db.exec('DROP TABLE IF EXISTS tickets;');
+    await db.exec('DROP TABLE IF EXISTS sub_queues;');
+    await db.exec('DROP TABLE IF EXISTS queues;');
     await db.exec('DROP TABLE IF EXISTS operator_devices;');
     await db.exec('DROP TABLE IF EXISTS stores;');
+    await db.exec('PRAGMA foreign_keys = ON;');
     const execSql = async (sql: string) => {
       const withoutComments = sql
         .split(/\r?\n/)
@@ -132,8 +157,9 @@ describe('Cloudflare Worker HTTP + D1 seam', () => {
         await db.prepare(stmt).run();
       }
     };
-    await execSql(migrationSql);
-    await execSql(storeIdentityMigrationSql);
+    for (const sql of migrations) {
+      await execSql(sql);
+    }
   });
 
   afterAll(async () => {

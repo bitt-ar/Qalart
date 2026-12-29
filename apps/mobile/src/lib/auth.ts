@@ -8,7 +8,9 @@ interface NativeFirebaseUser {
 }
 
 interface NativeFirebaseAuthPlugin {
-  signInWithGoogle(): Promise<{ user?: NativeFirebaseUser | null }>;
+  signInWithGoogle(options?: {
+    useCredentialManager?: boolean;
+  }): Promise<{ user?: NativeFirebaseUser | null }>;
   getIdToken(options?: { forceRefresh?: boolean }): Promise<{ token?: string }>;
   signOut(): Promise<void>;
 }
@@ -42,7 +44,25 @@ export const capacitorAuthBridge: AuthBridge = {
     }
 
     try {
-      const signIn = await NativeFirebaseAuth.signInWithGoogle();
+      let signIn: { user?: NativeFirebaseUser | null };
+      try {
+        signIn = await NativeFirebaseAuth.signInWithGoogle({
+          useCredentialManager: true,
+        });
+      } catch (credError) {
+        const credText =
+          credError instanceof Error ? credError.message : String(credError);
+        // Credential Manager throws NoCredentialException ("No credentials available")
+        // when the device has no Google account signed in yet or no eligible credential.
+        // Fall back to legacy GoogleSignInClient so the user can add/select an account.
+        if (/no credentials? available|NoCredentialException|28433/i.test(credText)) {
+          signIn = await NativeFirebaseAuth.signInWithGoogle({
+            useCredentialManager: false,
+          });
+        } else {
+          throw credError;
+        }
+      }
       const user = signIn.user;
       if (!user?.uid) {
         return {

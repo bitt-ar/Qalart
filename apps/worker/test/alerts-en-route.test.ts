@@ -112,7 +112,14 @@ describe('Ticket #19 — Worker FCM HTTP v1 & En Route API (Miniflare + D1)', ()
     '0002_standard_queues_and_tickets.sql',
     '0003_sub_queues.sql',
     '0004_store_identity.sql',
+    '0005_catalog_v2.sql',
     '0006_alerts.sql',
+    '0007_orders.sql',
+    '0008_teams.sql',
+    '0009_burdens_and_ledger.sql',
+    '0010_archive_daily_rollups.sql',
+    '0011_indexes_and_perf.sql',
+    '0012_immutable_order_cost_and_price_history.sql',
   ].map((file) => readFileSync(resolve(import.meta.dirname, `../migrations/${file}`), 'utf8'));
 
   beforeAll(async () => {
@@ -140,10 +147,27 @@ describe('Ticket #19 — Worker FCM HTTP v1 & En Route API (Miniflare + D1)', ()
 
   beforeEach(async () => {
     resetFcmCachesForTests();
-    for (const view of ['v_public_sub_queues', 'v_public_queues', 'v_public_stores']) {
+    for (const view of ['v_public_catalog_items', 'v_public_sub_queues', 'v_public_queues', 'v_public_stores']) {
       await db.prepare(`DROP VIEW IF EXISTS ${view}`).run();
     }
-    for (const table of ['queue_bans', 'tickets', 'sub_queues', 'queues', 'operator_devices', 'stores']) {
+    for (const table of [
+      'catalog_price_history',
+      'daily_queue_rollups',
+      'burden_presets',
+      'burdens',
+      'burden_custom_categories',
+      'team_invitations',
+      'team_members',
+      'teams',
+      'catalog_items',
+      'catalog_categories',
+      'queue_bans',
+      'tickets',
+      'sub_queues',
+      'queues',
+      'operator_devices',
+      'stores',
+    ]) {
       await db.prepare(`DROP TABLE IF EXISTS ${table}`).run();
     }
     for (const sql of migrations) {
@@ -224,7 +248,7 @@ describe('Ticket #19 — Worker FCM HTTP v1 & En Route API (Miniflare + D1)', ()
     return { queue, joined };
   }
 
-  it('builds zero-PII FCM HTTP v1 payloads with v2 channels, deterministic tag & localized loc_keys', () => {
+  it('builds zero-PII data-only FCM HTTP v1 payloads for turn_called and localized notification payloads for operator alerts', () => {
     const standard = buildFcmV1Payload({
       type: 'turn_called',
       ticketId: 'tk_abc123',
@@ -238,20 +262,22 @@ describe('Ticket #19 — Worker FCM HTTP v1 & En Route API (Miniflare + D1)', ()
     });
     const android = standard.message.android as {
       priority: string;
-      notification: Record<string, unknown>;
+      ttl: string;
+      notification?: Record<string, unknown>;
     };
     expect(android.priority).toBe('HIGH');
-    expect(android.notification.channel_id).toBe(FCM_CHANNEL_TURN_ALERT);
-    expect(android.notification.tag).toBe('qalart_tk_abc123_4');
-    expect(android.notification.title_loc_key).toBe('qalart_turn_title');
-    expect(android.notification.body_loc_key).toBe('qalart_turn_body_caller');
-    expect(android.notification.body_loc_args).toEqual(['#007', 'Counter 2']);
-    expect(android.notification.sound).toBe('turn_alert');
-    expect(standard.message.notification).toBeDefined();
+    expect(android.ttl).toBe('120s');
+    // Must stay data-only so Android invokes QalartFirebaseMessagingService when killed.
+    expect(standard.message.notification).toBeUndefined();
+    expect(android.notification).toBeUndefined();
     expect(standard.message.data).toMatchObject({
       type: 'turn_called',
       ticketId: 'tk_abc123',
+      queueId: 'q_1',
       eventSeq: '4',
+      ticketCode: '#007',
+      callerIdentity: 'Counter 2',
+      channelId: FCM_CHANNEL_TURN_ALERT,
       alarmMode: '0',
       tag: 'qalart_tk_abc123_4',
     });
@@ -267,10 +293,21 @@ describe('Ticket #19 — Worker FCM HTTP v1 & En Route API (Miniflare + D1)', ()
       locale: 'en',
       alarmMode: true,
     });
-    const alarmAndroid = alarm.message.android as { notification: Record<string, unknown> };
-    expect(alarmAndroid.notification.channel_id).toBe(FCM_CHANNEL_TURN_ALARM);
-    expect(alarmAndroid.notification.body_loc_key).toBe('qalart_turn_body');
-    expect(alarmAndroid.notification.body_loc_args).toEqual(['#007']);
+    const alarmAndroid = alarm.message.android as {
+      priority: string;
+      notification?: Record<string, unknown>;
+    };
+    expect(alarmAndroid.priority).toBe('HIGH');
+    expect(alarm.message.notification).toBeUndefined();
+    expect(alarmAndroid.notification).toBeUndefined();
+    expect(alarm.message.data).toMatchObject({
+      type: 'turn_called',
+      ticketCode: '#007',
+      channelId: FCM_CHANNEL_TURN_ALARM,
+      alarmMode: '1',
+      tag: 'qalart_tk_abc123_5',
+    });
+    expect((alarm.message.data as Record<string, unknown>).callerIdentity).toBeUndefined();
 
     const op = buildFcmV1Payload({
       type: 'operator_alert',
@@ -577,12 +614,16 @@ describe('Ticket #19 — Worker FCM HTTP v1 & En Route API (Miniflare + D1)', ()
     expect(serialized).not.toContain('guest-device-001');
     const msg = sentPayloads[0]!.message as {
       token: string;
-      android: { priority: string; notification: Record<string, unknown> };
+      notification?: Record<string, unknown>;
+      data: Record<string, string>;
+      android: { priority: string; notification?: Record<string, unknown> };
     };
     expect(msg.token).toBe(finalToken);
+    expect(msg.notification).toBeUndefined();
     expect(msg.android.priority).toBe('HIGH');
-    expect(msg.android.notification.channel_id).toBe(FCM_CHANNEL_TURN_ALARM);
-    expect(msg.android.notification.tag).toBe(
+    expect(msg.android.notification).toBeUndefined();
+    expect(msg.data.channelId).toBe(FCM_CHANNEL_TURN_ALARM);
+    expect(msg.data.tag).toBe(
       `qalart_${joined.ticket.id}_${called.ticket.eventSeq}`,
     );
 

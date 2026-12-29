@@ -98,6 +98,8 @@ describe('Archive API & 90-day closed-ticket housekeeping (Ticket #27)', () => {
     '0008_teams.sql',
     '0009_burdens_and_ledger.sql',
     '0010_archive_daily_rollups.sql',
+    '0011_indexes_and_perf.sql',
+    '0012_immutable_order_cost_and_price_history.sql',
   ].map((file) =>
     readFileSync(resolve(import.meta.dirname, `../migrations/${file}`), 'utf8'),
   );
@@ -146,6 +148,7 @@ describe('Archive API & 90-day closed-ticket housekeeping (Ticket #27)', () => {
   beforeEach(async () => {
     await db.prepare('PRAGMA foreign_keys = OFF').run();
     for (const table of [
+      'catalog_price_history',
       'daily_queue_rollups',
       'tickets',
       'sub_queues',
@@ -469,17 +472,55 @@ describe('Archive API & 90-day closed-ticket housekeeping (Ticket #27)', () => {
 
     await db
       .prepare(
+        `INSERT INTO catalog_categories (id, operator_id, name, sort_order, created_at, updated_at)
+         VALUES ('cc_espresso', 'uid_owner', 'Coffee', 0, ?, ?)`,
+      )
+      .bind(oldCreatedMs, oldCreatedMs)
+      .run();
+
+    await db
+      .prepare(
+        `INSERT INTO catalog_items (
+           id, operator_id, category_id, name, description, price, cost_price,
+           track_stock, stock, is_available, variants_json, sort_order, created_at, updated_at
+         ) VALUES ('cat_espresso', 'uid_owner', 'cc_espresso', 'Espresso', '', 10.0, 4.0, 0, NULL, 1, '[]', 0, ?, ?)`,
+      )
+      .bind(oldCreatedMs, oldCreatedMs)
+      .run();
+
+    const legacyOrderJson = JSON.stringify([
+      {
+        itemId: 'cat_espresso',
+        variantId: null,
+        variantLabel: null,
+        name: 'Espresso',
+        foodArt: null,
+        imagePath: null,
+        qty: 1,
+        unitPriceMinor: 1000,
+        lineTotalMinor: 1000,
+      },
+    ]);
+
+    await db
+      .prepare(
         `INSERT INTO tickets (
            id, queue_id, ticket_seq, event_seq, code, status, guest_device_id, guest_name, locale,
-           order_total, no_show_count, created_at, called_at, en_route_at, completed_at, cancelled_at, sort_order
+           order_json, order_total, order_cost_minor, costed_sales_minor,
+           no_show_count, created_at, called_at, en_route_at, completed_at, cancelled_at, sort_order
          ) VALUES
-           ('old_rlp_done', 'q_rollup', 1, 3, 'R-001', 'completed', 'dev_r1', 'Mona', 'en', 1500, 1, ?, ?, ?, ?, NULL, 1),
-           ('old_rlp_cancel', 'q_rollup', 2, 2, 'R-002', 'cancelled', 'dev_r2', 'Ziad', 'en', 0, 0, ?, NULL, NULL, NULL, ?, 2)`,
+           ('old_rlp_done', 'q_rollup', 1, 3, 'R-001', 'completed', 'dev_r1', 'Mona', 'en', NULL, 1500, 450, 1500, 1, ?, ?, ?, ?, NULL, 1),
+           ('old_rlp_legacy', 'q_rollup', 2, 3, 'R-002', 'completed', 'dev_r2', 'Tarek', 'en', ?, 1000, NULL, 0, 0, ?, ?, NULL, ?, NULL, 2),
+           ('old_rlp_cancel', 'q_rollup', 3, 2, 'R-003', 'cancelled', 'dev_r3', 'Ziad', 'en', NULL, 0, 0, 0, 0, ?, NULL, NULL, NULL, ?, 3)`,
       )
       .bind(
         oldCreatedMs,
         oldCalledMs,
         oldCreatedMs + 90_000,
+        oldCompletedMs,
+        legacyOrderJson,
+        oldCreatedMs,
+        oldCalledMs,
         oldCompletedMs,
         oldCreatedMs,
         oldCancelledMs,
@@ -500,13 +541,30 @@ describe('Archive API & 90-day closed-ticket housekeeping (Ticket #27)', () => {
     const archiveBefore = (await archiveBeforeRes.json()) as ArchiveQueuesResponse;
     const queueBefore = archiveBefore.queues.find((q) => q.id === 'q_rollup');
     expect(queueBefore).toBeDefined();
-    expect(summaryBefore.finance.totalSalesMinor).toBe(1500);
-    expect(summaryBefore.queueOps.servedCount).toBe(1);
+    expect(summaryBefore.finance.totalSalesMinor).toBe(2500);
+    expect(summaryBefore.finance.productCostMinor).toBe(850);
+    expect(summaryBefore.finance.costedSalesMinor).toBe(2500);
+    expect(summaryBefore.finance.productGrossMarginMinor).toBe(1650);
+    expect(summaryBefore.finance.completedTicketCount).toBe(2);
+    expect(summaryBefore.queueOps.servedCount).toBe(2);
     expect(summaryBefore.queueOps.cancelledCount).toBe(1);
 
     // Prune >90d closed/cancelled tickets
     const pruned = await pruneExpiredClosedTickets(db, nowMs, 90);
-    expect(pruned.deletedCount).toBe(2);
+    expect(pruned.deletedCount).toBe(3);
+
+    const rollupCogs = await db
+      .prepare(
+        `SELECT total_product_cost_minor, total_costed_sales_minor
+         FROM daily_queue_rollups
+         WHERE queue_id = ?`,
+      )
+      .bind('q_rollup')
+      .first<{ total_product_cost_minor: number; total_costed_sales_minor: number }>();
+    expect(rollupCogs).toEqual({
+      total_product_cost_minor: 850,
+      total_costed_sales_minor: 2500,
+    });
 
     // Raw ticket rows are gone
     const remainingRaw = await db
@@ -530,6 +588,11 @@ describe('Archive API & 90-day closed-ticket housekeeping (Ticket #27)', () => {
     const queueAfter = archiveAfter.queues.find((q) => q.id === 'q_rollup');
 
     expect(summaryAfter.finance.totalSalesMinor).toBe(summaryBefore.finance.totalSalesMinor);
+    expect(summaryAfter.finance.productCostMinor).toBe(summaryBefore.finance.productCostMinor);
+    expect(summaryAfter.finance.costedSalesMinor).toBe(summaryBefore.finance.costedSalesMinor);
+    expect(summaryAfter.finance.productGrossMarginMinor).toBe(
+      summaryBefore.finance.productGrossMarginMinor,
+    );
     expect(summaryAfter.finance.completedTicketCount).toBe(summaryBefore.finance.completedTicketCount);
     expect(summaryAfter.finance.orderedTicketCount).toBe(summaryBefore.finance.orderedTicketCount);
     expect(summaryAfter.finance.emptyTicketCount).toBe(summaryBefore.finance.emptyTicketCount);

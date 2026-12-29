@@ -11,6 +11,7 @@ interface OnboardingFlowProps {
   notificationsEnabled: boolean;
   alertsBridge?: QalartAlertsBridge;
   onToggleNotifications: (enabled: boolean) => void;
+  onToggleAlarmMode?: (enabled: boolean) => void;
   onComplete: (notificationsEnabled: boolean) => void;
 }
 
@@ -22,21 +23,30 @@ const SLIDE_IMAGES = [
 ] as const;
 
 const NOTIF_ON_LABEL: Record<LocaleCode, string> = {
-  en: 'Notifications on',
-  ar: 'التنبيهات مفعّلة',
-  fr: 'Notifications activées',
-  es: 'Notificaciones activas',
-  de: 'Benachrichtigungen an',
-  tr: 'Bildirimler açık',
+  en: 'Notifications & alarm on',
+  ar: 'الإشعارات والمنبّه مفعّلان',
+  fr: 'Notifications et alarme actives',
+  es: 'Notificaciones y alarma activas',
+  de: 'Benachrichtigungen & Alarm aktiv',
+  tr: 'Bildirim ve alarm açık',
 };
 
 const NOTIF_OFF_LABEL: Record<LocaleCode, string> = {
-  en: 'Enable notifications',
-  ar: 'تفعيل التنبيهات',
-  fr: 'Activer les notifications',
-  es: 'Activar notificaciones',
-  de: 'Benachrichtigungen aktivieren',
-  tr: 'Bildirimleri aç',
+  en: 'Enable notifications & alarm',
+  ar: 'تفعيل الإشعارات والمنبّه',
+  fr: 'Activer notifications et alarme',
+  es: 'Activar notificaciones y alarma',
+  de: 'Benachrichtigungen & Alarm an',
+  tr: 'Bildirim ve alarmı aç',
+};
+
+const ONBOARDING_ARIA_LABEL: Record<LocaleCode, { root: string; progress: string }> = {
+  en: { root: 'Onboarding', progress: 'Onboarding progress' },
+  ar: { root: 'الجولة التعريفية', progress: 'تقدّم الجولة التعريفية' },
+  fr: { root: 'Présentation', progress: 'Progression de la présentation' },
+  es: { root: 'Introducción', progress: 'Progreso de la introducción' },
+  de: { root: 'Einführung', progress: 'Fortschritt der Einführung' },
+  tr: { root: 'Başlangıç turu', progress: 'Başlangıç turu ilerlemesi' },
 };
 
 const TOTAL_SLIDES = 4;
@@ -47,6 +57,7 @@ export function OnboardingFlow({
   notificationsEnabled,
   alertsBridge = capacitorAlertsBridge,
   onToggleNotifications,
+  onToggleAlarmMode,
   onComplete,
 }: OnboardingFlowProps) {
   const [index, setIndex] = useState(0);
@@ -122,7 +133,7 @@ export function OnboardingFlow({
   const isLastSlide = index === TOTAL_SLIDES - 1;
 
   return (
-    <div className="screen guest-tour" id="screen-tour" aria-label="Onboarding">
+    <div className="screen guest-tour" id="screen-tour" aria-label={ONBOARDING_ARIA_LABEL[locale].root}>
       <div className="guest-top-links">
         <button
           type="button"
@@ -204,10 +215,14 @@ export function OnboardingFlow({
                         e.stopPropagation();
                         const next = !notificationsEnabled;
                         onToggleNotifications(next);
+                        onToggleAlarmMode?.(next);
                         if (next) {
                           void alertsBridge.requestNotificationPermission().then((granted) => {
-                            if (!granted) {
+                            if (granted) {
+                              void alertsBridge.initChannels();
+                            } else {
                               onToggleNotifications(false);
+                              onToggleAlarmMode?.(false);
                             }
                           });
                         }
@@ -229,7 +244,7 @@ export function OnboardingFlow({
       </div>
 
       <div className="guest-tour-foot">
-        <div className="tour-dots" role="tablist" aria-label="Onboarding progress">
+        <div className="tour-dots" role="tablist" aria-label={ONBOARDING_ARIA_LABEL[locale].progress}>
           {slides.map((slide, idx) => (
             <button
               key={slide.img}

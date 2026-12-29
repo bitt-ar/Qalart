@@ -11,29 +11,31 @@
     "cap:sync": "npx cap sync android"
   },
   "dependencies": {
-    "@capacitor-firebase/authentication": "^7.1.0",
-    "@capacitor/android": "^7.0.1",
-    "@capacitor/core": "^7.0.1",
-    "@capacitor/preferences": "^7.0.0",
+    "@capacitor-firebase/authentication": "^7.5.0",
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/preferences": "^7.0.4",
     "@fontsource/cairo": "^6.0.0",
-    "@fontsource/nunito": "^6.0.0",
-    "@fontsource/plus-jakarta-sans": "^6.0.0",
+    "@fontsource/nunito": "^6.0.1",
+    "@fontsource/plus-jakarta-sans": "^6.0.1",
     "@qalart/shared": "2.0.0",
-    "next": "^15.1.7",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "next": "^15.5.31",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@capacitor/cli": "^7.0.1",
-    "@testing-library/jest-dom": "^6.6.3",
-    "@testing-library/react": "^16.2.0",
+    "@capacitor/cli": "^7.6.11",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.1",
-    "@types/node": "^22.13.4",
-    "@types/react": "^19.0.8",
-    "@types/react-dom": "^19.0.3",
-    "@vitejs/plugin-react": "^4.3.4",
-    "jsdom": "^26.0.0",
-    "typescript": "^5.7.3",
-    "vitest": "^3.0.5"
+    "@types/node": "^22.20.8",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "jsdom": "^26.1.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
   }
 }

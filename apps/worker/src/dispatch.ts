@@ -77,3 +77,69 @@ export function scheduleDispatch(
     ctx.waitUntil(promise);
   }
 }
+
+export type OracleImageDeleter = (operatorId: string, imagePath: string) => Promise<void>;
+
+/**
+ * Signs and POSTs an internal image deletion request to Oracle Edge `/internal/images/delete`
+ * after D1 confirms the image is no longer referenced by any catalog item.
+ */
+export function createOracleImageDeleter(
+  env: WorkerEnv,
+  options: OracleDispatcherOptions = {},
+): OracleImageDeleter {
+  const fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
+  const maxAttempts = Math.max(1, options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS);
+  const timeoutMs = Math.max(250, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  const nowMs = options.nowMs ?? (() => Date.now());
+
+  return async (operatorId: string, imagePath: string): Promise<void> => {
+    const baseUrl = (env.ORACLE_DISPATCH_URL || env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
+    const secret = env.HMAC_SECRET?.trim() ?? '';
+    if (!baseUrl || secret.length < 16 || !operatorId || !imagePath) {
+      return;
+    }
+
+    const endpoint = `${baseUrl}/internal/images/delete`;
+    const rawBody = JSON.stringify({ operatorId, imagePath });
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        const signed = await signDispatchPayload(rawBody, secret, nowMs());
+        const response = await fetchImpl(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Qalart-Timestamp': signed.timestamp,
+            'X-Qalart-Nonce': signed.nonce,
+            'X-Qalart-Signature': signed.signature,
+          },
+          body: rawBody,
+          signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined,
+        });
+        if (response.ok || (response.status >= 400 && response.status < 500)) {
+          return;
+        }
+      } catch {
+        // Best-effort cleanup; never throw back to HTTP handler.
+      }
+    }
+  };
+}
+
+export function scheduleOracleImageDelete(
+  ctx: Pick<ExecutionContext, 'waitUntil'> | undefined,
+  deleter: OracleImageDeleter | undefined,
+  operatorId: string,
+  imagePath: string,
+): void {
+  if (!deleter || !operatorId || !imagePath) return;
+  const promise = Promise.resolve()
+    .then(() => deleter(operatorId, imagePath))
+    .catch(() => {
+      // Never bubble cleanup failures.
+    });
+  if (ctx && typeof ctx.waitUntil === 'function') {
+    ctx.waitUntil(promise);
+  }
+}

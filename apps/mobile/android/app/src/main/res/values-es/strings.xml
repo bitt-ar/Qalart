@@ -6,9 +6,16 @@
     <string name="qalart_operator_alert_title">Actualización de Qalart</string>
     <string name="qalart_operator_alert_body">Abre Qalart para ver la última actualización.</string>
     <string name="qalart_live_title">Ticket %1$s</string>
+    <string name="qalart_live_title_with_queue">Ticket %1$s · %2$s</string>
     <string name="qalart_live_body">%1$d delante · seguimiento en vivo</string>
+    <string name="qalart_live_called">¡Es tu turno! Por favor pasa al mostrador.</string>
+    <string name="qalart_live_en_route">En camino · seguimiento en vivo</string>
+    <string name="qalart_live_multi_title">Qalart · %1$d colas activas</string>
+    <string name="qalart_live_multi_body">Seguimiento en vivo activo — toca para ver todos los tickets</string>
+    <string name="qalart_live_more_queues">+%1$d colas activas más</string>
     <string name="qalart_action_en_route">Voy en camino</string>
     <string name="qalart_action_stop_tracking">Detener seguimiento</string>
+    <string name="qalart_action_stop_all">Detener todo</string>
     <string name="qalart_channel_live_name">Seguimiento en vivo</string>
     <string name="qalart_channel_live_desc">Muestra tu posición activa mientras esperas.</string>
     <string name="qalart_channel_turn_name">Alertas de turno</string>
@@ -17,4 +24,14 @@
     <string name="qalart_channel_alarm_desc">Alerta opcional con volumen de alarma.</string>
     <string name="qalart_channel_operator_name">Alertas de mostrador y equipo</string>
     <string name="qalart_channel_operator_desc">Actualizaciones para operadores y equipo.</string>
+    <string name="qalart_tv_notif_title">%1$s · Pantalla TV</string>
+    <string name="qalart_tv_notif_body_url">En emisión en segundo plano · %1$s</string>
+    <string name="qalart_tv_notif_body">Pantalla TV emitiendo en segundo plano</string>
+    <string name="qalart_tv_action_stop">Detener</string>
+    <string name="qalart_channel_tv_name">Emisión de pantalla TV</string>
+    <string name="qalart_channel_tv_desc">Mantiene la pantalla TV de la cola por Wi-Fi local activa en segundo plano.</string>
+    <string name="qalart_turn_show_code">Mostrar código  %1$s</string>
+    <string name="qalart_channel_downloads_name">Descargas</string>
+    <string name="qalart_channel_downloads_desc">Hojas de cálculo exportadas y archivos CSV de ejemplo</string>
+    <string name="qalart_downloads_saved">Guardado en Descargas</string>
 </resources>

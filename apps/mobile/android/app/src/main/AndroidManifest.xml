@@ -37,6 +37,15 @@
             android:exported="false"
             android:theme="@style/AppTheme.NoActionBar" />
 
+        <activity
+            android:name=".plugins.alerts.TurnAlertActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/AppTheme.NoActionBar" />
+
         <service
             android:name=".plugins.alerts.TicketLiveTrackingService"
             android:exported="false"
@@ -44,6 +53,15 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Live real-time queue turn tracking while the Guest holds an active waiting Ticket; user-initiated and user-stoppable." />
+        </service>
+
+        <service
+            android:name=".plugins.tvboard.TvBoardForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Local Wi-Fi HTTP/SSE TV queue display broadcast server running while the Operator shares live queue status on a lobby display; user-initiated and user-stoppable." />
         </service>
 
         <service
@@ -60,6 +78,7 @@
             <intent-filter>
                 <action android:name="com.qalart.ACTION_EN_ROUTE" />
                 <action android:name="com.qalart.ACTION_STOP_TRACKING" />
+                <action android:name="com.qalart.ACTION_STOP_TICKET" />
             </intent-filter>
         </receiver>
 
@@ -78,13 +97,16 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <!-- Explicitly stripped Google Play restricted permissions (ADR 0001) -->
-    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" tools:node="remove" />
+    <!-- Optional user-enabled full-screen lock-screen turn alarm (opt-in on Android 14+, see ADR 0001) -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
+    <!-- Explicitly stripped Google Play restricted permission (ADR 0001) -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:node="remove" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />

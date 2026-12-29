@@ -9,7 +9,8 @@ import {
   type TeamInvitation,
   type UpdateTeamInput,
 } from '@qalart/shared';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { closeSubScreen } from '@/lib/motion';
 import { QIcon, QScene, type QalartIconName } from './QalartArt';
 
 const PASTELS = ['mint', 'butter', 'peach', 'sky', 'lav'] as const;
@@ -42,6 +43,7 @@ export interface TeamsViewProps {
   ownedCount: number;
   maxOwned?: number;
   activeTeamId: string | null;
+  loading?: boolean;
   busy?: boolean;
   notice?: string | null;
   error?: string | null;
@@ -63,6 +65,7 @@ export function TeamsView({
   ownedCount,
   maxOwned = TEAM_LIMITS.maxOwnedTeams,
   activeTeamId,
+  loading = false,
   busy = false,
   notice = null,
   error = null,
@@ -73,25 +76,36 @@ export function TeamsView({
   onRejectInvitation,
 }: TeamsViewProps) {
   const [createOpen, setCreateOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<'teams' | 'invites'>(() =>
+    teams.length === 0 && invitations.length > 0 ? 'invites' : 'teams',
+  );
+  const userPickedTabRef = useRef(false);
+  const screenRef = useRef<HTMLElement | null>(null);
+  const handleBack = useCallback(() => {
+    closeSubScreen(screenRef.current, onBack);
+  }, [onBack]);
   const canCreate = ownedCount < maxOwned;
 
-  const quotaText = t(locale, 'teams.ownedQuota')
-    .replace('{owned}', String(ownedCount))
-    .replace('{max}', String(maxOwned));
+  useEffect(() => {
+    if (!userPickedTabRef.current && teams.length === 0 && invitations.length > 0) {
+      setActiveTab('invites');
+    }
+  }, [invitations.length, teams.length]);
 
   return (
     <section
+      ref={screenRef}
       className="screen"
       id="screen-teams"
       data-testid="teams-screen"
       aria-label={t(locale, 'teams.title')}
     >
-      <div className="sub-top" style={{ gridTemplateColumns: '44px 1fr auto', paddingInline: 0 }}>
+      <div className="sub-top tm-top">
         <button
           type="button"
           className="icon-btn flat"
           aria-label={t(locale, 'common.back')}
-          onClick={onBack}
+          onClick={handleBack}
         >
           <QIcon name="back" size={18} className="q-flip-rtl" />
         </button>
@@ -99,12 +113,14 @@ export function TeamsView({
         <div className="sub-act">
           <button
             type="button"
-            className="btn forest sm aui-ripple"
+            className="icon-btn forest aui-ripple"
+            aria-label={t(locale, 'teams.createBtn')}
+            title={!canCreate ? t(locale, 'teams.maxOwnedNotice') : t(locale, 'teams.createTitle')}
             disabled={busy || !canCreate}
-            title={!canCreate ? t(locale, 'teams.maxOwnedNotice') : undefined}
+            data-testid="teams-create-btn"
             onClick={() => setCreateOpen(true)}
           >
-            {t(locale, 'teams.createShort')}
+            <QIcon name="plus" size={18} />
           </button>
         </div>
       </div>
@@ -120,13 +136,81 @@ export function TeamsView({
         </div>
       )}
 
-      {invitations.length > 0 && (
-        <>
-          <div className="section-head">
-            <h2 className="section-title">{t(locale, 'teams.pendingInvites')}</h2>
-            <span className="count-pill num">{invitations.length}</span>
+      <div
+        className="aui-tabs tm-tabs"
+        id="teamsTabs"
+        role="tablist"
+        aria-label={t(locale, 'teams.title')}
+      >
+        <button
+          type="button"
+          role="tab"
+          id="tm-tab-teams"
+          aria-controls="tm-panel-teams"
+          aria-selected={activeTab === 'teams'}
+          className={`aui-tab${activeTab === 'teams' ? ' active' : ''}`}
+          onClick={() => {
+            userPickedTabRef.current = true;
+            setActiveTab('teams');
+          }}
+        >
+          <span className="tm-tab-lbl">{t(locale, 'teams.title')}</span>
+          <span className="tm-tab-count num" aria-hidden="true">
+            {teams.length}
+          </span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tm-tab-invites"
+          aria-controls="tm-panel-invites"
+          data-testid="teams-tab-invites"
+          aria-selected={activeTab === 'invites'}
+          className={`aui-tab${activeTab === 'invites' ? ' active' : ''}`}
+          onClick={() => {
+            userPickedTabRef.current = true;
+            setActiveTab('invites');
+          }}
+        >
+          <span className="tm-tab-lbl">{t(locale, 'teams.tabInvites')}</span>
+          <span className="tm-tab-count num" aria-hidden="true">
+            {invitations.length}
+          </span>
+        </button>
+      </div>
+
+      <div
+        key={activeTab}
+        className="tm-panel"
+        role="tabpanel"
+        id={activeTab === 'invites' ? 'tm-panel-invites' : 'tm-panel-teams'}
+        aria-labelledby={activeTab === 'invites' ? 'tm-tab-invites' : 'tm-tab-teams'}
+      >
+        {loading && teams.length === 0 && invitations.length === 0 ? (
+          <div className="card-group" role="status" aria-busy="true" data-testid="teams-loading-skeleton">
+            {[0, 1, 2].map((idx) => (
+              <div key={idx} className="row-card" style={{ pointerEvents: 'none', opacity: 0.72 }}>
+                <span className="row-sq" style={{ background: 'var(--well)' }} />
+                <span className="row-txt" style={{ gap: 6, display: 'flex', flexDirection: 'column' }}>
+                  <span style={{ height: 12, width: idx === 1 ? '44%' : '58%', borderRadius: 6, background: 'var(--well)' }} />
+                  <span style={{ height: 10, width: idx === 2 ? '34%' : '42%', borderRadius: 6, background: 'var(--well)' }} />
+                </span>
+              </div>
+            ))}
           </div>
-          <div className="aui-stagger" data-testid="team-invitations-list">
+        ) : activeTab === 'invites' ? (
+          invitations.length === 0 ? (
+            <div className="empty-state tm-empty aui-stagger" data-testid="team-invitations-empty">
+              <div className="empty-art">
+                <QScene name="empty_teams" />
+              </div>
+              <div className="empty-title">{t(locale, 'teams.emptyInvitesTitle')}</div>
+              <div className="empty-text" style={{ maxWidth: 260, marginInline: 'auto' }}>
+                {t(locale, 'teams.emptyInvitesBody')}
+              </div>
+            </div>
+          ) : (
+          <div className="aui-stagger" data-testid="team-invitations-list" aria-busy={busy}>
             {invitations.map((inv) => (
               <div
                 key={inv.id}
@@ -144,12 +228,17 @@ export function TeamsView({
                       {typeof inv.memberCount === 'number'
                         ? ` · ${inv.memberCount} ${t(locale, 'teams.membersSuffix')}`
                         : ''}
-                      {inv.activeQueueCode ? ` · ${inv.activeQueueCode}` : ''}
+                      {inv.activeQueueCode ? (
+                        <>
+                          {' · '}
+                          <bdi>{inv.activeQueueCode}</bdi>
+                        </>
+                      ) : null}
                     </span>
                   </span>
                 </div>
                 {inv.teamDescription && (
-                  <p className="hub-desc-in" style={{ margin: '8px 2px 0' }}>
+                  <p className="hub-desc-in tm-inv-desc">
                     {inv.teamDescription}
                   </p>
                 )}
@@ -174,76 +263,68 @@ export function TeamsView({
               </div>
             ))}
           </div>
-        </>
-      )}
-
-      <div className="section-head">
-        <h2 className="section-title">{t(locale, 'teams.yourTeams')}</h2>
-        <span className="count-pill num" data-testid="teams-owned-quota">
-          {quotaText}
-        </span>
-      </div>
-
-      {teams.length === 0 ? (
-        <div className="empty-state aui-stagger">
-          <div className="empty-art">
-            <QScene name="empty_teams" />
+          )
+        ) : teams.length === 0 ? (
+          <div className="empty-state tm-empty aui-stagger">
+            <div className="empty-art">
+              <QScene name="empty_teams" />
+            </div>
+            <div className="empty-title">{t(locale, 'teams.emptyTitle')}</div>
+            <div className="empty-text" style={{ maxWidth: 260, marginInline: 'auto' }}>
+              {t(locale, 'teams.emptyBody')}
+            </div>
           </div>
-          <div className="empty-title">{t(locale, 'teams.emptyTitle')}</div>
-          <div className="empty-text">{t(locale, 'teams.emptyBody')}</div>
-          <button
-            type="button"
-            className="btn forest aui-ripple"
-            disabled={busy || !canCreate}
-            onClick={() => setCreateOpen(true)}
+        ) : (
+          <div
+            className="card-group aui-stagger"
+            data-testid="teams-list"
+            aria-label={t(locale, 'teams.title')}
           >
-            + {t(locale, 'teams.createBtn')}
-          </button>
-        </div>
-      ) : (
-        <div className="card-group aui-stagger" data-testid="teams-list">
-          {teams.map((team, idx) => {
-            const isOwner = team.role === 'owner';
-            const isActive = activeTeamId === team.id;
-            const pastel = PASTELS[idx % PASTELS.length];
-            const sub = [
-              isOwner
-                ? t(locale, 'teams.roleOwner')
-                : (team.ownerName || t(locale, 'teams.roleMember')),
-              `${team.memberCount} ${t(locale, 'teams.crewSuffix')}`,
-              team.activeQueue?.code ?? '',
-            ]
-              .filter(Boolean)
-              .join(' · ');
+            {teams.map((team, idx) => {
+              const isOwner = team.role === 'owner';
+              const isActive = activeTeamId === team.id;
+              const pastel = PASTELS[idx % PASTELS.length];
 
-            return (
-              <button
-                key={team.id}
-                type="button"
-                className="row-card"
-                data-testid={`team-row-${team.id}`}
-                style={{ padding: '13px 14px' }}
-                onClick={() => onOpenTeam(team.id)}
-              >
-                <span className={`row-sq bg-${pastel}`}>
-                  <QIcon name={resolveTeamLogoIcon(team.logoKey)} size={22} />
-                </span>
-                <span className="row-txt">
-                  <span className="row-title">{team.name}</span>
-                  <span className="row-sub num">{sub}</span>
-                </span>
-                {isActive ? (
-                  <span className="chip mint">{t(locale, 'teams.active')}</span>
-                ) : (
-                  <span className={`chip${isOwner ? ' mint' : ''}`}>
-                    {isOwner ? t(locale, 'teams.roleOwner') : t(locale, 'teams.roleMember')}
+              return (
+                <button
+                  key={team.id}
+                  type="button"
+                  className="row-card tm-team"
+                  aria-current={isActive ? 'true' : undefined}
+                  data-testid={`team-row-${team.id}`}
+                  onClick={() => onOpenTeam(team.id)}
+                >
+                  <span className={`row-sq bg-${pastel}`}>
+                    <QIcon name={resolveTeamLogoIcon(team.logoKey)} size={22} />
                   </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
+                  <span className="row-txt">
+                    <span className="row-title">{team.name}</span>
+                    <span className="row-sub num">
+                      {isOwner
+                        ? t(locale, 'teams.roleOwner')
+                        : (team.ownerName || t(locale, 'teams.roleMember'))}
+                      {` · ${team.memberCount} ${t(locale, 'teams.crewSuffix')}`}
+                      {team.activeQueue?.code ? (
+                        <>
+                          {' · '}
+                          <bdi>{team.activeQueue.code}</bdi>
+                        </>
+                      ) : null}
+                    </span>
+                  </span>
+                  {isActive && <span className="chip mint">{t(locale, 'teams.active')}</span>}
+                  {isOwner && !isActive && (
+                    <span className="chip tm-owner-chip">{t(locale, 'teams.roleOwner')}</span>
+                  )}
+                  <span className="tm-chev" aria-hidden="true">
+                    <QIcon name="chevron_right" size={16} className="q-flip-rtl" />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       {createOpen && (
         <TeamFormSheet

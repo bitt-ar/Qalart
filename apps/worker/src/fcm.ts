@@ -247,33 +247,6 @@ async function getOAuthAccessToken(
   return parsed.access_token;
 }
 
-const TURN_TITLE_FALLBACK: Record<LocaleCode, string> = {
-  en: 'It’s your turn!',
-  ar: 'حان دورك!',
-  fr: 'C’est votre tour !',
-  es: '¡Es tu turno!',
-  de: 'Du bist dran!',
-  tr: 'Sıra sizde!',
-};
-
-const TURN_BODY_FALLBACK: Record<LocaleCode, string> = {
-  en: 'Ticket %1$s is called.',
-  ar: 'تم استدعاء التذكرة %1$s.',
-  fr: 'Le ticket %1$s est appelé.',
-  es: 'Se llamó al ticket %1$s.',
-  de: 'Ticket %1$s wurde aufgerufen.',
-  tr: '%1$s numaralı bilet çağrıldı.',
-};
-
-const TURN_BODY_CALLER_FALLBACK: Record<LocaleCode, string> = {
-  en: 'Ticket %1$s — go to %2$s.',
-  ar: 'التذكرة %1$s — توجه إلى %2$s.',
-  fr: 'Ticket %1$s — rendez-vous à %2$s.',
-  es: 'Ticket %1$s — ve a %2$s.',
-  de: 'Ticket %1$s — bitte zu %2$s.',
-  tr: '%1$s — %2$s noktasına geçin.',
-};
-
 const OP_ALERT_TITLE_FALLBACK: Record<LocaleCode, string> = {
   en: 'Qalart Counter Update',
   ar: 'تحديث كالارت',
@@ -328,7 +301,7 @@ const CHANGE_DECLINED_BODY_FALLBACK: Record<LocaleCode, string> = {
   tr: '%1$s numaralı bilet ilk siparişi korudu.',
 };
 
-/** Build a zero-PII FCM HTTP v1 payload for turn_called or operator_alert. */
+/** Build a zero-PII FCM HTTP v1 payload for turn_called, change_request_resolved, or operator_alert. */
 export function buildFcmV1Payload(input: FcmNotificationInput): {
   message: Record<string, unknown>;
 } {
@@ -337,17 +310,6 @@ export function buildFcmV1Payload(input: FcmNotificationInput): {
     const tag = `qalart_${input.ticketId}_${input.eventSeq}`;
     const hasCaller = Boolean(input.callerIdentity && input.callerIdentity.trim().length > 0);
     const caller = hasCaller ? input.callerIdentity!.trim() : '';
-    const bodyLocKey = hasCaller ? 'qalart_turn_body_caller' : 'qalart_turn_body';
-    const bodyLocArgs = hasCaller ? [input.ticketCode, caller] : [input.ticketCode];
-    const fallbackTitle = TURN_TITLE_FALLBACK[input.locale] ?? TURN_TITLE_FALLBACK.en;
-    const fallbackBody = hasCaller
-      ? (TURN_BODY_CALLER_FALLBACK[input.locale] ?? TURN_BODY_CALLER_FALLBACK.en)
-          .replace('%1$s', input.ticketCode)
-          .replace('%2$s', caller)
-      : (TURN_BODY_FALLBACK[input.locale] ?? TURN_BODY_FALLBACK.en).replace(
-          '%1$s',
-          input.ticketCode,
-        );
 
     const data: Record<string, string> = {
       type: 'turn_called',
@@ -363,27 +325,17 @@ export function buildFcmV1Payload(input: FcmNotificationInput): {
       data.callerIdentity = caller;
     }
 
+    // Data-only high-priority payload (ADR 0001): ensures Android always invokes
+    // QalartFirebaseMessagingService.onMessageReceived() even when the app is
+    // backgrounded or killed, so native actions and opt-in full-screen alarm
+    // intents (TurnAlertActivity) are attached instead of bypassed by GMS.
     return {
       message: {
         token: input.fcmToken,
-        notification: {
-          title: fallbackTitle,
-          body: fallbackBody,
-        },
         data,
         android: {
           priority: 'HIGH',
           ttl: '120s',
-          notification: {
-            channel_id: channelId,
-            tag,
-            title_loc_key: 'qalart_turn_title',
-            body_loc_key: bodyLocKey,
-            body_loc_args: bodyLocArgs,
-            sound: 'turn_alert',
-            notification_priority: 'PRIORITY_MAX',
-            visibility: 'PUBLIC',
-          },
         },
       },
     };

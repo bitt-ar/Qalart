@@ -62,6 +62,7 @@ class TvBoardHttpServer(
     private val sseWriteTimeoutMs: Long = DEFAULT_SSE_WRITE_TIMEOUT_MS,
     private val keepaliveIntervalMs: Long = DEFAULT_KEEPALIVE_INTERVAL_MS,
     private val clockMs: () -> Long = System::currentTimeMillis,
+    private val chimeMp3Bytes: ByteArray? = null,
 ) {
     private val running = AtomicBoolean(false)
     private val stateRef = AtomicReference(TvBoardState())
@@ -356,6 +357,20 @@ class TvBoardHttpServer(
                             "OK",
                             "image/svg+xml; charset=utf-8",
                             svg.toByteArray(Charsets.UTF_8),
+                        )
+                    }
+                }
+                "chime.mp3" -> {
+                    val audio = chimeMp3Bytes
+                    if (audio == null || audio.isEmpty()) {
+                        sendText(out, 404, "Not Found", "No chime asset")
+                    } else {
+                        sendBytes(
+                            out,
+                            200,
+                            "OK",
+                            "audio/mpeg",
+                            audio,
                         )
                     }
                 }
@@ -679,7 +694,7 @@ class TvBoardHttpServer(
         const val DEFAULT_KEEPALIVE_INTERVAL_MS: Long = 15_000L
         private const val BUSY_REJECT_TIMEOUT_MS: Int = 250
         const val CSP_HEADER: String =
-            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
 
         private val KEEPALIVE_BYTES = ": keepalive\n\n".toByteArray(Charsets.UTF_8)
         private val secureRandom = SecureRandom()

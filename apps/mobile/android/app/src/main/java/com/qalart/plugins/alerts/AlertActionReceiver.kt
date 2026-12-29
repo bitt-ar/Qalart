@@ -26,7 +26,23 @@ class AlertActionReceiver : BroadcastReceiver() {
                     action = TicketLiveTrackingService.ACTION_STOP
                 }
                 context.stopService(stopIntent)
+                TicketLiveTrackingService.cancelAllLiveChildNotifications(context)
                 TicketLiveTrackingService.clearTrackingState(context)
+            }
+
+            ACTION_STOP_TICKET -> {
+                val ticketId = intent.getStringExtra(EXTRA_TICKET_ID) ?: return
+                if (!AlertHostConfig.isValidTicketId(ticketId)) return
+                TicketLiveTrackingService.cancelLiveChildNotification(context, ticketId)
+                val stopOne = Intent(context, TicketLiveTrackingService::class.java).apply {
+                    action = TicketLiveTrackingService.ACTION_STOP_TICKET
+                    putExtra(TicketLiveTrackingService.EXTRA_TICKET_ID, ticketId)
+                }
+                try {
+                    context.startService(stopOne)
+                } catch (_: Exception) {
+                    // Service may already be stopped.
+                }
             }
 
             ACTION_EN_ROUTE -> {
@@ -61,6 +77,7 @@ class AlertActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_EN_ROUTE = "com.qalart.ACTION_EN_ROUTE"
         const val ACTION_STOP_TRACKING = "com.qalart.ACTION_STOP_TRACKING"
+        const val ACTION_STOP_TICKET = "com.qalart.ACTION_STOP_TICKET"
 
         const val EXTRA_TICKET_ID = "extra_ticket_id"
         const val EXTRA_NOTIFICATION_TAG = "extra_notification_tag"

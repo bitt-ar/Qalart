@@ -36,7 +36,27 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 40
         versionName "2.0.0"
-        def qalartApiBaseUrl = (project.findProperty('QALART_API_BASE_URL') ?: System.getenv('QALART_API_BASE_URL') ?: '').toString().replace('"', '\\"')
+        def qalartApiBaseUrlRaw = project.findProperty('QALART_API_BASE_URL') ?: System.getenv('QALART_API_BASE_URL') ?: System.getenv('NEXT_PUBLIC_API_BASE_URL')
+        if (!qalartApiBaseUrlRaw) {
+            for (def envFileName : ['.env.local', '.env']) {
+                def envFile = rootProject.file("../${envFileName}")
+                if (envFile.exists()) {
+                    envFile.eachLine { line ->
+                        def trimmed = line.trim()
+                        if (!qalartApiBaseUrlRaw && trimmed.startsWith('NEXT_PUBLIC_API_BASE_URL=')) {
+                            def value = trimmed.substring('NEXT_PUBLIC_API_BASE_URL='.length()).trim()
+                            if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+                                value = value.substring(1, value.length() - 1)
+                            }
+                            if (value) {
+                                qalartApiBaseUrlRaw = value
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        def qalartApiBaseUrl = (qalartApiBaseUrlRaw ?: '').toString().replace('"', '\\"')
         buildConfigField "String", "QALART_API_BASE_URL", "\"${qalartApiBaseUrl}\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

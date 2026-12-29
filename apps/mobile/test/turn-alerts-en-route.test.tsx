@@ -179,7 +179,7 @@ function makeStubQueueRepo(overrides: Partial<QueueRepository> = {}): QueueRepos
 }
 
 describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Diagnostics UI', () => {
-  it('shows fullscreen Turn Alert overlay with Caller Identity and transitions Guest pass to En Route', async () => {
+  it('keeps the fullscreen Turn Alert dedicated to the lock-screen alarm and transitions Guest pass to En Route from the Pass screen', async () => {
     const user = userEvent.setup();
     const alerts = makeAlertsBridge();
     const qRepo = makeStubQueueRepo();
@@ -197,17 +197,14 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
       />,
     );
 
-    const overlay = await screen.findByTestId('turn-alert-overlay');
-    expect(overlay).toBeInTheDocument();
-    expect(screen.getByTestId('turn-caller-identity')).toHaveTextContent('Counter 2');
+    // Turn Alert overlay opens automatically when the Guest ticket is called.
+    expect(await screen.findByTestId('turn-alert-overlay')).toBeInTheDocument();
     expect(alerts.playChimePreview).toHaveBeenCalledWith({ sound: true, vibration: true });
     expect(alerts.startTicketTracking).toHaveBeenCalled();
 
-    await user.click(screen.getByTestId('turn-on-my-way-btn'));
+    const onMyWayBtn = await screen.findByTestId('turn-on-my-way-btn');
+    await user.click(onMyWayBtn);
 
-    await waitFor(() => {
-      expect(screen.queryByTestId('turn-alert-overlay')).not.toBeInTheDocument();
-    });
     expect(alerts.stopAlertFeedback).toHaveBeenCalled();
     expect(alerts.markEnRoute).toHaveBeenCalledWith('tk_7');
     expect(qRepo.markTicketEnRoute).toHaveBeenCalledTimes(1);
@@ -303,6 +300,7 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
       settingsTarget: 'none',
     });
     const onToggleAlarm = vi.fn();
+    const onChangeAlertSound = vi.fn();
 
     const { unmount } = render(
       <NotificationSettingsSheet
@@ -316,6 +314,7 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
         onToggleSound={vi.fn()}
         onToggleVib={vi.fn()}
         onToggleAlarmMode={onToggleAlarm}
+        onChangeAlertSound={onChangeAlertSound}
         onClose={vi.fn()}
       />,
     );
@@ -326,8 +325,21 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
     await user.click(screen.getByTestId('loud-alarm-toggle'));
     expect(onToggleAlarm).toHaveBeenCalledWith(true);
 
-    await user.click(screen.getByTestId('test-chime-btn'));
-    expect(healthyAlerts.playChimePreview).toHaveBeenCalled();
+    // Replaces old Test Chime button with 10-sound picker sheet.
+    expect(screen.queryByTestId('test-chime-btn')).not.toBeInTheDocument();
+    await user.click(screen.getByTestId('alert-sound-picker-row'));
+    const soundSheet = await screen.findByTestId('alert-sound-sheet');
+    expect(soundSheet.querySelectorAll('[data-testid^="alert-sound-option-"]')).toHaveLength(10);
+
+    await user.click(screen.getByTestId('alert-sound-option-qalart_sound_02_crystal_chime'));
+    expect(onChangeAlertSound).toHaveBeenCalledWith('qalart_sound_02_crystal_chime');
+    expect(healthyAlerts.playChimePreview).toHaveBeenCalledWith({
+      sound: true,
+      vibration: true,
+      soundId: 'qalart_sound_02_crystal_chime',
+    });
+    await user.click(screen.getByTestId('alert-sound-back-btn'));
+    expect(screen.queryByTestId('alert-sound-sheet')).not.toBeInTheDocument();
     unmount();
 
     const issueAlerts = makeAlertsBridge({
@@ -440,21 +452,25 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
       requestNotificationPermission: vi.fn(async () => false),
     });
 
+    const onToggleAlarm = vi.fn();
     render(
       <OnboardingFlow
         locale="en"
         notificationsEnabled={false}
         alertsBridge={alerts}
         onToggleNotifications={onToggle}
+        onToggleAlarmMode={onToggleAlarm}
         onComplete={vi.fn()}
       />,
     );
 
     await user.click(screen.getByRole('tab', { name: /Step 4/i }));
-    await user.click(screen.getByRole('button', { name: 'Enable notifications' }));
+    await user.click(screen.getByRole('button', { name: 'Enable notifications & alarm' }));
     await waitFor(() => expect(alerts.requestNotificationPermission).toHaveBeenCalledTimes(1));
     expect(onToggle).toHaveBeenNthCalledWith(1, true);
+    expect(onToggleAlarm).toHaveBeenNthCalledWith(1, true);
     await waitFor(() => expect(onToggle).toHaveBeenNthCalledWith(2, false));
+    expect(onToggleAlarm).toHaveBeenNthCalledWith(2, false);
   });
 
   it('acquires FCM token for Guest & Operator, refreshes on fcmTokenRefreshed, and piggybacks headers in D1Adapter (F1)', async () => {

@@ -19,6 +19,6 @@
     "test:oracle": "npm run test --workspace=@qalart/oracle-edge"
   },
   "devDependencies": {
-    "typescript": "^5.7.3"
+    "typescript": "^5.9.3"
   }
 }

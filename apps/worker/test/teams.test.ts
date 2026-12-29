@@ -112,6 +112,10 @@ describe('Teams, Caller Identity & instant leave/kick eviction (Ticket #24)', ()
     '0006_alerts.sql',
     '0007_orders.sql',
     '0008_teams.sql',
+    '0009_burdens_and_ledger.sql',
+    '0010_archive_daily_rollups.sql',
+    '0011_indexes_and_perf.sql',
+    '0012_immutable_order_cost_and_price_history.sql',
   ].map((file) =>
     readFileSync(resolve(import.meta.dirname, `../migrations/${file}`), 'utf8'),
   );

@@ -9,7 +9,8 @@ import {
   type LocaleCode,
   type ThemePalette,
 } from '@qalart/shared';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { closeFullSheet, closeSubScreen } from '@/lib/motion';
 import { type LegalKind } from './LegalModal';
 import { QIcon, QalartBrandLogo } from './QalartArt';
 
@@ -89,11 +90,30 @@ export const THEME_CARDS: readonly ThemeCardDef[] = [
 
 const BG_LABELS: Record<
   BgPattern,
-  'settings.bgCafe' | 'settings.bgWaves' | 'settings.bgDots' | 'settings.bgPlain'
+  | 'settings.bgCafe'
+  | 'settings.bgRestaurant'
+  | 'settings.bgClinic'
+  | 'settings.bgSalon'
+  | 'settings.bgOffice'
+  | 'settings.bgRetail'
+  | 'settings.bgBotanical'
+  | 'settings.bgStars'
+  | 'settings.bgWaves'
+  | 'settings.bgDots'
+  | 'settings.bgGrid'
+  | 'settings.bgPlain'
 > = {
   cafe: 'settings.bgCafe',
+  restaurant: 'settings.bgRestaurant',
+  clinic: 'settings.bgClinic',
+  salon: 'settings.bgSalon',
+  office: 'settings.bgOffice',
+  retail: 'settings.bgRetail',
+  botanical: 'settings.bgBotanical',
+  stars: 'settings.bgStars',
   waves: 'settings.bgWaves',
   dots: 'settings.bgDots',
+  grid: 'settings.bgGrid',
   plain: 'settings.bgPlain',
 };
 
@@ -138,15 +158,25 @@ export function SettingsView({
 }: SettingsViewProps) {
   const [overlay, setOverlay] = useState<SettingsOverlay>(null);
   const [aboutNotice, setAboutNotice] = useState<string | null>(null);
+  const screenRef = useRef<HTMLDivElement | null>(null);
+  const overlayScrimRef = useRef<HTMLDivElement | null>(null);
+
+  const handleCloseOverlay = useCallback(() => {
+    closeFullSheet(overlayScrimRef.current, () => setOverlay(null));
+  }, []);
+
+  const handleBack = useCallback(() => {
+    closeSubScreen(screenRef.current, onBack);
+  }, [onBack]);
 
   useEffect(() => {
     if (!overlay) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOverlay(null);
+      if (e.key === 'Escape') handleCloseOverlay();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [overlay]);
+  }, [handleCloseOverlay, overlay]);
 
   useEffect(() => {
     if (!aboutNotice) return;
@@ -158,13 +188,13 @@ export function SettingsView({
     THEME_CARDS.find((card) => card.id === theme) ?? THEME_CARDS[0]!;
 
   return (
-    <div className="screen settings-screen" id="screen-settings" data-testid="settings-screen">
+    <div ref={screenRef} className="screen settings-screen" id="screen-settings" data-testid="settings-screen">
       <div className="sub-top">
         <button
           type="button"
           className="icon-btn flat aui-ripple"
           aria-label={t(locale, 'common.back')}
-          onClick={onBack}
+          onClick={handleBack}
         >
           <QIcon name="back" size={18} className="q-flip-rtl" />
         </button>
@@ -241,7 +271,6 @@ export function SettingsView({
             </span>
             <span className="row-txt">
               <span className="row-title">{t(locale, 'notif.title')}</span>
-              <span className="row-sub">{t(locale, 'settings.notificationsSub')}</span>
             </span>
             <span className="chev">
               <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
@@ -306,46 +335,55 @@ export function SettingsView({
         </div>
       </div>
 
-      {/* Language bottom sheet (no × button — dismiss by scrim, Escape, or picking a language) */}
+      {/* Exact 1:1 Language full-page sheet (qalart-app.html buildLanguageSheet) */}
       {overlay === 'language' && (
         <div
-          className="q-scrim open"
+          ref={overlayScrimRef}
+          className="q-scrim full open"
           role="dialog"
           aria-modal="true"
           aria-label={t(locale, 'settings.language')}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setOverlay(null);
-          }}
+          data-testid="language-sheet"
         >
-          <div className="q-sheet open">
-            <div className="sheet-grip" />
-            <div className="sheet-head">
-              <div className="sheet-head-left">
-                <h2 className="sheet-title">{t(locale, 'settings.language')}</h2>
-              </div>
+          <div className="q-sheet full open">
+            <div className="sub-top full-top" data-page="language">
+              <button
+                type="button"
+                className="icon-btn flat"
+                aria-label={t(locale, 'common.back')}
+                onClick={handleCloseOverlay}
+              >
+                <QIcon name="back" size={18} className="q-flip-rtl" />
+              </button>
+              <h3 className="sub-title">{t(locale, 'settings.language')}</h3>
+              <span className="sub-spacer" />
             </div>
-            <div className="card-group">
+            <div className="card-group lang-list aui-stagger">
               {SUPPORTED_LOCALES.map((code) => {
                 const selected = locale === code;
+                const meta = LOCALE_META[code];
                 return (
                   <button
                     key={code}
                     type="button"
-                    className="set-row"
+                    className={`lang-row${selected ? ' on' : ''}`}
+                    data-lang={code}
                     aria-pressed={selected}
                     onClick={() => {
                       onChangeLocale(code);
-                      setOverlay(null);
+                      handleCloseOverlay();
                     }}
                   >
+                    <span className="lang-badge">{code.toUpperCase()}</span>
                     <span className="row-txt">
-                      <span className="row-title">{LOCALE_META[code].nativeName}</span>
+                      <span className="row-title">{meta.name}</span>
+                      <span className="row-sub">{meta.nativeName}</span>
                     </span>
-                    {selected && (
-                      <span className="chev" style={{ color: 'var(--forest)' }}>
-                        <QIcon name="check" size={18} />
-                      </span>
-                    )}
+                    <span className={`aui-chk${selected ? ' on' : ''}`} aria-hidden="true">
+                      <svg viewBox="0 0 24 24">
+                        <path d="M5 12.5 9.5 17 19 7.5" />
+                      </svg>
+                    </span>
                   </button>
                 );
               })}
@@ -357,6 +395,7 @@ export function SettingsView({
       {/* Theme full-page sheet (1:1 buildThemeSheet) */}
       {overlay === 'theme' && (
         <div
+          ref={overlayScrimRef}
           className="q-scrim full open"
           role="dialog"
           aria-modal="true"
@@ -369,7 +408,7 @@ export function SettingsView({
                 type="button"
                 className="icon-btn flat"
                 aria-label={t(locale, 'common.back')}
-                onClick={() => setOverlay(null)}
+                onClick={handleCloseOverlay}
               >
                 <QIcon name="back" size={18} className="q-flip-rtl" />
               </button>
@@ -446,6 +485,7 @@ export function SettingsView({
       {/* About App full-page sheet (1:1 buildAboutSheet) */}
       {overlay === 'about' && (
         <div
+          ref={overlayScrimRef}
           className="q-scrim full open"
           role="dialog"
           aria-modal="true"
@@ -458,7 +498,7 @@ export function SettingsView({
                 type="button"
                 className="icon-btn flat"
                 aria-label={t(locale, 'common.back')}
-                onClick={() => setOverlay(null)}
+                onClick={handleCloseOverlay}
               >
                 <QIcon name="back" size={18} className="q-flip-rtl" />
               </button>
@@ -472,7 +512,6 @@ export function SettingsView({
               </span>
               <div className="about-name">{t(locale, 'app.name')}</div>
               <span className="chip mint about-ver num">{t(locale, 'about.version')}</span>
-              <p className="about-desc">{t(locale, 'about.desc')}</p>
               <div className="btn-row" style={{ width: '100%', marginTop: 4 }}>
                 <button
                   type="button"
@@ -511,7 +550,6 @@ export function SettingsView({
                   </span>
                   <span className="row-txt">
                     <span className="row-title">{t(locale, 'drawer.faq')}</span>
-                    <span className="row-sub">{t(locale, 'about.faqSub')}</span>
                   </span>
                   <span className="chev">
                     <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
@@ -528,7 +566,6 @@ export function SettingsView({
                   </span>
                   <span className="row-txt">
                     <span className="row-title">{t(locale, 'auth.terms')}</span>
-                    <span className="row-sub">{t(locale, 'about.termsSub')}</span>
                   </span>
                   <span className="chev">
                     <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
@@ -545,7 +582,6 @@ export function SettingsView({
                   </span>
                   <span className="row-txt">
                     <span className="row-title">{t(locale, 'auth.privacy')}</span>
-                    <span className="row-sub">{t(locale, 'about.privacySub')}</span>
                   </span>
                   <span className="chev">
                     <QIcon name="chevron_right" size={18} className="q-flip-rtl" />

@@ -2,6 +2,7 @@ package com.qalart;
 
 import android.content.Intent;
 import android.os.Bundle;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.qalart.plugins.QalartQrScannerPlugin;
@@ -23,6 +24,32 @@ public class MainActivity extends BridgeActivity {
             new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
         controller.setAppearanceLightStatusBars(true);
         QalartQrScannerPlugin.handleIncomingIntent(getIntent());
+
+        final OnBackPressedCallback backCallback = new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (getBridge() == null || getBridge().getWebView() == null) {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                    setEnabled(true);
+                    return;
+                }
+                getBridge().getWebView().evaluateJavascript(
+                    "(function(){try{return !!(window.__QALART_HANDLE_BACK__ && window.__QALART_HANDLE_BACK__());}catch(e){return false;}})()",
+                    value -> {
+                        if ("true".equals(value)) {
+                            return;
+                        }
+                        runOnUiThread(() -> {
+                            setEnabled(false);
+                            getOnBackPressedDispatcher().onBackPressed();
+                            setEnabled(true);
+                        });
+                    }
+                );
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this, backCallback);
     }
 
     @Override

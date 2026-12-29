@@ -6,13 +6,16 @@ import {
   type MainQueue,
   type SubQueue,
 } from '@qalart/shared';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { closeSubScreen } from '@/lib/motion';
 import {
   capacitorPrinterBridge,
   type PosterSize,
   type QalartPrinterBridge,
 } from '@/lib/printer';
-import { QIcon, QQrArt, QScene } from './QalartArt';
+import { QIcon, QScene } from './QalartArt';
+import { RealQrCode } from './RealQrCode';
+import { buildJoinQrPayload } from '@/lib/qr-encode';
 
 export interface CounterSignViewProps {
   locale: LocaleCode;
@@ -47,6 +50,69 @@ export function CounterSignView({
   const [posterSize, setPosterSize] = useState<PosterSize>('a5');
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const screenRef = useRef<HTMLElement | null>(null);
+  const handleBack = useCallback(() => {
+    closeSubScreen(screenRef.current, onBack);
+  }, [onBack]);
+
+  useEffect(() => {
+    if (!posterDialogOpen) return;
+    const win = window as Window & { __QALART_HANDLE_BACK__?: () => boolean };
+    const marker = `qalart-counter-sign-poster-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    let closedByPop = false;
+    let pushed = false;
+    try {
+      const baseState =
+        window.history.state && typeof window.history.state === 'object'
+          ? window.history.state
+          : {};
+      window.history.pushState({ ...baseState, __qalartOverlay: marker }, '');
+      pushed = true;
+    } catch {
+      // History API may be restricted in some WebViews.
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setPosterDialogOpen(false);
+      }
+    };
+
+    const onPopState = () => {
+      closedByPop = true;
+      setPosterDialogOpen(false);
+    };
+
+    const prevBack = win.__QALART_HANDLE_BACK__;
+    const nestedBack = () => {
+      setPosterDialogOpen(false);
+      return true;
+    };
+    win.__QALART_HANDLE_BACK__ = nestedBack;
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('popstate', onPopState);
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('popstate', onPopState);
+      if (win.__QALART_HANDLE_BACK__ === nestedBack) {
+        if (prevBack) win.__QALART_HANDLE_BACK__ = prevBack;
+        else delete win.__QALART_HANDLE_BACK__;
+      }
+      if (pushed && !closedByPop) {
+        try {
+          if (window.history.state?.__qalartOverlay === marker) {
+            window.history.back();
+          }
+        } catch {
+          // Ignore restricted history back calls.
+        }
+      }
+    };
+  }, [posterDialogOpen]);
 
   const selectedSub = selectedSubId
     ? subQueues.find((sq) => sq.id === selectedSubId) ?? null
@@ -103,13 +169,13 @@ export function CounterSignView({
   ];
 
   return (
-    <section className="screen" id="screen-counter-sign" data-testid="counter-sign-screen">
+    <section ref={screenRef} className="screen" id="screen-counter-sign" data-testid="counter-sign-screen">
       <div className="sub-top" style={{ gridTemplateColumns: '44px 1fr auto' }}>
         <button
           type="button"
           className="icon-btn flat"
           aria-label={t(locale, 'common.back')}
-          onClick={onBack}
+          onClick={handleBack}
         >
           <QIcon name="back" size={18} className="q-flip-rtl" />
         </button>
@@ -207,8 +273,12 @@ export function CounterSignView({
                     <span className="chip butter">{displayName}</span>
                   )}
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'center', margin: '2px 0' }}>
-                  <QQrArt name="counter_stand" size={210} code={displayCode} />
+                <div style={{ display: 'flex', justifyContent: 'center', margin: '6px 0' }}>
+                  <RealQrCode
+                    payload={buildJoinQrPayload(displayCode, selectedSub ? null : queue.inviteToken)}
+                    size={196}
+                    label={displayName}
+                  />
                 </div>
                 <button
                   type="button"
@@ -267,7 +337,11 @@ export function CounterSignView({
             </div>
             <div className="card" style={{ padding: 12, marginBottom: 12, textAlign: 'center', border: '1px solid var(--line)' }}>
               <div style={{ display: 'flex', justifyContent: 'center' }}>
-                <QQrArt name="counter_stand" size={138} code={displayCode} />
+                <RealQrCode
+                  payload={buildJoinQrPayload(displayCode, selectedSub ? null : queue.inviteToken)}
+                  size={138}
+                  label={displayName}
+                />
               </div>
               <div
                 className="num"

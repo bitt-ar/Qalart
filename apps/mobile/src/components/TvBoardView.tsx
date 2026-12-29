@@ -1,15 +1,17 @@
 'use client';
 
 import {
-  formatTicketCode,
   t,
   type LocaleCode,
   type MainQueue,
   type SubQueue,
   type Ticket,
 } from '@qalart/shared';
-import { useState } from 'react';
-import { QIcon, QQrArt, QScene } from './QalartArt';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { closeSubScreen, registerBackHandler } from '@/lib/motion';
+import { pickNowServingTicket, previewTvBoardChime, sortTvWaitingList } from '@/lib/tv-board';
+import { QIcon, QScene } from './QalartArt';
+import { RealQrCode } from './RealQrCode';
 
 export interface TvBoardSessionInfo {
   broadcasting: boolean;
@@ -30,6 +32,8 @@ export interface TvBoardViewProps {
   subQueues?: SubQueue[];
   isOffline?: boolean;
   session: TvBoardSessionInfo;
+  voiceEnabled?: boolean;
+  onToggleVoice?: () => void;
   lastAnnouncement?: {
     ticketCode: string;
     calledByIdentity?: string | null;
@@ -54,6 +58,8 @@ export function TvBoardView({
   subQueues = [],
   isOffline = false,
   session,
+  voiceEnabled = true,
+  onToggleVoice,
   lastAnnouncement = null,
   onBack,
   onToggleBroadcast,
@@ -61,20 +67,32 @@ export function TvBoardView({
   onOpenQueueMenu,
 }: TvBoardViewProps) {
   const [ipsOpen, setIpsOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [toastText, setToastText] = useState<string | null>(null);
+  const screenRef = useRef<HTMLElement | null>(null);
+  const infoScreenRef = useRef<HTMLElement | null>(null);
+  const handleBack = useCallback(() => {
+    closeSubScreen(screenRef.current, onBack);
+  }, [onBack]);
+  const handleCloseInfo = useCallback(() => {
+    closeSubScreen(infoScreenRef.current, () => setInfoOpen(false));
+  }, []);
+
+  useEffect(() => {
+    if (!infoOpen) return;
+    return registerBackHandler(() => {
+      handleCloseInfo();
+      return true;
+    });
+  }, [handleCloseInfo, infoOpen]);
 
   const subQueueById = new Map(subQueues.map((sq) => [sq.id, sq]));
   const activeTickets = tickets.filter(
     (tk) => tk.status === 'waiting' || tk.status === 'called' || tk.status === 'en_route',
   );
-  const serving =
-    activeTickets.find((tk) => tk.status === 'called' || tk.status === 'en_route') ?? null;
-  const servingNum = serving
-    ? serving.code
-    : queue && queue.nowServingSeq > 0
-      ? formatTicketCode(queue.nowServingSeq)
-      : '—';
-  const waitingOnly = activeTickets.filter((tk) => tk.id !== serving?.id);
+  const serving = pickNowServingTicket(activeTickets, queue?.nowServingSeq);
+  const servingNum = serving ? serving.code : '—';
+  const waitingOnly = sortTvWaitingList(activeTickets, serving?.id);
 
   const displayUrl = session.url ?? '';
   const displayAddr = displayUrl.replace(/^https?:\/\//i, '');
@@ -106,19 +124,125 @@ export function TvBoardView({
     }
   };
 
+  if (infoOpen) {
+    const steps = [
+      t(locale, 'tv.keepOnStep1'),
+      t(locale, 'tv.keepOnStep2'),
+      t(locale, 'tv.keepOnStep3'),
+      t(locale, 'tv.keepOnStep4'),
+    ];
+    return (
+      <section
+        key="tv-info"
+        ref={infoScreenRef}
+        className="screen"
+        id="screen-tv-info"
+        data-testid="tv-info-page"
+      >
+        <div className="sub-top" style={{ gridTemplateColumns: '44px 1fr auto' }}>
+          <button
+            type="button"
+            className="icon-btn flat"
+            aria-label={t(locale, 'common.back')}
+            data-testid="tv-info-back-btn"
+            onClick={handleCloseInfo}
+          >
+            <QIcon name="back" size={18} className="q-flip-rtl" />
+          </button>
+          <h2 className="sub-title">{t(locale, 'tv.keepOnTitle')}</h2>
+          <div className="sub-act" />
+        </div>
+
+        <div className="card-group" style={{ marginTop: 12 }}>
+          {steps.map((step, idx) => (
+            <div
+              key={idx}
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 14,
+                padding: '16px',
+                borderBottom: idx < steps.length - 1 ? '1px solid var(--line)' : 'none',
+              }}
+            >
+              <span
+                className="num"
+                style={{
+                  width: 28,
+                  height: 28,
+                  flex: '0 0 28px',
+                  borderRadius: '50%',
+                  background: 'var(--well)',
+                  color: 'var(--muted)',
+                  display: 'grid',
+                  placeItems: 'center',
+                  fontFamily: 'var(--font-display)',
+                  fontWeight: 800,
+                  fontSize: 13,
+                }}
+              >
+                {idx + 1}
+              </span>
+              <span
+                style={{
+                  fontSize: 14,
+                  lineHeight: 1.5,
+                  color: 'var(--ink)',
+                  paddingTop: 3,
+                }}
+              >
+                {step}
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
+    );
+  }
+
   return (
-    <section className="screen" id="screen-tv-board" data-testid="tv-board-screen">
+    <section
+      key="tv-board"
+      ref={screenRef}
+      className="screen"
+      id="screen-tv-board"
+      data-testid="tv-board-screen"
+    >
       <div className="sub-top" style={{ gridTemplateColumns: '44px 1fr auto' }}>
         <button
           type="button"
           className="icon-btn flat"
           aria-label={t(locale, 'common.back')}
-          onClick={onBack}
+          onClick={handleBack}
         >
           <QIcon name="back" size={18} className="q-flip-rtl" />
         </button>
         <h2 className="sub-title">{t(locale, 'tv.title')}</h2>
-        <div className="sub-act" />
+        <div className="sub-act">
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={t(locale, 'tv.keepOnLabel')}
+            data-testid="tv-info-btn"
+            onClick={() => setInfoOpen(true)}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width={20}
+              height={20}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.9}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx={12} cy={12} r={9.5} />
+              <line x1={12} y1={11} x2={12} y2={16.5} />
+              <circle cx={12} cy={7.6} r={0.85} fill="currentColor" stroke="none" />
+            </svg>
+          </button>
+        </div>
       </div>
 
       {!queue ? (
@@ -238,7 +362,7 @@ export function TvBoardView({
 
             <div
               style={{
-                borderTop: '1.5px dashed rgba(var(--t236B43rgb,35,107,67),0.28)',
+                borderTop: '1.5px dashed var(--line)',
                 margin: '14px 0',
               }}
             />
@@ -249,14 +373,22 @@ export function TvBoardView({
             <div className="row row-wrap" style={{ gap: 8, marginTop: 7 }}>
               {waitingOnly.slice(0, 6).map((tk) => {
                 const sqName = tk.subQueueId ? subQueueById.get(tk.subQueueId)?.name : null;
+                const isExtraCall = tk.status === 'called' || tk.status === 'en_route';
+                const callTag =
+                  tk.status === 'called'
+                    ? t(locale, 'guest.statusCalled')
+                    : tk.status === 'en_route'
+                      ? t(locale, 'guest.statusEnRoute')
+                      : null;
                 return (
                   <span
                     key={tk.id}
-                    className="chip mint num"
+                    className={`chip ${isExtraCall ? 'butter' : 'mint'} num`}
                     style={{ fontSize: 15, padding: '8px 14px' }}
                   >
                     {tk.code}
                     {sqName ? ` · ${sqName}` : ''}
+                    {callTag ? ` · ${callTag}` : ''}
                   </span>
                 );
               })}
@@ -290,6 +422,70 @@ export function TvBoardView({
                 <span />
               </label>
             </div>
+
+            <div className="set-row">
+              <span className="row-sq bg-sky">
+                <svg
+                  viewBox="0 0 24 24"
+                  width={20}
+                  height={20}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.9}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+                  <path d="M18.8 5.8a9 9 0 0 1 0 12.4" />
+                </svg>
+              </span>
+              <span className="row-txt">
+                <span className="row-title">{t(locale, 'tv.voiceLabel')}</span>
+              </span>
+              <label className="q-sw">
+                <input
+                  type="checkbox"
+                  data-testid="tv-voice-toggle"
+                  aria-label={t(locale, 'tv.voiceLabel')}
+                  checked={voiceEnabled}
+                  onChange={() => onToggleVoice?.()}
+                />
+                <span />
+              </label>
+            </div>
+
+            <button
+              type="button"
+              className="set-row"
+              data-testid="tv-chime-preview-btn"
+              onClick={previewTvBoardChime}
+            >
+              <span className="row-sq bg-butter">
+                <svg
+                  viewBox="0 0 24 24"
+                  width={20}
+                  height={20}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.9}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M9 18V5l12-2v13" />
+                  <circle cx={6} cy={18} r={3} />
+                  <circle cx={18} cy={16} r={3} />
+                </svg>
+              </span>
+              <span className="row-txt">
+                <span className="row-title">{t(locale, 'tv.chimeLabel')}</span>
+              </span>
+              <span className="chip mint" style={{ fontSize: 11.5 }}>
+                {t(locale, 'tv.alwaysOn')}
+              </span>
+            </button>
 
             {session.broadcasting && displayUrl && (
               <div className="set-row">
@@ -337,7 +533,11 @@ export function TvBoardView({
                     style={{ borderRadius: 12, background: '#fff', padding: 6 }}
                   />
                 ) : (
-                  <QQrArt name="counter_stand" size={148} code={queue.code} />
+                  <RealQrCode
+                    payload={displayUrl}
+                    size={168}
+                    label={t(locale, 'tv.setupQrLabel')}
+                  />
                 )}
               </div>
               <div className="row-sub" style={{ marginTop: 6 }}>
@@ -346,7 +546,7 @@ export function TvBoardView({
             </div>
           )}
 
-          {otherIps.length > 0 && (
+          {session.broadcasting && otherIps.length > 0 && (
             <div className="aui-acc" data-open={ipsOpen ? 'true' : 'false'}>
               <button
                 type="button"

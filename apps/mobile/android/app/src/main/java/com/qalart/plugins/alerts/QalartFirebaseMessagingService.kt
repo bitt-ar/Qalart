@@ -4,6 +4,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -56,9 +57,9 @@ class QalartFirebaseMessagingService : FirebaseMessagingService() {
         val tag = AlertDeduplicator.buildTag(ticketId, eventSeq)
         val alarmMode = data["alarmMode"] == "1" || data["alarmMode"] == "true"
         val channelId = if (alarmMode) {
-            AlertChannels.CHANNEL_TURN_ALARM
+            AlertChannels.resolveTurnAlarmChannelId(this)
         } else {
-            AlertChannels.CHANNEL_TURN_ALERT
+            AlertChannels.resolveTurnAlertChannelId(this)
         }
         val ticketCode = data["ticketCode"].orEmpty()
         val callerIdentity = data["callerIdentity"]?.takeIf { it.isNotBlank() }
@@ -91,21 +92,61 @@ class QalartFirebaseMessagingService : FirebaseMessagingService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val notification = NotificationCompat.Builder(this, channelId)
+        val builder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(getString(R.string.qalart_turn_title))
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(if (alarmMode) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setSound(AlertChannels.buildTurnSoundUri(packageName))
+            .setSound(AlertChannels.buildSelectedSoundUri(this))
             .setVibrate(AlertChannels.TURN_VIBRATION_PATTERN)
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setContentIntent(contentPi)
             .addAction(0, getString(R.string.qalart_action_en_route), enRoutePi)
-            .build()
 
-        nm.notify(tag, TicketLiveTrackingService.TURN_NOTIFICATION_ID, notification)
+        if (alarmMode && OemDiagnostics.canUseFullScreenIntent(this)) {
+            val fullScreenIntent = Intent(this, TurnAlertActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(TurnAlertActivity.EXTRA_TICKET_ID, ticketId)
+                putExtra(TurnAlertActivity.EXTRA_TICKET_CODE, ticketCode)
+                putExtra(TurnAlertActivity.EXTRA_CALLER_IDENTITY, callerIdentity)
+                putExtra(TurnAlertActivity.EXTRA_NOTIFICATION_TAG, tag)
+            }
+            val fullScreenPi = PendingIntent.getActivity(
+                this,
+                (tag + ":fs").hashCode(),
+                fullScreenIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.setFullScreenIntent(fullScreenPi, true)
+        }
+
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "qalart:fcm-turn-alert-render")
+        wakeLock?.setReferenceCounted(false)
+
+        try {
+            wakeLock?.acquire(TicketLiveTrackingService.MICRO_WAKE_LOCK_TIMEOUT_MS)
+            // Replace older eventSeq alerts for the same ticket so recalls never stack.
+            TicketLiveTrackingService.cancelTurnAlertsForTicket(this, ticketId)
+            nm.notify(tag, TicketLiveTrackingService.TURN_NOTIFICATION_ID, builder.build())
+            QalartAlertsPlugin.emitTicketStreamEvent(
+                org.json.JSONObject()
+                    .put("type", "ticket_called")
+                    .put("ticketId", ticketId)
+                    .put("eventSeq", eventSeq)
+                    .put("ticketCode", ticketCode)
+                    .put("callerIdentity", callerIdentity ?: ""),
+            )
+        } finally {
+            try {
+                if (wakeLock?.isHeld == true) wakeLock.release()
+            } catch (_: Exception) {
+                // Ignore if system already released WakeLock.
+            }
+        }
     }
 
     private fun handleOperatorAlert(data: Map<String, String>, message: RemoteMessage) {
@@ -133,13 +174,13 @@ class QalartFirebaseMessagingService : FirebaseMessagingService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val notification = NotificationCompat.Builder(this, AlertChannels.CHANNEL_OPERATOR_ALERTS)
+        val notification = NotificationCompat.Builder(this, AlertChannels.resolveOperatorAlertsChannelId(this))
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setSound(AlertChannels.buildTurnSoundUri(packageName))
+            .setSound(AlertChannels.buildSelectedSoundUri(this))
             .setVibrate(AlertChannels.OPERATOR_VIBRATION_PATTERN)
             .setAutoCancel(true)
             .setContentIntent(contentPi)

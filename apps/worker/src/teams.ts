@@ -1,13 +1,16 @@
 import {
   TEAM_LIMITS,
+  USER_STREAM_TOKEN_TTL_MS,
   normalizeEmail,
   sanitizeText,
+  signToken,
   validateCreateTeamInput,
   validateTeamInviteInput,
   validateUpdateTeamInput,
   validateUpdateTeamMemberInput,
   type LocaleCode,
   type MainQueue,
+  type QueueDeltaEventType,
   type Team,
   type TeamDetailResponse,
   type TeamInvitation,
@@ -15,6 +18,8 @@ import {
   type TeamMember,
   type TeamRole,
   type TeamsListResponse,
+  type UserStreamTokenPayload,
+  type UserStreamTokenResponse,
 } from '@qalart/shared';
 import type { VerifiedFirebaseUser } from './auth.js';
 import { scheduleDispatch } from './dispatch.js';
@@ -208,6 +213,73 @@ function getVerifiedEmail(user: VerifiedFirebaseUser): string | null {
   return normalizeEmail(user.email);
 }
 
+async function listTeamMemberUids(db: D1Database, teamId: string): Promise<string[]> {
+  const res = await db
+    .prepare('SELECT member_uid FROM team_members WHERE team_id = ?')
+    .bind(teamId)
+    .all<{ member_uid: string }>();
+  return (res.results ?? []).map((r) => r.member_uid);
+}
+
+function emitTeamUserEvent(
+  hooks: QueueHandlerContext | undefined,
+  params: {
+    type: QueueDeltaEventType;
+    teamId: string;
+    targetUids?: string[];
+    targetEmails?: string[];
+    payload?: Record<string, unknown>;
+  },
+): void {
+  if (!hooks) return;
+  const uids = Array.from(new Set((params.targetUids ?? []).filter(Boolean))).slice(0, 50);
+  const emails = Array.from(
+    new Set((params.targetEmails ?? []).map((e) => e.trim().toLowerCase()).filter(Boolean)),
+  ).slice(0, 50);
+  if (uids.length === 0 && emails.length === 0) return;
+
+  scheduleDispatch(hooks.ctx, hooks.dispatch, {
+    type: params.type,
+    queueId: `team:${params.teamId}`,
+    teamId: params.teamId,
+    ...(uids.length > 0 ? { targetUids: uids } : {}),
+    ...(emails.length > 0 ? { targetEmails: emails } : {}),
+    version: Math.max(1, Math.floor(Date.now() / 1000)),
+    ...(params.payload ? { payload: params.payload } : {}),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// POST /api/stream-token/user (short-lived HMAC token for real-time user/team SSE)
+// ---------------------------------------------------------------------------
+
+export async function handleMintUserStreamToken(
+  request: Request,
+  env: WorkerEnv,
+  user: VerifiedFirebaseUser,
+): Promise<Response> {
+  if (!env.HMAC_SECRET || env.HMAC_SECRET.length < 16) {
+    return errorResponse(500, 'Server token signing is not configured.', request, env);
+  }
+  const nowMs = Date.now();
+  const expiresAtMs = nowMs + USER_STREAM_TOKEN_TTL_MS;
+  const verifiedEmail = getVerifiedEmail(user);
+  if (!verifiedEmail) {
+    return errorResponse(403, 'A verified email is required for real-time team updates.', request, env);
+  }
+  const payload: UserStreamTokenPayload = {
+    typ: 'user_stream',
+    scope: 'user_stream',
+    sub: user.uid,
+    email: verifiedEmail,
+    iat: nowMs,
+    exp: expiresAtMs,
+  };
+  const streamToken = await signToken(payload, env.HMAC_SECRET);
+  const body: UserStreamTokenResponse = { streamToken, expiresAtMs };
+  return jsonResponse(body, 200, request, env);
+}
+
 async function emitTeamKickedForActiveQueue(
   db: D1Database,
   teamId: string,
@@ -225,24 +297,35 @@ async function emitTeamKickedForActiveQueue(
     .bind(teamId)
     .first<{ id: string; version: number }>();
 
-  if (!activeQueue) return;
+  const remainingUids = await listTeamMemberUids(db, teamId);
 
-  await db
-    .prepare('UPDATE queues SET version = version + 1 WHERE id = ?')
-    .bind(activeQueue.id)
-    .run();
+  if (activeQueue) {
+    await db
+      .prepare('UPDATE queues SET version = version + 1 WHERE id = ?')
+      .bind(activeQueue.id)
+      .run();
 
-  const bumped = await db
-    .prepare('SELECT version FROM queues WHERE id = ? LIMIT 1')
-    .bind(activeQueue.id)
-    .first<{ version: number }>();
+    const bumped = await db
+      .prepare('SELECT version FROM queues WHERE id = ? LIMIT 1')
+      .bind(activeQueue.id)
+      .first<{ version: number }>();
 
-  scheduleDispatch(hooks.ctx, hooks.dispatch, {
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'team_kicked',
+      queueId: activeQueue.id,
+      teamId,
+      targetUid,
+      targetUids: Array.from(new Set([targetUid, ...remainingUids])),
+      version: bumped?.version ?? activeQueue.version + 1,
+    });
+    return;
+  }
+
+  emitTeamUserEvent(hooks, {
     type: 'team_kicked',
-    queueId: activeQueue.id,
     teamId,
-    targetUid,
-    version: bumped?.version ?? activeQueue.version + 1,
+    targetUids: [targetUid, ...remainingUids],
+    payload: { memberUid: targetUid },
   });
 }
 
@@ -504,7 +587,7 @@ export async function handleCreateTeamInvitation(
     .bind(teamId, inviteeEmail)
     .first<{ ok: number }>();
   if (alreadyMember) {
-    return errorResponse(409, 'This person is already a team member.', request, env);
+    return errorResponse(409, 'This person is already a team member.', request, env, undefined, 'ALREADY_MEMBER');
   }
 
   // Reject duplicate pending invite early with clear message.
@@ -514,7 +597,7 @@ export async function handleCreateTeamInvitation(
     .bind(teamId, inviteeEmail)
     .first<{ ok: number }>();
   if (alreadyPending) {
-    return errorResponse(409, 'An invitation is already pending for this email.', request, env);
+    return errorResponse(409, 'An invitation is already pending for this email.', request, env, undefined, 'INVITATION_ALREADY_PENDING');
   }
 
   const nowMs = Date.now();
@@ -547,12 +630,14 @@ export async function handleCreateTeamInvitation(
         `Maximum of ${TEAM_LIMITS.maxMembersPerTeam} members reached.`,
         request,
         env,
+        undefined,
+        'TEAM_MAX_MEMBERS',
       );
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (msg.includes('UNIQUE')) {
-      return errorResponse(409, 'An invitation is already pending for this email.', request, env);
+      return errorResponse(409, 'An invitation is already pending for this email.', request, env, undefined, 'INVITATION_ALREADY_PENDING');
     }
     return errorResponse(500, 'Failed to create team invitation.', request, env);
   }
@@ -561,6 +646,14 @@ export async function handleCreateTeamInvitation(
     .bind(invId)
     .first<TeamInvitationRow>();
   if (!created) return errorResponse(500, 'Failed to load created invitation.', request, env);
+
+  emitTeamUserEvent(hooks, {
+    type: 'team_invited',
+    teamId,
+    targetUids: [user.uid],
+    targetEmails: [inviteeEmail],
+    payload: { invitationId: invId, teamName: team.name },
+  });
 
   // Dispatch FCM operator_alert to invitee's registered devices (if any).
   if (hooks?.fcm) {
@@ -607,6 +700,7 @@ export async function handleCancelTeamInvitation(
   user: VerifiedFirebaseUser,
   teamId: string,
   invitationId: string,
+  hooks?: QueueHandlerContext,
 ): Promise<Response> {
   const member = await env.DB.prepare(
     'SELECT * FROM team_members WHERE team_id = ? AND member_uid = ? LIMIT 1',
@@ -617,6 +711,12 @@ export async function handleCancelTeamInvitation(
     return errorResponse(403, 'Only the team owner can cancel invitations.', request, env);
   }
 
+  const existingInv = await env.DB.prepare(
+    "SELECT invitee_email FROM team_invitations WHERE id = ? AND team_id = ? AND status = 'pending' LIMIT 1",
+  )
+    .bind(invitationId, teamId)
+    .first<{ invitee_email: string }>();
+
   const res = await env.DB.prepare(
     `UPDATE team_invitations
      SET status = 'cancelled', responded_at = ?
@@ -626,8 +726,17 @@ export async function handleCancelTeamInvitation(
     .run();
 
   if ((res.meta?.changes ?? 0) === 0) {
-    return errorResponse(404, 'Pending invitation not found.', request, env);
+    return errorResponse(404, 'Pending invitation not found.', request, env, undefined, 'INVITATION_NOT_PENDING');
   }
+
+  emitTeamUserEvent(hooks, {
+    type: 'team_invitation_cancelled',
+    teamId,
+    targetUids: [user.uid],
+    targetEmails: existingInv?.invitee_email ? [existingInv.invitee_email] : [],
+    payload: { invitationId },
+  });
+
   return jsonResponse({ cancelled: true, invitationId }, 200, request, env);
 }
 
@@ -640,6 +749,7 @@ export async function handleAcceptTeamInvitation(
   env: WorkerEnv,
   user: VerifiedFirebaseUser,
   invitationId: string,
+  hooks?: QueueHandlerContext,
 ): Promise<Response> {
   const userEmail = getVerifiedEmail(user);
   if (!userEmail) {
@@ -649,13 +759,13 @@ export async function handleAcceptTeamInvitation(
   const inv = await env.DB.prepare('SELECT * FROM team_invitations WHERE id = ? LIMIT 1')
     .bind(invitationId)
     .first<TeamInvitationRow>();
-  if (!inv) return errorResponse(404, 'Invitation not found.', request, env);
+  if (!inv) return errorResponse(404, 'Invitation not found.', request, env, undefined, 'INVITATION_NOT_PENDING');
 
   if (normalizeEmail(inv.invitee_email) !== userEmail) {
     return errorResponse(403, 'This invitation is addressed to a different email.', request, env);
   }
   if (inv.status !== 'pending') {
-    return errorResponse(409, 'Invitation is no longer pending.', request, env);
+    return errorResponse(409, 'Invitation is no longer pending.', request, env, undefined, 'INVITATION_NOT_PENDING');
   }
 
   const already = await env.DB.prepare(
@@ -719,9 +829,11 @@ export async function handleAcceptTeamInvitation(
         `Maximum of ${TEAM_LIMITS.maxMembersPerTeam} members reached.`,
         request,
         env,
+        undefined,
+        'TEAM_MAX_MEMBERS',
       );
     }
-    return errorResponse(409, 'Invitation is no longer pending.', request, env);
+    return errorResponse(409, 'Invitation is no longer pending.', request, env, undefined, 'INVITATION_NOT_PENDING');
   }
 
   const memberRow: TeamMemberRow = {
@@ -735,6 +847,16 @@ export async function handleAcceptTeamInvitation(
   };
   const detail = await buildTeamDetail(env.DB, inv.team_id, memberRow);
   if (!detail) return errorResponse(500, 'Failed to load team.', request, env);
+
+  const memberUids = detail.members.map((m) => m.memberUid);
+  emitTeamUserEvent(hooks, {
+    type: 'team_invitation_responded',
+    teamId: inv.team_id,
+    targetUids: [...memberUids, inv.inviter_uid, user.uid],
+    targetEmails: [userEmail],
+    payload: { invitationId, status: 'accepted', memberUid: user.uid },
+  });
+
   return jsonResponse(detail, 200, request, env);
 }
 
@@ -747,6 +869,7 @@ export async function handleRejectTeamInvitation(
   env: WorkerEnv,
   user: VerifiedFirebaseUser,
   invitationId: string,
+  hooks?: QueueHandlerContext,
 ): Promise<Response> {
   const userEmail = getVerifiedEmail(user);
   if (!userEmail) {
@@ -756,13 +879,13 @@ export async function handleRejectTeamInvitation(
   const inv = await env.DB.prepare('SELECT * FROM team_invitations WHERE id = ? LIMIT 1')
     .bind(invitationId)
     .first<TeamInvitationRow>();
-  if (!inv) return errorResponse(404, 'Invitation not found.', request, env);
+  if (!inv) return errorResponse(404, 'Invitation not found.', request, env, undefined, 'INVITATION_NOT_PENDING');
 
   if (normalizeEmail(inv.invitee_email) !== userEmail) {
     return errorResponse(403, 'This invitation is addressed to a different email.', request, env);
   }
   if (inv.status !== 'pending') {
-    return errorResponse(409, 'Invitation is no longer pending.', request, env);
+    return errorResponse(409, 'Invitation is no longer pending.', request, env, undefined, 'INVITATION_NOT_PENDING');
   }
 
   await env.DB.prepare(
@@ -772,6 +895,14 @@ export async function handleRejectTeamInvitation(
   )
     .bind(Date.now(), invitationId)
     .run();
+
+  emitTeamUserEvent(hooks, {
+    type: 'team_invitation_responded',
+    teamId: inv.team_id,
+    targetUids: [inv.inviter_uid, user.uid],
+    targetEmails: [userEmail],
+    payload: { invitationId, status: 'rejected' },
+  });
 
   return jsonResponse({ rejected: true, invitationId }, 200, request, env);
 }

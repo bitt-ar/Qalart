@@ -65,9 +65,20 @@ describe('Store Identity Worker HTTP + D1 seam (Ticket #21 / migration 0004)', (
   let opToken: string;
   let worker: ExportedHandler<WorkerEnv>;
 
-  const m0001 = readFileSync(resolve(import.meta.dirname, '../migrations/0001_initial_stores.sql'), 'utf8');
-  const m0002 = readFileSync(resolve(import.meta.dirname, '../migrations/0002_standard_queues_and_tickets.sql'), 'utf8');
-  const m0004 = readFileSync(resolve(import.meta.dirname, '../migrations/0004_store_identity.sql'), 'utf8');
+  const migrations = [
+    '0001_initial_stores.sql',
+    '0002_standard_queues_and_tickets.sql',
+    '0003_sub_queues.sql',
+    '0004_store_identity.sql',
+    '0005_catalog_v2.sql',
+    '0006_alerts.sql',
+    '0007_orders.sql',
+    '0008_teams.sql',
+    '0009_burdens_and_ledger.sql',
+    '0010_archive_daily_rollups.sql',
+    '0011_indexes_and_perf.sql',
+    '0012_immutable_order_cost_and_price_history.sql',
+  ].map((file) => readFileSync(resolve(import.meta.dirname, `../migrations/${file}`), 'utf8'));
 
   beforeAll(async () => {
     const rsa = await createRsaKeyMaterial();
@@ -103,21 +114,32 @@ describe('Store Identity Worker HTTP + D1 seam (Ticket #21 / migration 0004)', (
 
   beforeEach(async () => {
     await db.exec('PRAGMA foreign_keys = OFF;');
+    await db.exec('DROP VIEW IF EXISTS v_public_catalog_items;');
+    await db.exec('DROP VIEW IF EXISTS v_public_sub_queues;');
     await db.exec('DROP VIEW IF EXISTS v_public_queues;');
+    await db.exec('DROP VIEW IF EXISTS v_public_stores;');
+    await db.exec('DROP TABLE IF EXISTS catalog_price_history;');
+    await db.exec('DROP TABLE IF EXISTS daily_queue_rollups;');
+    await db.exec('DROP TABLE IF EXISTS burden_presets;');
+    await db.exec('DROP TABLE IF EXISTS burdens;');
+    await db.exec('DROP TABLE IF EXISTS burden_custom_categories;');
+    await db.exec('DROP TABLE IF EXISTS team_invitations;');
+    await db.exec('DROP TABLE IF EXISTS team_members;');
+    await db.exec('DROP TABLE IF EXISTS teams;');
+    await db.exec('DROP TABLE IF EXISTS catalog_items;');
+    await db.exec('DROP TABLE IF EXISTS catalog_categories;');
     await db.exec('DROP TABLE IF EXISTS queue_bans;');
     await db.exec('DROP TABLE IF EXISTS tickets;');
+    await db.exec('DROP TABLE IF EXISTS sub_queues;');
     await db.exec('DROP TABLE IF EXISTS queues;');
-    await db.exec('DROP VIEW IF EXISTS v_public_stores;');
     await db.exec('DROP TABLE IF EXISTS operator_devices;');
     await db.exec('DROP TABLE IF EXISTS stores;');
     await db.exec('PRAGMA foreign_keys = ON;');
 
-    for (const stmt of [
-      ...sqlStatements(m0001),
-      ...sqlStatements(m0002),
-      ...sqlStatements(m0004),
-    ]) {
-      await db.prepare(stmt).run();
+    for (const sql of migrations) {
+      for (const stmt of sqlStatements(sql)) {
+        await db.prepare(stmt).run();
+      }
     }
   });
 
@@ -179,6 +201,7 @@ describe('Store Identity Worker HTTP + D1 seam (Ticket #21 / migration 0004)', (
     expect(pubRow).toBeTruthy();
     expect(Object.keys(pubRow!).sort()).toEqual([
       'allow_guest_orders',
+      'allow_join_without_ordering',
       'currency',
       'display_name',
       'id',

@@ -30,10 +30,14 @@ import {
 } from '@qalart/shared';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
+import { DEFAULT_ALERT_SOUND_ID, type AlertSoundId } from '@/lib/alert-sounds';
 import { getApiBaseUrl } from '@/lib/config';
 import { D1AdapterError } from '@/lib/d1-adapter';
 import {
   ScreenStage,
+  closeFullSheet,
+  closeSubScreen,
+  dispatchBackHandler,
   triggerThemeWave,
   useDelayedPresence,
   useDrawerSwipeDismiss,
@@ -46,12 +50,42 @@ import {
   type QalartPrinterBridge,
 } from '@/lib/printer';
 import type { QrScannerBridge } from '@/lib/qr-scanner';
+import {
+  clearCachedHub,
+  clearScreenCache,
+  readCachedActiveQueueId,
+  readCachedCatalog,
+  readCachedQueueState,
+  readCachedQueues,
+  readCachedTeamDetail,
+  readCachedTeams,
+  removeCachedTeamDetail,
+  resolveScreenCacheOwnerKey,
+  writeCachedActiveQueueId,
+  writeCachedCatalog,
+  writeCachedHubEntry,
+  writeCachedQueueState,
+  writeCachedQueues,
+  writeCachedTeamDetail,
+  writeCachedTeams,
+  type ArchiveCacheEntry,
+  type HubCacheEntry,
+} from '@/lib/screen-cache';
 import { createSseClient, type SseClientHandle } from '@/lib/sse-client';
-import { getOrCreateOperatorDeviceId, loadPrinterConfig } from '@/lib/storage';
+import {
+  getOrCreateOperatorDeviceId,
+  loadGuestTicketSessions,
+  loadPrinterConfig,
+  saveGuestTicketSession,
+} from '@/lib/storage';
 import {
   capacitorTvBoardBridge,
+  loadTvVoiceEnabled,
+  pickNowServingTicket,
   registerLocalTvBoardStopHandler,
+  saveTvVoiceEnabled,
   setActiveTvBoardHost,
+  sortTvWaitingList,
   stopLocalTvBoardIfHosting,
   type QalartTvBoardBridge,
   type TvBoardStatePayload,
@@ -60,7 +94,7 @@ import { ArchiveView } from './ArchiveView';
 import { CatalogView } from './CatalogView';
 import { CounterSignView } from './CounterSignView';
 import { GuestQueueView } from './GuestQueueView';
-import { HubView } from './HubView';
+import { HubView, computeHubRangeForPeriod } from './HubView';
 import { LegalModal, type LegalKind } from './LegalModal';
 import { LifecyclePromptCard } from './LifecyclePromptCard';
 import type { LifecyclePromptKind } from '@/lib/lifecycle-prompts';
@@ -78,6 +112,12 @@ import {
 import { getSpecialtyMeta } from '@/lib/specialty';
 import { QBizArt, QIcon, QScene, type QalartIconName } from './QalartArt';
 import { SettingsView } from './SettingsView';
+import {
+  SpotlightTour,
+  SpotlightTourLauncher,
+  type TourPart,
+  type TourStepDef,
+} from './SpotlightTour';
 import { StoreIdentitySheet } from './StoreIdentitySheet';
 import { TicketOrderTray } from './TicketOrderTray';
 import {
@@ -89,6 +129,7 @@ import {
 } from './SubQueueSheets';
 import { TeamDetailView } from './TeamDetailView';
 import { TeamsView } from './TeamsView';
+import { TurnAlertOverlay } from './TurnAlertOverlay';
 import { TvBoardView, type TvBoardSessionInfo } from './TvBoardView';
 
 interface AppShellProps {
@@ -101,6 +142,7 @@ interface AppShellProps {
   notifSound?: boolean;
   notifVib?: boolean;
   alarmMode?: boolean;
+  alertSound?: AlertSoundId;
   store: Store | null;
   storeStatus: 'idle' | 'syncing' | 'synced' | 'offline';
   queueRepository: QueueRepository;
@@ -130,6 +172,7 @@ interface AppShellProps {
   onToggleNotifSound?: (enabled: boolean) => void;
   onToggleNotifVib?: (enabled: boolean) => void;
   onToggleAlarmMode?: (enabled: boolean) => void;
+  onChangeAlertSound?: (soundId: AlertSoundId) => void;
   onUpdateStore: (patch: StoreUpdateInput) => Promise<void>;
   onSwitchRole: (role: 'operator' | 'guest' | 'signed_out') => void;
   onReplayOnboarding: () => void;
@@ -147,7 +190,34 @@ interface AppShellProps {
   }) => void;
 }
 
-type ActiveTab = 'home' | 'store' | 'account';
+const FOOTER_JOIN_LABEL: Record<LocaleCode, string> = {
+  en: 'Join',
+  ar: 'انضمام',
+  fr: 'Rejoindre',
+  es: 'Unirse',
+  de: 'Beitreten',
+  tr: 'Katıl',
+};
+
+const BACK_TO_STORE_LABEL: Record<LocaleCode, string> = {
+  en: 'Back to My Store',
+  ar: 'العودة إلى متجري',
+  fr: 'Retour à ma boutique',
+  es: 'Volver a mi tienda',
+  de: 'Zurück zu meinem Geschäft',
+  tr: 'Mağazama dön',
+};
+
+const PRIMARY_NAV_LABEL: Record<LocaleCode, string> = {
+  en: 'Primary navigation',
+  ar: 'التنقل الرئيسي',
+  fr: 'Navigation principale',
+  es: 'Navegación principal',
+  de: 'Hauptnavigation',
+  tr: 'Ana gezinme',
+};
+
+type ActiveTab = 'home' | 'join' | 'store' | 'account';
 type OperatorSubScreen =
   | 'queues'
   | 'settings'
@@ -194,6 +264,7 @@ export function AppShell({
   notifSound = true,
   notifVib = true,
   alarmMode = false,
+  alertSound = DEFAULT_ALERT_SOUND_ID,
   store,
   storeStatus,
   queueRepository,
@@ -220,6 +291,7 @@ export function AppShell({
   onToggleNotifSound = () => undefined,
   onToggleNotifVib = () => undefined,
   onToggleAlarmMode = () => undefined,
+  onChangeAlertSound = () => undefined,
   onUpdateStore,
   onSwitchRole,
   onReplayOnboarding,
@@ -247,12 +319,14 @@ export function AppShell({
   );
   const [navDirection, setNavDirection] = useState<'tab' | 'forward' | 'back'>('tab');
   const shellRef = useRef<HTMLDivElement | null>(null);
+  const guestHubRef = useRef<HTMLDivElement | null>(null);
   useGlobalRipple(shellRef);
   useGlobalSheetInteractions();
   const [guestView, setGuestView] = useState<'home' | 'menu' | 'pass'>(
     guestTicketSeed ? 'pass' : 'home',
   );
   const [csvImportOpen, setCsvImportOpen] = useState(false);
+  const [catalogEditorOpen, setCatalogEditorOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [homeSearchOpen, setHomeSearchOpen] = useState(false);
   const [guestActivity, setGuestActivity] = useState({
@@ -269,6 +343,193 @@ export function AppShell({
   });
   const [lifecycleToast, setLifecycleToast] = useState<string | null>(null);
   const lifecycleToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fabPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fabLongPressedRef = useRef(false);
+  const cacheOwnerKey = resolveScreenCacheOwnerKey(
+    role,
+    currentUserUid ?? store?.ownerUid ?? null,
+  );
+  const cacheOwnerKeyRef = useRef<string | null>(cacheOwnerKey);
+  cacheOwnerKeyRef.current = cacheOwnerKey;
+  const initialOpCacheKey = role === 'operator' ? cacheOwnerKey : null;
+  const initialCachedQueues = initialOpCacheKey ? readCachedQueues(initialOpCacheKey) : null;
+  const initialCachedActiveQueueId = initialOpCacheKey
+    ? readCachedActiveQueueId(initialOpCacheKey)
+    : null;
+  const initialResolvedQueueId =
+    initialCachedActiveQueueId &&
+    initialCachedQueues?.some((q) => q.id === initialCachedActiveQueueId)
+      ? initialCachedActiveQueueId
+      : (initialCachedQueues?.[0]?.id ?? null);
+  const initialCachedQueueState =
+    initialOpCacheKey && initialResolvedQueueId
+      ? readCachedQueueState(initialOpCacheKey, initialResolvedQueueId)
+      : null;
+  const initialCachedCatalog = initialOpCacheKey
+    ? readCachedCatalog(initialOpCacheKey)
+    : null;
+  const initialCachedTeams = initialOpCacheKey
+    ? readCachedTeams(initialOpCacheKey)
+    : null;
+
+  const [operatorCatalogLoaded, setOperatorCatalogLoaded] = useState<boolean>(() =>
+    Boolean(initialCachedCatalog),
+  );
+  const [teamsLoaded, setTeamsLoaded] = useState<boolean>(() =>
+    Boolean(initialTeamDetail || initialCachedTeams),
+  );
+  const hubCacheRef = useRef<Map<string, HubCacheEntry>>(new Map());
+  const archiveCacheRef = useRef<Map<string, ArchiveCacheEntry>>(new Map());
+  const queueStateCacheRef = useRef<
+    Map<string, { state: QueueStateResponse; fetchedAt: number }>
+  >(
+    new Map(
+      initialCachedQueueState
+        ? [[initialCachedQueueState.queue.id, { state: initialCachedQueueState, fetchedAt: 0 }]]
+        : [],
+    ),
+  );
+  const teamDetailCacheRef = useRef<Map<string, TeamDetailResponse>>(
+    new Map(initialTeamDetail ? [[initialTeamDetail.team.id, initialTeamDetail]] : []),
+  );
+  const teamsLastFetchedAtRef = useRef<number>(0);
+  const [cachedGuestTicketStates, setCachedGuestTicketStates] =
+    useState<GuestTicketStateResponse[]>(() => (guestTicketSeed ? [guestTicketSeed] : []));
+  const [globalTurnAlertState, setGlobalTurnAlertState] =
+    useState<GuestTicketStateResponse | null>(null);
+  const [globalTurnEnRouteBusy, setGlobalTurnEnRouteBusy] = useState(false);
+  const globalSeenCallsRef = useRef<Set<string>>(new Set());
+  const cachedGuestTicketStatesRef = useRef<GuestTicketStateResponse[]>(cachedGuestTicketStates);
+  cachedGuestTicketStatesRef.current = cachedGuestTicketStates;
+  const tabRef = useRef<ActiveTab>(tab);
+  tabRef.current = tab;
+
+  // Hydrate saved guest passes once on Operator boot so background tracking & turn alarms work on ALL tabs.
+  useEffect(() => {
+    if (role !== 'operator' || typeof queueRepository.getGuestTicketState !== 'function') return;
+    let cancelled = false;
+    void loadGuestTicketSessions().then(async (sessions) => {
+      if (cancelled || sessions.length === 0) return;
+      const settled = await Promise.allSettled(
+        sessions.map((s) => queueRepository.getGuestTicketState(s.ticketId, s.ticketToken)),
+      );
+      if (cancelled) return;
+      const loaded: GuestTicketStateResponse[] = [];
+      for (const res of settled) {
+        if (res.status === 'fulfilled' && res.value?.ticket && res.value.ticket.status !== 'cancelled') {
+          loaded.push(res.value);
+          void saveGuestTicketSession({
+            ticketId: res.value.ticket.id,
+            ticketToken: res.value.ticketToken,
+          });
+        }
+      }
+      if (loaded.length > 0) {
+        setCachedGuestTicketStates((prev) => {
+          const map = new Map<string, GuestTicketStateResponse>();
+          for (const st of loaded) map.set(st.ticket.id, st);
+          for (const st of prev) if (!map.has(st.ticket.id)) map.set(st.ticket.id, st);
+          return Array.from(map.values());
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [queueRepository, role]);
+
+  // Keep native multi-queue live tracking active & listen for turn calls even when Operator is on Home/Store/Reports.
+  useEffect(() => {
+    if (role !== 'operator' || tab === 'join') return;
+    const activeList = cachedGuestTicketStates
+      .filter(
+        (s) =>
+          (s.ticket.status === 'waiting' ||
+            s.ticket.status === 'called' ||
+            s.ticket.status === 'en_route') &&
+          s.queue.status !== 'closed' &&
+          Boolean(s.ticketToken),
+      )
+      .slice(0, 10);
+
+    if (typeof alertsBridge.syncTrackedTickets === 'function') {
+      void alertsBridge.syncTrackedTickets(
+        activeList.map((s) => ({
+          ticketId: s.ticket.id,
+          ticketToken: s.ticketToken,
+          ticketCode: s.ticket.code,
+          queueName: s.queue.name,
+          aheadCount: s.aheadCount ?? 0,
+          status: s.ticket.status,
+          alarmMode,
+        })),
+      );
+    }
+
+    if (activeList.length === 0) return;
+
+    const unsubscribe = alertsBridge.onTicketStreamEvent((ev) => {
+      if (tabRef.current === 'join' || !ev.ticketId) return;
+      const known = cachedGuestTicketStatesRef.current.find((s) => s.ticket.id === ev.ticketId);
+      if (!known || typeof queueRepository.getGuestTicketState !== 'function') return;
+      void queueRepository
+        .getGuestTicketState(known.ticket.id, known.ticketToken)
+        .then((refreshed) => {
+          setCachedGuestTicketStates((prev) =>
+            prev.map((s) => (s.ticket.id === refreshed.ticket.id ? refreshed : s)),
+          );
+          void saveGuestTicketSession({
+            ticketId: refreshed.ticket.id,
+            ticketToken: refreshed.ticketToken,
+          });
+          if (refreshed.ticket.status === 'called') {
+            const key = `${refreshed.ticket.id}|${refreshed.ticket.eventSeq}`;
+            if (!globalSeenCallsRef.current.has(key)) {
+              globalSeenCallsRef.current.add(key);
+              setGlobalTurnAlertState(refreshed);
+              if (notificationsEnabled) {
+                alertsBridge.playChimePreview({
+                  sound: notifSound,
+                  vibration: notifVib,
+                  soundId: alertSound,
+                });
+              }
+            }
+          }
+        })
+        .catch(() => undefined);
+    });
+    return () => {
+      unsubscribe();
+    };
+  }, [
+    alarmMode,
+    alertSound,
+    alertsBridge,
+    cachedGuestTicketStates,
+    notifSound,
+    notifVib,
+    notificationsEnabled,
+    queueRepository,
+    role,
+    tab,
+  ]);
+
+  useEffect(() => {
+    if (guestTicketSeed) {
+      setCachedGuestTicketStates((prev) => {
+        const idx = prev.findIndex((s) => s.ticket.id === guestTicketSeed.ticket.id);
+        if (idx === -1) return [guestTicketSeed, ...prev];
+        const copy = prev.slice();
+        copy[idx] = guestTicketSeed;
+        return copy;
+      });
+      if (role === 'operator') {
+        setSubScreen(null);
+        setTab('join');
+      }
+    }
+  }, [guestTicketSeed, role]);
 
   useEffect(() => {
     return () => {
@@ -276,31 +537,49 @@ export function AppShell({
         clearTimeout(lifecycleToastTimerRef.current);
         lifecycleToastTimerRef.current = null;
       }
+      if (fabPressTimerRef.current !== null) {
+        clearTimeout(fabPressTimerRef.current);
+        fabPressTimerRef.current = null;
+      }
     };
+  }, []);
+
+  const clearFabPressTimer = useCallback(() => {
+    if (fabPressTimerRef.current !== null) {
+      clearTimeout(fabPressTimerRef.current);
+      fabPressTimerRef.current = null;
+    }
   }, []);
   const [legalKind, setLegalKind] = useState<LegalKind | null>(null);
   const [arcOpen, setArcOpen] = useState(false);
   const [sheet, setSheet] = useState<ActiveSheet>(null);
   const [queueSheet, setQueueSheet] = useState<QueueSheetState>(null);
+  const [tourLauncherOpen, setTourLauncherOpen] = useState(false);
+  const [activeTourPart, setActiveTourPart] = useState<TourPart | null>(null);
   const [subQueueSheet, setSubQueueSheet] = useState<SubQueueSheetState>(null);
   const [undoToast, setUndoToast] = useState<UndoToastState>(null);
 
   useEffect(() => {
     if (!pendingDeepLinkJoin) return;
     setSubScreen(null);
+    if (role === 'operator') {
+      setTab('join');
+    }
     setDrawerOpen(false);
     setSheet(null);
     setQueueSheet(null);
     setSubQueueSheet(null);
     setArcOpen(false);
     setLegalKind(null);
-  }, [pendingDeepLinkJoin]);
+  }, [pendingDeepLinkJoin, role]);
   const [searchQuery, setSearchQuery] = useState('');
   const [guestJoinSeq, setGuestJoinSeq] = useState(0);
   const [guestMenuSeq, setGuestMenuSeq] = useState(0);
   const [guestPassSeq, setGuestPassSeq] = useState(0);
   const [guestScanSeq, setGuestScanSeq] = useState(0);
   const [catalogAddItemSeq, setCatalogAddItemSeq] = useState(0);
+  const [catalogAddCategorySeq, setCatalogAddCategorySeq] = useState(0);
+  const [catalogImportCsvSeq, setCatalogImportCsvSeq] = useState(0);
   const [hubAddCostSeq, setHubAddCostSeq] = useState(0);
   const [hubExportSeq, setHubExportSeq] = useState(0);
 
@@ -312,8 +591,36 @@ export function AppShell({
     setCsvImportOpen(open);
   }, []);
 
+  const handleCatalogEditorOpenChange = useCallback((open: boolean) => {
+    setCatalogEditorOpen(open);
+  }, []);
+
+  const handleConsumeGuestJoin = useCallback(() => {
+    setGuestJoinSeq(0);
+  }, []);
+
+  const handleConsumeGuestMenu = useCallback(() => {
+    setGuestMenuSeq(0);
+  }, []);
+
+  const handleConsumeGuestPass = useCallback(() => {
+    setGuestPassSeq(0);
+  }, []);
+
+  const handleConsumeGuestScan = useCallback(() => {
+    setGuestScanSeq(0);
+  }, []);
+
   const handleConsumeCatalogAddItem = useCallback(() => {
     setCatalogAddItemSeq(0);
+  }, []);
+
+  const handleConsumeCatalogAddCategory = useCallback(() => {
+    setCatalogAddCategorySeq(0);
+  }, []);
+
+  const handleConsumeCatalogImportCsv = useCallback(() => {
+    setCatalogImportCsvSeq(0);
   }, []);
 
   const handleConsumeHubAddCost = useCallback(() => {
@@ -325,11 +632,23 @@ export function AppShell({
   }, []);
 
   // Teams & Caller Identity state (Ticket #24)
-  const [teamsData, setTeamsData] = useState<TeamsListResponse>({
-    teams: initialTeamDetail ? [initialTeamDetail.team] : [],
-    invitations: [],
-    ownedCount: initialTeamDetail?.team.role === 'owner' ? 1 : 0,
-    maxOwned: 2,
+  const [teamsData, setTeamsData] = useState<TeamsListResponse>(() => {
+    if (initialTeamDetail) {
+      return {
+        teams: [initialTeamDetail.team],
+        invitations: [],
+        ownedCount: initialTeamDetail.team.role === 'owner' ? 1 : 0,
+        maxOwned: 2,
+      };
+    }
+    return (
+      initialCachedTeams ?? {
+        teams: [],
+        invitations: [],
+        ownedCount: 0,
+        maxOwned: 2,
+      }
+    );
   });
   const [activeTeamId, setActiveTeamId] = useState<string | null>(
     initialTeamDetail?.team.id ?? null,
@@ -344,15 +663,104 @@ export function AppShell({
   } | null>(null);
 
   // Operator queue state (strictly event-driven, zero polling timers)
-  const [queues, setQueues] = useState<MainQueue[]>([]);
-  const [activeQueueId, setActiveQueueId] = useState<string | null>(null);
-  const [queueState, setQueueState] = useState<QueueStateResponse | null>(null);
+  const [queues, setQueues] = useState<MainQueue[]>(() => initialCachedQueues ?? []);
+  const [activeQueueId, setActiveQueueId] = useState<string | null>(
+    () => initialResolvedQueueId,
+  );
+  const [queueState, setQueueState] = useState<QueueStateResponse | null>(
+    () => initialCachedQueueState,
+  );
   const [queueBusy, setQueueBusy] = useState(false);
   const [queueError, setQueueError] = useState<string | null>(null);
-  const [operatorCatalog, setOperatorCatalog] = useState<CatalogSnapshot>({
-    categories: [],
-    items: [],
-  });
+  const [operatorCatalog, setOperatorCatalog] = useState<CatalogSnapshot>(
+    () => initialCachedCatalog ?? { categories: [], items: [] },
+  );
+
+  const handleCatalogChange = useCallback((snap: CatalogSnapshot) => {
+    setOperatorCatalog(snap);
+    setOperatorCatalogLoaded(true);
+    writeCachedCatalog(cacheOwnerKeyRef.current, snap);
+  }, []);
+
+  const handleSignOut = useCallback(() => {
+    clearScreenCache(cacheOwnerKeyRef.current ?? undefined);
+    hubCacheRef.current.clear();
+    archiveCacheRef.current.clear();
+    queueStateCacheRef.current.clear();
+    teamDetailCacheRef.current.clear();
+    onSwitchRole('signed_out');
+  }, [onSwitchRole]);
+
+  // Isolate cache across account changes.
+  const prevAuthUidRef = useRef<string | null>(currentUserUid ?? store?.ownerUid ?? null);
+  useEffect(() => {
+    const nextUid = currentUserUid ?? store?.ownerUid ?? null;
+    const prevUid = prevAuthUidRef.current;
+    if (prevUid && prevUid !== nextUid) {
+      clearScreenCache(prevUid);
+      hubCacheRef.current.clear();
+      archiveCacheRef.current.clear();
+      queueStateCacheRef.current.clear();
+      teamDetailCacheRef.current.clear();
+      teamsLastFetchedAtRef.current = 0;
+      setOperatorCatalogLoaded(false);
+      setTeamsLoaded(false);
+      setQueues([]);
+      setActiveQueueId(null);
+      setQueueState(null);
+      setOperatorCatalog({ categories: [], items: [] });
+      setTeamsData({ teams: [], invitations: [], ownedCount: 0, maxOwned: 2 });
+      setTeamDetail(null);
+      setActiveTeamId(null);
+    }
+    prevAuthUidRef.current = nextUid;
+  }, [currentUserUid, store?.ownerUid]);
+
+  // Keep in-memory & persistent teamDetail cache updated on mutations.
+  useEffect(() => {
+    if (!teamDetail) return;
+    teamDetailCacheRef.current.set(teamDetail.team.id, teamDetail);
+    writeCachedTeamDetail(cacheOwnerKeyRef.current, teamDetail.team.id, teamDetail);
+  }, [teamDetail]);
+
+  // Re-hydrate screen cache if owner UID resolves asynchronously after mount.
+  useEffect(() => {
+    if (role !== 'operator' || !cacheOwnerKey) return;
+    const cachedQueues = readCachedQueues(cacheOwnerKey);
+    const cachedActiveId = readCachedActiveQueueId(cacheOwnerKey);
+    const resolvedQid =
+      cachedActiveId && cachedQueues?.some((q) => q.id === cachedActiveId)
+        ? cachedActiveId
+        : (cachedQueues?.[0]?.id ?? null);
+    if (cachedQueues && cachedQueues.length > 0) {
+      setQueues((prev) => (prev.length > 0 ? prev : cachedQueues));
+    }
+    if (resolvedQid) {
+      setActiveQueueId((prev) => prev ?? resolvedQid);
+      const cachedState = readCachedQueueState(cacheOwnerKey, resolvedQid);
+      if (cachedState) {
+        queueStateCacheRef.current.set(resolvedQid, {
+          state: cachedState,
+          fetchedAt: queueStateCacheRef.current.get(resolvedQid)?.fetchedAt ?? 0,
+        });
+        setQueueState((prev) => prev ?? cachedState);
+      }
+    }
+    const cachedCat = readCachedCatalog(cacheOwnerKey);
+    if (cachedCat) {
+      setOperatorCatalog((prev) =>
+        prev.items.length > 0 || prev.categories.length > 0 ? prev : cachedCat,
+      );
+      setOperatorCatalogLoaded(true);
+    }
+    const cachedTms = readCachedTeams(cacheOwnerKey);
+    if (cachedTms) {
+      setTeamsData((prev) =>
+        prev.teams.length > 0 || prev.invitations.length > 0 ? prev : cachedTms,
+      );
+      setTeamsLoaded(true);
+    }
+  }, [cacheOwnerKey, role]);
   const [selectedOrderTicketId, setSelectedOrderTicketId] = useState<string | null>(null);
   const [mobileOrderOpen, setMobileOrderOpen] = useState(false);
   const [sseOffline, setSseOffline] = useState(false);
@@ -366,6 +774,7 @@ export function AppShell({
     clients: 0,
     error: null,
   });
+  const [tvVoiceEnabled, setTvVoiceEnabled] = useState<boolean>(() => loadTvVoiceEnabled());
   const [lastTvAnnouncement, setLastTvAnnouncement] = useState<{
     ticketCode: string;
     calledByIdentity?: string | null;
@@ -411,16 +820,24 @@ export function AppShell({
       }
 
       stopLocalTvBoardIfHosting(teamId);
+      teamDetailCacheRef.current.delete(teamId);
+      removeCachedTeamDetail(cacheOwnerKeyRef.current, teamId);
 
       setTeamsData((prev) => {
         const nextTeams = prev.teams.filter((tm) => tm.id !== teamId);
-        return {
+        const nextData = {
           ...prev,
           teams: nextTeams,
           ownedCount: nextTeams.filter((tm) => tm.role === 'owner').length,
         };
+        writeCachedTeams(cacheOwnerKeyRef.current, nextData);
+        return nextData;
       });
-      setQueues((prev) => prev.filter((q) => q.teamId !== teamId));
+      setQueues((prev) => {
+        const next = prev.filter((q) => q.teamId !== teamId);
+        writeCachedQueues(cacheOwnerKeyRef.current, next);
+        return next;
+      });
       setTeamDetail((prev) => (prev?.team.id === teamId ? null : prev));
       setActiveTeamId((prev) => (prev === teamId ? null : prev));
       setSubScreen((prev) => {
@@ -537,44 +954,73 @@ export function AppShell({
     [locale, queueRepository, teamDetail?.team.id],
   );
 
-  const loadTeams = useCallback(async () => {
+  useEffect(() => {
+    if (queueState) {
+      queueStateCacheRef.current.set(queueState.queue.id, {
+        state: queueState,
+        fetchedAt: Date.now(),
+      });
+      writeCachedQueueState(cacheOwnerKeyRef.current, queueState.queue.id, queueState);
+    }
+  }, [queueState]);
+
+  const loadTeams = useCallback(async (force = false) => {
     if (!teamRepository) return;
-    setTeamsBusy(true);
+    if (!force && teamsLastFetchedAtRef.current > 0 && Date.now() - teamsLastFetchedAtRef.current < 60_000) {
+      return;
+    }
+    if (teamsLastFetchedAtRef.current === 0 && !teamsLoaded) {
+      setTeamsBusy(true);
+    }
     setTeamsError(null);
     try {
       const data = await teamRepository.listTeams();
+      teamsLastFetchedAtRef.current = Date.now();
       setTeamsData(data);
+      setTeamsLoaded(true);
+      writeCachedTeams(cacheOwnerKeyRef.current, data);
     } catch {
       setTeamsError(t(locale, 'teams.errorGeneric'));
     } finally {
       setTeamsBusy(false);
     }
-  }, [locale, teamRepository]);
+  }, [locale, teamRepository, teamsLoaded]);
 
   const openTeamDetail = useCallback(
     async (teamId: string) => {
       if (!teamRepository) return;
-      setTeamsBusy(true);
+      const cached =
+        teamDetailCacheRef.current.get(teamId) ??
+        readCachedTeamDetail(cacheOwnerKeyRef.current, teamId) ??
+        null;
+      setTeamDetail(cached);
+      setTeamsBusy(!cached);
       setTeamsError(null);
       setTeamsNotice(null);
       setActiveTeamId(teamId);
       setSubScreen('team_detail');
       try {
         const detail = await teamRepository.getTeamDetail(teamId);
+        teamDetailCacheRef.current.set(teamId, detail);
+        writeCachedTeamDetail(cacheOwnerKeyRef.current, teamId, detail);
         setTeamDetail(detail);
         if (detail.activeQueue) {
-          setQueues((prev) =>
-            prev.some((q) => q.id === detail.activeQueue!.id)
+          setQueues((prev) => {
+            const next = prev.some((q) => q.id === detail.activeQueue!.id)
               ? prev.map((q) => (q.id === detail.activeQueue!.id ? detail.activeQueue! : q))
-              : [detail.activeQueue!, ...prev],
-          );
+              : [detail.activeQueue!, ...prev];
+            writeCachedQueues(cacheOwnerKeyRef.current, next);
+            return next;
+          });
         }
       } catch (err) {
         if (err instanceof D1AdapterError && err.status === 403) {
           evictTeamRef.current(teamId, true);
           return;
         }
-        setTeamsError(t(locale, 'teams.errorGeneric'));
+        if (!cached) {
+          setTeamsError(t(locale, 'teams.errorGeneric'));
+        }
       } finally {
         setTeamsBusy(false);
       }
@@ -586,35 +1032,201 @@ export function AppShell({
     try {
       const list = await queueRepository.listQueues();
       setQueues(list);
+      writeCachedQueues(cacheOwnerKeyRef.current, list);
+      const currActiveId = activeQueueIdRef.current;
       const targetId =
-        activeQueueId && list.some((q) => q.id === activeQueueId)
-          ? activeQueueId
+        currActiveId && list.some((q) => q.id === currActiveId)
+          ? currActiveId
           : list[0]?.id ?? null;
       setActiveQueueId(targetId);
+      writeCachedActiveQueueId(cacheOwnerKeyRef.current, targetId);
       if (targetId) {
         const st = await queueRepository.getQueueState(targetId);
         sseRef.current?.updateLastSeenVersion(st.queue.version);
         setQueueState(st);
+        writeCachedQueueState(cacheOwnerKeyRef.current, targetId, st);
       } else {
         setQueueState(null);
       }
     } catch {
       // Keep UI usable offline/when unconfigured.
     }
-  }, [activeQueueId, queueRepository]);
+  }, [queueRepository]);
 
   useEffect(() => {
-    if (role !== 'operator') return;
-    void loadOperatorQueues();
-    void catalogRepository
-      .getCatalog()
-      .then((snap) => setOperatorCatalog(snap))
-      .catch(() => {
-        // Non-fatal offline.
-      });
+    if (role !== 'operator') {
+      setOperatorCatalogLoaded(false);
+      setTeamsLoaded(false);
+      hubCacheRef.current.clear();
+      archiveCacheRef.current.clear();
+      queueStateCacheRef.current.clear();
+      teamDetailCacheRef.current.clear();
+      teamsLastFetchedAtRef.current = 0;
+      return;
+    }
+    let cancelled = false;
+    void loadOperatorQueues().finally(() => {
+      if (cancelled) return;
+      // Silently pre-warm Store, Teams, and Reports (month default) in the background
+      // so tab/drawer switches feel instant on frame 1.
+      void catalogRepository
+        .getCatalog()
+        .then((snap) => {
+          if (cancelled) return;
+          setOperatorCatalog(snap);
+          setOperatorCatalogLoaded(true);
+          writeCachedCatalog(cacheOwnerKeyRef.current, snap);
+        })
+        .catch(() => undefined);
+
+      if (teamRepository && typeof teamRepository.listTeams === 'function') {
+        void teamRepository
+          .listTeams()
+          .then((data) => {
+            if (cancelled || !data) return;
+            teamsLastFetchedAtRef.current = Date.now();
+            setTeamsData(data);
+            setTeamsLoaded(true);
+            writeCachedTeams(cacheOwnerKeyRef.current, data);
+          })
+          .catch(() => undefined);
+      }
+
+      if (
+        ledgerRepository &&
+        typeof ledgerRepository.getHubSummary === 'function' &&
+        typeof ledgerRepository.listBurdens === 'function'
+      ) {
+        const range = computeHubRangeForPeriod('month', '', '');
+        if (range) {
+          const rawOffset = new Date().getTimezoneOffset();
+          const tzOffsetMinutes = rawOffset === 0 ? 0 : -rawOffset;
+          void Promise.all([
+            ledgerRepository.getHubSummary(range.fromMs, range.toMs, tzOffsetMinutes),
+            ledgerRepository.listBurdens(range.fromMs, range.toMs).catch(() => ({
+              burdens: [],
+              customCategories: [],
+              presets: [],
+              pendingReminders: [],
+              currentMonth: new Date().toISOString().slice(0, 7),
+            })),
+          ])
+            .then(([sumRes, brdRes]) => {
+              if (cancelled || !sumRes) return;
+              const entry: HubCacheEntry = {
+                summary: sumRes,
+                burdensData: brdRes,
+                fetchedAt: Date.now(),
+              };
+              hubCacheRef.current.set(`${range.fromMs}:${range.toMs}`, entry);
+              hubCacheRef.current.set('period:month', entry);
+              writeCachedHubEntry(cacheOwnerKeyRef.current, 'month', entry);
+            })
+            .catch(() => undefined);
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
     // Load once when entering Operator role (no polling).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role]);
+
+  // Real-time User/Team SSE stream (zero polling; instant invite/cancel/accept/kick updates).
+  const userSseRef = useRef<SseClientHandle | null>(null);
+  const subScreenRef = useRef<OperatorSubScreen>(subScreen);
+  subScreenRef.current = subScreen;
+  const activeTeamIdRef = useRef<string | null>(activeTeamId);
+  activeTeamIdRef.current = activeTeamId;
+
+  useEffect(() => {
+    if (role !== 'operator' || typeof teamRepository?.mintUserStreamToken !== 'function') {
+      userSseRef.current?.close();
+      userSseRef.current = null;
+      return;
+    }
+    let cancelled = false;
+    if (
+      role === 'operator' &&
+      currentUserUid &&
+      teamRepository &&
+      typeof teamRepository.listTeams === 'function'
+    ) {
+      void teamRepository
+        .listTeams()
+        .then((data) => {
+          if (cancelled || !data) return;
+          teamsLastFetchedAtRef.current = Date.now();
+          setTeamsData(data);
+          setTeamsLoaded(true);
+          writeCachedTeams(cacheOwnerKeyRef.current, data);
+        })
+        .catch(() => undefined);
+    }
+
+    const baseUrl = getApiBaseUrl();
+    if (!baseUrl) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const handle = createSseClient({
+      url: `${baseUrl}/v2/stream/user`,
+      skipInitialSync: true,
+      getToken: async () => {
+        try {
+          const res = await teamRepository.mintUserStreamToken!();
+          return res.streamToken;
+        } catch {
+          return null;
+        }
+      },
+      onEvent: (event) => {
+        if (event.type === 'team_kicked' && event.teamId) {
+          if (event.targetUid && currentUserUid && event.targetUid === currentUserUid) {
+            evictTeamRef.current(event.teamId, true);
+            return;
+          }
+        }
+        if (
+          event.type === 'team_invited' ||
+          event.type === 'team_invitation_cancelled' ||
+          event.type === 'team_invitation_responded' ||
+          event.type === 'team_updated' ||
+          event.type === 'team_member_updated' ||
+          event.type === 'team_member_left' ||
+          event.type === 'team_kicked'
+        ) {
+          setTeamsError(null);
+          void loadTeams(true);
+          if (
+            subScreenRef.current === 'team_detail' &&
+            activeTeamIdRef.current &&
+            (!event.teamId || event.teamId === activeTeamIdRef.current)
+          ) {
+            void teamRepository
+              .getTeamDetail(activeTeamIdRef.current)
+              .then((detail) => setTeamDetail(detail))
+              .catch(() => undefined);
+          }
+        }
+      },
+      onSyncRequired: () => {
+        void loadTeams(true);
+      },
+    });
+    userSseRef.current = handle;
+
+    return () => {
+      cancelled = true;
+      handle.close();
+      if (userSseRef.current === handle) {
+        userSseRef.current = null;
+      }
+    };
+  }, [currentUserUid, loadTeams, role, teamRepository]);
 
   // Register Operator Android device + FCM token for counter alerts (and re-register on token refresh).
   const registerOpDevice = useCallback(
@@ -736,8 +1348,13 @@ export function AppShell({
         capacity: input.capacity,
         ...(targetTeamId ? { teamId: targetTeamId } : {}),
       });
-      setQueues((prev) => [created, ...prev]);
+      setQueues((prev) => {
+        const next = [created, ...prev];
+        writeCachedQueues(cacheOwnerKeyRef.current, next);
+        return next;
+      });
       setActiveQueueId(created.id);
+      writeCachedActiveQueueId(cacheOwnerKeyRef.current, created.id);
       setQueueState({
         queue: created,
         tickets: [],
@@ -783,6 +1400,7 @@ export function AppShell({
     if (updated.status === 'closed') {
       const next = queues.filter((q) => q.id !== updated.id);
       setQueues(next);
+      writeCachedQueues(cacheOwnerKeyRef.current, next);
       if (updated.teamId) {
         setTeamDetail((prev) =>
           prev && prev.activeQueue?.id === updated.id
@@ -799,6 +1417,7 @@ export function AppShell({
       if (activeQueueId === updated.id) {
         const fallback = next[0]?.id ?? null;
         setActiveQueueId(fallback);
+        writeCachedActiveQueueId(cacheOwnerKeyRef.current, fallback);
         if (fallback) {
           void refreshQueueState(fallback);
         } else {
@@ -807,7 +1426,11 @@ export function AppShell({
       }
       return;
     }
-    setQueues((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
+    setQueues((prev) => {
+      const next = prev.map((q) => (q.id === updated.id ? updated : q));
+      writeCachedQueues(cacheOwnerKeyRef.current, next);
+      return next;
+    });
     setQueueState((prev) =>
       prev && prev.queue.id === updated.id ? { ...prev, queue: updated } : prev,
     );
@@ -958,13 +1581,19 @@ export function AppShell({
 
   const resetTvSessionState = useCallback(() => {
     setTvSession((prev) =>
-      prev.broadcasting || prev.url || prev.setupQrSvg || prev.clients > 0
+      prev.broadcasting ||
+      prev.url ||
+      prev.ip ||
+      prev.port !== null ||
+      prev.detectedIps.length > 0 ||
+      prev.setupQrSvg ||
+      prev.clients > 0
         ? {
             broadcasting: false,
             url: null,
             ip: null,
             port: null,
-            detectedIps: prev.detectedIps,
+            detectedIps: [],
             setupQrSvg: null,
             clients: 0,
             error: null,
@@ -973,6 +1602,16 @@ export function AppShell({
     );
     setLastTvAnnouncement(null);
   }, []);
+
+  // Keep JS session state synced when the user taps Stop in the Android foreground notification.
+  useEffect(() => {
+    return tvBoardBridge.onStopped?.(() => {
+      tvBroadcastingRef.current = false;
+      activeHostedTeamIdRef.current = null;
+      setActiveTvBoardHost(null, tvBoardBridgeRef.current);
+      resetTvSessionState();
+    });
+  }, [resetTvSessionState, tvBoardBridge]);
 
   const stopBroadcastNow = useCallback(() => {
     if (!tvBroadcastingRef.current) return;
@@ -1017,8 +1656,8 @@ export function AppShell({
       const activeTickets = (qs?.tickets ?? []).filter(
         (tk) => tk.status === 'waiting' || tk.status === 'called' || tk.status === 'en_route',
       );
-      const serving =
-        activeTickets.find((tk) => tk.status === 'called' || tk.status === 'en_route') ?? null;
+      const serving = pickNowServingTicket(activeTickets, q.nowServingSeq);
+      const waitingOnly = sortTvWaitingList(activeTickets, serving?.id);
       return {
         storeName: store?.displayName ?? 'Qalart',
         queueName: q.name,
@@ -1027,13 +1666,14 @@ export function AppShell({
         locale,
         isOffline: offline,
         isPaused: q.status === 'paused',
+        voiceEnabled: tvVoiceEnabled,
         nowServingCode: serving?.code ?? null,
         nowServingGuest: serving?.guestName || null,
         nowServingSubQueue: serving?.subQueueId
           ? (subQueueById.get(serving.subQueueId)?.name ?? null)
           : null,
         calledByIdentity: serving?.calledByIdentity ?? null,
-        waitingList: activeTickets.map((tk) => ({
+        waitingList: waitingOnly.map((tk) => ({
           ticketCode: tk.code,
           guestName: tk.guestName,
           subQueueName: tk.subQueueId ? (subQueueById.get(tk.subQueueId)?.name ?? null) : null,
@@ -1042,8 +1682,16 @@ export function AppShell({
         version: q.version,
       };
     },
-    [locale, store?.displayName],
+    [locale, store?.displayName, tvVoiceEnabled],
   );
+
+  const handleToggleTvVoice = useCallback(() => {
+    setTvVoiceEnabled((prev) => {
+      const next = !prev;
+      saveTvVoiceEnabled(next);
+      return next;
+    });
+  }, []);
 
   // D1: Keep active hosted teamId synced when switching queues mid-broadcast.
   useEffect(() => {
@@ -1074,14 +1722,16 @@ export function AppShell({
       activeHostedTeamIdRef.current = null;
       setActiveTvBoardHost(null, tvBoardBridge);
       await tvBoardBridge.stop();
-      setTvSession((prev) => ({
-        ...prev,
+      setTvSession({
         broadcasting: false,
         url: null,
+        ip: null,
+        port: null,
+        detectedIps: [],
         setupQrSvg: null,
         clients: 0,
         error: null,
-      }));
+      });
       setLastTvAnnouncement(null);
       return;
     }
@@ -1165,18 +1815,25 @@ export function AppShell({
     }
   };
 
-  const arcRadius = 96;
+  const arcRadius = 118;
   const arcItems: ReadonlyArray<{
     id: string;
     label: string;
     deg: number;
     icon: QalartIconName;
-  }> = [
-    { id: 'queue', label: t(locale, 'arc.newQueue'), deg: -64, icon: 'store' },
-    { id: 'subq', label: t(locale, 'arc.newSubQueue'), deg: -22, icon: 'users' },
-    { id: 'burden', label: t(locale, 'arc.recordBurden'), deg: 22, icon: 'receipt' },
-    { id: 'join', label: t(locale, 'arc.joinTicket'), deg: 64, icon: 'qr' },
-  ];
+  }> =
+    role === 'operator' && tab === 'store'
+      ? [
+          { id: 'cat_item', label: t(locale, 'catalog.addItem'), deg: -52, icon: 'bag' },
+          { id: 'cat_category', label: t(locale, 'catalog.addCategory'), deg: 0, icon: 'store' },
+          { id: 'cat_import', label: t(locale, 'catalog.importCsv'), deg: 52, icon: 'upload' },
+        ]
+      : [
+          { id: 'queue', label: t(locale, 'arc.newQueue'), deg: -72, icon: 'store' },
+          { id: 'subq', label: t(locale, 'arc.newSubQueue'), deg: -24, icon: 'users' },
+          { id: 'burden', label: t(locale, 'arc.recordBurden'), deg: 24, icon: 'receipt' },
+          { id: 'join', label: t(locale, 'arc.joinTicket'), deg: 72, icon: 'qr' },
+        ];
 
   const openStoreEditor = () => {
     setSheet('store');
@@ -1223,12 +1880,114 @@ export function AppShell({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [arcOpen, drawerOpen, legalKind, queueSheet, sheet, subQueueSheet]);
 
+  const guestBackRef = useRef<(() => boolean) | null>(null);
+  const catalogBackRef = useRef<(() => boolean) | null>(null);
+  const hardwareBackFnRef = useRef<() => boolean>(() => false);
+
   const isGuest = role === 'guest';
   const isRoot =
     subScreen === null &&
     (isGuest
       ? guestView === 'home'
-      : !mobileOrderOpen && !(tab === 'store' && csvImportOpen));
+      : !mobileOrderOpen &&
+        !(tab === 'store' && (csvImportOpen || catalogEditorOpen)) &&
+        !(tab === 'join' && guestView !== 'home'));
+
+  useEffect(() => {
+    hardwareBackFnRef.current = () => {
+      if (dispatchBackHandler()) {
+        return true;
+      }
+      if (legalKind) {
+        closeFullSheet(
+          (shellRef.current?.querySelector('.q-scrim.full[data-legal-modal]') as HTMLElement | null) ??
+            null,
+          () => setLegalKind(null),
+        );
+        return true;
+      }
+      if (drawerOpen) {
+        setDrawerOpen(false);
+        return true;
+      }
+      if (arcOpen) {
+        setArcOpen(false);
+        return true;
+      }
+      if (activeLifecyclePrompt && isIdleHome) {
+        onDismissLifecyclePrompt?.(activeLifecyclePrompt);
+        return true;
+      }
+      if (subQueueSheet) {
+        setSubQueueSheet(null);
+        return true;
+      }
+      if (queueSheet) {
+        setQueueSheet(null);
+        return true;
+      }
+      if (sheet) {
+        if (sheet === 'store' || sheet === 'bell') {
+          closeFullSheet(
+            (shellRef.current?.querySelector('.q-scrim.full:not(.is-closing)') as HTMLElement | null) ??
+              null,
+            () => setSheet(null),
+          );
+        } else {
+          setSheet(null);
+        }
+        return true;
+      }
+      if (guestBackRef.current?.()) {
+        return true;
+      }
+      if (tab === 'store' && catalogBackRef.current?.()) {
+        return true;
+      }
+      if (subScreen) {
+        const fallback: OperatorSubScreen = subScreen === 'team_detail' ? 'teams' : null;
+        closeSubScreen(
+          (shellRef.current?.querySelector(
+            '.q-stage > .screen, .q-stage > section.screen',
+          ) as HTMLElement | null) ?? null,
+          () => {
+            popSubScreen(fallback);
+            if (fallback === 'teams') void loadTeams();
+          },
+        );
+        return true;
+      }
+      if (mobileOrderOpen) {
+        closeSubScreen(
+          (shellRef.current?.querySelector(
+            '.q-stage > .screen, .q-stage > section.screen',
+          ) as HTMLElement | null) ?? null,
+          () => {
+            setNavDirection('back');
+            setMobileOrderOpen(false);
+          },
+        );
+        return true;
+      }
+      if (tab === 'store' && csvImportOpen) {
+        setCsvImportOpen(false);
+        return true;
+      }
+      if (!isGuest && tab !== 'home') {
+        navigateOperatorTab('home');
+        return true;
+      }
+      return false;
+    };
+  });
+
+  useEffect(() => {
+    const win = window as Window & { __QALART_HANDLE_BACK__?: () => boolean };
+    win.__QALART_HANDLE_BACK__ = () => hardwareBackFnRef.current();
+    return () => {
+      delete win.__QALART_HANDLE_BACK__;
+    };
+  }, []);
   const hasShellOverlay =
     drawerOpen ||
     Boolean(legalKind) ||
@@ -1300,6 +2059,13 @@ export function AppShell({
     setArcOpen(false);
     setSearchQuery('');
     if (next !== 'home') setHomeSearchOpen(false);
+    if (next !== 'join') {
+      setGuestView('home');
+      setGuestJoinSeq(0);
+      setGuestScanSeq(0);
+      setGuestMenuSeq(0);
+      setGuestPassSeq(0);
+    }
     setTab(next);
   };
 
@@ -1313,8 +2079,8 @@ export function AppShell({
     setSubScreen(fallback);
   };
 
-  const drawerPresence = useDelayedPresence(drawerOpen, 260);
-  const arcPresence = useDelayedPresence(arcOpen, 220);
+  const drawerPresence = useDelayedPresence(drawerOpen, 520);
+  const arcPresence = useDelayedPresence(arcOpen, 440);
   const drawerSwipe = useDrawerSwipeDismiss(isRtl, () => setDrawerOpen(false));
 
   const lowStockCount = operatorCatalog.items.filter(
@@ -1324,9 +2090,24 @@ export function AppShell({
       it.lowStockThreshold !== null &&
       it.stock <= it.lowStockThreshold,
   ).length;
-  const completedTickets = (queueState?.tickets ?? []).filter((tk) => tk.status === 'completed');
-  const todayServedCount = completedTickets.length;
-  const todaySalesMinor = completedTickets.reduce(
+  const nowLocal = new Date();
+  const startOfTodayMs = new Date(
+    nowLocal.getFullYear(),
+    nowLocal.getMonth(),
+    nowLocal.getDate(),
+  ).getTime();
+  const endOfTodayMs = new Date(
+    nowLocal.getFullYear(),
+    nowLocal.getMonth(),
+    nowLocal.getDate() + 1,
+  ).getTime();
+  const completedTodayTickets = (queueState?.tickets ?? []).filter((tk) => {
+    if (tk.status !== 'completed') return false;
+    const completedMs = tk.completedAtMs ?? tk.createdAtMs;
+    return completedMs >= startOfTodayMs && completedMs < endOfTodayMs;
+  });
+  const todayServedCount = completedTodayTickets.length;
+  const todaySalesMinor = completedTodayTickets.reduce(
     (sum, tk) => sum + (Number(tk.orderTotalMinor) || 0),
     0,
   );
@@ -1347,6 +2128,7 @@ export function AppShell({
           <button
             type="button"
             className="icon-btn flat aui-ripple"
+            data-tour="drawer-btn"
             aria-label={t(locale, 'nav.menu')}
             onClick={() => setDrawerOpen(true)}
           >
@@ -1368,6 +2150,22 @@ export function AppShell({
               </div>
             ) : (
               <div className="qs-title">{t(locale, 'app.name')}</div>
+            )
+          ) : tab === 'join' ? (
+            guestActivity.hasActivePass ? (
+              <div className="search-pill">
+                <QIcon name="search" size={18} />
+                <input
+                  type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={t(locale, 'nav.searchPasses')}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+            ) : (
+              <div className="qs-title">{FOOTER_JOIN_LABEL[locale]}</div>
             )
           ) : tab === 'account' ? (
             <div className="qs-title">{t(locale, 'nav.reports')}</div>
@@ -1400,6 +2198,7 @@ export function AppShell({
             <button
               type="button"
               className="q-store"
+              data-tour="store-switcher"
               aria-label={t(locale, 'queue.allQueues')}
               onClick={() => pushSubScreen('queues')}
             >
@@ -1434,10 +2233,11 @@ export function AppShell({
             </button>
           )}
 
-          {isGuest && (
+          {(isGuest || tab === 'join') && (
             <button
               type="button"
               className="icon-btn aui-ripple"
+              data-tour="scan-qr-btn"
               aria-label={t(locale, 'guest.scanQrBtn')}
               onClick={() => setGuestScanSeq((n) => n + 1)}
             >
@@ -1454,31 +2254,36 @@ export function AppShell({
             >
               <QIcon name="download" size={19} />
             </button>
-          ) : (
-            <div className="icon-wrap">
-              <button
-                type="button"
-                className="icon-btn aui-ripple"
-                aria-label={t(locale, 'common.notifications')}
-                onClick={() => setSheet('bell')}
-              >
-                <QIcon name="bell" size={19} />
-              </button>
-            </div>
-          )}
+          ) : !isGuest && tab === 'home' ? (
+            <button
+              type="button"
+              className="icon-btn aui-ripple"
+              data-testid="home-qr-btn"
+              data-tour="home-qr-btn"
+              aria-label={t(locale, 'queue.qrCode')}
+              disabled={!activeQueue}
+              onClick={() => {
+                if (activeQueue) {
+                  setQueueSheet({ kind: 'qr', queue: activeQueue, rotatedNotice: false });
+                }
+              }}
+            >
+              <QIcon name="qr" size={19} />
+            </button>
+          ) : null}
         </header>
       )}
 
       <main className="q-scroll">
         <ScreenStage stageKey={stageKey} direction={navDirection}>
         {subScreen === 'guest_hub' ? (
-          <div className="screen" id="screen-guest-hub" data-testid="guest-hub-screen">
+          <div ref={guestHubRef} className="screen" id="screen-guest-hub" data-testid="guest-hub-screen">
             <div className="sub-top">
               <button
                 type="button"
                 className="icon-btn flat aui-ripple"
                 aria-label={t(locale, 'common.back')}
-                onClick={() => popSubScreen(null)}
+                onClick={() => closeSubScreen(guestHubRef.current, () => popSubScreen(null))}
               >
                 <QIcon name="back" size={18} className="q-flip-rtl" />
               </button>
@@ -1499,6 +2304,28 @@ export function AppShell({
             </div>
 
             <div className="card-group aui-stagger">
+              {Boolean(store) && (
+                <button
+                  type="button"
+                  className="set-row aui-ripple"
+                  data-testid="guest-back-to-store-btn"
+                  onClick={() => {
+                    popSubScreen(null);
+                    onSwitchRole('operator');
+                  }}
+                >
+                  <span className="row-sq bg-mint">
+                    <QIcon name="store" size={18} />
+                  </span>
+                  <span className="row-txt">
+                    <span className="row-title">{BACK_TO_STORE_LABEL[locale]}</span>
+                    <span className="row-sub">{store?.displayName ?? t(locale, 'app.name')}</span>
+                  </span>
+                  <span className="chev">
+                    <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 className="set-row aui-ripple"
@@ -1509,21 +2336,6 @@ export function AppShell({
                 </span>
                 <span className="row-txt">
                   <span className="row-title">{t(locale, 'drawer.archive')}</span>
-                </span>
-                <span className="chev">
-                  <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                </span>
-              </button>
-              <button
-                type="button"
-                className="set-row aui-ripple"
-                onClick={() => setSheet('bell')}
-              >
-                <span className="row-sq bg-butter">
-                  <QIcon name="bell" size={18} />
-                </span>
-                <span className="row-txt">
-                  <span className="row-title">{t(locale, 'common.notifications')}</span>
                 </span>
                 <span className="chev">
                   <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
@@ -1583,8 +2395,7 @@ export function AppShell({
             onOpenNotifications={() => setSheet('bell')}
             onOpenStoreIdentity={openStoreEditor}
             onReplayWalkthrough={() => {
-              popSubScreen(null);
-              onReplayOnboarding();
+              setTourLauncherOpen(true);
             }}
             onOpenLegal={(kind) => setLegalKind(kind)}
           />
@@ -1598,6 +2409,8 @@ export function AppShell({
             storeAddress={store?.address}
             receiptFooter={store?.receiptFooter}
             archiveRepository={archiveRepository}
+            archiveCacheRef={archiveCacheRef}
+            cacheOwnerKey={cacheOwnerKey}
             printerBridge={printerBridge}
             onBack={() => popSubScreen(null)}
           />
@@ -1610,6 +2423,7 @@ export function AppShell({
               ownedCount={teamsData.ownedCount}
               maxOwned={teamsData.maxOwned}
               activeTeamId={activeTeamId}
+              loading={teamsBusy && !teamsLoaded}
               busy={teamsBusy}
               notice={teamsNotice}
               error={teamsError}
@@ -1623,7 +2437,7 @@ export function AppShell({
                   const detail = await teamRepository.createTeam(input);
                   setTeamDetail(detail);
                   setActiveTeamId(detail.team.id);
-                  await loadTeams();
+                  await loadTeams(true);
                   pushSubScreen('team_detail');
                 } catch (err) {
                   setTeamsError(
@@ -1643,14 +2457,26 @@ export function AppShell({
                   const detail = await teamRepository.acceptInvitation(invitationId);
                   setTeamDetail(detail);
                   setActiveTeamId(detail.team.id);
-                  await loadTeams();
+                  await loadTeams(true);
                   pushSubScreen('team_detail');
                 } catch (err) {
-                  setTeamsError(
-                    err instanceof D1AdapterError && err.status === 409
-                      ? t(locale, 'teams.maxMembersNotice')
-                      : t(locale, 'teams.errorGeneric'),
-                  );
+                  if (err instanceof D1AdapterError && (err.status === 404 || err.status === 409)) {
+                    const isMaxMembers =
+                      err.code === 'TEAM_MAX_MEMBERS' || /maximum/i.test(err.message);
+                    if (isMaxMembers) {
+                      setTeamsError(t(locale, 'teams.maxMembersNotice'));
+                    } else {
+                      // Invitation was cancelled, rejected, or replaced — refresh list immediately.
+                      setTeamsData((prev) => ({
+                        ...prev,
+                        invitations: prev.invitations.filter((inv) => inv.id !== invitationId),
+                      }));
+                      setTeamsError(err.message || t(locale, 'teams.errorGeneric'));
+                      void loadTeams(true);
+                    }
+                  } else {
+                    setTeamsError(t(locale, 'teams.errorGeneric'));
+                  }
                 } finally {
                   setTeamsBusy(false);
                 }
@@ -1665,8 +2491,16 @@ export function AppShell({
                     ...prev,
                     invitations: prev.invitations.filter((inv) => inv.id !== invitationId),
                   }));
-                } catch {
-                  setTeamsError(t(locale, 'teams.errorGeneric'));
+                } catch (err) {
+                  if (err instanceof D1AdapterError && (err.status === 404 || err.status === 409)) {
+                    setTeamsData((prev) => ({
+                      ...prev,
+                      invitations: prev.invitations.filter((inv) => inv.id !== invitationId),
+                    }));
+                    void loadTeams(true);
+                  } else {
+                    setTeamsError(t(locale, 'teams.errorGeneric'));
+                  }
                 } finally {
                   setTeamsBusy(false);
                 }
@@ -1678,6 +2512,7 @@ export function AppShell({
               detail={teamDetail}
               currentUserUid={currentUserUid ?? store?.ownerUid ?? null}
               currentUserEmail={currentUserEmail}
+              loading={teamsBusy}
               busy={teamsBusy || queueBusy}
               error={teamsError}
               onBack={() => {
@@ -1848,9 +2683,14 @@ export function AppShell({
               }}
               onOpenTeamQueue={(q) => {
                 setActiveQueueId(q.id);
+                writeCachedActiveQueueId(cacheOwnerKeyRef.current, q.id);
+                const cached =
+                  queueStateCacheRef.current.get(q.id)?.state ??
+                  readCachedQueueState(cacheOwnerKeyRef.current, q.id);
+                if (cached) setQueueState(cached);
                 popSubScreen(null);
                 setTab('home');
-                void refreshQueueState(q.id);
+                void silentRefreshQueueState(q.id);
               }}
               onOpenTeamQueueOptions={(q) => setQueueSheet({ kind: 'options', queue: q })}
               onOpenTeamQueueQr={(q) =>
@@ -1887,6 +2727,8 @@ export function AppShell({
               subQueues={queueState?.subQueues ?? []}
               isOffline={sseOffline || storeStatus === 'offline'}
               session={tvSession}
+              voiceEnabled={tvVoiceEnabled}
+              onToggleVoice={handleToggleTvVoice}
               lastAnnouncement={lastTvAnnouncement}
               onBack={() => popSubScreen(null)}
               onToggleBroadcast={() => void handleToggleTvBroadcast()}
@@ -1898,16 +2740,31 @@ export function AppShell({
               locale={locale}
               queues={queues}
               activeQueueId={activeQueue?.id ?? null}
+              subQueuesByQueueId={
+                activeQueue && queueState?.subQueues
+                  ? { [activeQueue.id]: queueState.subQueues }
+                  : undefined
+              }
               onSelectQueue={(q) => {
                 setActiveQueueId(q.id);
+                writeCachedActiveQueueId(cacheOwnerKeyRef.current, q.id);
+                const cached =
+                  queueStateCacheRef.current.get(q.id)?.state ??
+                  readCachedQueueState(cacheOwnerKeyRef.current, q.id);
+                if (cached) setQueueState(cached);
                 popSubScreen(null);
                 setTab('home');
-                void refreshQueueState(q.id);
+                void silentRefreshQueueState(q.id);
               }}
               onOpenOptions={(q) => setQueueSheet({ kind: 'options', queue: q })}
               onOpenQr={(q) =>
                 setQueueSheet({ kind: 'qr', queue: q, rotatedNotice: false })
               }
+              onAddSubQueue={(queueId) => setSubQueueSheet({ kind: 'create', queueId })}
+              onOpenSubQueueOptions={(queueId, subQueue) =>
+                setSubQueueSheet({ kind: 'options', queueId, subQueue })
+              }
+              onOpenSubQueueQr={(subQueue) => setSubQueueSheet({ kind: 'qr', subQueue })}
               onOpenCreate={() => setSheet('create_queue')}
               onBack={() => popSubScreen(null)}
             />
@@ -1940,7 +2797,44 @@ export function AppShell({
                 );
               }}
               onPrintReceipt={(tk) => void handlePrintTicketReceipt(tk)}
-              onBack={() => setMobileOrderOpen(false)}
+              onBack={() => {
+                setNavDirection('back');
+                setMobileOrderOpen(false);
+              }}
+            />
+          ) : tab === 'join' ? (
+            <GuestQueueView
+              locale={locale}
+              notificationsEnabled={notificationsEnabled}
+              notifSound={notifSound}
+              notifVib={notifVib}
+              alarmMode={alarmMode}
+              alertSound={alertSound}
+              queueRepository={queueRepository}
+              qrScannerBridge={qrScannerBridge}
+              alertsBridge={alertsBridge}
+              initialTicketState={guestTicketSeed}
+              cachedTicketStates={cachedGuestTicketStates}
+              onTicketStatesChange={setCachedGuestTicketStates}
+              pendingDeepLinkJoin={pendingDeepLinkJoin}
+              onConsumeDeepLinkJoin={onConsumeDeepLinkJoin}
+              searchQuery={searchQuery}
+              onToggleNotifications={onToggleNotifications}
+              onToggleSound={onToggleNotifSound}
+              openJoinRequestSeq={guestJoinSeq}
+              openMenuRequestSeq={guestMenuSeq}
+              openPassRequestSeq={guestPassSeq}
+              openScanRequestSeq={guestScanSeq}
+              onConsumeJoinRequest={handleConsumeGuestJoin}
+              onConsumeMenuRequest={handleConsumeGuestMenu}
+              onConsumePassRequest={handleConsumeGuestPass}
+              onConsumeScanRequest={handleConsumeGuestScan}
+              onViewChange={handleGuestViewChange}
+              onSwitchToOperator={() => navigateOperatorTab('home')}
+              onOpenSettings={() => pushSubScreen('settings')}
+              onTicketCompleted={onTicketCompleted}
+              onGuestActivityChange={setGuestActivity}
+              backHandlerRef={guestBackRef}
             />
           ) : tab === 'store' ? (
             <CatalogView
@@ -1948,9 +2842,18 @@ export function AppShell({
               currency={store?.currency ?? 'USD'}
               searchQuery={searchQuery}
               catalogRepository={catalogRepository}
+              initialCatalog={operatorCatalog}
+              hasInitialCatalog={operatorCatalogLoaded}
+              onCatalogChange={handleCatalogChange}
               addItemRequestSeq={catalogAddItemSeq}
               onConsumeAddItemRequest={handleConsumeCatalogAddItem}
+              addCategoryRequestSeq={catalogAddCategorySeq}
+              onConsumeAddCategoryRequest={handleConsumeCatalogAddCategory}
+              importCsvRequestSeq={catalogImportCsvSeq}
+              onConsumeImportCsvRequest={handleConsumeCatalogImportCsv}
               onCsvImportOpenChange={handleCsvImportOpenChange}
+              onEditorOpenChange={handleCatalogEditorOpenChange}
+              backHandlerRef={catalogBackRef}
             />
           ) : tab === 'account' ? (
             ledgerRepository ? (
@@ -1961,6 +2864,8 @@ export function AppShell({
                 ledgerRepository={ledgerRepository}
                 catalogRepository={catalogRepository}
                 catalogItems={operatorCatalog.items}
+                hubCacheRef={hubCacheRef}
+                cacheOwnerKey={cacheOwnerKey}
                 addCostRequestSeq={hubAddCostSeq}
                 exportRequestSeq={hubExportSeq}
                 onConsumeAddCostRequest={handleConsumeHubAddCost}
@@ -1968,7 +2873,7 @@ export function AppShell({
                 onCatalogMutated={() => {
                   void catalogRepository
                     .getCatalog()
-                    .then((snap) => setOperatorCatalog(snap))
+                    .then((snap) => handleCatalogChange(snap))
                     .catch(() => undefined);
                 }}
               />
@@ -2026,21 +2931,6 @@ export function AppShell({
                   <button
                     type="button"
                     className="set-row"
-                    onClick={() => setSheet('bell')}
-                  >
-                    <span className="row-sq bg-butter">
-                      <QIcon name="bell" size={18} />
-                    </span>
-                    <span className="row-txt">
-                      <span className="row-title">{t(locale, 'notif.title')}</span>
-                    </span>
-                    <span className="chev">
-                      <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="set-row"
                     onClick={() => pushSubScreen('settings')}
                   >
                     <span className="row-sq bg-lav">
@@ -2061,21 +2951,9 @@ export function AppShell({
             )
           ) : (
             <div className="screen">
-              {storeStatus !== 'idle' && (
-                <div
-                  className={`q-sync-pill ${
-                    storeStatus === 'synced'
-                      ? 'ok'
-                      : storeStatus === 'offline'
-                        ? 'warn'
-                        : ''
-                  }`}
-                >
-                  {storeStatus === 'syncing'
-                    ? t(locale, 'operator.storeSyncing')
-                    : storeStatus === 'offline'
-                      ? t(locale, 'operator.storeOffline')
-                      : t(locale, 'operator.storeSynced')}
+              {storeStatus === 'offline' && (
+                <div className="q-sync-pill warn">
+                  {t(locale, 'operator.storeOffline')}
                 </div>
               )}
 
@@ -2099,9 +2977,27 @@ export function AppShell({
                     onOpenStore={() => navigateOperatorTab('store')}
                     onSelectQueue={(q) => {
                       setActiveQueueId(q.id);
-                      void refreshQueueState(q.id);
+                      writeCachedActiveQueueId(cacheOwnerKeyRef.current, q.id);
+                      const cached = queueStateCacheRef.current.get(q.id);
+                      const persistedState = !cached
+                        ? readCachedQueueState(cacheOwnerKeyRef.current, q.id)
+                        : null;
+                      if (cached) {
+                        setQueueState(cached.state);
+                        if (Date.now() - cached.fetchedAt > 30_000) {
+                          void silentRefreshQueueState(q.id);
+                        }
+                      } else if (persistedState) {
+                        setQueueState(persistedState);
+                        void silentRefreshQueueState(q.id);
+                      } else {
+                        void refreshQueueState(q.id);
+                      }
                     }}
                     onOpenQueueMenu={(q) => setQueueSheet({ kind: 'options', queue: q })}
+                    onResumeQueue={(q) => {
+                      if (q.status === 'paused') void handleTogglePause(q);
+                    }}
                     onOpenCreate={() => setSheet('create_queue')}
                     onRefresh={() => {
                       if (activeQueue) void refreshQueueState(activeQueue.id);
@@ -2132,13 +3028,21 @@ export function AppShell({
                       if (!activeQueue) return;
                       void runTicketMutation(
                         () => queueRepository.completeTicket(activeQueue.id, tk.id),
-                        () => onTicketCompleted?.(),
+                        () => {
+                          hubCacheRef.current.clear();
+                          clearCachedHub(cacheOwnerKeyRef.current);
+                          onTicketCompleted?.();
+                        },
                       );
                     }}
                     onMoveBackTicket={(tk) => {
                       if (!activeQueue) return;
-                      void runTicketMutation(() =>
-                        queueRepository.moveTicketToBack(activeQueue.id, tk.id),
+                      void runTicketMutation(
+                        () => queueRepository.moveTicketToBack(activeQueue.id, tk.id),
+                        () => {
+                          hubCacheRef.current.clear();
+                          clearCachedHub(cacheOwnerKeyRef.current);
+                        },
                       );
                     }}
                     onRequestBanTicket={(tk) => {
@@ -2185,92 +3089,6 @@ export function AppShell({
                     onOpenSubQueueQr={(sq) => setSubQueueSheet({ kind: 'qr', subQueue: sq })}
                   />
 
-                  <div className="section-head" style={{ marginTop: 18 }}>
-                    <h2 className="section-title">{t(locale, 'settings.storeProfile')}</h2>
-                    <button
-                      type="button"
-                      className="link-btn"
-                      onClick={() => onSwitchRole('guest')}
-                    >
-                      {t(locale, 'operator.quickGuest')}
-                    </button>
-                  </div>
-                  <div className="card-group">
-                    <button type="button" className="set-row" onClick={openStoreEditor}>
-                      <span
-                        className={`row-sq ${specMeta.bgClass}`}
-                        data-specialty-art={specMeta.bizKey}
-                      >
-                        <QBizArt name={specMeta.bizKey} size={22} />
-                      </span>
-                      <span className="row-txt">
-                        <span className="row-title">{t(locale, 'storeIdentity.title')}</span>
-                        <span className="row-sub">
-                          {store?.displayName ?? t(locale, 'app.name')} · {t(locale, specMeta.nameKey)}
-                        </span>
-                      </span>
-                      <span className="chev">
-                        <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className="set-row"
-                      onClick={() => pushSubScreen('queues')}
-                    >
-                      <span className="row-sq bg-mint">
-                        <QIcon name="users" size={18} />
-                      </span>
-                      <span className="row-txt">
-                        <span className="row-title">{t(locale, 'nav.queues')}</span>
-                        <span className="row-sub num">{queues.length}</span>
-                      </span>
-                      <span className="chev">
-                        <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                      </span>
-                    </button>
-                    {teamRepository && (
-                      <button
-                        type="button"
-                        className="set-row"
-                        data-testid="open-teams-row"
-                        onClick={() => {
-                          setTeamsNotice(null);
-                          pushSubScreen('teams');
-                          void loadTeams();
-                        }}
-                      >
-                        <span className="row-sq bg-sky">
-                          <QIcon name="users" size={18} />
-                        </span>
-                        <span className="row-txt">
-                          <span className="row-title">{t(locale, 'teams.title')}</span>
-                          <span className="row-sub">{t(locale, 'teams.rowSub')}</span>
-                        </span>
-                        <span className="chev">
-                          <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                        </span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="set-row"
-                      onClick={() => pushSubScreen('settings')}
-                    >
-                      <span className="row-sq bg-lav">
-                        <QIcon name="settings" size={18} />
-                      </span>
-                      <span className="row-txt">
-                        <span className="row-title">{t(locale, 'common.settings')}</span>
-                        <span className="row-sub">
-                          {LOCALE_META[locale].nativeName}
-                        </span>
-                      </span>
-                      <span className="chev">
-                        <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                      </span>
-                    </button>
-                  </div>
                   {lifecycleCard}
                 </div>
 
@@ -2336,10 +3154,13 @@ export function AppShell({
             notifSound={notifSound}
             notifVib={notifVib}
             alarmMode={alarmMode}
+            alertSound={alertSound}
             queueRepository={queueRepository}
             qrScannerBridge={qrScannerBridge}
             alertsBridge={alertsBridge}
             initialTicketState={guestTicketSeed}
+            cachedTicketStates={cachedGuestTicketStates}
+            onTicketStatesChange={setCachedGuestTicketStates}
             pendingDeepLinkJoin={pendingDeepLinkJoin}
             onConsumeDeepLinkJoin={onConsumeDeepLinkJoin}
             searchQuery={searchQuery}
@@ -2349,12 +3170,17 @@ export function AppShell({
             openMenuRequestSeq={guestMenuSeq}
             openPassRequestSeq={guestPassSeq}
             openScanRequestSeq={guestScanSeq}
+            onConsumeJoinRequest={handleConsumeGuestJoin}
+            onConsumeMenuRequest={handleConsumeGuestMenu}
+            onConsumePassRequest={handleConsumeGuestPass}
+            onConsumeScanRequest={handleConsumeGuestScan}
             onViewChange={handleGuestViewChange}
-            onSwitchToOperator={() => onSwitchRole('signed_out')}
+            onSwitchToOperator={() => (store ? onSwitchRole('operator') : onSwitchRole('signed_out'))}
             onOpenSettings={() => pushSubScreen('settings')}
             onTicketCompleted={onTicketCompleted}
             onGuestActivityChange={setGuestActivity}
             lifecycleSlot={lifecycleCard}
+            backHandlerRef={guestBackRef}
           />
         )}
         </ScreenStage>
@@ -2390,7 +3216,13 @@ export function AppShell({
                   style={style}
                   onClick={() => {
                     setArcOpen(false);
-                    if (item.id === 'queue') {
+                    if (item.id === 'cat_item') {
+                      setCatalogAddItemSeq((n) => n + 1);
+                    } else if (item.id === 'cat_category') {
+                      setCatalogAddCategorySeq((n) => n + 1);
+                    } else if (item.id === 'cat_import') {
+                      setCatalogImportCsvSeq((n) => n + 1);
+                    } else if (item.id === 'queue') {
                       if (role === 'operator') setSheet('create_queue');
                       else setGuestJoinSeq((n) => n + 1);
                     } else if (item.id === 'subq') {
@@ -2409,8 +3241,12 @@ export function AppShell({
                         setGuestJoinSeq((n) => n + 1);
                       }
                     } else if (item.id === 'join') {
-                      if (role === 'guest') setGuestJoinSeq((n) => n + 1);
-                      else onSwitchRole('guest');
+                      if (role === 'guest') {
+                        setGuestJoinSeq((n) => n + 1);
+                      } else {
+                        navigateOperatorTab('join');
+                        setGuestJoinSeq((n) => n + 1);
+                      }
                     } else {
                       pushSubScreen('settings');
                     }
@@ -2431,7 +3267,7 @@ export function AppShell({
       {isRoot && (
         <nav
           className={`bottom-nav${isGuest && !guestActivity.hasActivePass ? ' guest-compact' : ''}`}
-          aria-label="Primary navigation"
+          aria-label={PRIMARY_NAV_LABEL[locale]}
         >
           {isGuest ? (
             <>
@@ -2505,7 +3341,7 @@ export function AppShell({
             <>
               <button
                 type="button"
-                className={`bn-item${tab === 'home' && subScreen === null ? ' on' : ''}`}
+                className={`bn-item${tab === 'home' && !mobileOrderOpen && subScreen === null ? ' on' : ''}`}
                 onClick={() => navigateOperatorTab('home')}
               >
                 <QIcon name="home" size={21} />
@@ -2513,29 +3349,59 @@ export function AppShell({
               </button>
               <button
                 type="button"
-                className={`bn-item${mobileOrderOpen ? ' on' : ''}`}
-                onClick={() => {
-                  setArcOpen(false);
-                  if (activeQueue) {
-                    setNavDirection('forward');
-                    setSubScreen(null);
-                    setMobileOrderOpen(true);
-                  } else {
-                    setSheet('create_queue');
-                  }
-                }}
+                className={`bn-item${tab === 'join' && !mobileOrderOpen && subScreen === null ? ' on' : ''}`}
+                aria-label={t(locale, 'nav.joinQueue')}
+                onClick={() => navigateOperatorTab('join')}
               >
-                <QIcon name="ticket" size={21} />
-                <span>{t(locale, 'nav.order')}</span>
+                <QIcon name="qr" size={21} />
+                <span>{FOOTER_JOIN_LABEL[locale]}</span>
               </button>
               <div className="bn-center">
                 <div className="fab-wrap">
-                  {tab === 'store' ? (
+                  {tab === 'join' ? (
                     <button
                       type="button"
                       className="bn-fab aui-ripple"
+                      aria-label={t(locale, 'guest.joinCodeBtn')}
+                      onClick={() => setGuestJoinSeq((n) => n + 1)}
+                    >
+                      <QIcon name="plus" size={24} />
+                    </button>
+                  ) : tab === 'store' ? (
+                    <button
+                      type="button"
+                      className={`bn-fab aui-ripple${arcOpen ? ' arc-open' : ''}`}
                       aria-label={t(locale, 'catalog.addItem')}
-                      onClick={() => setCatalogAddItemSeq((n) => n + 1)}
+                      aria-expanded={arcOpen}
+                      style={{ WebkitUserSelect: 'none', userSelect: 'none' }}
+                      onPointerDown={() => {
+                        fabLongPressedRef.current = false;
+                        clearFabPressTimer();
+                        fabPressTimerRef.current = setTimeout(() => {
+                          fabLongPressedRef.current = true;
+                          setArcOpen(true);
+                        }, 450);
+                      }}
+                      onPointerUp={clearFabPressTimer}
+                      onPointerCancel={clearFabPressTimer}
+                      onPointerLeave={clearFabPressTimer}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        clearFabPressTimer();
+                        fabLongPressedRef.current = false;
+                        setArcOpen(true);
+                      }}
+                      onClick={() => {
+                        if (fabLongPressedRef.current) {
+                          fabLongPressedRef.current = false;
+                          return;
+                        }
+                        if (arcOpen) {
+                          setArcOpen(false);
+                          return;
+                        }
+                        setCatalogAddItemSeq((n) => n + 1);
+                      }}
                     >
                       <QIcon name="plus" size={24} />
                     </button>
@@ -2552,9 +3418,38 @@ export function AppShell({
                     <button
                       type="button"
                       className={`bn-fab aui-ripple${arcOpen ? ' arc-open' : ''}`}
+                      data-tour="fab-add"
                       aria-label={t(locale, 'nav.quickActions')}
                       aria-expanded={arcOpen}
-                      onClick={() => setArcOpen((prev) => !prev)}
+                      style={{ WebkitUserSelect: 'none', userSelect: 'none' }}
+                      onPointerDown={() => {
+                        fabLongPressedRef.current = false;
+                        clearFabPressTimer();
+                        fabPressTimerRef.current = setTimeout(() => {
+                          fabLongPressedRef.current = true;
+                          setArcOpen(true);
+                        }, 450);
+                      }}
+                      onPointerUp={clearFabPressTimer}
+                      onPointerCancel={clearFabPressTimer}
+                      onPointerLeave={clearFabPressTimer}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        clearFabPressTimer();
+                        fabLongPressedRef.current = false;
+                        setArcOpen(true);
+                      }}
+                      onClick={() => {
+                        if (fabLongPressedRef.current) {
+                          fabLongPressedRef.current = false;
+                          return;
+                        }
+                        if (arcOpen) {
+                          setArcOpen(false);
+                          return;
+                        }
+                        setSheet('create_queue');
+                      }}
                     >
                       <QIcon name="plus" size={24} />
                     </button>
@@ -2564,6 +3459,7 @@ export function AppShell({
               <button
                 type="button"
                 className={`bn-item${tab === 'store' ? ' on' : ''}`}
+                data-tour="nav-store"
                 onClick={() => navigateOperatorTab('store')}
               >
                 <QIcon name="store" size={21} />
@@ -2572,6 +3468,7 @@ export function AppShell({
               <button
                 type="button"
                 className={`bn-item${tab === 'account' ? ' on' : ''}`}
+                data-tour="nav-reports"
                 onClick={() => navigateOperatorTab('account')}
               >
                 <QIcon name="chart" size={21} />
@@ -2615,6 +3512,24 @@ export function AppShell({
             <div className="q-drawer-sep" />
 
             <div className="q-drawer-list">
+              {isGuest && Boolean(store) && (
+                <button
+                  type="button"
+                  className="q-drawer-item"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    onSwitchRole('operator');
+                  }}
+                >
+                  <span className="qd-ico">
+                    <QIcon name="store" size={20} />
+                  </span>
+                  <span className="qd-lbl">{BACK_TO_STORE_LABEL[locale]}</span>
+                  <span className="qd-chev">
+                    <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 className="q-drawer-item"
@@ -2632,40 +3547,37 @@ export function AppShell({
                 </span>
               </button>
 
-              <button
-                type="button"
-                className="q-drawer-item"
-                onClick={() => {
-                  setDrawerOpen(false);
-                  setSheet('bell');
-                }}
-              >
-                <span className="qd-ico">
-                  <QIcon name="bell" size={20} />
-                </span>
-                <span className="qd-lbl">{t(locale, 'common.notifications')}</span>
-                <span className="qd-chev">
-                  <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
-                </span>
-              </button>
-
               {!isGuest && (
                 <>
                   <button
                     type="button"
                     className="q-drawer-item"
                     data-testid="drawer-teams-item"
+                    aria-label={
+                      teamsData.invitations.length > 0
+                        ? `${t(locale, 'drawer.teams')} — ${teamsData.invitations.length} ${t(locale, 'teams.pendingInvites')}`
+                        : undefined
+                    }
                     onClick={() => {
                       setDrawerOpen(false);
                       setTeamsNotice(null);
                       pushSubScreen('teams');
-                      void loadTeams();
+                      void loadTeams(true);
                     }}
                   >
                     <span className="qd-ico">
                       <QIcon name="users" size={20} />
                     </span>
                     <span className="qd-lbl">{t(locale, 'drawer.teams')}</span>
+                    {teamsData.invitations.length > 0 && (
+                      <span
+                        className="qd-badge num"
+                        aria-hidden="true"
+                        data-testid="drawer-teams-invite-badge"
+                      >
+                        {teamsData.invitations.length > 9 ? '9+' : teamsData.invitations.length}
+                      </span>
+                    )}
                     <span className="qd-chev">
                       <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
                     </span>
@@ -2732,7 +3644,7 @@ export function AppShell({
               className="q-drawer-item"
               onClick={() => {
                 setDrawerOpen(false);
-                onSwitchRole('signed_out');
+                handleSignOut();
               }}
             >
               <span className="qd-ico">
@@ -2898,13 +3810,17 @@ export function AppShell({
             const { queue, ticket } = queueSheet;
             void runTicketMutation(
               () => queueRepository.banTicketDevice(queue.id, ticket.id),
-              () => setQueueSheet(null),
+              () => {
+                hubCacheRef.current.clear();
+                clearCachedHub(cacheOwnerKeyRef.current);
+                setQueueSheet(null);
+              },
             );
           }}
         />
       )}
 
-      {/* Notification Settings Sheet (Loud Alarm Mode, Test Chime & Silent OEM Diagnostics) */}
+      {/* Notification Settings Sheet (Loud Alarm Mode, 10-Sound Alert Picker & Silent OEM Diagnostics) */}
       {sheet === 'bell' && (
         <NotificationSettingsSheet
           locale={locale}
@@ -2912,11 +3828,13 @@ export function AppShell({
           notifSound={notifSound}
           notifVib={notifVib}
           alarmMode={alarmMode}
+          alertSound={alertSound}
           alertsBridge={alertsBridge}
           onToggleNotifications={onToggleNotifications}
           onToggleSound={onToggleNotifSound}
           onToggleVib={onToggleNotifVib}
           onToggleAlarmMode={onToggleAlarmMode}
+          onChangeAlertSound={onChangeAlertSound}
           onClose={() => setSheet(null)}
         />
       )}
@@ -3033,6 +3951,48 @@ export function AppShell({
         </div>
       )}
 
+      {globalTurnAlertState && globalTurnAlertState.ticket.status === 'called' && tab !== 'join' && (
+        <TurnAlertOverlay
+          locale={locale}
+          ticketCode={globalTurnAlertState.ticket.code}
+          callerIdentity={globalTurnAlertState.ticket.calledByIdentity}
+          queueName={globalTurnAlertState.queue.name}
+          storeName={globalTurnAlertState.store?.displayName ?? null}
+          busy={globalTurnEnRouteBusy}
+          onOnMyWay={async () => {
+            alertsBridge.stopAlertFeedback();
+            setGlobalTurnEnRouteBusy(true);
+            try {
+              void alertsBridge.markEnRoute(globalTurnAlertState.ticket.id);
+              if (typeof queueRepository.markTicketEnRoute === 'function') {
+                const updated = await queueRepository.markTicketEnRoute(
+                  globalTurnAlertState.ticket.id,
+                  globalTurnAlertState.ticketToken,
+                );
+                setCachedGuestTicketStates((prev) =>
+                  prev.map((s) => (s.ticket.id === updated.ticket.id ? updated : s)),
+                );
+                void saveGuestTicketSession({
+                  ticketId: updated.ticket.id,
+                  ticketToken: updated.ticketToken,
+                });
+              }
+            } catch {
+              // Keep UI resilient.
+            } finally {
+              setGlobalTurnEnRouteBusy(false);
+              setGlobalTurnAlertState(null);
+              setSubScreen(null);
+              setTab('join');
+            }
+          }}
+          onDismiss={() => {
+            alertsBridge.stopAlertFeedback();
+            setGlobalTurnAlertState(null);
+          }}
+        />
+      )}
+
       {undoToast && (
         <div className="toast-host" role="status" aria-live="polite" data-testid="undo-toast">
           <div className="cozy-toast">
@@ -3062,6 +4022,47 @@ export function AppShell({
             </button>
           </div>
         </div>
+      )}
+      {tourLauncherOpen && (
+        <SpotlightTourLauncher
+          locale={locale}
+          role={isGuest ? 'guest' : 'operator'}
+          onStartPart={(part) => {
+            setTourLauncherOpen(false);
+            setDrawerOpen(false);
+            setSubScreen(null);
+            if (!isGuest) {
+              setTab(part === 'guest' ? 'join' : 'home');
+            }
+            setActiveTourPart(part);
+          }}
+          onClose={() => setTourLauncherOpen(false)}
+        />
+      )}
+
+      {activeTourPart && (
+        <SpotlightTour
+          part={activeTourPart}
+          locale={locale}
+          role={isGuest ? 'guest' : 'operator'}
+          onPrepareStep={(step: TourStepDef) => {
+            setDrawerOpen(false);
+            setSubScreen(null);
+            if (!isGuest && step.tab) {
+              setTab(step.tab);
+            }
+          }}
+          onSwitchPart={(nextPart) => {
+            if (!isGuest) {
+              setTab(nextPart === 'guest' ? 'join' : 'home');
+            }
+            setActiveTourPart(nextPart);
+          }}
+          onRequestSignIn={() => {
+            onSwitchRole('signed_out');
+          }}
+          onClose={() => setActiveTourPart(null)}
+        />
       )}
     </div>
   );

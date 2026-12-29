@@ -12,7 +12,8 @@ import {
   type UpdateTeamInput,
   type UpdateTeamMemberInput,
 } from '@qalart/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { closeSubScreen } from '@/lib/motion';
 import { QIcon, QScene } from './QalartArt';
 import { TeamFormSheet } from './TeamsView';
 
@@ -42,6 +43,7 @@ export interface TeamDetailViewProps {
   detail: TeamDetailResponse | null;
   currentUserUid: string | null;
   currentUserEmail: string | null;
+  loading?: boolean;
   busy?: boolean;
   error?: string | null;
   onBack: () => void;
@@ -79,6 +81,7 @@ export function TeamDetailView({
   detail,
   currentUserUid,
   currentUserEmail,
+  loading = false,
   busy = false,
   error = null,
   onBack,
@@ -107,6 +110,10 @@ export function TeamDetailView({
   } | null>(null);
   const [kickTarget, setKickTarget] = useState<TeamMember | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
+  const screenRef = useRef<HTMLElement | null>(null);
+  const handleBack = useCallback(() => {
+    closeSubScreen(screenRef.current, onBack);
+  }, [onBack]);
 
   const qPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const qLongPressedRef = useRef(false);
@@ -133,28 +140,49 @@ export function TeamDetailView({
 
   if (!detail) {
     return (
-      <section className="screen" id="screen-team-detail" data-testid="team-detail-screen">
+      <section ref={screenRef} className="screen" id="screen-team-detail" data-testid="team-detail-screen">
         <div className="sub-top" style={{ gridTemplateColumns: '44px 1fr 44px', paddingInline: 0 }}>
           <button
             type="button"
             className="icon-btn flat"
             aria-label={t(locale, 'common.back')}
-            onClick={onBack}
+            onClick={handleBack}
           >
             <QIcon name="back" size={18} className="q-flip-rtl" />
           </button>
           <h2 className="sub-title">{t(locale, 'teams.title')}</h2>
           <div className="sub-spacer" />
         </div>
-        <div className="empty-state" style={{ marginTop: 14 }}>
-          <div className="empty-art">
-            <QScene name="empty_teams" />
+        {loading ? (
+          <div role="status" aria-busy="true" data-testid="team-detail-loading-skeleton" style={{ marginTop: 8 }}>
+            <div className="card" style={{ margin: '6px 0 14px', padding: '18px 16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, opacity: 0.75 }}>
+              <div style={{ width: 96, height: 64, borderRadius: 16, background: 'var(--well)' }} />
+              <div style={{ width: '48%', height: 16, borderRadius: 8, background: 'var(--well)' }} />
+              <div style={{ width: '64%', height: 11, borderRadius: 6, background: 'var(--well)' }} />
+            </div>
+            <div className="card-group">
+              {[0, 1].map((idx) => (
+                <div key={idx} className="row-card" style={{ pointerEvents: 'none', opacity: 0.72 }}>
+                  <span className="row-sq" style={{ background: 'var(--well)' }} />
+                  <span className="row-txt" style={{ gap: 6, display: 'flex', flexDirection: 'column' }}>
+                    <span style={{ height: 12, width: idx === 0 ? '52%' : '40%', borderRadius: 6, background: 'var(--well)' }} />
+                    <span style={{ height: 10, width: '36%', borderRadius: 6, background: 'var(--well)' }} />
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
-          <div className="empty-title">{t(locale, 'teams.notFound')}</div>
-          <button type="button" className="btn forest aui-ripple" onClick={onBack}>
-            {t(locale, 'teams.backToTeams')}
-          </button>
-        </div>
+        ) : (
+          <div className="empty-state" style={{ marginTop: 14 }}>
+            <div className="empty-art">
+              <QScene name="empty_teams" />
+            </div>
+            <div className="empty-title">{t(locale, 'teams.notFound')}</div>
+            <button type="button" className="btn forest aui-ripple" onClick={handleBack}>
+              {t(locale, 'teams.backToTeams')}
+            </button>
+          </div>
+        )}
       </section>
     );
   }
@@ -217,6 +245,7 @@ export function TeamDetailView({
 
   return (
     <section
+      ref={screenRef}
       className="screen"
       id="screen-team-detail"
       data-testid="team-detail-screen"
@@ -227,7 +256,7 @@ export function TeamDetailView({
           type="button"
           className="icon-btn flat"
           aria-label={t(locale, 'common.back')}
-          onClick={onBack}
+          onClick={handleBack}
         >
           <QIcon name="back" size={18} className="q-flip-rtl" />
         </button>

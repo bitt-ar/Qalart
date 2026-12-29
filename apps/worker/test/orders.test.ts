@@ -235,6 +235,11 @@ describe('Worker Product Menu Mode, POS Orders & Change Requests (Ticket #23)', 
       '0005_catalog_v2.sql',
       '0006_alerts.sql',
       '0007_orders.sql',
+      '0008_teams.sql',
+      '0009_burdens_and_ledger.sql',
+      '0010_archive_daily_rollups.sql',
+      '0011_indexes_and_perf.sql',
+      '0012_immutable_order_cost_and_price_history.sql',
     ]) {
       await execMigration(db, file);
     }
@@ -254,6 +259,7 @@ describe('Worker Product Menu Mode, POS Orders & Change Requests (Ticket #23)', 
     await db.prepare('DELETE FROM tickets').run();
     await db.prepare('DELETE FROM sub_queues').run();
     await db.prepare('DELETE FROM queues').run();
+    await db.prepare('DELETE FROM catalog_price_history').run();
     await db.prepare('DELETE FROM catalog_items').run();
     await db.prepare('DELETE FROM catalog_categories').run();
     await db.prepare('DELETE FROM operator_devices').run();
@@ -721,5 +727,242 @@ describe('Worker Product Menu Mode, POS Orders & Change Requests (Ticket #23)', 
       token: joined.ticketToken,
     });
     expect(bannedCancel.status).toBe(403);
+  });
+
+  it('falls back to the base item price when a variant has price 0', async () => {
+    const opToken = await signJwt('op_var_zero', privateKey);
+    const { category, queue } = await seedStoreAndCatalog(opToken);
+
+    const pizzaRes = await api('/api/catalog/items', {
+      method: 'POST',
+      token: opToken,
+      body: {
+        categoryId: category.id,
+        name: 'House Pizza',
+        price: 1.0,
+        costPrice: 0.5,
+        trackStock: false,
+        variants: [
+          { id: 'v_m', label: 'M', price: 0 },
+          { id: 'v_xl', label: 'XL', price: 2.5 },
+        ],
+      },
+    });
+    expect(pizzaRes.status).toBe(201);
+    const pizza = (await pizzaRes.json()) as CatalogItem;
+
+    // Guest joins with variant priced at 0 -> inherits base $1.00 (100 minor units)
+    const joinRes = await api('/api/public/queues/join', {
+      method: 'POST',
+      body: {
+        code: queue.code,
+        guestDeviceId: 'guest_var_zero_1',
+        orderItems: [
+          { itemId: pizza.id, variantId: 'v_m', qty: 2 },
+          { itemId: pizza.id, variantId: 'v_xl', qty: 1 },
+        ],
+      },
+    });
+    expect(joinRes.status).toBe(201);
+    const joined = (await joinRes.json()) as GuestTicketStateResponse;
+    expect(joined.ticket.orderItems).toHaveLength(2);
+    expect(joined.ticket.orderItems?.[0]?.unitPriceMinor).toBe(100);
+    expect(joined.ticket.orderItems?.[0]?.lineTotalMinor).toBe(200);
+    expect(joined.ticket.orderItems?.[1]?.unitPriceMinor).toBe(250);
+    expect(joined.ticket.orderTotalMinor).toBe(450);
+  });
+
+  it('freezes order unitCostMinor, order_cost_minor, and costed_sales_minor across joins, edits, change requests, and uncosted items (V1-V6)', async () => {
+    const opToken = await signJwt('op_cogs_v1_v6', privateKey);
+    const { category, queue } = await seedStoreAndCatalog(opToken);
+
+    const itemRes = await api('/api/catalog/items', {
+      method: 'POST',
+      token: opToken,
+      body: {
+        categoryId: category.id,
+        name: 'Signature Roast',
+        price: 10,
+        costPrice: 3,
+        trackStock: false,
+      },
+    });
+    expect(itemRes.status).toBe(201);
+    const roast = (await itemRes.json()) as CatalogItem;
+
+    const uncostedRes = await api('/api/catalog/items', {
+      method: 'POST',
+      token: opToken,
+      body: {
+        categoryId: category.id,
+        name: 'Filtered Water',
+        price: 2,
+        costPrice: null,
+        trackStock: false,
+      },
+    });
+    expect(uncostedRes.status).toBe(201);
+    const water = (await uncostedRes.json()) as CatalogItem;
+
+    // V1: Item price 10 / cost 3; guest joins with qty 2 -> DB 600 / 2000, raw unitCostMinor 300
+    const joinRes = await api('/api/public/queues/join', {
+      method: 'POST',
+      body: {
+        code: queue.code,
+        guestDeviceId: 'guest_cogs_1',
+        orderItems: [{ itemId: roast.id, qty: 2 }],
+      },
+    });
+    expect(joinRes.status).toBe(201);
+    const joinBody = (await joinRes.json()) as GuestTicketStateResponse;
+    expect(JSON.stringify(joinBody).includes('unitCostMinor')).toBe(false);
+
+    const rowAfterJoin = await db
+      .prepare('SELECT order_json, order_total, order_cost_minor, costed_sales_minor FROM tickets WHERE id = ?')
+      .bind(joinBody.ticket.id)
+      .first<{
+        order_json: string | null;
+        order_total: number;
+        order_cost_minor: number | null;
+        costed_sales_minor: number;
+      }>();
+    expect(rowAfterJoin?.order_total).toBe(2000);
+    expect(rowAfterJoin?.order_cost_minor).toBe(600);
+    expect(rowAfterJoin?.costed_sales_minor).toBe(2000);
+    const rawJoinItems = JSON.parse(rowAfterJoin?.order_json ?? '[]') as Array<Record<string, unknown>>;
+    expect(rawJoinItems[0]?.unitCostMinor).toBe(300);
+
+    // V2: Edit cost_price to 5; PUT .../order same items -> DB 1000 / 2000
+    const editCost5 = await api(`/api/catalog/items/${roast.id}`, {
+      method: 'PATCH',
+      token: opToken,
+      body: { costPrice: 5 },
+    });
+    expect(editCost5.status).toBe(200);
+
+    const putCost5 = await api(`/api/queues/${queue.id}/tickets/${joinBody.ticket.id}/order`, {
+      method: 'PUT',
+      token: opToken,
+      body: { items: [{ itemId: roast.id, qty: 2 }] },
+    });
+    expect(putCost5.status).toBe(200);
+    const putCost5Body = (await putCost5.json()) as TicketMutationResponse;
+    expect(JSON.stringify(putCost5Body).includes('unitCostMinor')).toBe(false);
+
+    const rowAfterCost5 = await db
+      .prepare('SELECT order_total, order_cost_minor, costed_sales_minor FROM tickets WHERE id = ?')
+      .bind(joinBody.ticket.id)
+      .first<{ order_total: number; order_cost_minor: number | null; costed_sales_minor: number }>();
+    expect(rowAfterCost5?.order_total).toBe(2000);
+    expect(rowAfterCost5?.order_cost_minor).toBe(1000);
+    expect(rowAfterCost5?.costed_sales_minor).toBe(2000);
+
+    // V2 cont.: Edit price to 12; PUT .../order same items -> order_total 2400, costed_sales_minor 2400
+    const editPrice12 = await api(`/api/catalog/items/${roast.id}`, {
+      method: 'PATCH',
+      token: opToken,
+      body: { price: 12 },
+    });
+    expect(editPrice12.status).toBe(200);
+
+    const putPrice12 = await api(`/api/queues/${queue.id}/tickets/${joinBody.ticket.id}/order`, {
+      method: 'PUT',
+      token: opToken,
+      body: { items: [{ itemId: roast.id, qty: 2 }] },
+    });
+    expect(putPrice12.status).toBe(200);
+    const rowAfterPrice12 = await db
+      .prepare('SELECT order_total, order_cost_minor, costed_sales_minor FROM tickets WHERE id = ?')
+      .bind(joinBody.ticket.id)
+      .first<{ order_total: number; order_cost_minor: number | null; costed_sales_minor: number }>();
+    expect(rowAfterPrice12?.order_total).toBe(2400);
+    expect(rowAfterPrice12?.order_cost_minor).toBe(1000);
+    expect(rowAfterPrice12?.costed_sales_minor).toBe(2400);
+
+    // V3 & V5: Guest submits change request; owner changes cost_price; owner approves
+    // -> promoted order preserves submission-time unitCostMinor (500), and guest responses leak no unitCostMinor
+    const submitRes = await api(`/api/tickets/${joinBody.ticket.id}/change-request`, {
+      method: 'POST',
+      token: joinBody.ticketToken,
+      body: { items: [{ itemId: roast.id, qty: 3 }] },
+    });
+    expect(submitRes.status).toBe(200);
+    const submitBody = (await submitRes.json()) as GuestTicketStateResponse;
+    expect(JSON.stringify(submitBody).includes('unitCostMinor')).toBe(false);
+
+    // Change cost_price to 7 AFTER guest submitted the change request
+    const editCost7 = await api(`/api/catalog/items/${roast.id}`, {
+      method: 'PATCH',
+      token: opToken,
+      body: { costPrice: 7 },
+    });
+    expect(editCost7.status).toBe(200);
+
+    const approveRes = await api(
+      `/api/queues/${queue.id}/tickets/${joinBody.ticket.id}/change-request/approve`,
+      { method: 'POST', token: opToken },
+    );
+    expect(approveRes.status).toBe(200);
+    const approveBody = (await approveRes.json()) as TicketMutationResponse;
+    expect(JSON.stringify(approveBody).includes('unitCostMinor')).toBe(false);
+
+    const rowAfterApprove = await db
+      .prepare('SELECT order_json, order_total, order_cost_minor, costed_sales_minor FROM tickets WHERE id = ?')
+      .bind(joinBody.ticket.id)
+      .first<{
+        order_json: string | null;
+        order_total: number;
+        order_cost_minor: number | null;
+        costed_sales_minor: number;
+      }>();
+    expect(rowAfterApprove?.order_total).toBe(3600);
+    expect(rowAfterApprove?.order_cost_minor).toBe(1500);
+    expect(rowAfterApprove?.costed_sales_minor).toBe(3600);
+    const rawPromotedItems = JSON.parse(rowAfterApprove?.order_json ?? '[]') as Array<Record<string, unknown>>;
+    expect(rawPromotedItems[0]?.unitCostMinor).toBe(500);
+
+    // V5: Guest GET ticket state contains NO unitCostMinor anywhere
+    const guestGetRes = await api(`/api/tickets/${joinBody.ticket.id}/state`, {
+      token: joinBody.ticketToken,
+    });
+    expect(guestGetRes.status).toBe(200);
+    const guestGetBody = (await guestGetRes.json()) as GuestTicketStateResponse;
+    expect(JSON.stringify(guestGetBody).includes('unitCostMinor')).toBe(false);
+
+    // V4: Item with cost_price = null -> raw order_json[0].unitCostMinor === null, DB 0 / 0
+    const uncostedJoinRes = await api('/api/public/queues/join', {
+      method: 'POST',
+      body: {
+        code: queue.code,
+        guestDeviceId: 'guest_cogs_null',
+        orderItems: [{ itemId: water.id, qty: 2 }],
+      },
+    });
+    expect(uncostedJoinRes.status).toBe(201);
+    const uncostedJoinBody = (await uncostedJoinRes.json()) as GuestTicketStateResponse;
+    expect(JSON.stringify(uncostedJoinBody).includes('unitCostMinor')).toBe(false);
+
+    const rowUncosted = await db
+      .prepare('SELECT order_json, order_total, order_cost_minor, costed_sales_minor FROM tickets WHERE id = ?')
+      .bind(uncostedJoinBody.ticket.id)
+      .first<{
+        order_json: string | null;
+        order_total: number;
+        order_cost_minor: number | null;
+        costed_sales_minor: number;
+      }>();
+    expect(rowUncosted?.order_total).toBe(400);
+    expect(rowUncosted?.order_cost_minor).toBe(0);
+    expect(rowUncosted?.costed_sales_minor).toBe(0);
+    const rawUncostedItems = JSON.parse(rowUncosted?.order_json ?? '[]') as Array<Record<string, unknown>>;
+    expect(rawUncostedItems[0]).toHaveProperty('unitCostMinor', null);
+
+    // V6: Public catalog GET still returns NO cost_price / costPrice / unitCostMinor
+    const pubCatRes = await api(`/api/public/queues/${queue.code}/catalog`);
+    expect(pubCatRes.status).toBe(200);
+    const pubCatText = JSON.stringify(await pubCatRes.json());
+    expect(pubCatText.includes('cost_price')).toBe(false);
+    expect(pubCatText.includes('costPrice')).toBe(false);
+    expect(pubCatText.includes('unitCostMinor')).toBe(false);
   });
 });

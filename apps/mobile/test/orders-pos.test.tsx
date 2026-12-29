@@ -281,11 +281,19 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
     await screen.findByTestId('guest-menu-view');
     expect(screen.getByTestId('guest-menu-subqueue-badge')).toHaveTextContent('Patio Table 2');
     expect(screen.getByTestId('join-without-ordering-link')).toBeInTheDocument();
+    // Single category with 2 items -> hides redundant "All" category bar & blue banner before change
+    expect(document.getElementById('guestMenuTabs')).toBeNull();
+    expect(document.querySelector('.info-banner')).toBeNull();
     expect(qRepo.joinQueueAsGuest).not.toHaveBeenCalled();
 
-    // Select Large variant & add item -> still ZERO ghost tickets!
-    await user.click(screen.getByTestId('variant-pill-item_latte-v_lg'));
+    // Tap item with variants -> opens clean variant bottom sheet (no inline pills on card)
+    expect(screen.queryByTestId('variant-pill-item_latte-v_lg')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Add Matcha Latte/i }));
+    await screen.findByTestId('guest-variant-sheet');
+    await user.click(screen.getByTestId('variant-add-item_latte-v_lg'));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    // Blue info banner now appears because user added an item
+    expect(document.querySelector('.info-banner')).toBeInTheDocument();
     expect(qRepo.joinQueueAsGuest).not.toHaveBeenCalled();
 
     // Confirm Order & Join -> NOW registers Ticket once with authoritative input (no price field!)
@@ -473,6 +481,109 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
     const declineButtons = screen.getAllByTestId('decline-change-#001');
     await user.click(declineButtons[declineButtons.length - 1]!);
     expect(onDecline).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to base price when a variant price is 0 and opens Store 3-action arc on long-press', async () => {
+    const user = userEvent.setup();
+    const zeroVarItem: CatalogItem = {
+      ...CATALOG_ITEMS[0]!,
+      id: 'item_pizza',
+      name: 'House Pizza',
+      price: 1.0,
+      variants: [
+        { id: 'v_m', label: 'M', price: 0 },
+        { id: 'v_lg', label: 'L', price: 2.5 },
+      ],
+    };
+    const onSaveOrder = vi.fn().mockResolvedValue(undefined);
+    const ticket: Ticket = {
+      id: 'tk_zero',
+      queueId: 'q_1',
+      subQueueId: null,
+      ticketSeq: 1,
+      eventSeq: 1,
+      code: '#001',
+      status: 'waiting',
+      guestDeviceId: 'dev_1',
+      guestName: 'Ali',
+      locale: 'en',
+      alarmMode: false,
+      calledByIdentity: null,
+      orderItems: [],
+      orderTotalMinor: 0,
+      pendingChange: null,
+      sortOrder: 1,
+      createdAtMs: 1,
+      calledAtMs: null,
+      enRouteAtMs: null,
+      completedAtMs: null,
+      cancelledAtMs: null,
+    };
+
+    render(
+      <TicketOrderTray
+        locale="en"
+        currency="USD"
+        ticket={ticket}
+        queueName="Pizza Bar"
+        categories={CATEGORIES}
+        catalogItems={[zeroVarItem]}
+        onSaveOrder={onSaveOrder}
+        onApproveChange={vi.fn()}
+        onDeclineChange={vi.fn()}
+      />,
+    );
+
+    // No inline variant pills rendered outside tile card
+    expect(screen.queryByRole('button', { name: 'M' })).not.toBeInTheDocument();
+    expect(document.getElementById('ticketMenuTabs')).toBeNull();
+
+    // Tap tile -> opens variant picker sheet showing base $1.00 for price-0 variant
+    await user.click(screen.getByRole('button', { name: /Add House Pizza/i }));
+    const sheet = await screen.findByTestId('tray-variant-sheet');
+    expect(sheet).toHaveTextContent('$1.00');
+    await user.click(screen.getByRole('button', { name: /Add M/i }));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(document.getElementById('trayTotal')).toHaveTextContent('$1.00');
+  });
+
+  it('consumes openJoinRequestSeq so switching back to Join never auto-opens Join a Queue', async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    const qRepo = makeQueueRepo();
+    render(
+      <AppShell
+        role="operator"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled={false}
+        store={BASE_STORE}
+        storeStatus="synced"
+        queueRepository={qRepo}
+        catalogRepository={makeCatalogRepo()}
+        onChangeLocale={vi.fn()}
+        onChangeTheme={vi.fn()}
+        onToggleNotifications={vi.fn()}
+        onUpdateStore={vi.fn()}
+        onSwitchRole={vi.fn()}
+        onReplayOnboarding={vi.fn()}
+      />,
+    );
+
+    // Navigate to Join directly -> Join a Queue sheet must NOT open automatically
+    await user.click(screen.getByRole('button', { name: 'Join queue' }));
+    await screen.findByText('No active passes');
+    expect(screen.queryByRole('dialog', { name: /Join a Queue/i })).not.toBeInTheDocument();
+
+    // Tap Store -> long-press/contextmenu + FAB opens 3-item Store arc menu
+    await user.click(screen.getByRole('button', { name: 'Store' }));
+    const storeFab = await screen.findByRole('button', { name: 'Add item' });
+    storeFab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    const menu = await screen.findByRole('menu', { name: 'Quick actions' });
+    expect(menu.querySelectorAll('.arc-item')).toHaveLength(3);
+    expect(menu).toHaveTextContent('Add item');
+    expect(menu).toHaveTextContent('+ Category');
+    expect(menu).toHaveTextContent('Import CSV');
   });
 
   it('enforces zero dangerouslySetInnerHTML, zero hardcoded hosts, and zero /api polling in Ticket #23 files', () => {

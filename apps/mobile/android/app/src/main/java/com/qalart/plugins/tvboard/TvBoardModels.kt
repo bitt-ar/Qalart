@@ -85,6 +85,7 @@ data class TvBoardState(
     val locale: String = "en",
     val isOffline: Boolean = false,
     val isPaused: Boolean = false,
+    val voiceEnabled: Boolean = true,
     val nowServingCode: String? = null,
     val nowServingGuest: String? = null,
     val nowServingSubQueue: String? = null,
@@ -104,6 +105,7 @@ data class TvBoardState(
             append("\"locale\":").append(TvBoardJson.quote(locale)).append(',')
             append("\"isOffline\":").append(isOffline).append(',')
             append("\"isPaused\":").append(isPaused).append(',')
+            append("\"voiceEnabled\":").append(voiceEnabled).append(',')
             append("\"nowServingCode\":").append(TvBoardJson.nullableQuote(nowServingCode)).append(',')
             append("\"nowServingGuest\":").append(TvBoardJson.nullableQuote(nowServingGuest)).append(',')
             append("\"nowServingSubQueue\":").append(TvBoardJson.nullableQuote(nowServingSubQueue)).append(',')

@@ -133,6 +133,8 @@ export interface TicketRow {
   order_json: string | null;
   pending_change_json: string | null;
   order_total: number;
+  order_cost_minor: number | null;
+  costed_sales_minor: number;
   created_at: number;
   called_at: number | null;
   en_route_at: number | null;

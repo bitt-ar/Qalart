@@ -18,6 +18,7 @@ import { scheduleFcmNotification } from './fcm.js';
 import { errorResponse, jsonResponse } from './http.js';
 import type {
   CatalogCategoryRow,
+  CatalogItemRow,
   OperatorDeviceRow,
   PublicCatalogItemRow,
   QueueRow,
@@ -59,8 +60,12 @@ function parseVariants(raw: string): CatalogItemVariant[] {
   }
 }
 
-export function parseTicketOrderJson(raw: string | null | undefined): TicketOrderItem[] {
+export function parseTicketOrderJson(
+  raw: string | null | undefined,
+  opts?: { includeCost?: boolean },
+): TicketOrderItem[] {
   if (!raw) return [];
+  const includeCost = opts?.includeCost === true;
   try {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -75,7 +80,7 @@ export function parseTicketOrderJson(raw: string | null | undefined): TicketOrde
           ? Math.round(r.unitPriceMinor)
           : 0;
       if (qty === 0) continue;
-      out.push({
+      const item: TicketOrderItem = {
         itemId: r.itemId,
         variantId: typeof r.variantId === 'string' && r.variantId ? r.variantId : null,
         variantLabel: typeof r.variantLabel === 'string' && r.variantLabel ? r.variantLabel : null,
@@ -85,12 +90,54 @@ export function parseTicketOrderJson(raw: string | null | undefined): TicketOrde
         qty,
         unitPriceMinor,
         lineTotalMinor: unitPriceMinor * qty,
-      });
+      };
+      if (includeCost && 'unitCostMinor' in r) {
+        item.unitCostMinor =
+          r.unitCostMinor === null
+            ? null
+            : typeof r.unitCostMinor === 'number' &&
+                Number.isFinite(r.unitCostMinor) &&
+                r.unitCostMinor >= 0
+              ? Math.round(r.unitCostMinor)
+              : null;
+      }
+      out.push(item);
     }
     return out;
   } catch {
     return [];
   }
+}
+
+export function summarizeOrderCost(
+  items: readonly TicketOrderItem[],
+): { orderCostMinor: number; costedSalesMinor: number } {
+  let orderCostMinor = 0;
+  let costedSalesMinor = 0;
+  for (const item of items) {
+    if (item.unitCostMinor !== null && item.unitCostMinor !== undefined) {
+      orderCostMinor += item.unitCostMinor * item.qty;
+      costedSalesMinor += item.lineTotalMinor;
+    }
+  }
+  return { orderCostMinor, costedSalesMinor };
+}
+
+export function resolveLegacyOrderCost(
+  items: readonly TicketOrderItem[],
+  costMap: ReadonlyMap<string, number | null>,
+): { orderCostMinor: number; costedSalesMinor: number } {
+  let orderCostMinor = 0;
+  let costedSalesMinor = 0;
+  for (const item of items) {
+    const unitCost =
+      item.unitCostMinor !== undefined ? item.unitCostMinor : (costMap.get(item.itemId) ?? null);
+    if (unitCost !== null) {
+      orderCostMinor += unitCost * item.qty;
+      costedSalesMinor += item.lineTotalMinor;
+    }
+  }
+  return { orderCostMinor, costedSalesMinor };
 }
 
 export function parsePendingChangeJson(raw: string | null | undefined): TicketPendingChange | null {
@@ -122,11 +169,14 @@ export async function hasCatalogItemsTable(db: D1Database): Promise<boolean> {
 export interface ResolvedOrder {
   items: TicketOrderItem[];
   totalMinor: number;
+  orderCostMinor: number;
+  costedSalesMinor: number;
   orderJson: string | null;
 }
 
 /**
- * Authoritatively resolve Order items strictly from `v_public_catalog_items` scoped to `operatorId`.
+ * Authoritatively resolve Order items from `catalog_items` scoped to `operatorId` so unit cost
+ * snapshots are frozen onto the order without ever leaking `unitCostMinor` to public/guest APIs.
  * NEVER trusts client prices, totals, names, or variant labels.
  * Clamps requested quantity against remaining tracked stock (`stock > 0`), rejects out-of-stock (`409`),
  * and ignores stock caps for untracked items (`track_stock = 0`).
@@ -137,7 +187,10 @@ export async function resolveAuthoritativeOrder(
   inputs: OrderItemInput[],
 ): Promise<{ ok: true; value: ResolvedOrder } | { ok: false; status: number; error: string }> {
   if (inputs.length === 0) {
-    return { ok: true, value: { items: [], totalMinor: 0, orderJson: null } };
+    return {
+      ok: true,
+      value: { items: [], totalMinor: 0, orderCostMinor: 0, costedSalesMinor: 0, orderJson: null },
+    };
   }
 
   if (!(await hasCatalogItemsTable(db))) {
@@ -149,15 +202,15 @@ export async function resolveAuthoritativeOrder(
   const res = await db
     .prepare(
       `SELECT
-         id, operator_id, category_id, name, description, price,
+         id, operator_id, category_id, name, description, price, cost_price,
          track_stock, stock, is_available, variants_json, image_path, food_art, sort_order
-       FROM v_public_catalog_items
+       FROM catalog_items
        WHERE operator_id = ? AND id IN (${placeholders})`,
     )
     .bind(operatorId, ...uniqueItemIds)
-    .all<PublicCatalogItemRow>();
+    .all<CatalogItemRow>();
 
-  const itemMap = new Map<string, PublicCatalogItemRow>();
+  const itemMap = new Map<string, CatalogItemRow>();
   for (const row of res.results ?? []) {
     itemMap.set(row.id, row);
   }
@@ -191,7 +244,7 @@ export async function resolveAuthoritativeOrder(
       }
       variantId = matched.id;
       variantLabel = matched.label;
-      unitPrice = matched.price;
+      unitPrice = matched.price > 0 ? matched.price : row.price;
     }
 
     let effectiveQty = line.qty;
@@ -209,6 +262,13 @@ export async function resolveAuthoritativeOrder(
     }
 
     const unitPriceMinor = toMinorUnits(unitPrice);
+    const unitCostMinor =
+      row.cost_price !== null &&
+      typeof row.cost_price === 'number' &&
+      Number.isFinite(row.cost_price) &&
+      row.cost_price >= 0
+        ? toMinorUnits(row.cost_price)
+        : null;
     resolved.push({
       itemId: row.id,
       variantId,
@@ -219,15 +279,19 @@ export async function resolveAuthoritativeOrder(
       qty: effectiveQty,
       unitPriceMinor,
       lineTotalMinor: unitPriceMinor * effectiveQty,
+      unitCostMinor,
     });
   }
 
   const totalMinor = resolved.reduce((sum, item) => sum + item.lineTotalMinor, 0);
+  const { orderCostMinor, costedSalesMinor } = summarizeOrderCost(resolved);
   return {
     ok: true,
     value: {
       items: resolved,
       totalMinor,
+      orderCostMinor,
+      costedSalesMinor,
       orderJson: resolved.length > 0 ? JSON.stringify(resolved) : null,
     },
   };
@@ -384,11 +448,19 @@ export async function handleUpdateTicketOrder(
   const batchResults = await env.DB.batch([
     env.DB.prepare(
       `UPDATE tickets
-       SET order_json = ?, order_total = ?, pending_change_json = NULL, event_seq = event_seq + 1
+       SET order_json = ?, order_total = ?, order_cost_minor = ?, costed_sales_minor = ?, pending_change_json = NULL, event_seq = event_seq + 1
        WHERE id = ? AND queue_id = ?
          AND status IN ('waiting', 'called', 'en_route')
          AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed'${teamGuard})`,
-    ).bind(resolved.value.orderJson, resolved.value.totalMinor, ticketId, queueId, ...teamGuardBind),
+    ).bind(
+      resolved.value.orderJson,
+      resolved.value.totalMinor,
+      resolved.value.orderCostMinor,
+      resolved.value.costedSalesMinor,
+      ticketId,
+      queueId,
+      ...teamGuardBind,
+    ),
     env.DB.prepare(
       `UPDATE queues
        SET version = version + 1
@@ -489,6 +561,27 @@ export async function handleGuestSubmitChangeRequest(
   }
 
   const nowMs = Date.now();
+  if (ticket.pending_change_json) {
+    try {
+      const existingPending = JSON.parse(ticket.pending_change_json) as TicketPendingChange;
+      if (
+        existingPending &&
+        typeof existingPending.submittedAtMs === 'number' &&
+        nowMs - existingPending.submittedAtMs < 60_000 &&
+        JSON.stringify(existingPending.items) === JSON.stringify(resolved.value.items)
+      ) {
+        return errorResponse(
+          429,
+          'Please wait before repeating the same change request.',
+          request,
+          env,
+          { 'Retry-After': '60' },
+        );
+      }
+    } catch {
+      // Ignore malformed legacy JSON.
+    }
+  }
   const pendingChange: TicketPendingChange = {
     items: resolved.value.items,
     totalMinor: resolved.value.totalMinor,
@@ -662,13 +755,27 @@ export async function handleApproveChangeRequest(
     return errorResponse(409, 'Ticket is no longer active.', request, env);
   }
   const rawPendingJson = found.ticket.pending_change_json;
-  const pending = parsePendingChangeJson(rawPendingJson);
-  if (!rawPendingJson || !pending) {
+  let promotedItems: TicketOrderItem[] | null = null;
+  if (rawPendingJson) {
+    try {
+      const parsedPending = JSON.parse(rawPendingJson) as Record<string, unknown>;
+      if (parsedPending && typeof parsedPending === 'object' && !Array.isArray(parsedPending)) {
+        promotedItems = parseTicketOrderJson(JSON.stringify(parsedPending.items ?? []), {
+          includeCost: true,
+        });
+      }
+    } catch {
+      promotedItems = null;
+    }
+  }
+  if (!rawPendingJson || !promotedItems) {
     return errorResponse(409, 'No pending change request on this ticket.', request, env);
   }
 
-  const promotedJson = pending.items.length > 0 ? JSON.stringify(pending.items) : null;
-  const promotedTotal = pending.items.reduce((sum, it) => sum + it.lineTotalMinor, 0);
+  const promotedJson = promotedItems.length > 0 ? JSON.stringify(promotedItems) : null;
+  const promotedTotal = promotedItems.reduce((sum, it) => sum + it.lineTotalMinor, 0);
+  const { orderCostMinor: promotedCostMinor, costedSalesMinor: promotedCostedSalesMinor } =
+    summarizeOrderCost(promotedItems);
   const teamGuard = found.queue.team_id
     ? ' AND EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = q.team_id AND tm.member_uid = ?)'
     : '';
@@ -677,12 +784,21 @@ export async function handleApproveChangeRequest(
   const batchResults = await env.DB.batch([
     env.DB.prepare(
       `UPDATE tickets
-       SET order_json = ?, order_total = ?, pending_change_json = NULL, event_seq = event_seq + 1
+       SET order_json = ?, order_total = ?, order_cost_minor = ?, costed_sales_minor = ?, pending_change_json = NULL, event_seq = event_seq + 1
        WHERE id = ? AND queue_id = ?
          AND pending_change_json = ?
          AND status IN ('waiting', 'called', 'en_route')
          AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed'${teamGuard})`,
-    ).bind(promotedJson, promotedTotal, ticketId, queueId, rawPendingJson, ...teamGuardBind),
+    ).bind(
+      promotedJson,
+      promotedTotal,
+      promotedCostMinor,
+      promotedCostedSalesMinor,
+      ticketId,
+      queueId,
+      rawPendingJson,
+      ...teamGuardBind,
+    ),
     env.DB.prepare(
       `UPDATE queues
        SET version = version + 1

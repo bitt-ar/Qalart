@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320">
+    <rect x="0" y="0" width="320" height="320" rx="72" ry="72" fill="#236B43"/>
+    <g transform="translate(0 0) scale(1)">
+      
+  <defs>
+    <linearGradient id="qlRingGrad" x1="56" y1="142" x2="228" y2="142" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#CFEAD9"/>
+      <stop offset="62%" stop-color="#CFEAD9"/>
+      <stop offset="88%" stop-color="#B8DDF5"/>
+      <stop offset="100%" stop-color="#B8DDF5"/>
+    </linearGradient>
+  </defs>
+  <path d="M 169.96 221.9 A 84 84 0 1 1 218.2 181.4" fill="none" stroke="url(#qlRingGrad)" stroke-width="34" stroke-linecap="butt"/>
+  <circle cx="149" cy="152" r="20.5" fill="#CFEAD9"/>
+  <rect x="167.4" y="170.9" width="34.2" height="34.2" rx="8" ry="8" fill="#B8DDF5"/>
+  <polygon points="215.8,199.8 196.5,234.2 235.1,234.2" fill="#FDECA8"/>
+  <polygon points="271.6,256.55 261.15,275.2 240.25,275.2 229.8,256.55 240.25,237.9 261.15,237.9" fill="#F6B08E"/>
+
+    </g>
+  </svg>

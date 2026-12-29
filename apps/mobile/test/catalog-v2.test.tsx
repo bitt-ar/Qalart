@@ -189,7 +189,7 @@ describe('Catalog v2 & CSV import UI seam (Ticket #22)', () => {
     const repo = createMemoryCatalogRepo(seedCats, seedItems);
     const intervalSpy = vi.spyOn(globalThis, 'setInterval');
 
-    render(
+    const { rerender } = render(
       <CatalogView locale="en" currency="USD" searchQuery="" catalogRepository={repo} />,
     );
     expect(intervalSpy).not.toHaveBeenCalled();
@@ -197,52 +197,102 @@ describe('Catalog v2 & CSV import UI seam (Ticket #22)', () => {
 
     await screen.findByText('Espresso');
 
+    // Inline "Add item" and "Select" buttons are removed from the Store header (now on + FAB & long-press).
+    expect(screen.queryByRole('button', { name: 'Add item' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Select' })).not.toBeInTheDocument();
+
     // Quick stock stepper (+1)
     await user.click(screen.getByRole('button', { name: 'Increase stock Espresso' }));
     await waitFor(() => expect(repo.items[0]?.stock).toBe(3));
 
-    // Open New Item sheet, create inline category, Save & Add Another
-    await user.click(screen.getByRole('button', { name: 'Add item' }));
+    // Trigger New item full-page sheet via FAB request sequence
+    rerender(
+      <CatalogView
+        locale="en"
+        currency="USD"
+        searchQuery=""
+        catalogRepository={repo}
+        addItemRequestSeq={1}
+      />,
+    );
+    expect(await screen.findByTestId('catalog-item-editor')).toHaveClass('full');
     await user.click(screen.getByRole('button', { name: 'New' }));
     await user.type(screen.getByLabelText('New category'), 'Tea Bar');
     const addButtons = screen.getAllByRole('button', { name: 'Add item' });
     // First inside inline category row
-    await user.click(addButtons[1]!);
+    await user.click(addButtons[0]!);
     await waitFor(() => expect(repo.categories.some((c) => c.name === 'Tea Bar')).toBe(true));
 
     await user.type(screen.getByLabelText('Item name'), 'Matcha');
     await user.type(screen.getByLabelText('Price'), '4.80');
+
+    // Expand collapsible variants accordion & verify new variant price starts empty with localized "Default" placeholder
+    await user.click(screen.getByRole('button', { name: /Item variants/i }));
+    await user.click(screen.getByRole('button', { name: /Add variant/i }));
+    const variantPriceInput = screen.getByPlaceholderText('Default') as HTMLInputElement;
+    expect(variantPriceInput.value).toBe('');
+    await user.click(screen.getByRole('button', { name: 'Remove variant' }));
+
     await user.click(screen.getByRole('button', { name: 'Save & add another' }));
     await waitFor(() => expect(repo.items.some((i) => i.name === 'Matcha')).toBe(true));
-    // Editor stays open with blank name; dismiss via scrim click (no × close button).
+    // Editor stays open with blank name; dismiss via Back button (full-page sheet).
     expect((screen.getByLabelText('Item name') as HTMLInputElement).value).toBe('');
     expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
-    const scrim = document.querySelector('.q-scrim.open');
-    expect(scrim).toBeTruthy();
-    await user.click(scrim!);
+    await user.click(screen.getByRole('button', { name: 'Back' }));
 
-    // Multi-select bulk toggle availability
-    await user.click(screen.getByRole('button', { name: 'Select' }));
-    expect(screen.getByTestId('catalog-bulk-bar')).toBeInTheDocument();
+    // Enter multi-select mode via right-click (same handler as long-press) on any item card
+    const espressoCard = screen.getByTestId('catalog-card-item_1');
+    espressoCard.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(await screen.findByTestId('catalog-bulk-bar')).toBeInTheDocument();
+    // Dock has no Close (×) button and renders bare single-word icon actions
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    // Clicking another card toggles it into selection; unchecking all exits selection mode cleanly
+    await user.click(screen.getByTestId('catalog-card-item_2'));
+    expect(screen.getByText(/2 selected/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Select all' }));
     await user.click(screen.getByRole('button', { name: 'Toggle Live' }));
     await waitFor(() => expect(repo.items.every((i) => i.isAvailable === false)).toBe(true));
+  });
+
+  it('announces accurate Live/Paused aria-label and aria-pressed on availability toggle', async () => {
+    const user = userEvent.setup();
+    const repo = createMemoryCatalogRepo(seedCats, seedItems);
+
+    render(<CatalogView locale="en" currency="USD" searchQuery="" catalogRepository={repo} />);
+    await screen.findByText('Espresso');
+
+    const availBtn = screen.getByRole('button', { name: 'Live: Espresso' });
+    expect(availBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(availBtn).toHaveTextContent('Live');
+
+    await user.click(availBtn);
+    const pausedBtn = await screen.findByRole('button', { name: 'Paused: Espresso' });
+    expect(pausedBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(pausedBtn).toHaveTextContent('Paused');
   });
 
   it('previews valid vs error CSV rows and commits atomically', async () => {
     const user = userEvent.setup();
     const repo = createMemoryCatalogRepo(seedCats, seedItems);
 
-    render(
+    const { rerender } = render(
       <CatalogView locale="en" currency="USD" searchQuery="" catalogRepository={repo} />,
     );
     await screen.findByText('Espresso');
 
-    await user.click(screen.getByRole('button', { name: 'Import CSV' }));
+    rerender(
+      <CatalogView
+        locale="en"
+        currency="USD"
+        searchQuery=""
+        catalogRepository={repo}
+        importCsvRequestSeq={1}
+      />,
+    );
     const csvContent =
       '\ufeffCategory,Name,Price,Track Stock,Stock\nCold Bar,Mint Lemonade,3.80,yes,10\nCoffee,Broken,-2,no,\n';
     const file = new File([csvContent], 'menu.csv', { type: 'text/csv' });
-    await user.upload(screen.getByTestId('csv-file-input'), file);
+    await user.upload(await screen.findByTestId('csv-file-input'), file);
 
     await screen.findByTestId('csv-valid-list');
     expect(screen.getByText('Mint Lemonade')).toBeInTheDocument();

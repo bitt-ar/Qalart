@@ -5,7 +5,13 @@
 /qalart-app.html
 /qalart-app.original.backup.html
 /prototype-*.html
+/qalart-current-ui.html
 /qalart_signing_backup.zip
+/docs/alert-sounds/
+/docs/tv-chimes/
+/docs/qalart-logo-concepts.html
+/docs/tv-board-10-concepts.html
+.commandcode/
 
 # Signing keys, certificates, Firebase secrets & local env files (never commit)
 *.jks
@@ -36,3 +42,4 @@ apps/mobile/android/local.properties
 *.apk
 *.aab
 *.tsbuildinfo
+graphify-out/

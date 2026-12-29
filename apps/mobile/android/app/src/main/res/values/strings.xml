@@ -10,9 +10,16 @@
     <string name="qalart_operator_alert_title">Qalart Counter Update</string>
     <string name="qalart_operator_alert_body">Open Qalart to view the latest counter update.</string>
     <string name="qalart_live_title">Ticket %1$s</string>
+    <string name="qalart_live_title_with_queue">Ticket %1$s · %2$s</string>
     <string name="qalart_live_body">%1$d ahead · live tracking</string>
+    <string name="qalart_live_called">It’s your turn! Please head to the counter.</string>
+    <string name="qalart_live_en_route">On your way · live tracking</string>
+    <string name="qalart_live_multi_title">Qalart · %1$d active queues</string>
+    <string name="qalart_live_multi_body">Live tracking active — tap to view all tickets</string>
+    <string name="qalart_live_more_queues">+%1$d more active queues</string>
     <string name="qalart_action_en_route">I’m on my way</string>
     <string name="qalart_action_stop_tracking">Stop live tracking</string>
+    <string name="qalart_action_stop_all">Stop all</string>
     <string name="qalart_channel_live_name">Live Ticket Tracking</string>
     <string name="qalart_channel_live_desc">Shows your active queue ticket position while you wait.</string>
     <string name="qalart_channel_turn_name">Turn Alerts</string>
@@ -21,4 +28,14 @@
     <string name="qalart_channel_alarm_desc">Optional alarm-volume alert when your ticket is called.</string>
     <string name="qalart_channel_operator_name">Counter &amp; Team Alerts</string>
     <string name="qalart_channel_operator_desc">Updates for operators and team members.</string>
+    <string name="qalart_tv_notif_title">%1$s · TV Display</string>
+    <string name="qalart_tv_notif_body_url">On air in background · %1$s</string>
+    <string name="qalart_tv_notif_body">TV Display broadcasting in background</string>
+    <string name="qalart_tv_action_stop">Stop</string>
+    <string name="qalart_channel_tv_name">TV Display Broadcast</string>
+    <string name="qalart_channel_tv_desc">Keeps the local Wi-Fi TV queue display running in the background.</string>
+    <string name="qalart_turn_show_code">Show code  %1$s</string>
+    <string name="qalart_channel_downloads_name">Downloads</string>
+    <string name="qalart_channel_downloads_desc">Exported spreadsheets and sample CSV files</string>
+    <string name="qalart_downloads_saved">Saved to Downloads</string>
 </resources>

@@ -24,9 +24,16 @@ import {
 } from '@qalart/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
+import type { AlertSoundId } from '@/lib/alert-sounds';
 import { capacitorAuthBridge, type AuthBridge } from '@/lib/auth';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
-import { useGlobalRipple, useGlobalSheetInteractions } from '@/lib/motion';
+import {
+  useAmbientDecor,
+  useAuiTabsSync,
+  useDragScroll,
+  useGlobalRipple,
+  useGlobalSheetInteractions,
+} from '@/lib/motion';
 import { capacitorQrScannerBridge, type QrScannerBridge } from '@/lib/qr-scanner';
 import { stopAnyActiveTvBoard } from '@/lib/tv-board';
 import {
@@ -104,6 +111,9 @@ export function QalartApp({
   const [ready, setReady] = useState(skipPreferencesLoad);
   useGlobalRipple();
   useGlobalSheetInteractions();
+  useAuiTabsSync();
+  useAmbientDecor();
+  useDragScroll();
   const [onboardingDone, setOnboardingDone] = useState(
     initialOnboardingDone ?? DEFAULT_PREFERENCES.onboardingDone,
   );
@@ -113,6 +123,7 @@ export function QalartApp({
   const [notifSound, setNotifSound] = useState(DEFAULT_PREFERENCES.notifSound);
   const [notifVib, setNotifVib] = useState(DEFAULT_PREFERENCES.notifVib);
   const [alarmMode, setAlarmMode] = useState(DEFAULT_PREFERENCES.alarmMode);
+  const [alertSound, setAlertSound] = useState<AlertSoundId>(DEFAULT_PREFERENCES.alertSound);
   const [locale, setLocale] = useState<LocaleCode>(
     initialLocale ?? DEFAULT_PREFERENCES.locale,
   );
@@ -161,7 +172,7 @@ export function QalartApp({
   const defaultAdapter = useMemo(
     () =>
       new D1Adapter({
-        getIdToken: () => authBridge.getIdToken(false),
+        getIdToken: (forceRefresh) => authBridge.getIdToken(Boolean(forceRefresh)),
       }),
     [authBridge],
   );
@@ -361,9 +372,11 @@ export function QalartApp({
         ...(verifiedPayload.inviteToken ? { inviteToken: verifiedPayload.inviteToken } : {}),
       });
       setOnboardingDone(true);
-      setRole('guest');
+      if (role !== 'operator') {
+        setRole('guest');
+        void savePreference('role', 'guest');
+      }
       void savePreference('onboardingDone', true);
-      void savePreference('role', 'guest');
       setDeepLinkPayload(null);
       setDeepLinkQueue(null);
       setDeepLinkStore(null);
@@ -393,9 +406,11 @@ export function QalartApp({
       deepLinkReqIdRef.current += 1;
       setGuestTicketSeed(joined);
       setOnboardingDone(true);
-      setRole('guest');
+      if (role !== 'operator') {
+        setRole('guest');
+        void savePreference('role', 'guest');
+      }
       void savePreference('onboardingDone', true);
-      void savePreference('role', 'guest');
       setDeepLinkPayload(null);
       setDeepLinkQueue(null);
       setDeepLinkStore(null);
@@ -431,6 +446,8 @@ export function QalartApp({
       setNotifSound(prefs.notifSound);
       setNotifVib(prefs.notifVib);
       setAlarmMode(prefs.alarmMode);
+      setAlertSound(prefs.alertSound);
+      void alertsBridge.setAlertSound?.(prefs.alertSound);
       setLocale(prefs.locale);
       setThemeMode(prefs.themeMode);
       setTheme(prefs.theme);
@@ -493,6 +510,10 @@ export function QalartApp({
     setOnboardingDone(true);
     void savePreference('notificationsEnabled', allowNotif);
     void savePreference('onboardingDone', true);
+    if (allowNotif) {
+      setAlarmMode(true);
+      void savePreference('alarmMode', true);
+    }
   };
 
   const handleToggleNotifications = (enabled: boolean) => {
@@ -513,6 +534,12 @@ export function QalartApp({
   const handleToggleAlarmMode = (enabled: boolean) => {
     setAlarmMode(enabled);
     void savePreference('alarmMode', enabled);
+  };
+
+  const handleChangeAlertSound = (soundId: AlertSoundId) => {
+    setAlertSound(soundId);
+    void savePreference('alertSound', soundId);
+    void alertsBridge.setAlertSound?.(soundId);
   };
 
   const handleChangeLocale = (nextLocale: LocaleCode) => {
@@ -542,6 +569,9 @@ export function QalartApp({
     setSigningIn(false);
 
     if (!result.ok) {
+      if (result.code === 'cancelled') {
+        return;
+      }
       setAuthError(
         result.code === 'native_only'
           ? t(locale, 'auth.errorNative')
@@ -604,6 +634,7 @@ export function QalartApp({
           notificationsEnabled={notificationsEnabled}
           alertsBridge={alertsBridge}
           onToggleNotifications={handleToggleNotifications}
+          onToggleAlarmMode={handleToggleAlarmMode}
           onComplete={handleCompleteOnboarding}
         />
       ) : role === 'signed_out' ? (
@@ -626,6 +657,7 @@ export function QalartApp({
           notifSound={notifSound}
           notifVib={notifVib}
           alarmMode={alarmMode}
+          alertSound={alertSound}
           store={store}
           storeStatus={storeStatus}
           queueRepository={qRepo}
@@ -652,6 +684,7 @@ export function QalartApp({
           onToggleNotifSound={handleToggleNotifSound}
           onToggleNotifVib={handleToggleNotifVib}
           onToggleAlarmMode={handleToggleAlarmMode}
+          onChangeAlertSound={handleChangeAlertSound}
           onUpdateStore={handleUpdateStore}
           onSwitchRole={handleSwitchRole}
           onReplayOnboarding={() => {

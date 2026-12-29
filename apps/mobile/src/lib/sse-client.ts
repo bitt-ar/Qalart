@@ -35,6 +35,16 @@ export interface SseClientHandle {
 
 export const MAX_SSE_BUFFER_BYTES = 256 * 1024;
 
+const DIRECT_USER_EVENT_TYPES = new Set<string>([
+  'team_kicked',
+  'team_invited',
+  'team_invitation_cancelled',
+  'team_invitation_responded',
+  'team_updated',
+  'team_member_updated',
+  'team_member_left',
+]);
+
 const DEFAULT_BASE_DELAY_MS = 1000;
 const DEFAULT_MAX_DELAY_MS = 30_000;
 const DEFAULT_JITTER_RATIO = 0.3;
@@ -136,7 +146,7 @@ export function createSseClient(options: SseClientOptions): SseClientHandle {
   };
 
   const handleDeltaEvent = (event: QueueDeltaEvent) => {
-    if (event.type === 'team_kicked') {
+    if (DIRECT_USER_EVENT_TYPES.has(event.type)) {
       options.onEvent?.(event);
       return;
     }

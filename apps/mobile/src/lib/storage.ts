@@ -12,6 +12,11 @@ import {
   type ThemePalette,
 } from '@qalart/shared';
 import {
+  DEFAULT_ALERT_SOUND_ID,
+  isValidAlertSoundId,
+  type AlertSoundId,
+} from './alert-sounds';
+import {
   INITIAL_LIFECYCLE_STATE,
   normalizeLifecycleState,
   type LifecycleState,
@@ -23,6 +28,7 @@ export interface AppPreferences {
   notifSound: boolean;
   notifVib: boolean;
   alarmMode: boolean;
+  alertSound: AlertSoundId;
   locale: LocaleCode;
   themeMode: ThemeMode;
   theme: ThemePalette;
@@ -36,6 +42,7 @@ const STORAGE_KEYS = {
   notifSound: 'qalart.v2.notifSound',
   notifVib: 'qalart.v2.notifVib',
   alarmMode: 'qalart.v2.alarmMode',
+  alertSound: 'qalart.v2.alertSound',
   locale: 'qalart.v2.locale',
   themeMode: 'qalart.v2.themeMode',
   theme: 'qalart.v2.theme',
@@ -45,6 +52,7 @@ const STORAGE_KEYS = {
   operatorDeviceId: 'qalart.v2.operatorDeviceId',
   activeTicketId: 'qalart.v2.activeTicketId',
   activeTicketToken: 'qalart.v2.activeTicketToken',
+  guestTicketSessions: 'qalart.v2.guestTicketSessions',
   printerIp: 'qalart.v2.printerIp',
   printerPort: 'qalart.v2.printerPort',
   guestArchivedPasses: 'qalart.v2.guestArchivedPasses',
@@ -67,6 +75,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   notifSound: true,
   notifVib: true,
   alarmMode: false,
+  alertSound: DEFAULT_ALERT_SOUND_ID,
   locale: 'en',
   themeMode: 'light',
   theme: 'forest',
@@ -112,6 +121,7 @@ export async function loadPreferences(): Promise<AppPreferences> {
     notifSound,
     notifVib,
     alarmMode,
+    alertSound,
     locale,
     themeMode,
     theme,
@@ -123,12 +133,17 @@ export async function loadPreferences(): Promise<AppPreferences> {
     readKey(STORAGE_KEYS.notifSound),
     readKey(STORAGE_KEYS.notifVib),
     readKey(STORAGE_KEYS.alarmMode),
+    readKey(STORAGE_KEYS.alertSound),
     readKey(STORAGE_KEYS.locale),
     readKey(STORAGE_KEYS.themeMode),
     readKey(STORAGE_KEYS.theme),
     readKey(STORAGE_KEYS.bg),
     readKey(STORAGE_KEYS.role),
   ]);
+
+  const validAlertSound = isValidAlertSoundId(alertSound)
+    ? alertSound
+    : DEFAULT_PREFERENCES.alertSound;
 
   const validLocale =
     locale && (SUPPORTED_LOCALES as readonly string[]).includes(locale)
@@ -161,6 +176,7 @@ export async function loadPreferences(): Promise<AppPreferences> {
     notifSound: notifSound !== 'false',
     notifVib: notifVib !== 'false',
     alarmMode: alarmMode === 'true',
+    alertSound: validAlertSound,
     locale: validLocale,
     themeMode: validThemeMode,
     theme: validTheme,
@@ -226,24 +242,79 @@ export async function getOrCreateOperatorDeviceId(): Promise<string> {
   return created;
 }
 
-export async function loadGuestTicketSession(): Promise<SavedGuestTicketSession | null> {
+const MAX_SAVED_GUEST_TICKET_SESSIONS = 20;
+
+export async function loadGuestTicketSessions(): Promise<SavedGuestTicketSession[]> {
+  const raw = await readKey(STORAGE_KEYS.guestTicketSessions);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const list = parsed
+          .filter(
+            (entry): entry is SavedGuestTicketSession =>
+              Boolean(entry) &&
+              typeof entry === 'object' &&
+              typeof (entry as SavedGuestTicketSession).ticketId === 'string' &&
+              typeof (entry as SavedGuestTicketSession).ticketToken === 'string' &&
+              (entry as SavedGuestTicketSession).ticketId.length > 0 &&
+              (entry as SavedGuestTicketSession).ticketToken.length > 0,
+          )
+          .slice(0, MAX_SAVED_GUEST_TICKET_SESSIONS);
+        if (list.length > 0) return list;
+      }
+    } catch {
+      // Fall back to legacy singular keys below.
+    }
+  }
   const [ticketId, ticketToken] = await Promise.all([
     readKey(STORAGE_KEYS.activeTicketId),
     readKey(STORAGE_KEYS.activeTicketToken),
   ]);
-  if (!ticketId || !ticketToken) return null;
-  return { ticketId, ticketToken };
+  if (!ticketId || !ticketToken) return [];
+  return [{ ticketId, ticketToken }];
+}
+
+export async function loadGuestTicketSession(): Promise<SavedGuestTicketSession | null> {
+  const list = await loadGuestTicketSessions();
+  return list[0] ?? null;
 }
 
 export async function saveGuestTicketSession(session: SavedGuestTicketSession): Promise<void> {
+  const existing = await loadGuestTicketSessions();
+  const next = [session, ...existing.filter((s) => s.ticketId !== session.ticketId)].slice(
+    0,
+    MAX_SAVED_GUEST_TICKET_SESSIONS,
+  );
   await Promise.all([
+    writeKey(STORAGE_KEYS.guestTicketSessions, JSON.stringify(next)),
     writeKey(STORAGE_KEYS.activeTicketId, session.ticketId),
     writeKey(STORAGE_KEYS.activeTicketToken, session.ticketToken),
   ]);
 }
 
+export async function removeGuestTicketSession(ticketId: string): Promise<SavedGuestTicketSession[]> {
+  const existing = await loadGuestTicketSessions();
+  const next = existing.filter((s) => s.ticketId !== ticketId);
+  if (next.length === 0) {
+    await Promise.all([
+      removeKey(STORAGE_KEYS.guestTicketSessions),
+      removeKey(STORAGE_KEYS.activeTicketId),
+      removeKey(STORAGE_KEYS.activeTicketToken),
+    ]);
+    return [];
+  }
+  await Promise.all([
+    writeKey(STORAGE_KEYS.guestTicketSessions, JSON.stringify(next)),
+    writeKey(STORAGE_KEYS.activeTicketId, next[0]!.ticketId),
+    writeKey(STORAGE_KEYS.activeTicketToken, next[0]!.ticketToken),
+  ]);
+  return next;
+}
+
 export async function clearGuestTicketSession(): Promise<void> {
   await Promise.all([
+    removeKey(STORAGE_KEYS.guestTicketSessions),
     removeKey(STORAGE_KEYS.activeTicketId),
     removeKey(STORAGE_KEYS.activeTicketToken),
   ]);

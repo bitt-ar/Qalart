@@ -237,6 +237,7 @@ export interface TeamRepository {
   ): Promise<TeamMember>;
   removeMember(teamId: string, memberUid: string): Promise<void>;
   leaveTeam(teamId: string): Promise<void>;
+  mintUserStreamToken?(): Promise<import('./domain.js').UserStreamTokenResponse>;
 }
 
 export interface ArchiveRepository {

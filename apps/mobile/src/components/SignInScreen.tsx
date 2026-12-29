@@ -1,7 +1,8 @@
 'use client';
 
 import { t, type LocaleCode } from '@qalart/shared';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { closeSubScreen } from '@/lib/motion';
 import { LegalModal, type LegalKind } from './LegalModal';
 import { QalartBrandLogo, QGoogleMark, QIcon } from './QalartArt';
 
@@ -41,16 +42,17 @@ export function SignInScreen({
   onBack,
 }: SignInScreenProps) {
   const [legal, setLegal] = useState<LegalKind | null>(null);
+  const screenRef = useRef<HTMLDivElement | null>(null);
 
   return (
-    <div className="screen guest-login aui-stagger" aria-label={t(locale, 'auth.title')}>
+    <div ref={screenRef} className="screen guest-login aui-stagger" aria-label={t(locale, 'auth.title')}>
       <div className="guest-top-links has-back">
         {onBack ? (
           <button
             type="button"
             className="icon-btn flat"
             aria-label={t(locale, 'common.back')}
-            onClick={onBack}
+            onClick={() => closeSubScreen(screenRef.current, onBack)}
           >
             <QIcon name="back" size={18} className="q-flip-rtl" />
           </button>

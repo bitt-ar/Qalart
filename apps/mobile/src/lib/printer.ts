@@ -64,13 +64,52 @@ export interface PrintQrPosterResult {
   error?: string;
 }
 
+export interface SaveFileToDownloadsOptions {
+  filename: string;
+  mimeType: string;
+  base64: string;
+}
+
+export interface SaveFileToDownloadsResult {
+  ok: boolean;
+  filename?: string;
+  uri?: string;
+  sizeBytes?: number;
+  error?: string;
+}
+
+export interface OpenDownloadedFileOptions {
+  uri?: string;
+  mimeType?: string;
+}
+
+export interface OpenDownloadedFileResult {
+  ok: boolean;
+  mode?: 'viewer' | 'downloads';
+  error?: string;
+}
+
 interface QalartPrinterNativePlugin {
   printReceipt(options: PrintReceiptOptions): Promise<PrintResult>;
   testPrint(options: TestPrintOptions): Promise<PrintResult>;
   printQrPoster(options: PrintQrPosterOptions): Promise<PrintQrPosterResult>;
+  saveFileToDownloads(options: SaveFileToDownloadsOptions): Promise<SaveFileToDownloadsResult>;
+  openDownloadedFile(options: OpenDownloadedFileOptions): Promise<OpenDownloadedFileResult>;
 }
 
 const NativePrinter = registerPlugin<QalartPrinterNativePlugin>('QalartPrinter');
+
+export function saveNativeFileToDownloads(
+  options: SaveFileToDownloadsOptions,
+): Promise<SaveFileToDownloadsResult> {
+  return NativePrinter.saveFileToDownloads(options);
+}
+
+export function openNativeDownloadedFile(
+  options: OpenDownloadedFileOptions,
+): Promise<OpenDownloadedFileResult> {
+  return NativePrinter.openDownloadedFile(options);
+}
 
 export interface QalartPrinterBridge {
   printReceipt(options: PrintReceiptOptions): Promise<PrintResult>;

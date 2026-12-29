@@ -10,7 +10,9 @@ import {
   type Ticket,
   type TicketOrderItem,
 } from '@qalart/shared';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { closeSubScreen } from '@/lib/motion';
+import { ItemPhoto } from './ItemPhoto';
 import { QFoodArt as QFood, QIcon, QScene, type QalartFoodName } from './QalartArt';
 
 const VALID_FOOD_ARTS = new Set<string>([
@@ -25,7 +27,7 @@ const VALID_FOOD_ARTS = new Set<string>([
   'juice_glass',
 ]);
 
-const TONE_CLASSES = ['bg-butter', 'bg-peach', 'bg-mint', 'bg-sky'] as const;
+const TONE_CLASSES = ['bg-mint', 'bg-sky', 'bg-butter', 'bg-peach', 'bg-lav'] as const;
 
 function resolveFoodArt(foodArt: string | null | undefined): QalartFoodName {
   if (foodArt && VALID_FOOD_ARTS.has(foodArt)) {
@@ -47,6 +49,11 @@ function formatMoney(minorUnits: number, currency: CurrencyCode): string {
 
 function toMinorUnits(price: number): number {
   return Math.max(0, Math.round(price * 100));
+}
+
+function effectivePrice(item: CatalogItem, variant: CatalogItem['variants'][number] | null | undefined): number {
+  if (variant && variant.price > 0) return variant.price;
+  return item.price;
 }
 
 function itemDisplayName(item: Pick<TicketOrderItem, 'name' | 'variantLabel'>): string {
@@ -172,6 +179,74 @@ export function ChangeRequestDiffCard({
   );
 }
 
+const PRODUCT_DETAIL_LABELS: Record<
+  LocaleCode,
+  {
+    title: string;
+    inStock: (n: number) => string;
+    description: string;
+    noDescription: string;
+    ticketQtyAria: string;
+    addToTicket: string;
+    inTicketCount: (n: number) => string;
+  }
+> = {
+  en: {
+    title: 'Product Details',
+    inStock: (n) => `${n} in stock`,
+    description: 'Description',
+    noDescription: 'No description available.',
+    ticketQtyAria: 'Ticket quantity',
+    addToTicket: 'Add to Ticket',
+    inTicketCount: (n) => `In ticket · ${n}`,
+  },
+  ar: {
+    title: 'تفاصيل المنتج',
+    inStock: (n) => `${n} متوفر`,
+    description: 'الوصف',
+    noDescription: 'لا يوجد وصف متاح.',
+    ticketQtyAria: 'الكمية في التذكرة',
+    addToTicket: 'أضف إلى التذكرة',
+    inTicketCount: (n) => `في التذكرة · ${n}`,
+  },
+  fr: {
+    title: 'Détails du produit',
+    inStock: (n) => `${n} en stock`,
+    description: 'Description',
+    noDescription: 'Aucune description disponible.',
+    ticketQtyAria: 'Quantité du ticket',
+    addToTicket: 'Ajouter au ticket',
+    inTicketCount: (n) => `Dans le ticket · ${n}`,
+  },
+  es: {
+    title: 'Detalles del producto',
+    inStock: (n) => `${n} en stock`,
+    description: 'Descripción',
+    noDescription: 'No hay descripción disponible.',
+    ticketQtyAria: 'Cantidad del turno',
+    addToTicket: 'Añadir al turno',
+    inTicketCount: (n) => `En el turno · ${n}`,
+  },
+  de: {
+    title: 'Produktdetails',
+    inStock: (n) => `${n} auf Lager`,
+    description: 'Beschreibung',
+    noDescription: 'Keine Beschreibung verfügbar.',
+    ticketQtyAria: 'Ticketmenge',
+    addToTicket: 'Zum Ticket hinzufügen',
+    inTicketCount: (n) => `Im Ticket · ${n}`,
+  },
+  tr: {
+    title: 'Ürün Detayları',
+    inStock: (n) => `${n} stokta`,
+    description: 'Açıklama',
+    noDescription: 'Açıklama bulunmuyor.',
+    ticketQtyAria: 'Bilet adedi',
+    addToTicket: 'Bilete Ekle',
+    inTicketCount: (n) => `Bilette · ${n}`,
+  },
+};
+
 export interface TicketOrderTrayProps {
   locale: LocaleCode;
   currency: CurrencyCode;
@@ -211,8 +286,19 @@ export function TicketOrderTray({
 }: TicketOrderTrayProps) {
   const [activeCatId, setActiveCatId] = useState<string>('all');
   const [draft, setDraft] = useState<TicketOrderItem[]>(ticket?.orderItems ?? []);
-  const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
+  const [variantSheetItem, setVariantSheetItem] = useState<CatalogItem | null>(null);
   const [dirty, setDirty] = useState(false);
+  const pressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressedRef = useRef(false);
+
+  const clearPressTimer = () => {
+    if (pressTimerRef.current !== null) {
+      clearTimeout(pressTimerRef.current);
+      pressTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => clearPressTimer, []);
 
   useEffect(() => {
     setDraft(ticket?.orderItems ?? []);
@@ -225,6 +311,12 @@ export function TicketOrderTray({
     return map;
   }, [catalogItems]);
 
+  const availableCatalog = useMemo(
+    () => catalogItems.filter((p) => p.isAvailable),
+    [catalogItems],
+  );
+  const showCategoryTabs = categories.length > 1 || availableCatalog.length > 6;
+
   const tabCategories = useMemo(
     () => [{ id: 'all', name: t(locale, 'order.allCategories') }, ...categories],
     [categories, locale],
@@ -232,10 +324,10 @@ export function TicketOrderTray({
 
   const visibleCatalog = useMemo(
     () =>
-      activeCatId === 'all'
-        ? catalogItems.filter((p) => p.isAvailable)
-        : catalogItems.filter((p) => p.isAvailable && p.categoryId === activeCatId),
-    [activeCatId, catalogItems],
+      activeCatId === 'all' || !showCategoryTabs
+        ? availableCatalog
+        : availableCatalog.filter((p) => p.categoryId === activeCatId),
+    [activeCatId, availableCatalog, showCategoryTabs],
   );
 
   const totalMinor = useMemo(
@@ -248,37 +340,46 @@ export function TicketOrderTray({
     [draft],
   );
 
-  const getActiveVariant = (item: CatalogItem) => {
-    if (item.variants.length === 0) return null;
-    const chosenId = selectedVariants[item.id];
-    return item.variants.find((v) => v.id === chosenId) ?? item.variants[0]!;
-  };
-
-  const addCatalogItem = (item: CatalogItem) => {
-    const variant = getActiveVariant(item);
+  const adjustVariantDraft = (
+    item: CatalogItem,
+    variant: CatalogItem['variants'][number] | null,
+    delta: number,
+  ) => {
     const variantId = variant ? variant.id : null;
-    const unitPriceMinor = toMinorUnits(variant ? variant.price : item.price);
+    const unitPriceMinor = toMinorUnits(effectivePrice(item, variant));
     const targetKey = lineKey(item.id, variantId);
 
     setDraft((prev) => {
-      const otherQty = prev
-        .filter((l) => l.itemId === item.id)
-        .reduce((sum, l) => sum + l.qty, 0);
-      if (item.trackStock) {
-        const cap = Math.max(0, Math.floor(item.stock ?? 0));
-        if (otherQty >= cap) return prev;
-      }
       const existingIdx = prev.findIndex((l) => lineKey(l.itemId, l.variantId) === targetKey);
       if (existingIdx >= 0) {
+        const cur = prev[existingIdx]!;
+        let nextQty = cur.qty + delta;
+        if (delta > 0 && item.trackStock) {
+          const cap = Math.max(0, Math.floor(item.stock ?? 0));
+          const otherQty = prev
+            .filter((l, i) => i !== existingIdx && l.itemId === item.id)
+            .reduce((sum, l) => sum + l.qty, 0);
+          nextQty = Math.min(nextQty, Math.max(0, cap - otherQty));
+        }
+        if (nextQty <= 0) {
+          return prev.filter((_, i) => i !== existingIdx);
+        }
+        const clamped = Math.min(99, nextQty);
         const next = [...prev];
-        const cur = next[existingIdx]!;
-        const nextQty = Math.min(99, cur.qty + 1);
         next[existingIdx] = {
           ...cur,
-          qty: nextQty,
-          lineTotalMinor: cur.unitPriceMinor * nextQty,
+          qty: clamped,
+          lineTotalMinor: cur.unitPriceMinor * clamped,
         };
         return next;
+      }
+      if (delta <= 0) return prev;
+      if (item.trackStock) {
+        const cap = Math.max(0, Math.floor(item.stock ?? 0));
+        const otherQty = prev
+          .filter((l) => l.itemId === item.id)
+          .reduce((sum, l) => sum + l.qty, 0);
+        if (otherQty >= cap) return prev;
       }
       return [
         ...prev,
@@ -336,10 +437,11 @@ export function TicketOrderTray({
     setDirty(false);
   };
 
+  const screenRef = useRef<HTMLDivElement | null>(null);
   const title = ticket ? `Ticket ${ticket.code}` : t(locale, 'order.orderTrayTitle');
 
   return (
-    <div className="screen" id="screen-ticket-order" data-testid="ticket-order-tray">
+    <div ref={screenRef} className="screen" id="screen-ticket-order" data-testid="ticket-order-tray">
       {!embedded && (
         <div className="sub-top">
           {onBack ? (
@@ -347,7 +449,7 @@ export function TicketOrderTray({
               type="button"
               className="icon-btn flat"
               aria-label={t(locale, 'common.back')}
-              onClick={onBack}
+              onClick={() => closeSubScreen(screenRef.current, onBack)}
             >
               <QIcon name="back" size={18} className="q-flip-rtl" />
             </button>
@@ -369,7 +471,11 @@ export function TicketOrderTray({
           <div className="empty-title">{t(locale, 'order.noTicketSelected')}</div>
           <div className="empty-text">{t(locale, 'order.noTicketSelectedHint')}</div>
           {!embedded && onBack && (
-            <button type="button" className="btn forest aui-ripple" onClick={onBack}>
+            <button
+              type="button"
+              className="btn forest aui-ripple"
+              onClick={() => closeSubScreen(screenRef.current, onBack)}
+            >
               {t(locale, 'order.backToCounters')}
             </button>
           )}
@@ -429,9 +535,11 @@ export function TicketOrderTray({
                 >
                   <span
                     className={`row-sq ${TONE_CLASSES[idx % TONE_CLASSES.length]}`}
-                    style={{ width: 36, height: 36, flexBasis: 36, padding: 0, overflow: 'hidden' }}
+                    style={{ position: 'relative', width: 36, height: 36, flexBasis: 36, padding: 0, overflow: 'hidden' }}
                   >
-                    <QFood name={resolveFoodArt(it.foodArt)} size={32} />
+                    <ItemPhoto imagePath={it.imagePath}>
+                      <QFood name={resolveFoodArt(it.foodArt)} size={32} />
+                    </ItemPhoto>
                   </span>
                   <span className="row-txt">
                     <span className="row-title" style={{ fontSize: 13.5 }}>
@@ -483,18 +591,20 @@ export function TicketOrderTray({
             <h3 className="section-title">{t(locale, 'order.menuSectionTitle')}</h3>
           </div>
 
-          <div className="aui-tabs" id="ticketMenuTabs" style={{ marginBottom: 12 }}>
-            {tabCategories.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                className={`aui-tab${c.id === activeCatId ? ' active' : ''}`}
-                onClick={() => setActiveCatId(c.id)}
-              >
-                {c.name}
-              </button>
-            ))}
-          </div>
+          {showCategoryTabs && (
+            <div className="aui-tabs" id="ticketMenuTabs" style={{ marginBottom: 12 }}>
+              {tabCategories.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={`aui-tab${c.id === activeCatId ? ' active' : ''}`}
+                  onClick={() => setActiveCatId(c.id)}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          )}
 
           {visibleCatalog.length === 0 ? (
             <div className="card empty-mini">{t(locale, 'order.noMenuItems')}</div>
@@ -505,48 +615,240 @@ export function TicketOrderTray({
                 const inTicketQty = draft
                   .filter((l) => l.itemId === item.id)
                   .reduce((sum, l) => sum + l.qty, 0);
-                const activeVariant = getActiveVariant(item);
-                const priceMinor = toMinorUnits(activeVariant ? activeVariant.price : item.price);
+                const minPrice =
+                  item.variants.length > 0
+                    ? Math.min(...item.variants.map((v) => effectivePrice(item, v)))
+                    : item.price;
+                const priceMinor = toMinorUnits(minPrice);
                 return (
-                  <div key={item.id} className="q-tile-wrap">
-                    <button
-                      type="button"
-                      className={`q-tile${isOut ? ' out' : ''}${inTicketQty > 0 ? ' q-picked' : ''}`}
-                      style={{ width: '100%' }}
-                      aria-label={`${t(locale, 'order.addOneAria')} ${item.name}`}
-                      disabled={isOut || busy}
-                      onClick={() => addCatalogItem(item)}
-                    >
-                      <span className={`q-tile-art ${TONE_CLASSES[idx % TONE_CLASSES.length]}`}>
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`q-tile${isOut ? ' out' : ''}${inTicketQty > 0 ? ' q-picked' : ''}`}
+                    aria-label={`${t(locale, 'order.addOneAria')} ${item.name}`}
+                    disabled={isOut || busy}
+                    onPointerDown={() => {
+                      longPressedRef.current = false;
+                      clearPressTimer();
+                      pressTimerRef.current = setTimeout(() => {
+                        longPressedRef.current = true;
+                        setVariantSheetItem(item);
+                      }, 480);
+                    }}
+                    onPointerUp={clearPressTimer}
+                    onPointerCancel={clearPressTimer}
+                    onPointerLeave={clearPressTimer}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      clearPressTimer();
+                      setVariantSheetItem(item);
+                    }}
+                    onClick={() => {
+                      if (longPressedRef.current) {
+                        longPressedRef.current = false;
+                        return;
+                      }
+                      if (item.variants.length > 0) {
+                        setVariantSheetItem(item);
+                      } else {
+                        adjustVariantDraft(item, null, 1);
+                      }
+                    }}
+                  >
+                    <span className={`q-tile-art ${TONE_CLASSES[idx % TONE_CLASSES.length]}`}>
+                      <ItemPhoto imagePath={item.imagePath}>
                         <QFood name={resolveFoodArt(item.foodArt)} size={42} />
-                        {inTicketQty > 0 && <span className="q-qty num">{inTicketQty}</span>}
-                      </span>
-                      <span className="q-tile-name">{item.name}</span>
-                      <span className="q-tile-sub num">
-                        {isOut ? t(locale, 'order.outOfStock') : formatMoney(priceMinor, currency)}
-                      </span>
-                    </button>
-                    {item.variants.length > 0 && (
-                      <div className="q-variant-row" style={{ justifyContent: 'center' }}>
-                        {item.variants.map((variant) => (
-                          <button
-                            key={variant.id}
-                            type="button"
-                            className={`q-variant-pill${activeVariant?.id === variant.id ? ' on' : ''}`}
-                            onClick={() =>
-                              setSelectedVariants((prev) => ({ ...prev, [item.id]: variant.id }))
-                            }
-                          >
-                            {variant.label}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                      </ItemPhoto>
+                      {inTicketQty > 0 && <span className="q-qty num">{inTicketQty}</span>}
+                    </span>
+                    <span className="q-tile-name">{item.name}</span>
+                    <span className="q-tile-sub num">
+                      {isOut ? t(locale, 'order.outOfStock') : formatMoney(priceMinor, currency)}
+                    </span>
+                  </button>
                 );
               })}
             </div>
           )}
+
+          {variantSheetItem && (() => {
+            const item = variantSheetItem;
+            const stock = item.trackStock ? Math.max(0, Math.floor(item.stock ?? 0)) : null;
+            const isOut = item.trackStock && stock !== null && stock <= 0;
+            const isLow = item.trackStock && stock !== null && stock > 0 && stock <= 3;
+            const itemIdx = visibleCatalog.findIndex((x) => x.id === item.id);
+            const toneClass = TONE_CLASSES[Math.max(0, itemIdx) % TONE_CLASSES.length];
+            const categoryName = categories.find((c) => c.id === item.categoryId)?.name ?? null;
+            const totalInDraft = draft
+              .filter((l) => l.itemId === item.id)
+              .reduce((sum, l) => sum + l.qty, 0);
+            const itemDraftTotalMinor = draft
+              .filter((l) => l.itemId === item.id)
+              .reduce((sum, l) => sum + l.unitPriceMinor * l.qty, 0);
+            const pdLabels = PRODUCT_DETAIL_LABELS[locale];
+            const footerLabel = totalInDraft > 0 ? pdLabels.inTicketCount(totalInDraft) : t(locale, 'catalog.priceLabel');
+            const footerVal = totalInDraft > 0 ? itemDraftTotalMinor : toMinorUnits(item.price);
+
+            return (
+              <div
+                className="q-scrim open"
+                role="dialog"
+                aria-modal="true"
+                aria-label={pdLabels.title}
+                data-testid="tray-variant-sheet"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) setVariantSheetItem(null);
+                }}
+              >
+                <div className="q-sheet open" onClick={(e) => e.stopPropagation()}>
+                  <div className="sheet-grip" />
+                  <div className="sheet-head">
+                    <h3 className="sheet-title">{pdLabels.title}</h3>
+                  </div>
+
+                  <div className="pd-head">
+                    <div className={`pd-illu ${toneClass}`}>
+                      <ItemPhoto imagePath={item.imagePath}>
+                        <QFood name={resolveFoodArt(item.foodArt)} size={56} />
+                      </ItemPhoto>
+                    </div>
+                    <div className="pd-meta">
+                      <div className="pd-name">{item.name}</div>
+                      <div className="pd-priceline">
+                        <span className="pd-price num">
+                          {formatMoney(toMinorUnits(item.price), currency)}
+                        </span>
+                        {!item.trackStock ? (
+                          <span className="stock-pill unlim">∞ {t(locale, 'catalog.unlimitedBadge')}</span>
+                        ) : isOut ? (
+                          <span className="stock-pill out">{t(locale, 'order.outOfStock')}</span>
+                        ) : isLow ? (
+                          <span className="stock-pill low num">
+                            {t(locale, 'order.lowStock')} · {stock}
+                          </span>
+                        ) : (
+                          <span className="stock-pill num">{pdLabels.inStock(stock ?? 0)}</span>
+                        )}
+                      </div>
+                      {categoryName && (
+                        <div className="pd-catrow">
+                          <span className="chip">{categoryName}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="pd-desc-wrap">
+                    <div className="pd-sec-lbl">{pdLabels.description}</div>
+                    <div className="pd-desc" id="pdDesc">
+                      {item.description?.trim() || pdLabels.noDescription}
+                    </div>
+                  </div>
+
+                  {item.variants.length > 0 && (
+                    <div className="pd-desc-wrap">
+                      <div className="pd-sec-lbl">{t(locale, 'catalog.variantsLabel')}</div>
+                      <div className="card-group" style={{ marginBottom: 4 }}>
+                        {item.variants.map((variant) => {
+                          const vQty =
+                            draft.find((l) => lineKey(l.itemId, l.variantId) === lineKey(item.id, variant.id))
+                              ?.qty ?? 0;
+                          const vPrice = effectivePrice(item, variant);
+                          const maxCap =
+                            stock !== null ? stock - (totalInDraft - vQty) : Number.POSITIVE_INFINITY;
+                          return (
+                            <div
+                              key={variant.id}
+                              className="row-card"
+                              style={{ gap: 10, padding: '10px 12px' }}
+                            >
+                              <span className="row-txt">
+                                <span className="row-title">{variant.label}</span>
+                                <span className="row-sub num">
+                                  {formatMoney(toMinorUnits(vPrice), currency)}
+                                </span>
+                              </span>
+                              <span className="qty-stepper" role="group" aria-label={variant.label}>
+                                <button
+                                  type="button"
+                                  className="qty-btn aui-ripple"
+                                  aria-label={`${t(locale, 'order.removeOneAria')} ${variant.label}`}
+                                  disabled={busy || vQty <= 0}
+                                  onClick={() => adjustVariantDraft(item, variant, -1)}
+                                >
+                                  <QIcon name="minus" size={14} />
+                                </button>
+                                <span className="qty-val num">{vQty}</span>
+                                <button
+                                  type="button"
+                                  className="qty-btn aui-ripple"
+                                  aria-label={`${t(locale, 'order.addOneAria')} ${variant.label}`}
+                                  disabled={busy || isOut || vQty >= maxCap}
+                                  onClick={() => adjustVariantDraft(item, variant, 1)}
+                                >
+                                  <QIcon name="plus" size={14} />
+                                </button>
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="pd-foot" id="pdFoot">
+                    <div className="pd-foot-sum">
+                      <span className="pd-foot-k">{footerLabel}</span>
+                      <span className="pd-foot-v num">{formatMoney(footerVal, currency)}</span>
+                    </div>
+                    <div className="pd-foot-actions">
+                      {item.variants.length > 0 ? (
+                        <button
+                          type="button"
+                          className="btn forest aui-ripple"
+                          onClick={() => setVariantSheetItem(null)}
+                        >
+                          {t(locale, 'common.done')}
+                        </button>
+                      ) : totalInDraft > 0 ? (
+                        <span className="qty-stepper" role="group" aria-label={pdLabels.ticketQtyAria}>
+                          <button
+                            type="button"
+                            className="qty-btn aui-ripple"
+                            aria-label={`${t(locale, 'order.removeOneAria')} ${item.name}`}
+                            disabled={busy}
+                            onClick={() => adjustVariantDraft(item, null, -1)}
+                          >
+                            <QIcon name="minus" size={14} />
+                          </button>
+                          <span className="qty-val num">{totalInDraft}</span>
+                          <button
+                            type="button"
+                            className="qty-btn aui-ripple"
+                            aria-label={`${t(locale, 'order.addOneAria')} ${item.name}`}
+                            disabled={busy || isOut || (stock !== null && totalInDraft >= stock)}
+                            onClick={() => adjustVariantDraft(item, null, 1)}
+                          >
+                            <QIcon name="plus" size={14} />
+                          </button>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn forest aui-ripple"
+                          disabled={busy || isOut}
+                          onClick={() => adjustVariantDraft(item, null, 1)}
+                        >
+                          <QIcon name="plus" size={17} />
+                          <span>{pdLabels.addToTicket}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="op-tray-dock q-dock">
             <button

@@ -15,10 +15,12 @@ export interface SseHubOptions {
 
 interface StreamClient {
   id: number;
-  role: 'guest' | 'operator';
+  role: 'guest' | 'operator' | 'user';
   queueId: string;
   ticketId?: string;
   memberUid?: string;
+  userUid?: string;
+  userEmail?: string;
   clientIp: string;
   res: ServerResponse;
   closed: boolean;
@@ -47,6 +49,8 @@ export class SseHub {
   private readonly guestByTicketId = new Map<string, StreamClient>();
   private readonly guestsByQueue = new Map<string, Set<StreamClient>>();
   private readonly operatorsByQueue = new Map<string, Set<StreamClient>>();
+  private readonly usersByUid = new Map<string, Set<StreamClient>>();
+  private readonly usersByEmail = new Map<string, Set<StreamClient>>();
   private readonly countByIp = new Map<string, number>();
   private readonly revokedMembers = new Map<string, number>();
   private readonly revocationTtlMs: number;
@@ -54,6 +58,7 @@ export class SseHub {
   private readonly nowMs: () => number;
   private guestCount = 0;
   private operatorCount = 0;
+  private userCount = 0;
   private nextId = 1;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -116,6 +121,10 @@ export class SseHub {
 
   get activeOperatorStreams(): number {
     return this.operatorCount;
+  }
+
+  get activeUserStreams(): number {
+    return this.userCount;
   }
 
   private startHeartbeat(): void {
@@ -193,6 +202,14 @@ export class SseHub {
         this.guestByTicketId.delete(client.ticketId);
       }
       this.removeFromQueueMap(this.guestsByQueue, client.queueId, client);
+    } else if (client.role === 'user') {
+      this.userCount = Math.max(0, this.userCount - 1);
+      if (client.userUid) {
+        this.removeFromQueueMap(this.usersByUid, client.userUid, client);
+      }
+      if (client.userEmail) {
+        this.removeFromQueueMap(this.usersByEmail, client.userEmail, client);
+      }
     } else {
       this.operatorCount = Math.max(0, this.operatorCount - 1);
       this.removeFromQueueMap(this.operatorsByQueue, client.queueId, client);
@@ -349,15 +366,128 @@ export class SseHub {
     return { ok: true, evictedPrevious: false };
   }
 
+  registerUserStream(params: {
+    res: ServerResponse;
+    userUid: string;
+    userEmail?: string;
+    clientIp: string;
+    corsHeaders?: Record<string, string>;
+  }): RegisterStreamResult {
+    const maxUsers = Math.max(this.options.maxOperator * 2, 160);
+    const existingSet = this.usersByUid.get(params.userUid);
+    const MAX_PER_USER = 3;
+    const evictCandidate =
+      existingSet && existingSet.size >= MAX_PER_USER
+        ? existingSet.values().next().value
+        : undefined;
+
+    // Account for same-UID eviction before enforcing global/per-IP limits (matches registerGuestStream).
+    const replacingSameUser = evictCandidate !== undefined;
+    const replacingSameIp = replacingSameUser && evictCandidate.clientIp === params.clientIp;
+    const effectiveUserCount = replacingSameUser ? this.userCount - 1 : this.userCount;
+    const currentIpCount = this.countByIp.get(params.clientIp) ?? 0;
+    const effectiveIpCount = replacingSameIp ? currentIpCount - 1 : currentIpCount;
+
+    if (effectiveUserCount >= maxUsers) {
+      return {
+        ok: false,
+        status: 503,
+        reason: 'User SSE capacity reached.',
+        retryAfterSeconds: this.options.retryAfterSeconds,
+      };
+    }
+    if (effectiveIpCount >= this.options.maxPerIp) {
+      return {
+        ok: false,
+        status: 503,
+        reason: 'Per-IP SSE connection limit reached.',
+        retryAfterSeconds: this.options.retryAfterSeconds,
+      };
+    }
+
+    let evictedPrevious = false;
+    if (evictCandidate) {
+      this.evictClient(evictCandidate, false);
+      evictedPrevious = true;
+    }
+
+    const normalizedEmail = params.userEmail?.trim().toLowerCase() || undefined;
+    const client: StreamClient = {
+      id: this.nextId++,
+      role: 'user',
+      queueId: '__user__',
+      userUid: params.userUid,
+      ...(normalizedEmail ? { userEmail: normalizedEmail } : {}),
+      clientIp: params.clientIp,
+      res: params.res,
+      closed: false,
+    };
+
+    this.clientsById.set(client.id, client);
+    this.addToQueueMap(this.usersByUid, params.userUid, client);
+    if (normalizedEmail) {
+      this.addToQueueMap(this.usersByEmail, normalizedEmail, client);
+    }
+    this.userCount += 1;
+    this.countByIp.set(params.clientIp, (this.countByIp.get(params.clientIp) ?? 0) + 1);
+
+    const onClose = () => this.removeClient(client);
+    params.res.on('close', onClose);
+    params.res.on('error', onClose);
+
+    this.openSseResponse(params.res, params.corsHeaders);
+    this.writeFrame(client, CONNECTED_FRAME);
+
+    return { ok: true, evictedPrevious };
+  }
+
   /**
-   * Fans out a queue/ticket delta event to all matching Operator and Guest SSE streams.
+   * Fans out a queue/ticket delta event to all matching Operator, Guest, and User SSE streams.
    * Guest streams NEVER receive another Guest's ticketId or payload (only sanitized version bumps).
-   * `team_kicked` delivers ONLY to matching `(queueId, targetUid)` Operator streams and immediately evicts them.
+   * `team_kicked` delivers ONLY to matching `(queueId, targetUid)` Operator streams (evicting them)
+   * and matching User streams.
    */
   broadcast(event: QueueDeltaEvent): number {
     let delivered = 0;
 
     const fullFrame = `data: ${JSON.stringify(event)}\n\n`;
+
+    // Deliver targeted user-level events (e.g. team invitations, accept/cancel/kick/updates).
+    const deliveredUserClientIds = new Set<number>();
+    const uidTargets = new Set<string>();
+    if (event.targetUid) uidTargets.add(event.targetUid);
+    if (Array.isArray(event.targetUids)) {
+      for (const uid of event.targetUids) {
+        if (uid) uidTargets.add(uid);
+      }
+    }
+    for (const uid of uidTargets) {
+      const set = this.usersByUid.get(uid);
+      if (!set) continue;
+      for (const client of [...set]) {
+        if (deliveredUserClientIds.has(client.id)) continue;
+        deliveredUserClientIds.add(client.id);
+        if (this.writeFrame(client, fullFrame)) {
+          delivered += 1;
+        }
+      }
+    }
+    if (Array.isArray(event.targetEmails)) {
+      for (const rawEmail of event.targetEmails) {
+        const email = rawEmail.trim().toLowerCase();
+        if (!email) continue;
+        const set = this.usersByEmail.get(email);
+        if (!set) continue;
+        for (const client of [...set]) {
+          if (deliveredUserClientIds.has(client.id)) continue;
+          deliveredUserClientIds.add(client.id);
+          if (this.writeFrame(client, fullFrame)) {
+            delivered += 1;
+          }
+        }
+      }
+    }
+
     const operators = this.operatorsByQueue.get(event.queueId);
 
     if (event.type === 'team_kicked' && event.targetUid) {

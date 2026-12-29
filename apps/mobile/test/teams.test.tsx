@@ -252,7 +252,7 @@ describe('Teams, Caller Identity & instant leave/kick eviction UI (Ticket #24)',
     sseHandlers.close = undefined;
   });
 
-  it('renders TeamsView with pending invite Accept/Reject and X/2 owned quota pill', async () => {
+  it('renders TeamsView with pending invite Accept/Reject and clean header without owned quota pill', async () => {
     const user = userEvent.setup();
     const onAccept = vi.fn(async () => undefined);
     const onReject = vi.fn(async () => undefined);
@@ -290,7 +290,7 @@ describe('Teams, Caller Identity & instant leave/kick eviction UI (Ticket #24)',
       />,
     );
 
-    expect(screen.getByTestId('teams-owned-quota')).toHaveTextContent('1/2 owned');
+    expect(screen.queryByTestId('teams-owned-quota')).not.toBeInTheDocument();
     expect(screen.getByText('Morning Roasters')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Accept' }));
@@ -298,6 +298,104 @@ describe('Teams, Caller Identity & instant leave/kick eviction UI (Ticket #24)',
 
     await user.click(screen.getByRole('button', { name: 'Reject' }));
     expect(onReject).toHaveBeenCalledWith('tinv_1');
+  });
+
+  it('keeps teams above the fold with 20 invitations using segmented tabs and icon-only Create button', async () => {
+    const user = userEvent.setup();
+    const detail = makeDetail('owner');
+    const manyInvites = Array.from({ length: 20 }, (_, i) => ({
+      id: `tinv_${i + 1}`,
+      teamId: `team_ext_${i + 1}`,
+      teamName: `Squad ${i + 1}`,
+      teamDescription: 'Busy counter crew',
+      teamLogoKey: 'users',
+      ownerName: `Owner ${i + 1}`,
+      memberCount: 2,
+      activeQueueCode: `Q${String(i + 1).padStart(3, '0')}`,
+      inviterUid: `uid-owner-${i + 1}`,
+      inviteeEmail: 'sara@garden.test',
+      role: 'member' as const,
+      status: 'pending' as const,
+      createdAtMs: 1_700_000_000_000 + i,
+      respondedAtMs: null,
+    }));
+
+    render(
+      <TeamsView
+        locale="en"
+        teams={[detail.team]}
+        invitations={manyInvites}
+        ownedCount={1}
+        maxOwned={2}
+        activeTeamId={detail.team.id}
+        onBack={vi.fn()}
+        onOpenTeam={vi.fn()}
+        onCreateTeam={vi.fn(async () => undefined)}
+        onAcceptInvitation={vi.fn(async () => undefined)}
+        onRejectInvitation={vi.fn(async () => undefined)}
+      />,
+    );
+
+    // Defaults to Teams tab so teams stay above the fold
+    expect(screen.getByTestId('teams-create-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('teams-list')).toBeInTheDocument();
+    expect(screen.queryByTestId('team-invitations-list')).not.toBeInTheDocument();
+
+    // Switch to Invites tab and verify all 20 invitations render cleanly
+    await user.click(screen.getByTestId('teams-tab-invites'));
+    expect(await screen.findByTestId('team-invitations-list')).toBeInTheDocument();
+    expect(screen.queryByTestId('teams-list')).not.toBeInTheDocument();
+    expect(screen.getByTestId('team-invite-tinv_1')).toBeInTheDocument();
+    expect(screen.getByTestId('team-invite-tinv_20')).toBeInTheDocument();
+  });
+
+  it('keeps Invites tab always visible even when there are 0 pending invitations', async () => {
+    const user = userEvent.setup();
+    const detail = makeDetail('owner');
+
+    render(
+      <TeamsView
+        locale="en"
+        teams={[detail.team]}
+        invitations={[]}
+        ownedCount={1}
+        maxOwned={2}
+        activeTeamId={detail.team.id}
+        onBack={vi.fn()}
+        onOpenTeam={vi.fn()}
+        onCreateTeam={vi.fn(async () => undefined)}
+        onAcceptInvitation={vi.fn(async () => undefined)}
+        onRejectInvitation={vi.fn(async () => undefined)}
+      />,
+    );
+
+    const invitesTab = screen.getByTestId('teams-tab-invites');
+    expect(invitesTab).toBeInTheDocument();
+    await user.click(invitesTab);
+    expect(await screen.findByTestId('team-invitations-empty')).toBeInTheDocument();
+    expect(screen.getByText('No pending invitations')).toBeInTheDocument();
+  });
+
+  it('keeps header + button visible and omits duplicate Create Team button in empty state', () => {
+    render(
+      <TeamsView
+        locale="en"
+        teams={[]}
+        invitations={[]}
+        ownedCount={0}
+        maxOwned={2}
+        activeTeamId={null}
+        onBack={vi.fn()}
+        onOpenTeam={vi.fn()}
+        onCreateTeam={vi.fn(async () => undefined)}
+        onAcceptInvitation={vi.fn(async () => undefined)}
+        onRejectInvitation={vi.fn(async () => undefined)}
+      />,
+    );
+
+    expect(screen.getByTestId('teams-create-btn')).toBeInTheDocument();
+    expect(screen.getByText('No teams yet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /\+\s*Create Team/i })).not.toBeInTheDocument();
   });
 
   it('renders full TeamDetailView sub-page with bespoke SVGs, shared .qp-card + Sub-Queues, Caller Identity edit, and ZERO Regenerate Code button', async () => {

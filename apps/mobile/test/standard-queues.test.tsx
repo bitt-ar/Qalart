@@ -11,6 +11,7 @@ import {
   type StoreRepository,
   type Ticket,
 } from '@qalart/shared';
+import { CounterSignView } from '@/components/CounterSignView';
 import { GuestQueueView } from '@/components/GuestQueueView';
 import { ActiveQueueLivePanel } from '@/components/OperatorQueuesView';
 import { QALART_FX_COUNTER_AST } from '@/components/QalartArt';
@@ -130,7 +131,12 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
         return queue;
       }),
       rotateInviteToken: vi.fn().mockImplementation(async () => {
-        queue = { ...queue, inviteToken: 'inv_rotated_token_999999', version: queue.version + 1 };
+        queue = {
+          ...queue,
+          code: 'XYZ789',
+          inviteToken: 'inv_rotated_token_999999',
+          version: queue.version + 1,
+        };
         return queue;
       }),
       callTicket: vi.fn(),
@@ -165,9 +171,8 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     expect(header.querySelectorAll('button')).toHaveLength(4);
     expect(within(header).queryByRole('button', { name: 'Scan QR' })).not.toBeInTheDocument();
 
-    // Create Main Queue via curved radial + arc menu.
+    // Create Main Queue via single tap on + FAB (long-press / right-click opens full menu).
     fireEvent.click(screen.getByRole('button', { name: 'Quick actions' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Main Queue' }));
     const createDialog = await screen.findByRole('dialog', { name: 'New Main Queue' });
     fireEvent.change(within(createDialog).getByLabelText('Queue Name'), {
       target: { value: 'Morning Counter' },
@@ -187,16 +192,23 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     fireEvent.click(within(optionsDialog).getByRole('button', { name: 'Pause' }));
     await waitFor(() => {
       expect(queueRepo.updateQueue).toHaveBeenCalledWith('q_main_1', { status: 'paused' });
-      expect(screen.getByTestId('active-queue-chip')).toHaveTextContent('Paused');
+      expect(screen.getByTestId('operator-hero-card')).toHaveTextContent('Paused');
     });
 
-    // Open QR sheet and rotate invite token.
+    // Open QR sheet and rotate invite token; raw inv_ token is never displayed.
     fireEvent.click(screen.getByTestId('active-queue-chip'));
-    fireEvent.click(screen.getByRole('button', { name: 'QR code' }));
+    const reopenOptionsDialog = await screen.findByRole('dialog', { name: 'Queue Options' });
+    fireEvent.click(within(reopenOptionsDialog).getByRole('button', { name: 'QR code' }));
     const qrDialog = await screen.findByRole('dialog', { name: 'QR code' });
-    fireEvent.click(within(qrDialog).getByRole('button', { name: 'Rotate Invite Token' }));
-    expect(await screen.findByText('Invite token rotated')).toBeInTheDocument();
-    expect(await screen.findByText('inv_rotated_token_999999')).toBeInTheDocument();
+    expect(within(qrDialog).getByText('ABC234')).toBeInTheDocument();
+    expect(within(qrDialog).queryByText('inv_initial_token_123456')).not.toBeInTheDocument();
+    expect(qrDialog.textContent).not.toContain('inv_');
+    fireEvent.click(within(qrDialog).getByRole('button', { name: 'Generate New Code' }));
+    expect(await screen.findByText('New code generated')).toBeInTheDocument();
+    expect(await within(qrDialog).findByText('XYZ789')).toBeInTheDocument();
+    expect(within(qrDialog).queryByText('ABC234')).not.toBeInTheDocument();
+    expect(within(qrDialog).queryByText('inv_rotated_token_999999')).not.toBeInTheDocument();
+    expect(qrDialog.textContent).not.toContain('inv_');
     // Bottom sheets have no × close button; dismiss via scrim tap.
     expect(within(qrDialog).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
     fireEvent.click(qrDialog);
@@ -513,6 +525,8 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Leave queue' }));
 
     expect((await screen.findAllByText('Cancelled')).length).toBeGreaterThanOrEqual(1);
+    expect(within(pass).queryByText('Live pass')).not.toBeInTheDocument();
+    expect(within(pass).queryByText('Sound chime')).not.toBeInTheDocument();
     await waitFor(() => {
       expect(window.localStorage.getItem('qalart.v2.activeTicketToken')).toBeNull();
     });
@@ -1106,5 +1120,79 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     await act(async () => {
       resolveLookup(null);
     });
+  });
+
+  it('shows dash on paused hero card with no active ticket and invokes onResumeQueue directly', () => {
+    const pausedQueue = makeQueue({ id: 'q_paused', status: 'paused', nowServingSeq: 5, waitingCount: 2 });
+    const completedTicket = makeTicket(5, { id: 'tk_done', queueId: 'q_paused', status: 'completed' });
+    const onOpenQueueMenu = vi.fn();
+    const onResumeQueue = vi.fn();
+
+    render(
+      <ActiveQueueLivePanel
+        locale="en"
+        activeQueue={pausedQueue}
+        queueState={{
+          queue: pausedQueue,
+          subQueues: [],
+          tickets: [completedTicket],
+          waitingCount: 2,
+          servingCount: 0,
+        }}
+        busy={false}
+        errorMessage={null}
+        onOpenQueueMenu={onOpenQueueMenu}
+        onResumeQueue={onResumeQueue}
+        onOpenCreate={vi.fn()}
+        onRefresh={vi.fn()}
+        onCallTicket={vi.fn()}
+        onCompleteTicket={vi.fn()}
+        onMoveBackTicket={vi.fn()}
+        onRequestBanTicket={vi.fn()}
+      />,
+    );
+
+    const hero = screen.getByTestId('operator-hero-card');
+    expect(hero).toHaveTextContent('—');
+    expect(hero).not.toHaveTextContent('#005');
+    fireEvent.click(within(hero).getByRole('button', { name: 'Resume' }));
+    expect(onResumeQueue).toHaveBeenCalledWith(pausedQueue);
+    expect(onOpenQueueMenu).not.toHaveBeenCalled();
+  });
+
+  it('intercepts Android Hardware Back inside CounterSignView Print PDF Stand dialog', async () => {
+    const win = window as Window & { __QALART_HANDLE_BACK__?: () => boolean };
+    const parentBack = vi.fn(() => true);
+    win.__QALART_HANDLE_BACK__ = parentBack;
+    const onBack = vi.fn();
+
+    try {
+      render(
+        <CounterSignView
+          locale="en"
+          storeName="Forest Cafe"
+          queue={makeQueue({ id: 'q_cs', name: 'Main Bar', code: 'ABC234' })}
+          onBack={onBack}
+        />,
+      );
+
+      fireEvent.click(screen.getByTestId('open-poster-dialog-btn'));
+      expect(await screen.findByRole('dialog', { name: 'Print PDF Stand' })).toBeInTheDocument();
+
+      let handled = false;
+      act(() => {
+        handled = win.__QALART_HANDLE_BACK__?.() ?? false;
+      });
+      expect(handled).toBe(true);
+      expect(parentBack).not.toHaveBeenCalled();
+      expect(onBack).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: 'Print PDF Stand' })).not.toBeInTheDocument();
+      });
+      expect(screen.getByTestId('counter-sign-screen')).toBeInTheDocument();
+      expect(win.__QALART_HANDLE_BACK__).toBe(parentBack);
+    } finally {
+      delete win.__QALART_HANDLE_BACK__;
+    }
   });
 });

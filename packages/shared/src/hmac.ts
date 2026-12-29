@@ -148,10 +148,11 @@ export async function verifyToken<T extends TokenPayloadBase>(
   const nowMs = options.nowMs ?? Date.now();
   const clockSkewMs = options.clockSkewMs ?? 0;
 
-  if (typeof payload.exp === 'number') {
-    if (!Number.isFinite(payload.exp) || nowMs - clockSkewMs > payload.exp) {
-      return { ok: false, reason: 'expired' };
-    }
+  if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) {
+    return { ok: false, reason: 'malformed' };
+  }
+  if (nowMs - clockSkewMs > payload.exp) {
+    return { ok: false, reason: 'expired' };
   }
 
   return { ok: true, payload, usedPreviousKey };

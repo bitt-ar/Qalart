@@ -1,9 +1,20 @@
 package com.qalart.plugins.printer
 
+import android.Manifest
+import android.app.DownloadManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.pdf.PdfDocument
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
@@ -12,12 +23,18 @@ import android.print.PrintAttributes
 import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
+import android.provider.MediaStore
+import android.util.Base64
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import com.qalart.R
+import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -358,6 +375,190 @@ class QalartPrinterPlugin : Plugin() {
                 }
             }
             super.onFinish()
+        }
+    }
+
+    /**
+     * Persists generated `.xlsx` / `.csv` exports directly into the device's public Downloads
+     * folder via MediaStore (API 29+) so Android WebView `<a download>` silent no-ops never lose files.
+     */
+    @PluginMethod
+    fun saveFileToDownloads(call: PluginCall) {
+        val rawName = call.getString("filename")?.trim().orEmpty()
+        val base64 = call.getString("base64").orEmpty()
+        val mimeType = call.getString("mimeType")?.trim().orEmpty()
+            .ifBlank { "application/octet-stream" }
+
+        val safeName = rawName
+            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            .trimStart('.')
+            .take(120)
+            .ifBlank { "qalart-export.xlsx" }
+
+        if (base64.isEmpty()) {
+            call.resolve(JSObject().put("ok", false).put("error", "Empty export data."))
+            return
+        }
+
+        executor.execute {
+            try {
+                val bytes = Base64.decode(base64, Base64.DEFAULT)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                        put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        put(MediaStore.Downloads.IS_PENDING, 1)
+                    }
+                    val resolver = context.contentResolver
+                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IOException("Failed to create file in Downloads.")
+                    resolver.openOutputStream(uri)?.use { out ->
+                        out.write(bytes)
+                        out.flush()
+                    } ?: throw IOException("Failed to open Downloads output stream.")
+                    values.clear()
+                    values.put(MediaStore.Downloads.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+
+                    var actualName = safeName
+                    resolver.query(
+                        uri,
+                        arrayOf(MediaStore.Downloads.DISPLAY_NAME),
+                        null,
+                        null,
+                        null,
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val col = cursor.getColumnIndex(MediaStore.Downloads.DISPLAY_NAME)
+                            if (col >= 0) {
+                                actualName = cursor.getString(col)?.takeIf { it.isNotBlank() } ?: safeName
+                            }
+                        }
+                    }
+
+                    postDownloadNotification(actualName, uri, mimeType)
+
+                    call.resolve(
+                        JSObject()
+                            .put("ok", true)
+                            .put("filename", actualName)
+                            .put("uri", uri.toString())
+                            .put("sizeBytes", bytes.size),
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    if (!dir.exists()) dir.mkdirs()
+                    val outFile = File(dir, safeName)
+                    FileOutputStream(outFile).use { out ->
+                        out.write(bytes)
+                        out.flush()
+                    }
+                    call.resolve(
+                        JSObject()
+                            .put("ok", true)
+                            .put("filename", safeName)
+                            .put("uri", outFile.toURI().toString())
+                            .put("sizeBytes", bytes.size),
+                    )
+                }
+            } catch (e: Exception) {
+                call.resolve(
+                    JSObject()
+                        .put("ok", false)
+                        .put("error", e.message ?: "Failed to save file to Downloads."),
+                )
+            }
+        }
+    }
+
+    /**
+     * Opens a saved Downloads file via the system viewer, or falls back to the Downloads app
+     * when no spreadsheet/CSV viewer is installed.
+     */
+    @PluginMethod
+    fun openDownloadedFile(call: PluginCall) {
+        val rawUri = call.getString("uri")?.trim().orEmpty()
+        val mimeType = call.getString("mimeType")?.trim().orEmpty()
+            .ifBlank { "*/*" }
+
+        Handler(Looper.getMainLooper()).post {
+            try {
+                if (rawUri.isNotEmpty()) {
+                    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(Uri.parse(rawUri), mimeType)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    if (viewIntent.resolveActivity(context.packageManager) != null) {
+                        context.startActivity(viewIntent)
+                        call.resolve(JSObject().put("ok", true).put("mode", "viewer"))
+                        return@post
+                    }
+                }
+                val downloadsIntent = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(downloadsIntent)
+                call.resolve(JSObject().put("ok", true).put("mode", "downloads"))
+            } catch (e: Exception) {
+                call.resolve(
+                    JSObject()
+                        .put("ok", false)
+                        .put("error", e.message ?: "Unable to open Downloads."),
+                )
+            }
+        }
+    }
+
+    private fun postDownloadNotification(filename: String, uri: Uri, mimeType: String) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) return
+            }
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val channelId = "qalart_downloads"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(
+                    channelId,
+                    context.getString(R.string.qalart_channel_downloads_name),
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    description = context.getString(R.string.qalart_channel_downloads_desc)
+                }
+                nm.createNotificationChannel(channel)
+            }
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mimeType)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val targetIntent = if (viewIntent.resolveActivity(context.packageManager) != null) {
+                viewIntent
+            } else {
+                Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            val pi = PendingIntent.getActivity(
+                context,
+                filename.hashCode(),
+                targetIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val notification = NotificationCompat.Builder(context, channelId)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(filename)
+                .setContentText(context.getString(R.string.qalart_downloads_saved))
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .build()
+            nm.notify(filename.hashCode(), notification)
+        } catch (_: Exception) {
+            // Notification is best-effort; file is already saved in Downloads.
         }
     }
 }

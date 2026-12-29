@@ -245,4 +245,46 @@ describe('Self-healing SSE client (Ticket #18)', () => {
     client.close();
     recovery.close();
   });
+
+  it('delivers all direct user/team SSE events immediately even with equal or gapped timestamp versions', async () => {
+    const stream = makeControlledSseResponse();
+    const fetchMock = vi.fn().mockResolvedValue(stream.response);
+    const syncs: SseSyncReason[] = [];
+    const events: QueueDeltaEvent[] = [];
+
+    const client = createSseClient({
+      url: 'https://api.example.test/v2/stream/user',
+      skipInitialSync: true,
+      getToken: async () => 'user-stream-tok',
+      fetchImpl: fetchMock,
+      onSyncRequired: (reason) => {
+        syncs.push(reason);
+      },
+      onEvent: (ev) => {
+        events.push(ev);
+      },
+    });
+
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    // Two events inside the same second (equal version) + one 15s later (gapped version).
+    stream.push('data: {"type":"team_invited","queueId":"team:t1","teamId":"t1","version":1766950000}\n\n');
+    stream.push('data: {"type":"team_invitation_cancelled","queueId":"team:t1","teamId":"t1","version":1766950000}\n\n');
+    stream.push('data: {"type":"team_invitation_responded","queueId":"team:t1","teamId":"t1","version":1766950015}\n\n');
+
+    await vi.waitFor(() => {
+      expect(events).toHaveLength(3);
+    });
+    expect(events.map((e) => e.type)).toEqual([
+      'team_invited',
+      'team_invitation_cancelled',
+      'team_invitation_responded',
+    ]);
+    expect(syncs).toEqual([]);
+
+    client.close();
+    stream.close();
+  });
 });

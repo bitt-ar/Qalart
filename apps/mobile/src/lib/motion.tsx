@@ -3,12 +3,14 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -245,8 +247,68 @@ export function triggerThemeWave(color?: string, origin?: { x: number; y: number
 }
 
 /**
- * Smooth screen entrance wrapper. Applies `.is-entering` so both the view
- * and any nested `.aui-stagger` cards animate cleanly on navigation.
+ * Smooth full-page sheet exit helper. Slides `.q-sheet.full` out cleanly
+ * before unmounting; closes synchronously in reduced-motion or jsdom tests.
+ */
+export function closeFullSheet(scrim: HTMLElement | null, close: () => void): void {
+  if (!scrim || prefersReducedMotion() || isJsdomEnv()) {
+    close();
+    return;
+  }
+  scrim.classList.add('is-closing');
+  scrim.querySelector('.q-sheet.full')?.classList.add('is-closing');
+  window.setTimeout(close, 230);
+}
+
+/**
+ * Smooth sub-screen exit helper (e.g. Settings Back). Plays `.q-screen-exit`
+ * before popping back so the transition glides instead of snapping.
+ */
+export function closeSubScreen(screenEl: HTMLElement | null, onBack: () => void): void {
+  if (!screenEl || prefersReducedMotion() || isJsdomEnv()) {
+    onBack();
+    return;
+  }
+  if (screenEl.classList.contains('q-screen-exit')) return;
+  screenEl.classList.add('q-screen-exit');
+  window.setTimeout(() => {
+    onBack();
+    screenEl.classList.remove('q-screen-exit');
+  }, 190);
+}
+
+const backHandlers: Array<() => boolean> = [];
+
+/**
+ * Register a LIFO hardware-back handler (e.g. for nested dialogs, sheets, or
+ * inline sub-pages inside a screen). Returns an unsubscribe function.
+ */
+export function registerBackHandler(fn: () => boolean): () => void {
+  backHandlers.push(fn);
+  return () => {
+    const idx = backHandlers.lastIndexOf(fn);
+    if (idx !== -1) backHandlers.splice(idx, 1);
+  };
+}
+
+/**
+ * Dispatch hardware-back to registered handlers in LIFO order.
+ * Returns true as soon as one handler consumes the back event.
+ */
+export function dispatchBackHandler(): boolean {
+  for (let i = backHandlers.length - 1; i >= 0; i -= 1) {
+    try {
+      if (backHandlers[i]?.()) return true;
+    } catch {
+      // Never block outer back handlers if a nested listener throws.
+    }
+  }
+  return false;
+}
+
+/**
+ * Smooth screen entrance wrapper. Re-triggers `.is-entering` via `useLayoutEffect`
+ * without remounting the DOM tree (avoiding unnecessary tab reloads/flickers).
  */
 export function ScreenStage({
   stageKey,
@@ -259,10 +321,23 @@ export function ScreenStage({
   className?: string;
   children: ReactNode;
 }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || prefersReducedMotion() || isJsdomEnv()) return;
+    el.classList.remove('q-stage-tab', 'q-stage-forward', 'q-stage-back', 'is-entering');
+    void el.offsetWidth;
+    el.classList.add(`q-stage-${direction}`, 'is-entering');
+    const timer = window.setTimeout(() => el.classList.remove('is-entering'), 520);
+    return () => window.clearTimeout(timer);
+  }, [stageKey, direction]);
+
   return (
     <div
-      key={stageKey}
-      className={`q-stage is-entering q-stage-${direction}${className ? ` ${className}` : ''}`}
+      ref={ref}
+      data-stage={stageKey}
+      className={`q-stage q-stage-${direction}${className ? ` ${className}` : ''}`}
     >
       {children}
     </div>
@@ -476,11 +551,18 @@ export function SwipeQueueRow({
     >
       {onSwipeCall && (
         <span className="swipe-call" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M6 9.5a6 6 0 0 1 12 0c0 4.6 1.8 6.6 2.6 7.5.4.4.1 1-.5 1H4.9c-.6 0-.9-.6-.5-1 .8-.9 2.6-2.9 2.6-7.5Z" />
+            <path d="M10.2 20.3a2 2 0 0 0 3.6 0" />
+          </svg>
           <span>{callLabel}</span>
         </span>
       )}
       {onSwipeRemove && (
         <span className="swipe-del" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5" />
+          </svg>
           <span>{removeLabel}</span>
         </span>
       )}
@@ -890,4 +972,579 @@ export function useGlobalSheetInteractions(): void {
       }
     };
   }, []);
+}
+
+/**
+ * Exact 1:1 port of qalart-app.html `auiSyncTabs` (L1410–1500).
+ * Auto-injects `.aui-thumb` inside every `.aui-tabs` container and springs it
+ * cleanly to the active tab on click, DOM mutation, or resize (LTR + RTL safe).
+ */
+const globalTabRects = new Map<string, { left: number; width: number }>();
+
+function syncAuiTabsInScope(scope: ParentNode | HTMLElement | Document): void {
+  if (typeof document === 'undefined') return;
+  const list: HTMLElement[] = [];
+  if (scope instanceof HTMLElement && scope.classList.contains('aui-tabs')) {
+    list.push(scope);
+  }
+  const found = scope.querySelectorAll?.('.aui-tabs');
+  if (found) {
+    found.forEach((node) => {
+      if (node instanceof HTMLElement && !list.includes(node)) {
+        list.push(node);
+      }
+    });
+  }
+  for (const tabs of list) {
+    let thumb = tabs.querySelector(':scope > .aui-thumb') as HTMLElement | null;
+    if (!thumb) {
+      thumb = document.createElement('span');
+      thumb.className = 'aui-thumb';
+      thumb.setAttribute('aria-hidden', 'true');
+      tabs.insertBefore(thumb, tabs.firstChild);
+    }
+    const active = (tabs.querySelector('.aui-tab.active') ||
+      tabs.querySelector('.aui-tab[aria-selected="true"]') ||
+      tabs.querySelector('.aui-tab.on')) as HTMLElement | null;
+    const key = tabs.id ? tabs.id : '';
+    const prev = key ? globalTabRects.get(key) ?? null : null;
+    if (!active) {
+      thumb.style.width = '0px';
+      thumb.style.transform = 'translateX(0px)';
+      if (key) globalTabRects.set(key, { left: 0, width: 0 });
+      continue;
+    }
+    const w = active.offsetWidth || 0;
+    const x = active.offsetLeft || 0;
+    if (w === 0) continue;
+    if (prev && (prev.left !== x || prev.width !== w)) {
+      thumb.style.transition = 'none';
+      thumb.style.width = `${prev.width}px`;
+      thumb.style.transform = `translateX(${prev.left}px)`;
+      void thumb.offsetWidth;
+      thumb.style.transition = '';
+    } else if (!prev) {
+      thumb.style.transition = 'none';
+    }
+    thumb.style.width = `${w}px`;
+    thumb.style.transform = `translateX(${x}px)`;
+    if (key) globalTabRects.set(key, { left: x, width: w });
+    if (!prev) {
+      void thumb.offsetWidth;
+      thumb.style.transition = '';
+    }
+  }
+}
+
+export function useAuiTabsSync(containerRef?: React.RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    if (typeof document === 'undefined' || isJsdomEnv()) return;
+    const getScope = () => containerRef?.current ?? document.body;
+    let rafId: number | null = null;
+    const schedule = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        const scope = getScope();
+        if (scope) syncAuiTabsInScope(scope);
+      });
+    };
+
+    schedule();
+    const scope = getScope();
+    const observer = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        if (
+          m.type === 'childList' ||
+          (m.type === 'attributes' &&
+            m.target instanceof HTMLElement &&
+            (m.target.classList.contains('aui-tab') || m.target.classList.contains('aui-tabs')))
+        ) {
+          schedule();
+          break;
+        }
+      }
+    });
+    if (scope) {
+      observer.observe(scope, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class', 'aria-selected'],
+      });
+    }
+    const onResize = () => schedule();
+    window.addEventListener('resize', onResize);
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      observer.disconnect();
+      window.removeEventListener('resize', onResize);
+    };
+  }, [containerRef]);
+}
+
+/**
+ * Exact 1:1 port of qalart-app.html `script_11` `decorate()` (safe DOM APIs, zero innerHTML).
+ * Adds 7 gently drifting botanical/bean/sparkle/ring/ribbon shapes behind entry & empty screens.
+ */
+const DECOR_SVG_NS = 'http://www.w3.org/2000/svg';
+const DECOR_COLORS = [
+  'var(--t236B43,#236B43)',
+  'var(--t639E7C,#639E7C)',
+  '#E5A23C',
+  '#D9744A',
+  '#F4CE5C',
+] as const;
+const DECOR_SPOTS: ReadonlyArray<readonly [number, number, number, number]> = [
+  [8, 7, 0, 20],
+  [84, 11, 2, 16],
+  [90, 42, 0, 15],
+  [5, 47, 1, 14],
+  [12, 82, 2, 12],
+  [80, 79, 3, 16],
+  [62, 5, 4, 18],
+];
+const DECOR_SHAPES: ReadonlyArray<
+  ReadonlyArray<{ tag: 'path' | 'ellipse' | 'circle'; attrs: Readonly<Record<string, string>> }>
+> = [
+  [
+    { tag: 'path', attrs: { d: 'M3 21C3 9 11 3 21 3c0 10-6 18-18 18Z', fill: 'currentColor' } },
+    { tag: 'path', attrs: { d: 'M5 19 16 8', stroke: '#fff', 'stroke-width': '1.4', opacity: '.6' } },
+  ],
+  [
+    {
+      tag: 'ellipse',
+      attrs: { cx: '12', cy: '12', rx: '7', ry: '10', fill: 'currentColor', transform: 'rotate(35 12 12)' },
+    },
+    {
+      tag: 'path',
+      attrs: { d: 'M7 18c5-3 3-9 10-12', fill: 'none', stroke: '#fff', 'stroke-width': '1.6', opacity: '.7' },
+    },
+  ],
+  [
+    {
+      tag: 'path',
+      attrs: { d: 'M12 1q1.6 9.4 11 11q-9.4 1.6-11 11q-1.6-9.4-11-11q9.4-1.6 11-11Z', fill: 'currentColor' },
+    },
+  ],
+  [
+    {
+      tag: 'circle',
+      attrs: { cx: '12', cy: '12', r: '7', fill: 'none', stroke: 'currentColor', 'stroke-width': '3.5' },
+    },
+  ],
+  [
+    {
+      tag: 'path',
+      attrs: { d: 'M3 15q4-9 9-3t9-3', fill: 'none', stroke: 'currentColor', 'stroke-width': '3.5', 'stroke-linecap': 'round' },
+    },
+  ],
+];
+
+function applyAmbientDecorInScope(scope: HTMLElement): void {
+  const selector = '.guest-welcome, .guest-tour, .empty-state, .guest-login, .login-screen';
+  scope.querySelectorAll('.fx-decor').forEach((decor) => {
+    const parent = decor.parentElement;
+    if (!parent || !parent.matches(selector)) {
+      parent?.classList.remove('fx-host');
+      decor.remove();
+    }
+  });
+  const hosts = scope.querySelectorAll(selector);
+  hosts.forEach((node) => {
+    const h = node as HTMLElement;
+    if (h.querySelector(':scope > .fx-decor')) return;
+    h.classList.add('fx-host');
+    const decor = document.createElement('div');
+    decor.className = 'fx-decor';
+    decor.setAttribute('aria-hidden', 'true');
+    DECOR_SPOTS.forEach(([left, top, shapeIdx, size], i) => {
+      const svg = document.createElementNS(DECOR_SVG_NS, 'svg');
+      svg.setAttribute('width', String(size));
+      svg.setAttribute('height', String(size));
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.style.left = `${left}%`;
+      svg.style.top = `${top}%`;
+      svg.style.color = DECOR_COLORS[(i + 1) % DECOR_COLORS.length]!;
+      svg.style.opacity = '0.5';
+      svg.style.animationDelay = `${-i * 1.1}s`;
+      const spec = DECOR_SHAPES[shapeIdx % DECOR_SHAPES.length]!;
+      for (const part of spec) {
+        const el = document.createElementNS(DECOR_SVG_NS, part.tag);
+        for (const [k, v] of Object.entries(part.attrs)) {
+          el.setAttribute(k, v);
+        }
+        svg.appendChild(el);
+      }
+      decor.appendChild(svg);
+    });
+    h.insertBefore(decor, h.firstChild);
+  });
+}
+
+export function useAmbientDecor(containerRef?: React.RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    if (typeof document === 'undefined' || isJsdomEnv()) return;
+    const scope = containerRef?.current ?? document.body;
+    applyAmbientDecorInScope(scope);
+    const observer = new MutationObserver(() => {
+      applyAmbientDecorInScope(scope);
+    });
+    observer.observe(scope, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [containerRef]);
+}
+
+/**
+ * Exact 1:1 port of qalart-app.html `script_13` drag-scroll for mouse users
+ * on horizontal chip/tab rows.
+ */
+export function useDragScroll(containerRef?: React.RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    if (typeof document === 'undefined' || isJsdomEnv()) return;
+    const scope = containerRef?.current ?? document.body;
+    let state: {
+      box: HTMLElement;
+      x: number;
+      y: number;
+      left: number;
+      on: boolean;
+      scale: number;
+    } | null = null;
+    let swallow = false;
+
+    const findSideways = (start: HTMLElement | null): HTMLElement | null => {
+      let cur = start;
+      while (cur && cur !== document.body) {
+        if (
+          cur.scrollWidth > cur.clientWidth + 1 &&
+          /auto|scroll/.test(window.getComputedStyle(cur).overflowX)
+        ) {
+          return cur;
+        }
+        cur = cur.parentElement;
+      }
+      return null;
+    };
+
+    const onDown = (e: PointerEvent) => {
+      state = null;
+      swallow = false;
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      const target = e.target as HTMLElement | null;
+      if (!target || target.closest('input, textarea, select')) return;
+      const box = findSideways(target);
+      if (!box) return;
+      state = {
+        box,
+        x: e.clientX,
+        y: e.clientY,
+        left: box.scrollLeft,
+        on: false,
+        scale: box.offsetWidth ? box.getBoundingClientRect().width / box.offsetWidth : 1,
+      };
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (!state) return;
+      if ((e.buttons & 1) === 0) {
+        onStop();
+        return;
+      }
+      if (state.box.classList.contains('sorting')) {
+        state = null;
+        return;
+      }
+      const dx = e.clientX - state.x;
+      if (!state.on) {
+        if (Math.abs(dx) < 5 || Math.abs(dx) < Math.abs(e.clientY - state.y)) return;
+        state.on = true;
+        state.box.classList.add('dragging-row');
+      }
+      e.preventDefault();
+      state.box.scrollLeft = state.left - dx / state.scale;
+    };
+
+    const onStop = () => {
+      if (!state) return;
+      if (state.on) {
+        state.box.classList.remove('dragging-row');
+        swallow = true;
+        window.setTimeout(() => {
+          swallow = false;
+        }, 50);
+      }
+      state = null;
+    };
+
+    const onClick = (e: MouseEvent) => {
+      if (swallow) {
+        swallow = false;
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    scope.addEventListener('pointerdown', onDown as EventListener, true);
+    document.addEventListener('pointermove', onMove, true);
+    document.addEventListener('pointerup', onStop, true);
+    document.addEventListener('pointercancel', onStop, true);
+    scope.addEventListener('click', onClick as EventListener, true);
+    return () => {
+      scope.removeEventListener('pointerdown', onDown as EventListener, true);
+      document.removeEventListener('pointermove', onMove, true);
+      document.removeEventListener('pointerup', onStop, true);
+      document.removeEventListener('pointercancel', onStop, true);
+      scope.removeEventListener('click', onClick as EventListener, true);
+    };
+  }, [containerRef]);
+}
+
+/**
+ * Exact 1:1 port of qalart-app.html `.call-clock` elapsed call timer (`m:ss`).
+ */
+export const NO_SHOW_LATE_MS = 120_000;
+
+export function formatCallClock(sinceMs: number, nowMs = Date.now()): string {
+  const sec = Math.max(0, Math.floor((nowMs - sinceMs) / 1000));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+export function QCallClock({ sinceMs }: { sinceMs: number }) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    let timerId: number | null = null;
+    let active = true;
+    const scheduleTick = () => {
+      const elapsed = Date.now() - sinceMs;
+      const delay = elapsed >= 0 ? Math.max(250, 1000 - (elapsed % 1000)) : 1000;
+      timerId = window.setTimeout(() => {
+        if (!active) return;
+        setNowMs(Date.now());
+        scheduleTick();
+      }, delay);
+    };
+    scheduleTick();
+    return () => {
+      active = false;
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [sinceMs]);
+  return (
+    <em className="call-clock num" data-since={sinceMs}>
+      {formatCallClock(sinceMs, nowMs)}
+    </em>
+  );
+}
+
+/**
+ * Exact 1:1 React port of qalart-app.html `QMenu` dropdown menu (`script_09`).
+ * Frosted glass surface, gliding highlight pill `.qm-hl`, staggered `.qm-item`,
+ * stroke-drawing checkmark `.qm-ck`, smart edge/vertical flipping, keyboard nav.
+ */
+export interface QMenuItem {
+  id?: string;
+  label?: string;
+  icon?: ReactNode;
+  count?: number;
+  checked?: boolean;
+  danger?: boolean;
+  sep?: boolean;
+  onPick?: () => void;
+}
+
+export function QDropdownMenu({
+  anchorEl,
+  items,
+  onClose,
+}: {
+  anchorEl: HTMLElement | null;
+  items: ReadonlyArray<QMenuItem>;
+  onClose: () => void;
+}) {
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const hlRef = useRef<HTMLSpanElement | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const [closing, setClosing] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [posStyle, setPosStyle] = useState<CSSProperties>({ visibility: 'hidden' });
+
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearCloseTimer, [clearCloseTimer]);
+
+  const dismiss = useCallback(() => {
+    if (isJsdomEnv() || prefersReducedMotion()) {
+      clearCloseTimer();
+      setClosing(false);
+      setReady(false);
+      onClose();
+      return;
+    }
+    if (closing) return;
+    clearCloseTimer();
+    setClosing(true);
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      setClosing(false);
+      setReady(false);
+      onClose();
+    }, 150);
+  }, [clearCloseTimer, closing, onClose]);
+
+  useLayoutEffect(() => {
+    clearCloseTimer();
+    setClosing(false);
+    setReady(false);
+    const menu = menuRef.current;
+    if (!anchorEl || !menu) return;
+    const ar = anchorEl.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const width = Math.min(vw - 16, Math.max(190, ar.width));
+    const rightSide = ar.left + ar.width / 2 > vw / 2;
+    const left = Math.max(8, Math.min(vw - width - 8, rightSide ? ar.right - width : ar.left));
+    const need = menu.scrollHeight || 220;
+    const below = vh - ar.bottom - 14;
+    const above = ar.top - 14;
+    const up = need > below && above > below;
+    const maxHeight = Math.max(120, Math.min(need, up ? above : below, 320));
+    const top = up ? ar.top - 6 - Math.min(need, maxHeight) : ar.bottom + 6;
+    setPosStyle({
+      width,
+      left,
+      top,
+      maxHeight,
+      transformOrigin: `${rightSide ? 'right' : 'left'} ${up ? 'bottom' : 'top'}`,
+      visibility: 'visible',
+    });
+    const raf = window.requestAnimationFrame(() => setReady(true));
+    return () => window.cancelAnimationFrame(raf);
+  }, [anchorEl, clearCloseTimer]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === 'Tab') {
+        e.preventDefault();
+        dismiss();
+        return;
+      }
+      const menu = menuRef.current;
+      if (!menu) return;
+      const btns = Array.from(menu.querySelectorAll<HTMLButtonElement>('.qm-item'));
+      if (btns.length === 0) return;
+      const curIdx = btns.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const delta = e.key === 'ArrowDown' ? 1 : -1;
+        const nextIdx = curIdx < 0 ? (delta > 0 ? 0 : btns.length - 1) : (curIdx + delta + btns.length) % btns.length;
+        btns[nextIdx]?.focus({ preventScroll: true });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('resize', dismiss);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('resize', dismiss);
+    };
+  }, [dismiss]);
+
+  const highlight = (btn: HTMLElement | null) => {
+    const hl = hlRef.current;
+    if (!hl) return;
+    if (!btn) {
+      hl.style.opacity = '0';
+      return;
+    }
+    if (hl.style.opacity !== '1') {
+      hl.style.transition = 'none';
+      hl.style.top = `${btn.offsetTop}px`;
+      hl.style.height = `${btn.offsetHeight}px`;
+      void hl.offsetHeight;
+      hl.style.transition = '';
+    }
+    hl.style.top = `${btn.offsetTop}px`;
+    hl.style.height = `${btn.offsetHeight}px`;
+    hl.style.opacity = '1';
+  };
+
+  if (!anchorEl || typeof document === 'undefined') return null;
+
+  let itemIdx = 0;
+  return createPortal(
+    <>
+      <div
+        className="qm-back"
+        onClick={(e) => {
+          e.stopPropagation();
+          dismiss();
+        }}
+      />
+      <div
+        ref={menuRef}
+        className={`qm${ready && !closing ? ' in' : ''}${closing ? ' out' : ''}`}
+        role="menu"
+        style={posStyle}
+        onPointerLeave={() => highlight(null)}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <span ref={hlRef} className="qm-hl" aria-hidden="true" />
+        {items.map((it, idx) => {
+          if (it.sep) {
+            return <div key={`sep-${idx}`} className="qm-sep" />;
+          }
+          const delayMs = 30 + 22 * itemIdx++;
+          return (
+            <button
+              key={it.id ?? `${it.label ?? 'item'}-${idx}`}
+              type="button"
+              role={it.checked !== undefined ? 'menuitemradio' : 'menuitem'}
+              aria-checked={it.checked !== undefined ? it.checked : undefined}
+              className={`qm-item${it.danger ? ' danger' : ''}`}
+              style={{ animationDelay: `${delayMs}ms` }}
+              onPointerEnter={(e) => highlight(e.currentTarget)}
+              onPointerDown={(e) => highlight(e.currentTarget)}
+              onFocus={(e) => highlight(e.currentTarget)}
+              onClick={(e) => {
+                e.stopPropagation();
+                dismiss();
+                it.onPick?.();
+              }}
+            >
+              {it.icon}
+              <span className="qm-lbl">{it.label}</span>
+              {it.count !== undefined && it.count > 0 && (
+                <span className="qm-n num">{it.count}</span>
+              )}
+              {it.checked !== undefined &&
+                (it.checked ? (
+                  <svg
+                    className="qm-ck"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M5 12.5 10 17.5 19 7" />
+                  </svg>
+                ) : (
+                  <span className="qm-ck" aria-hidden="true" />
+                ))}
+            </button>
+          );
+        })}
+      </div>
+    </>,
+    document.querySelector('.q-root') || document.body,
+  );
 }

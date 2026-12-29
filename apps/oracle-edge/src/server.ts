@@ -7,6 +7,7 @@ import {
   type QueueDeltaEventType,
   type StreamTokenPayload,
   type TicketTokenPayload,
+  type UserStreamTokenPayload,
 } from '@qalart/shared';
 import type { OracleEdgeConfig } from './config.js';
 import { ImagePipeline, isSafeImageSegment } from './images.js';
@@ -44,13 +45,10 @@ function sendJson(
 }
 
 function getClientIp(req: IncomingMessage, trustCfHeader: boolean): string {
-  const rawCf = req.headers['cf-connecting-ip'];
-  const cfIp = (Array.isArray(rawCf) ? rawCf[0] : rawCf)?.trim();
   if (trustCfHeader) {
+    const rawCf = req.headers['cf-connecting-ip'];
+    const cfIp = (Array.isArray(rawCf) ? rawCf[0] : rawCf)?.trim();
     return cfIp && cfIp.length > 0 && cfIp.length <= 64 ? cfIp : 'missing-cf-ip';
-  }
-  if (cfIp && cfIp.length > 0 && cfIp.length <= 64) {
-    return cfIp;
   }
   return req.socket.remoteAddress || 'local';
 }
@@ -177,6 +175,20 @@ function parseDeltaEvent(rawBody: string): QueueDeltaEvent | null {
   }
   if (typeof obj.targetUid === 'string' && obj.targetUid.trim().length > 0 && obj.targetUid.length <= 128) {
     event.targetUid = obj.targetUid.trim();
+  }
+  if (Array.isArray(obj.targetUids)) {
+    const uids = obj.targetUids
+      .filter((u): u is string => typeof u === 'string' && u.trim().length > 0 && u.length <= 128)
+      .map((u) => u.trim())
+      .slice(0, 50);
+    if (uids.length > 0) event.targetUids = uids;
+  }
+  if (Array.isArray(obj.targetEmails)) {
+    const emails = obj.targetEmails
+      .filter((e): e is string => typeof e === 'string' && e.trim().length > 0 && e.length <= 254)
+      .map((e) => e.trim().toLowerCase())
+      .slice(0, 50);
+    if (emails.length > 0) event.targetEmails = emails;
   }
   if (typeof obj.eventSeq === 'number' && Number.isSafeInteger(obj.eventSeq) && obj.eventSeq >= 1) {
     event.eventSeq = obj.eventSeq;
@@ -464,6 +476,73 @@ export function createOracleServer(
         return;
       }
 
+      // User/Team real-time SSE: GET /v2/stream/user
+      if (pathname === '/v2/stream/user') {
+        const streamCors = streamCorsHeaders(req);
+        if (method === 'OPTIONS') {
+          res.writeHead(204, {
+            'X-Content-Type-Options': 'nosniff',
+            ...streamCors,
+          });
+          res.end();
+          return;
+        }
+        if (method !== 'GET') {
+          sendJson(res, 405, { error: 'Method not allowed.' }, streamCors);
+          return;
+        }
+        if (hasForbiddenQueryToken(url)) {
+          sendJson(
+            res,
+            401,
+            {
+              error: 'Tokens must be provided in the Authorization header, never in the query string.',
+            },
+            streamCors,
+          );
+          return;
+        }
+        const bearer = extractBearerToken(req);
+        if (!bearer) {
+          sendJson(res, 401, { error: 'Missing Authorization bearer token.' }, streamCors);
+          return;
+        }
+        const verified = await verifyToken<UserStreamTokenPayload>(bearer, keys, {
+          nowMs: nowMs(),
+        });
+        if (!verified.ok) {
+          const status = verified.reason === 'not_configured' ? 500 : 401;
+          sendJson(res, status, { error: `Invalid user stream token: ${verified.reason}.` }, streamCors);
+          return;
+        }
+        if (
+          verified.payload.typ !== 'user_stream' ||
+          verified.payload.scope !== 'user_stream' ||
+          typeof verified.payload.sub !== 'string' ||
+          verified.payload.sub.trim().length === 0
+        ) {
+          sendJson(res, 401, { error: 'Invalid user stream token scope.' }, streamCors);
+          return;
+        }
+
+        const result = hub.registerUserStream({
+          res,
+          userUid: verified.payload.sub.trim(),
+          ...(typeof verified.payload.email === 'string' && verified.payload.email.trim().length > 0
+            ? { userEmail: verified.payload.email.trim().toLowerCase() }
+            : {}),
+          clientIp: getClientIp(req, config.trustCfHeader),
+          corsHeaders: streamCors,
+        });
+        if (!result.ok) {
+          sendJson(res, result.status, { error: result.reason }, {
+            ...streamCors,
+            'Retry-After': String(result.retryAfterSeconds),
+          });
+        }
+        return;
+      }
+
       // Operator/Team SSE: GET /v2/stream/queues/:queueId
       const queueStreamMatch = /^\/v2\/stream\/queues\/([^/]+)$/.exec(pathname);
       if (queueStreamMatch?.[1]) {
@@ -627,6 +706,67 @@ export function createOracleServer(
             'Retry-After': String(result.retryAfterSeconds),
           });
         }
+        return;
+      }
+
+      // Worker -> Oracle internal signed orphan image deletion
+      if (pathname === '/internal/images/delete') {
+        if (method !== 'POST') {
+          sendJson(res, 405, { error: 'Method not allowed.' });
+          return;
+        }
+        const bodyResult = await readRawBody(req, MAX_DISPATCH_BYTES, dispatchBodyTimeoutMs);
+        if (!bodyResult.ok) {
+          sendJson(res, bodyResult.status, { error: 'Invalid request body.' });
+          return;
+        }
+        const timestamp = getHeaderString(req, 'x-qalart-timestamp');
+        const nonce = getHeaderString(req, 'x-qalart-nonce');
+        const signature = getHeaderString(req, 'x-qalart-signature');
+        const currentNowMs = nowMs();
+
+        const verified = await verifyDispatchSignature(
+          bodyResult.body,
+          { timestamp, nonce, signature },
+          keys,
+          { nowMs: currentNowMs, maxSkewMs: config.dispatchWindowMs },
+        );
+        if (!verified.ok) {
+          const status = verified.reason === 'not_configured' ? 500 : 401;
+          sendJson(res, status, { error: `Image delete rejected: ${verified.reason}.` });
+          return;
+        }
+        if (!nonceCache.claim(nonce!, currentNowMs)) {
+          sendJson(res, 403, { error: 'Image delete rejected: replay nonce detected.' });
+          return;
+        }
+
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(bodyResult.body);
+        } catch {
+          sendJson(res, 400, { error: 'Invalid JSON payload.' });
+          return;
+        }
+        const obj = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+        const operatorId = typeof obj?.operatorId === 'string' ? obj.operatorId.trim() : '';
+        const imagePath = typeof obj?.imagePath === 'string' ? obj.imagePath.trim() : '';
+        const parts = imagePath.split('/');
+        if (
+          !operatorId ||
+          parts.length !== 5 ||
+          parts[0] !== '' ||
+          parts[1] !== 'v1' ||
+          parts[2] !== 'images' ||
+          parts[3] !== operatorId ||
+          !isSafeImageSegment(operatorId) ||
+          !isSafeImageSegment(parts[4]!)
+        ) {
+          sendJson(res, 400, { error: 'Invalid operatorId or imagePath.' });
+          return;
+        }
+        const deleted = await imagePipeline.deleteImage(operatorId, parts[4]!);
+        sendJson(res, 200, { deleted });
         return;
       }
 
