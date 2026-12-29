@@ -10,7 +10,7 @@ import {
   type UpdateSubQueueInput,
 } from '@qalart/shared';
 import { useEffect, useRef, useState } from 'react';
-import { QIcon } from './QalartArt';
+import { QIcon, QToastArt } from './QalartArt';
 import { RealQrCode } from './RealQrCode';
 import { buildJoinQrPayload } from '@/lib/qr-encode';
 
@@ -316,6 +316,7 @@ export function SubQueueOptionsSheet({
   onRename,
   onToggleOccupied,
   onSettings,
+  onBlockedDevices,
   onDelete,
 }: {
   locale: LocaleCode;
@@ -326,6 +327,7 @@ export function SubQueueOptionsSheet({
   onRename: () => void;
   onToggleOccupied: () => void;
   onSettings: () => void;
+  onBlockedDevices?: () => void;
   onDelete: () => void;
 }) {
   const isOccupied = subQueue.availability === 'occupied';
@@ -386,6 +388,22 @@ export function SubQueueOptionsSheet({
               <span className="row-title">{t(locale, 'subq.settings')}</span>
             </span>
           </button>
+          {onBlockedDevices && (
+            <button
+              type="button"
+              className="set-row"
+              data-testid="subq-opt-blocked-devices"
+              disabled={busy}
+              onClick={onBlockedDevices}
+            >
+              <span className="row-sq tone-coral">
+                <QToastArt kind="ban" size={20} />
+              </span>
+              <span className="row-txt">
+                <span className="row-title">{t(locale, 'queue.bannedDevices')}</span>
+              </span>
+            </button>
+          )}
           <button type="button" className="set-row" disabled={busy} onClick={onDelete}>
             <span
               className="row-sq"

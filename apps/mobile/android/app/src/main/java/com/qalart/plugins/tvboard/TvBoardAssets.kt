@@ -88,6 +88,46 @@ object TvBoardAssets {
 """.trimIndent()
 
     val BOARD_CSS: String = """
+@font-face{
+  font-family:"Cairo";
+  font-style:normal;
+  font-weight:600;
+  font-display:swap;
+  src:url("./fonts/cairo-ar-600.woff2") format("woff2");
+  unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF;
+}
+@font-face{
+  font-family:"Cairo";
+  font-style:normal;
+  font-weight:700;
+  font-display:swap;
+  src:url("./fonts/cairo-ar-700.woff2") format("woff2");
+  unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF;
+}
+@font-face{
+  font-family:"Cairo";
+  font-style:normal;
+  font-weight:800;
+  font-display:swap;
+  src:url("./fonts/cairo-ar-800.woff2") format("woff2");
+  unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF;
+}
+@font-face{
+  font-family:"Cairo";
+  font-style:normal;
+  font-weight:700;
+  font-display:swap;
+  src:url("./fonts/cairo-lat-700.woff2") format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face{
+  font-family:"Cairo";
+  font-style:normal;
+  font-weight:800;
+  font-display:swap;
+  src:url("./fonts/cairo-lat-800.woff2") format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
 :root{
   --dark:#0F1312;
   --dark-glow:#1E2A24;
@@ -112,8 +152,25 @@ html,body{
   height:100%;
   background:var(--cream);
   color:var(--ink);
-  font-family:"Helvetica Neue","Segoe UI",system-ui,-apple-system,Roboto,"Noto Sans Arabic",Arial,sans-serif;
+  font-family:"Cairo","Plus Jakarta Sans","Segoe UI",system-ui,-apple-system,sans-serif;
   -webkit-font-smoothing:antialiased;
+}
+[dir="rtl"],
+[dir="rtl"] body,
+[dir="rtl"] .m-store,
+[dir="rtl"] .m-label,
+[dir="rtl"] .m-list-title,
+[dir="rtl"] .m-tag,
+[dir="rtl"] .m-callout-kicker,
+[dir="rtl"] .m-callout-msg,
+[dir="rtl"] .m-scan-lbl,
+[dir="rtl"] .m-ctrl,
+[dir="rtl"] .m-empty,
+[dir="rtl"] .m-paused,
+[dir="rtl"] .m-offline{
+  font-family:"Cairo","Tajawal",system-ui,sans-serif;
+  letter-spacing:0;
+  line-height:1.3;
 }
 .monolith{
   position:relative;
@@ -191,7 +248,7 @@ html,body{
   letter-spacing:.24em;
   color:var(--honey);
 }
-[dir="rtl"] .m-label{letter-spacing:0;font-size:clamp(16px,1.7vw,26px)}
+[dir="rtl"] .m-label{letter-spacing:0;font-size:clamp(16px,1.7vw,26px);line-height:1.25}
 [dir="rtl"] .m-offline,[dir="rtl"] .m-paused,[dir="rtl"] .m-callout-msg{letter-spacing:0}
 .m-paused{
   padding:5px 12px;
@@ -219,9 +276,9 @@ html,body{
   display:flex;
   align-items:flex-start;
   justify-content:flex-start;
-  font-family:"Arial Black","Helvetica Neue","Segoe UI",Arial,sans-serif;
-  font-weight:900;
-  line-height:.82;
+  font-family:"Cairo","Helvetica Neue","Segoe UI",Arial,sans-serif;
+  font-weight:800;
+  line-height:.84;
   color:var(--paper);
   font-variant-numeric:tabular-nums;
   white-space:nowrap;
@@ -557,11 +614,11 @@ html,body{
 }
 [dir="rtl"] .m-callout-kicker{letter-spacing:0;font-size:clamp(16px,1.5vw,23px)}
 .m-callout-num{
-  font-family:"Arial Black","Helvetica Neue","Segoe UI",Arial,sans-serif;
-  font-weight:900;
+  font-family:"Cairo","Helvetica Neue","Segoe UI",Arial,sans-serif;
+  font-weight:800;
   font-size:clamp(54px,9vw,140px);
-  line-height:.85;
-  letter-spacing:-.06em;
+  line-height:.88;
+  letter-spacing:-.05em;
   color:var(--paper);
   font-variant-numeric:tabular-nums;
   white-space:nowrap;
@@ -671,6 +728,9 @@ html,body{
   var chimeBuffer = null;
   var chimeRawArrayBuf = null;
   var chimeAudioEl = null;
+  var activeVoiceSource = null;
+  var activeVoiceAudioEl = null;
+  var availableVoices = [];
   var pollTimer = null;
   var bannerTimer = null;
   var speechTimer = null;
@@ -700,8 +760,11 @@ html,body{
         fullscreen: 'ملء الشاشة',
         proceed: 'يرجى التوجه إلى الشباك',
         speechLang: 'ar-SA',
-        speakCounter: function (num) { return 'التذكرة رقم ' + num + '، يرجى التوجه إلى الشباك.'; },
-        speakNamed: function (num, dest) { return 'التذكرة رقم ' + num + '، يرجى التوجه إلى ' + dest + '.'; }
+        speakCounter: function (num) { return 'التَّذْكِرَةُ رَقْمُ ' + num + '، تَفَضَّلْ إِلَى الشُّبَّاكِ.'; },
+        speakNamed: function (num, dest) {
+          var d = String(dest || '').replace(/الشباك/g, 'الشُّبَّاكِ').replace(/شباك/g, 'شُبَّاكِ').replace(/الطاولة/g, 'الطَّاوِلَةِ').replace(/طاولة/g, 'طَاوِلَةِ');
+          return 'التَّذْكِرَةُ رَقْمُ ' + num + '، تَفَضَّلْ إِلَى ' + d + '.';
+        }
       };
     }
     if (code === 'fr') {
@@ -922,23 +985,238 @@ html,body{
     playSynthFallback();
   }
 
-  function formatSpokenCode(rawCode) {
-    var clean = String(rawCode || '').replace(/^#/, '').trim();
-    if (!clean) return '';
-    return clean
-      .replace(/[-_]+/g, ' ')
-      .replace(/\b0+(\d+)\b/g, '$1')
-      .replace(/([A-Za-z])0+(\d+)/g, '$1 $2');
+  function arabicUnder100(n) {
+    var ones = ['', 'واحد', 'اثنان', 'ثلاثة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة', 'عشرة', 'أحد عشر', 'اثنا عشر', 'ثلاثة عشر', 'أربعة عشر', 'خمسة عشر', 'ستة عشر', 'سبعة عشر', 'ثمانية عشر', 'تسعة عشر'];
+    var tens = ['', '', 'عشرون', 'ثلاثون', 'أربعون', 'خمسون', 'ستون', 'سبعون', 'ثمانون', 'تسعون'];
+    if (n <= 0) return '';
+    if (n < 20) return ones[n];
+    var o = n % 10;
+    var t = Math.floor(n / 10);
+    return o === 0 ? tens[t] : ones[o] + ' و' + tens[t];
   }
 
-  function speakCall(ann, locale) {
+  function arabicUnder1000(n) {
+    var hundreds = ['', 'مئة', 'مئتان', 'ثلاثمئة', 'أربعمئة', 'خمسمئة', 'ستمئة', 'سبعمئة', 'ثمانمئة', 'تسعمئة'];
+    if (n <= 0) return '';
+    if (n < 100) return arabicUnder100(n);
+    var h = Math.floor(n / 100);
+    var r = n % 100;
+    return r === 0 ? hundreds[h] : hundreds[h] + ' و' + arabicUnder100(r);
+  }
+
+  function arabicNumberToWords(n) {
+    var num = parseInt(n, 10);
+    if (isNaN(num) || num < 0 || num > 9999) return String(n);
+    if (num === 0) return 'صفر';
+    if (num < 1000) return arabicUnder1000(num);
+    var ones = ['', 'واحد', 'اثنان', 'ثلاثة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة'];
+    var th = Math.floor(num / 1000);
+    var r = num % 1000;
+    var thWord = th === 1 ? 'ألف' : (th === 2 ? 'ألفان' : ones[th] + ' آلاف');
+    return r === 0 ? thWord : thWord + ' و' + arabicUnder1000(r);
+  }
+
+  function formatSpokenCode(rawCode, locale) {
+    var clean = String(rawCode || '').replace(/^#/, '').trim();
+    if (!clean) return '';
+    var lang = String(locale || 'en').slice(0, 2).toLowerCase();
+    var spaced = clean
+      .replace(/[-_]+/g, ' ')
+      .replace(/([A-Za-z])(\d+)/g, '$1 $2')
+      .replace(/(\d+)([A-Za-z])/g, '$1 $2')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (lang === 'ar') {
+      return spaced.replace(/\d+/g, function (match) {
+        var parsed = parseInt(match, 10);
+        if (!isNaN(parsed) && parsed >= 0 && parsed <= 9999) {
+          return arabicNumberToWords(parsed);
+        }
+        return match;
+      }).replace(/\s+/g, ' ').trim();
+    }
+    return spaced
+      .replace(/\b0+(\d+)\b/g, '$1')
+      .replace(/([A-Za-z])0+(\d+)/g, '$1 $2')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function refreshVoices() {
+    try {
+      if (typeof window.speechSynthesis !== 'undefined' && typeof window.speechSynthesis.getVoices === 'function') {
+        var list = window.speechSynthesis.getVoices();
+        if (Array.isArray(list) && list.length > 0) {
+          availableVoices = list.slice();
+        }
+      }
+    } catch (_e) {
+      /* Ignore voice enumeration errors. */
+    }
+    return availableVoices;
+  }
+
+  function scoreBrowserVoice(voice, targetLang, fullLocale) {
+    if (!voice) return -1;
+    var vLocale = String(voice.lang || '').toLowerCase().replace(/_/g, '-');
+    var vLang = vLocale.split('-')[0];
+    if (vLang !== targetLang) return -1;
+    var name = String(voice.name || '').toLowerCase();
+    var score = 100;
+    if (vLocale === String(fullLocale || '').toLowerCase()) score += 25;
+    if (name.indexOf('natural') >= 0) score += 90;
+    if (name.indexOf('neural') >= 0) score += 90;
+    if (name.indexOf('wavenet') >= 0) score += 85;
+    if (name.indexOf('online') >= 0) score += 50;
+    if (name.indexOf('google') >= 0) score += 45;
+    if (name.indexOf('enhanced') >= 0) score += 60;
+    if (name.indexOf('premium') >= 0) score += 55;
+    if (name.indexOf('siri') >= 0) score += 50;
+    if (name.indexOf('samantha') >= 0 || name.indexOf('maged') >= 0 || name.indexOf('tarik') >= 0 ||
+        name.indexOf('laila') >= 0 || name.indexOf('zariyah') >= 0 || name.indexOf('hamed') >= 0 ||
+        name.indexOf('salma') >= 0 || name.indexOf('shakir') >= 0) {
+      score += 40;
+    }
+    if (name.indexOf('espeak') >= 0) score -= 220;
+    if (name.indexOf('compact') >= 0) score -= 110;
+    if (name.indexOf('pico') >= 0) score -= 80;
+    if (targetLang === 'ar' && (vLocale.indexOf('ar-sa') === 0 || vLocale.indexOf('ar-ae') === 0 || vLocale.indexOf('ar-eg') === 0)) {
+      score += 15;
+    }
+    return score < 1 ? 1 : score;
+  }
+
+  function stopVoicePlayback() {
+    if (activeVoiceSource) {
+      try { activeVoiceSource.stop(); } catch (_e) {}
+      activeVoiceSource = null;
+    }
+    if (activeVoiceAudioEl) {
+      try { activeVoiceAudioEl.pause(); } catch (_e) {}
+      activeVoiceAudioEl = null;
+    }
+    try {
+      if (typeof window.speechSynthesis !== 'undefined') {
+        window.speechSynthesis.cancel();
+      }
+    } catch (_e) {}
+  }
+
+  function playVoiceWav(url, onFail) {
+    var failed = false;
+    function failOnce() {
+      if (failed) return;
+      failed = true;
+      if (typeof onFail === 'function') onFail();
+    }
+    function playViaElement() {
+      try {
+        if (typeof window.Audio !== 'function') {
+          failOnce();
+          return;
+        }
+        var el = new window.Audio(url);
+        activeVoiceAudioEl = el;
+        el.onended = function () {
+          if (activeVoiceAudioEl === el) activeVoiceAudioEl = null;
+        };
+        el.onerror = function () {
+          if (activeVoiceAudioEl === el) activeVoiceAudioEl = null;
+          failOnce();
+        };
+        var p = el.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(function () {
+            if (activeVoiceAudioEl === el) activeVoiceAudioEl = null;
+            failOnce();
+          });
+        }
+      } catch (_e) {
+        failOnce();
+      }
+    }
+
+    if (typeof window.fetch !== 'function') {
+      playViaElement();
+      return;
+    }
+    try {
+      window.fetch(url, { cache: 'no-store' }).then(function (r) {
+        if (!r || !r.ok) {
+          throw new Error('voice wav unavailable');
+        }
+        return r.arrayBuffer();
+      }).then(function (buf) {
+        if (!voiceEnabled || !buf || buf.byteLength === 0) return;
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) {
+          playViaElement();
+          return;
+        }
+        if (!audioCtx) audioCtx = new Ctx();
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(function () {});
+        }
+        var played = false;
+        var fellBack = false;
+        var fallbackOnce = function () {
+          if (played || fellBack) return;
+          fellBack = true;
+          playViaElement();
+        };
+        var playDecoded = function (decoded) {
+          if (played || !voiceEnabled || !decoded) return;
+          played = true;
+          try {
+            var src = audioCtx.createBufferSource();
+            src.buffer = decoded;
+            src.connect(audioCtx.destination);
+            src.onended = function () {
+              if (activeVoiceSource === src) activeVoiceSource = null;
+            };
+            activeVoiceSource = src;
+            src.start(0);
+          } catch (_e) {
+            played = false;
+            fallbackOnce();
+          }
+        };
+        var maybePromise = audioCtx.decodeAudioData(buf.slice(0), playDecoded, fallbackOnce);
+        if (maybePromise && typeof maybePromise.then === 'function') {
+          maybePromise.then(playDecoded).catch(fallbackOnce);
+        }
+      }).catch(function () {
+        playViaElement();
+      });
+    } catch (_e) {
+      playViaElement();
+    }
+  }
+
+  function speakBrowserFallback(ann, locale) {
     if (!voiceEnabled) return;
     if (typeof window.speechSynthesis === 'undefined' || typeof window.SpeechSynthesisUtterance === 'undefined') {
       return;
     }
     try {
       var lbl = labelsFor(locale);
-      var spokenNum = formatSpokenCode(ann.ticketCode);
+      var langPrefix = lbl.speechLang.slice(0, 2).toLowerCase();
+      var voices = refreshVoices();
+      var bestVoice = null;
+      var bestScore = -1;
+      for (var i = 0; i < voices.length; i++) {
+        var s = scoreBrowserVoice(voices[i], langPrefix, lbl.speechLang);
+        if (s > bestScore) {
+          bestScore = s;
+          bestVoice = voices[i];
+        }
+      }
+      // CRITICAL: Never let an English-only browser read Arabic text in an English voice.
+      if (langPrefix === 'ar' && !bestVoice) {
+        return;
+      }
+
+      var spokenNum = formatSpokenCode(ann.ticketCode, locale);
       if (!spokenNum) return;
       var dest = '';
       if (ann.calledByIdentity && String(ann.calledByIdentity).trim()) {
@@ -951,25 +1229,29 @@ html,body{
       synth.cancel();
       var utter = new window.SpeechSynthesisUtterance(text);
       utter.lang = lbl.speechLang;
-      utter.rate = 0.94;
+      utter.rate = 0.95;
       utter.pitch = 1.0;
       utter.volume = 1.0;
-      var voices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
-      var langPrefix = lbl.speechLang.slice(0, 2).toLowerCase();
-      for (var i = 0; i < voices.length; i++) {
-        var vLang = String(voices[i].lang || '').toLowerCase();
-        if (vLang === lbl.speechLang.toLowerCase()) {
-          utter.voice = voices[i];
-          break;
-        }
-        if (!utter.voice && vLang.indexOf(langPrefix) === 0) {
-          utter.voice = voices[i];
-        }
+      if (bestVoice) {
+        utter.voice = bestVoice;
       }
       synth.speak(utter);
     } catch (_e) {
       /* Ignore TTS errors on browsers without speech engines. */
     }
+  }
+
+  function speakCall(ann, locale) {
+    if (!voiceEnabled || !ann || !ann.ticketCode) return;
+    stopVoicePlayback();
+    if (ann.hasVoiceAudio) {
+      var url = './voice.wav?k=' + encodeURIComponent(String(ann.announcedAtMs || 0));
+      playVoiceWav(url, function () {
+        speakBrowserFallback(ann, locale);
+      });
+      return;
+    }
+    speakBrowserFallback(ann, locale);
   }
 
   function clearChildren(el) {
@@ -1032,13 +1314,7 @@ html,body{
           clearTimeout(speechTimer);
           speechTimer = null;
         }
-        try {
-          if (typeof window.speechSynthesis !== 'undefined') {
-            window.speechSynthesis.cancel();
-          }
-        } catch (_e) {
-          /* Ignore cancel errors. */
-        }
+        stopVoicePlayback();
       }
     }
     var locale = state.locale || 'en';
@@ -1202,8 +1478,17 @@ html,body{
   }
 
   preloadChime();
-  if (typeof window.speechSynthesis !== 'undefined' && typeof window.speechSynthesis.getVoices === 'function') {
-    window.speechSynthesis.getVoices();
+  if (typeof window.speechSynthesis !== 'undefined') {
+    refreshVoices();
+    try {
+      if (typeof window.speechSynthesis.addEventListener === 'function') {
+        window.speechSynthesis.addEventListener('voiceschanged', refreshVoices);
+      } else {
+        window.speechSynthesis.onvoiceschanged = refreshVoices;
+      }
+    } catch (_e) {
+      /* Ignore voiceschanged listener errors. */
+    }
   }
   updateFullscreenLabel();
 

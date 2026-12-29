@@ -63,9 +63,11 @@ class TvBoardHttpServer(
     private val keepaliveIntervalMs: Long = DEFAULT_KEEPALIVE_INTERVAL_MS,
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val chimeMp3Bytes: ByteArray? = null,
+    private val fontAssets: Map<String, ByteArray> = emptyMap(),
 ) {
     private val running = AtomicBoolean(false)
     private val stateRef = AtomicReference(TvBoardState())
+    private val voiceWavRef = AtomicReference<Pair<Long, ByteArray>?>(null)
     private val tokenBytes = sessionToken.toByteArray(Charsets.UTF_8)
     private val connectionSlots = Semaphore(maxConcurrentConnections.coerceAtLeast(1))
 
@@ -164,9 +166,18 @@ class TvBoardHttpServer(
         acceptExecutor = null
         clientExecutor = null
         writeWatchdog = null
+        voiceWavRef.set(null)
     }
 
     fun getState(): TvBoardState = stateRef.get()
+
+    fun setVoiceAudio(announcedAtMs: Long, wavBytes: ByteArray?) {
+        if (wavBytes == null || wavBytes.isEmpty()) {
+            voiceWavRef.set(null)
+        } else {
+            voiceWavRef.set(announcedAtMs to wavBytes)
+        }
+    }
 
     fun pushState(next: TvBoardState) {
         val current = stateRef.get()
@@ -187,8 +198,10 @@ class TvBoardHttpServer(
         calledByIdentity: String? = null,
         counterName: String? = null,
         durationMs: Long = TvBoardCallAnnouncement.DEFAULT_DURATION_MS,
+        hasVoiceAudio: Boolean = false,
+        announcedAtMs: Long = clockMs(),
     ): TvBoardCallAnnouncement {
-        val now = clockMs()
+        val now = announcedAtMs
         val safeDuration = durationMs.coerceIn(1_000L, 30_000L)
         val announcement = TvBoardCallAnnouncement(
             ticketCode = ticketCode,
@@ -198,6 +211,7 @@ class TvBoardHttpServer(
             durationMs = safeDuration,
             announcedAtMs = now,
             expiresAtMs = now + safeDuration,
+            hasVoiceAudio = hasVoiceAudio,
         )
         val prev = stateRef.get()
         val updated = prev.copy(
@@ -323,6 +337,7 @@ class TvBoardHttpServer(
                     "OK",
                     "text/html; charset=utf-8",
                     TvBoardAssets.INDEX_HTML.toByteArray(Charsets.UTF_8),
+                    socket = socket,
                 )
                 "board.js" -> sendBytes(
                     out,
@@ -330,6 +345,7 @@ class TvBoardHttpServer(
                     "OK",
                     "application/javascript; charset=utf-8",
                     TvBoardAssets.BOARD_JS.toByteArray(Charsets.UTF_8),
+                    socket = socket,
                 )
                 "board.css" -> sendBytes(
                     out,
@@ -337,6 +353,7 @@ class TvBoardHttpServer(
                     "OK",
                     "text/css; charset=utf-8",
                     TvBoardAssets.BOARD_CSS.toByteArray(Charsets.UTF_8),
+                    socket = socket,
                 )
                 "state" -> sendBytes(
                     out,
@@ -344,6 +361,7 @@ class TvBoardHttpServer(
                     "OK",
                     "application/json; charset=utf-8",
                     stateRef.get().toJson(clockMs()).toByteArray(Charsets.UTF_8),
+                    socket = socket,
                 )
                 "qr.svg" -> {
                     val joinUrl = stateRef.get().joinUrl
@@ -357,6 +375,7 @@ class TvBoardHttpServer(
                             "OK",
                             "image/svg+xml; charset=utf-8",
                             svg.toByteArray(Charsets.UTF_8),
+                            socket = socket,
                         )
                     }
                 }
@@ -371,6 +390,37 @@ class TvBoardHttpServer(
                             "OK",
                             "audio/mpeg",
                             audio,
+                            socket = socket,
+                        )
+                    }
+                }
+                "voice.wav" -> {
+                    val voiceAudio = voiceWavRef.get()?.second
+                    if (voiceAudio == null || voiceAudio.isEmpty()) {
+                        sendText(out, 404, "Not Found", "No voice audio")
+                    } else {
+                        sendBytes(
+                            out,
+                            200,
+                            "OK",
+                            "audio/wav",
+                            voiceAudio,
+                            socket = socket,
+                        )
+                    }
+                }
+                in ALLOWED_FONT_ROUTES -> {
+                    val fontBytes = fontAssets[route]
+                    if (fontBytes == null || fontBytes.isEmpty()) {
+                        sendText(out, 404, "Not Found", "Font asset unavailable")
+                    } else {
+                        sendBytes(
+                            out,
+                            200,
+                            "OK",
+                            "font/woff2",
+                            fontBytes,
+                            socket = socket,
                         )
                     }
                 }
@@ -506,11 +556,17 @@ class TvBoardHttpServer(
     }
 
     private fun writeWithWatchdog(client: SseClient, bytes: ByteArray) {
+        writeWithWatchdog(onTimeout = { client.close() }) {
+            client.writeRaw(bytes)
+        }
+    }
+
+    private fun writeWithWatchdog(onTimeout: () -> Unit, writeAction: () -> Unit) {
         val watchdog = writeWatchdog
         val timeoutTask = if (watchdog != null && !watchdog.isShutdown && sseWriteTimeoutMs > 0L) {
             try {
                 watchdog.schedule(
-                    { client.close() },
+                    onTimeout,
                     sseWriteTimeoutMs,
                     TimeUnit.MILLISECONDS,
                 )
@@ -521,7 +577,7 @@ class TvBoardHttpServer(
             null
         }
         try {
-            client.writeRaw(bytes)
+            writeAction()
         } finally {
             timeoutTask?.cancel(false)
         }
@@ -566,6 +622,16 @@ class TvBoardHttpServer(
         try {
             socket.soTimeout = BUSY_REJECT_TIMEOUT_MS
             sendText(socket.getOutputStream(), 503, "Service Unavailable", "Server busy")
+            try {
+                socket.shutdownOutput()
+                val input = socket.getInputStream()
+                val drainBuf = ByteArray(512)
+                while (input.available() > 0) {
+                    if (input.read(drainBuf) <= 0) break
+                }
+            } catch (_: IOException) {
+                // Ignore half-close/drain errors on dying sockets.
+            }
         } catch (_: IOException) {
             // Ignore write errors during LAN flood rejection.
         } finally {
@@ -598,6 +664,7 @@ class TvBoardHttpServer(
         contentType: String,
         body: ByteArray,
         extraHeaders: List<String> = emptyList(),
+        socket: Socket? = null,
     ) {
         val header = buildString {
             append("HTTP/1.1 ").append(status).append(' ').append(reason).append("\r\n")
@@ -610,9 +677,18 @@ class TvBoardHttpServer(
             }
             append("\r\n")
         }
-        out.write(header.toByteArray(Charsets.US_ASCII))
-        out.write(body)
-        out.flush()
+        val headerBytes = header.toByteArray(Charsets.US_ASCII)
+        if (socket != null && body.size > LARGE_BODY_WATCHDOG_BYTES) {
+            writeWithWatchdog(onTimeout = { closeQuietly(socket) }) {
+                out.write(headerBytes)
+                out.write(body)
+                out.flush()
+            }
+        } else {
+            out.write(headerBytes)
+            out.write(body)
+            out.flush()
+        }
     }
 
     private fun appendSecurityHeaders(sb: StringBuilder) {
@@ -693,8 +769,16 @@ class TvBoardHttpServer(
         const val DEFAULT_SSE_WRITE_TIMEOUT_MS: Long = 5_000L
         const val DEFAULT_KEEPALIVE_INTERVAL_MS: Long = 15_000L
         private const val BUSY_REJECT_TIMEOUT_MS: Int = 250
+        private const val LARGE_BODY_WATCHDOG_BYTES: Int = 64 * 1024
+        val ALLOWED_FONT_ROUTES: Set<String> = setOf(
+            "fonts/cairo-ar-600.woff2",
+            "fonts/cairo-ar-700.woff2",
+            "fonts/cairo-ar-800.woff2",
+            "fonts/cairo-lat-700.woff2",
+            "fonts/cairo-lat-800.woff2",
+        )
         const val CSP_HEADER: String =
-            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+            "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
 
         private val KEEPALIVE_BYTES = ": keepalive\n\n".toByteArray(Charsets.UTF_8)
         private val secureRandom = SecureRandom()

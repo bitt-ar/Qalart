@@ -11,6 +11,12 @@ import {
 } from '@qalart/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { capacitorPrinterBridge, type QalartPrinterBridge } from '@/lib/printer';
+import {
+  ImeInput,
+  formatCatalogMoney,
+  normalizeLocalizedNumber,
+  parseLocalizedInt,
+} from '@/lib/input-utils';
 import { closeFullSheet } from '@/lib/motion';
 import { SPECIALTY_LIST, getSpecialtyMeta } from '@/lib/specialty';
 import { loadPrinterConfig, savePrinterConfig } from '@/lib/storage';
@@ -31,9 +37,32 @@ const CURRENCY_META: Record<CurrencyCode, { symbol: string; name: string }> = {
   SAR: { symbol: 'SAR', name: 'Saudi Riyal' },
   AED: { symbol: 'AED', name: 'UAE Dirham' },
   EGP: { symbol: 'EGP', name: 'Egyptian Pound' },
-  TRY: { symbol: '₺', name: 'Turkish Lira' },
+  DZD: { symbol: 'DZD', name: 'Algerian Dinar' },
   MAD: { symbol: 'MAD', name: 'Moroccan Dirham' },
+  TND: { symbol: 'TND', name: 'Tunisian Dinar' },
+  IQD: { symbol: 'IQD', name: 'Iraqi Dinar' },
+  JOD: { symbol: 'JOD', name: 'Jordanian Dinar' },
+  KWD: { symbol: 'KWD', name: 'Kuwaiti Dinar' },
+  QAR: { symbol: 'QAR', name: 'Qatari Riyal' },
+  BHD: { symbol: 'BHD', name: 'Bahraini Dinar' },
+  OMR: { symbol: 'OMR', name: 'Omani Rial' },
+  LBP: { symbol: 'LBP', name: 'Lebanese Pound' },
+  LYD: { symbol: 'LYD', name: 'Libyan Dinar' },
+  SYP: { symbol: 'SYP', name: 'Syrian Pound' },
+  TRY: { symbol: '₺', name: 'Turkish Lira' },
   CAD: { symbol: 'CA$', name: 'Canadian Dollar' },
+  AUD: { symbol: 'A$', name: 'Australian Dollar' },
+  CHF: { symbol: 'CHF', name: 'Swiss Franc' },
+  JPY: { symbol: '¥', name: 'Japanese Yen' },
+  KRW: { symbol: '₩', name: 'South Korean Won' },
+  IDR: { symbol: 'Rp', name: 'Indonesian Rupiah' },
+  VND: { symbol: '₫', name: 'Vietnamese Dong' },
+  INR: { symbol: '₹', name: 'Indian Rupee' },
+  PKR: { symbol: 'PKR', name: 'Pakistani Rupee' },
+  BRL: { symbol: 'R$', name: 'Brazilian Real' },
+  MXN: { symbol: 'MX$', name: 'Mexican Peso' },
+  NGN: { symbol: '₦', name: 'Nigerian Naira' },
+  ZAR: { symbol: 'ZAR', name: 'South African Rand' },
 };
 
 const HC_LABELS: Record<
@@ -122,7 +151,7 @@ function parseOpeningHours(raw: string | undefined): { open: string; close: stri
 }
 
 function getCurrencyDisplayName(code: CurrencyCode, locale: LocaleCode): string {
-  const fallback = CURRENCY_META[code].name;
+  const fallback = CURRENCY_META[code]?.name ?? code;
   try {
     if (typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
       const display = new Intl.DisplayNames([locale], { type: 'currency' }).of(code);
@@ -135,16 +164,7 @@ function getCurrencyDisplayName(code: CurrencyCode, locale: LocaleCode): string 
 }
 
 function formatPreviewMoney(amount: number, currency: CurrencyCode, locale: LocaleCode): string {
-  const intlLocale = locale === 'ar' ? 'en-US' : `${locale}-u-nu-latn`;
-  try {
-    return new Intl.NumberFormat(intlLocale, {
-      style: 'currency',
-      currency,
-      numberingSystem: 'latn',
-    }).format(amount);
-  } catch {
-    return `${currency} ${amount.toFixed(2)}`;
-  }
+  return formatCatalogMoney(amount, currency, locale);
 }
 
 /**
@@ -296,7 +316,7 @@ export function StoreIdentitySheet({
   }, []);
 
   const parsePortValue = (raw: string): number => {
-    const n = Number.parseInt(raw.trim(), 10);
+    const n = parseLocalizedInt(raw);
     return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : 9100;
   };
 
@@ -469,7 +489,7 @@ export function StoreIdentitySheet({
   };
 
   const parsePort = (): number => {
-    const n = Number.parseInt(printerPort.trim(), 10);
+    const n = parseLocalizedInt(printerPort);
     return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : 9100;
   };
 
@@ -514,7 +534,7 @@ export function StoreIdentitySheet({
   const filteredCurrencies = SUPPORTED_CURRENCIES.filter((code) => {
     const needle = hcSearch.trim().toLowerCase();
     if (!needle) return true;
-    const meta = CURRENCY_META[code];
+    const meta = CURRENCY_META[code] ?? { symbol: code, name: code };
     const localizedName = getCurrencyDisplayName(code, locale);
     return `${code} ${localizedName} ${meta.name} ${meta.symbol}`.toLowerCase().includes(needle);
   });
@@ -579,15 +599,15 @@ export function StoreIdentitySheet({
             <label className="label" htmlFor="storeNameInput">
               {t(locale, 'operator.storeNameLabel')}
             </label>
-            <input
+            <ImeInput
               id="storeNameInput"
               className="input"
               maxLength={80}
               required
               value={displayName}
-              onChange={(e) => {
-                setDisplayName(e.target.value);
-                latestRef.current.displayName = e.target.value;
+              onValueChange={(next) => {
+                setDisplayName(next);
+                latestRef.current.displayName = next;
                 scheduleAutoSave();
               }}
               onBlur={() => void flushAutoSave()}
@@ -598,16 +618,17 @@ export function StoreIdentitySheet({
             <label className="label" htmlFor="storePhoneInput">
               {t(locale, 'storeIdentity.phoneLabel')}
             </label>
-            <input
+            <ImeInput
               id="storePhoneInput"
               type="tel"
+              dir="ltr"
               className="input num"
               maxLength={40}
               placeholder={t(locale, 'storeIdentity.phonePlaceholder')}
               value={phone}
-              onChange={(e) => {
-                setPhone(e.target.value);
-                latestRef.current.phone = e.target.value;
+              onValueChange={(next) => {
+                setPhone(next);
+                latestRef.current.phone = next;
                 scheduleAutoSave();
               }}
               onBlur={() => void flushAutoSave()}
@@ -618,15 +639,15 @@ export function StoreIdentitySheet({
             <label className="label" htmlFor="storeAddressInput">
               {t(locale, 'storeIdentity.addressLabel')}
             </label>
-            <input
+            <ImeInput
               id="storeAddressInput"
               className="input"
               maxLength={160}
               placeholder={t(locale, 'storeIdentity.addressPlaceholder')}
               value={address}
-              onChange={(e) => {
-                setAddress(e.target.value);
-                latestRef.current.address = e.target.value;
+              onValueChange={(next) => {
+                setAddress(next);
+                latestRef.current.address = next;
                 scheduleAutoSave();
               }}
               onBlur={() => void flushAutoSave()}
@@ -637,15 +658,15 @@ export function StoreIdentitySheet({
             <label className="label" htmlFor="storeFooterInput">
               {t(locale, 'storeIdentity.receiptFooterLabel')}
             </label>
-            <input
+            <ImeInput
               id="storeFooterInput"
               className="input"
               maxLength={200}
               placeholder={t(locale, 'storeIdentity.receiptFooterPlaceholder')}
               value={receiptFooter}
-              onChange={(e) => {
-                setReceiptFooter(e.target.value);
-                latestRef.current.receiptFooter = e.target.value;
+              onValueChange={(next) => {
+                setReceiptFooter(next);
+                latestRef.current.receiptFooter = next;
                 scheduleAutoSave();
               }}
               onBlur={() => void flushAutoSave()}
@@ -820,14 +841,14 @@ export function StoreIdentitySheet({
               <input
                 id="storePrinterPortInput"
                 data-testid="printer-port-input"
-                type="number"
-                min={1}
-                max={65535}
+                type="text"
+                dir="ltr"
                 className="input num"
                 inputMode="numeric"
                 value={printerPort}
                 onChange={(e) => {
-                  setPrinterPort(e.target.value);
+                  const next = normalizeLocalizedNumber(e.target.value, { allowDecimal: false });
+                  setPrinterPort(next);
                   scheduleAutoSave();
                 }}
                 onBlur={() => void flushAutoSave()}
@@ -955,12 +976,12 @@ export function StoreIdentitySheet({
 
             <div className="search-pill sheet-search" style={{ marginTop: 12 }}>
               <QIcon name="search" size={18} />
-              <input
+              <ImeInput
                 type="search"
                 placeholder={hcLabels.searchCurrency}
                 autoComplete="off"
                 value={hcSearch}
-                onChange={(e) => setHcSearch(e.target.value)}
+                onValueChange={(next) => setHcSearch(next)}
               />
             </div>
 

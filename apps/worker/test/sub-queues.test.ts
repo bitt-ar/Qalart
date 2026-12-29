@@ -108,6 +108,8 @@ describe('Sub-Queues, Sub-Queue Picker, Manual Release & Sub-Queue Switch (Ticke
     '0010_archive_daily_rollups.sql',
     '0011_indexes_and_perf.sql',
     '0012_immutable_order_cost_and_price_history.sql',
+    '0013_queue_bans_metadata.sql',
+    '0014_queue_bans_subqueue.sql',
   ].map((file) => readFileSync(resolve(import.meta.dirname, `../migrations/${file}`), 'utf8'));
 
   beforeAll(async () => {

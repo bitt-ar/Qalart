@@ -41,6 +41,7 @@ import type {
   PublicQueue,
   PublicQueueLookupResponse,
   PublicStore,
+  QueueBansResponse,
   QueueStateResponse,
   StockPurchase,
   Store,
@@ -55,6 +56,7 @@ import type {
   TeamsListResponse,
   Ticket,
   TicketMutationResponse,
+  UnbanDeviceResponse,
   UpdateCatalogCategoryInput,
   UpdateCatalogItemInput,
   UpdateQueueInput,
@@ -117,6 +119,8 @@ export interface QueueRepository {
     ticketId: string,
     options?: { reason?: string },
   ): Promise<TicketMutationResponse>;
+  listQueueBans?(queueId: string): Promise<QueueBansResponse>;
+  unbanQueueDevice?(queueId: string, guestDeviceId: string): Promise<UnbanDeviceResponse>;
 
   // Operator Sub-Queue lifecycle (atomic with queues.version bump)
   createSubQueue(queueId: string, input: CreateSubQueueInput): Promise<SubQueue>;

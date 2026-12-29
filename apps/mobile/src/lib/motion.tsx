@@ -148,28 +148,102 @@ export function useDelayedPresence(
 
 /**
  * Smooth horizontal swipe-to-dismiss gesture for `.q-drawer` (RTL aware).
+ * Tracks velocity across pointer moves, keeps the closed transform pinned
+ * until `open` turns `true` again (preventing snap-back before unmount),
+ * and swallows trailing clicks briefly so releasing over the menu button
+ * never re-opens the drawer.
  */
-export function useDrawerSwipeDismiss(isRtl: boolean, onClose: () => void) {
+export function useDrawerSwipeDismiss(isRtl: boolean, open: boolean, onClose: () => void) {
   const startXRef = useRef<number | null>(null);
   const startYRef = useRef<number | null>(null);
+  const lastXRef = useRef<number>(0);
+  const lastTRef = useRef<number>(0);
+  const vxRef = useRef<number>(0);
   const dxRef = useRef(0);
   const activeRef = useRef(false);
+  const swallowTimerRef = useRef<number | null>(null);
+  const swallowHandlerRef = useRef<((ev: MouseEvent) => void) | null>(null);
+  const settleTimerRef = useRef<number | null>(null);
   const [dragOffset, setDragOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [swipedClosed, setSwipedClosed] = useState(false);
+  const [settlingBack, setSettlingBack] = useState(false);
 
-  const onPointerDown = useCallback((e: ReactPointerEvent<HTMLElement>) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    startXRef.current = e.clientX;
-    startYRef.current = e.clientY;
-    dxRef.current = 0;
-    activeRef.current = false;
+  const clearSwallow = useCallback(() => {
+    if (swallowTimerRef.current !== null) {
+      window.clearTimeout(swallowTimerRef.current);
+      swallowTimerRef.current = null;
+    }
+    if (swallowHandlerRef.current) {
+      document.removeEventListener('click', swallowHandlerRef.current, true);
+      swallowHandlerRef.current = null;
+    }
   }, []);
+
+  const installClickSwallow = useCallback(
+    (ms = 280) => {
+      clearSwallow();
+      const handler = (ev: MouseEvent) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      };
+      swallowHandlerRef.current = handler;
+      document.addEventListener('click', handler, true);
+      swallowTimerRef.current = window.setTimeout(() => {
+        clearSwallow();
+      }, ms);
+    },
+    [clearSwallow],
+  );
+
+  const clearSettleTimer = useCallback(() => {
+    if (settleTimerRef.current !== null) {
+      window.clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open) {
+      setSwipedClosed(false);
+      setSettlingBack(false);
+      setDragging(false);
+      setDragOffset(0);
+    }
+  }, [open]);
+
+  useEffect(
+    () => () => {
+      clearSwallow();
+      clearSettleTimer();
+    },
+    [clearSettleTimer, clearSwallow],
+  );
+
+  const onPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLElement>) => {
+      if (swipedClosed) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      clearSettleTimer();
+      setSettlingBack(false);
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      startXRef.current = e.clientX;
+      startYRef.current = e.clientY;
+      lastXRef.current = e.clientX;
+      lastTRef.current = now;
+      vxRef.current = 0;
+      dxRef.current = 0;
+      activeRef.current = false;
+    },
+    [clearSettleTimer, swipedClosed],
+  );
 
   const onPointerMove = useCallback(
     (e: ReactPointerEvent<HTMLElement>) => {
       if (startXRef.current === null || startYRef.current === null) return;
       const rawDx = e.clientX - startXRef.current;
       const rawDy = e.clientY - startYRef.current;
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
       if (!activeRef.current) {
         if (Math.abs(rawDx) < 8 && Math.abs(rawDy) < 8) return;
         const towardsClose = isRtl ? rawDx > 0 : rawDx < 0;
@@ -187,38 +261,106 @@ export function useDrawerSwipeDismiss(isRtl: boolean, onClose: () => void) {
         }
       }
       const clamped = isRtl ? Math.max(0, rawDx) : Math.min(0, rawDx);
+      const dt = now - lastTRef.current;
+      if (dt >= 4) {
+        const instVx = (e.clientX - lastXRef.current) / dt;
+        vxRef.current = vxRef.current * 0.4 + instVx * 0.6;
+        lastXRef.current = e.clientX;
+        lastTRef.current = now;
+      }
       dxRef.current = clamped;
       setDragOffset(clamped);
     },
     [isRtl],
   );
 
-  const finish = useCallback(() => {
-    const wasActive = activeRef.current;
-    const dx = dxRef.current;
-    startXRef.current = null;
-    startYRef.current = null;
-    dxRef.current = 0;
-    activeRef.current = false;
+  const dismissDrawer = useCallback(() => {
+    clearSettleTimer();
     setDragging(false);
+    setSettlingBack(false);
+    setSwipedClosed(true);
     setDragOffset(0);
-    if (wasActive && Math.abs(dx) > 72) {
-      onClose();
-    }
-  }, [onClose]);
+    installClickSwallow(280);
+    onClose();
+  }, [clearSettleTimer, installClickSwallow, onClose]);
 
-  const style: CSSProperties | undefined = dragging
-    ? { transform: `translate3d(${dragOffset}px, 0, 0)`, transition: 'none', willChange: 'transform' }
-    : undefined;
+  const springBack = useCallback(() => {
+    setDragging(false);
+    setSettlingBack(true);
+    setDragOffset(0);
+    clearSettleTimer();
+    settleTimerRef.current = window.setTimeout(() => {
+      setSettlingBack(false);
+      settleTimerRef.current = null;
+    }, 240);
+  }, [clearSettleTimer]);
+
+  const handleEnd = useCallback(
+    (cancelled: boolean) => {
+      const wasActive = activeRef.current;
+      const dx = dxRef.current;
+      const vx = vxRef.current;
+      startXRef.current = null;
+      startYRef.current = null;
+      dxRef.current = 0;
+      vxRef.current = 0;
+      activeRef.current = false;
+
+      if (!wasActive) return;
+      const absDx = Math.abs(dx);
+      const towardsCloseVx = isRtl ? vx : -vx;
+
+      if (cancelled) {
+        if (absDx > 45 || (absDx > 16 && towardsCloseVx > 0.35)) {
+          dismissDrawer();
+        } else {
+          springBack();
+        }
+        return;
+      }
+
+      if (absDx > 64 || (absDx > 22 && towardsCloseVx > 0.35)) {
+        dismissDrawer();
+      } else {
+        springBack();
+      }
+    },
+    [dismissDrawer, isRtl, springBack],
+  );
+
+  const onPointerUp = useCallback(() => handleEnd(false), [handleEnd]);
+  const onPointerCancel = useCallback(() => handleEnd(true), [handleEnd]);
+
+  const style: CSSProperties | undefined = swipedClosed
+    ? {
+        transform: isRtl ? 'translate3d(100%, 0, 0)' : 'translate3d(-100%, 0, 0)',
+        transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+        pointerEvents: 'none',
+        willChange: 'transform',
+      }
+    : dragging
+      ? {
+          transform: `translate3d(${dragOffset}px, 0, 0)`,
+          transition: 'none',
+          willChange: 'transform',
+        }
+      : settlingBack
+        ? {
+            transform: 'translate3d(0, 0, 0)',
+            transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+            willChange: 'transform',
+          }
+        : undefined;
 
   return {
     dragging,
+    swipedClosed,
     style,
     handlers: {
       onPointerDown,
       onPointerMove,
-      onPointerUp: finish,
-      onPointerCancel: finish,
+      onPointerUp,
+      onPointerCancel,
     },
   };
 }
@@ -1052,8 +1194,48 @@ export function useAuiTabsSync(containerRef?: React.RefObject<HTMLElement | null
 
     schedule();
     const scope = getScope();
+    const isFormInputFocused = () => {
+      const active = document.activeElement;
+      if (!(active instanceof HTMLElement)) return false;
+      const tag = active.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || active.isContentEditable;
+    };
+    const isSheetFormMutation = (m: MutationRecord) => {
+      if (!(m.target instanceof HTMLElement)) return false;
+      const sheet = m.target.closest('.q-sheet, .q-dialog');
+      if (!sheet) return false;
+      if (
+        m.target.classList.contains('aui-tabs') ||
+        m.target.classList.contains('aui-tab') ||
+        Boolean(m.target.closest('.aui-tabs'))
+      ) {
+        return false;
+      }
+      if (m.type === 'childList') {
+        const nodes = [...Array.from(m.addedNodes), ...Array.from(m.removedNodes)];
+        return !nodes.some(
+          (n) =>
+            n instanceof HTMLElement &&
+            (n.classList.contains('aui-tabs') ||
+              n.classList.contains('aui-tab') ||
+              Boolean(n.querySelector('.aui-tabs, .aui-tab'))),
+        );
+      }
+      return true;
+    };
     const observer = new MutationObserver((mutations) => {
       for (const m of mutations) {
+        if (isSheetFormMutation(m)) continue;
+        if (
+          m.type === 'childList' &&
+          isFormInputFocused() &&
+          !(
+            m.target instanceof HTMLElement &&
+            (m.target.classList.contains('aui-tabs') || Boolean(m.target.closest('.aui-tabs')))
+          )
+        ) {
+          continue;
+        }
         if (
           m.type === 'childList' ||
           (m.type === 'attributes' &&
@@ -1186,12 +1368,39 @@ export function useAmbientDecor(containerRef?: React.RefObject<HTMLElement | nul
   useEffect(() => {
     if (typeof document === 'undefined' || isJsdomEnv()) return;
     const scope = containerRef?.current ?? document.body;
+    let rafId: number | null = null;
+    const schedule = () => {
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLElement &&
+        (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)
+      ) {
+        return;
+      }
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        const curActive = document.activeElement;
+        if (
+          curActive instanceof HTMLElement &&
+          (curActive.tagName === 'INPUT' ||
+            curActive.tagName === 'TEXTAREA' ||
+            curActive.isContentEditable)
+        ) {
+          return;
+        }
+        applyAmbientDecorInScope(scope);
+      });
+    };
     applyAmbientDecorInScope(scope);
     const observer = new MutationObserver(() => {
-      applyAmbientDecorInScope(scope);
+      schedule();
     });
     observer.observe(scope, { childList: true, subtree: true });
-    return () => observer.disconnect();
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
   }, [containerRef]);
 }
 

@@ -113,18 +113,17 @@ export const QUEUE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ORDER_CHANGE_REQUEST_STATUSES = ['pending', 'approved', 'declined'] as const;
 export type OrderChangeRequestStatus = (typeof ORDER_CHANGE_REQUEST_STATUSES)[number];
 
-export type CurrencyCode = 'USD' | 'EUR' | 'GBP' | 'SAR' | 'AED' | 'EGP' | 'TRY' | 'MAD' | 'CAD';
+export type CurrencyCode =
+  | 'USD' | 'EUR' | 'GBP' | 'SAR' | 'AED' | 'EGP' | 'DZD' | 'MAD'
+  | 'TND' | 'IQD' | 'JOD' | 'KWD' | 'QAR' | 'BHD' | 'OMR' | 'LBP'
+  | 'LYD' | 'SYP' | 'TRY' | 'CAD' | 'AUD' | 'CHF' | 'JPY' | 'KRW'
+  | 'IDR' | 'VND' | 'INR' | 'PKR' | 'BRL' | 'MXN' | 'NGN' | 'ZAR';
 
 export const SUPPORTED_CURRENCIES: readonly CurrencyCode[] = [
-  'USD',
-  'EUR',
-  'GBP',
-  'SAR',
-  'AED',
-  'EGP',
-  'TRY',
-  'MAD',
-  'CAD',
+  'USD', 'EUR', 'GBP', 'SAR', 'AED', 'EGP', 'DZD', 'MAD',
+  'TND', 'IQD', 'JOD', 'KWD', 'QAR', 'BHD', 'OMR', 'LBP',
+  'LYD', 'SYP', 'TRY', 'CAD', 'AUD', 'CHF', 'JPY', 'KRW',
+  'IDR', 'VND', 'INR', 'PKR', 'BRL', 'MXN', 'NGN', 'ZAR',
 ] as const;
 
 /** Private Operator-owned store profile stored in D1 `stores`. */
@@ -432,10 +431,36 @@ export interface GuestTicketStateResponse {
   reopened?: boolean;
 }
 
+export interface QueueBanRecord {
+  queueId: string;
+  guestDeviceId: string;
+  deviceTag: string;
+  guestName: string;
+  ticketCode: string;
+  reason: string;
+  bannedByUid: string;
+  bannedAtMs: number;
+  subQueueId?: string | null;
+  subQueueName?: string;
+}
+
+export interface QueueBansResponse {
+  bans: QueueBanRecord[];
+  truncated?: boolean;
+  nextCursor?: number | null;
+}
+
+export interface UnbanDeviceResponse {
+  unbanned: boolean;
+  guestDeviceId: string;
+  queue: MainQueue;
+}
+
 export interface TicketMutationResponse {
   ticket: Ticket;
   queue: MainQueue;
   subQueue?: SubQueue | null;
+  bannedDevice?: QueueBanRecord;
 }
 
 export interface TicketTokenPayload {
@@ -530,8 +555,8 @@ export const CATALOG_LIMITS = {
   maxItemName: 80,
   maxDescription: 200,
   maxVariantLabel: 24,
-  maxPrice: 1_000_000,
-  maxStock: 1_000_000,
+  maxPrice: 999_999_999,
+  maxStock: 9_999_999,
 } as const;
 
 export const IMAGE_PATH_RE = /^\/v1\/images\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/;
@@ -834,7 +859,7 @@ export const BURDEN_LIMITS = {
   maxCustomCategoryName: 32,
   maxTitle: 80,
   maxNote: 200,
-  maxAmountMinor: 1_000_000_000,
+  maxAmountMinor: 99_999_999_900,
   maxQuantity: 100_000,
   maxPresets: 50,
   maxWindowDays: 366,

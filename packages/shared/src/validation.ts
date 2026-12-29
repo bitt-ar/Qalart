@@ -287,7 +287,7 @@ const ALLOWED_SWITCH_SUB_QUEUE_KEYS = new Set<string>([
 ]);
 const ENTITY_ID_RE = /^[A-Za-z0-9_-]{3,80}$/;
 export const VARIANT_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
-const DEVICE_ID_RE = /^[A-Za-z0-9._:-]+$/;
+export const DEVICE_ID_RE = /^[A-Za-z0-9._:-]{4,128}$/;
 const MAX_QUEUE_CAPACITY = 100_000;
 
 const MAX_JOIN_PAYLOAD_BYTES = 256;
@@ -1004,7 +1004,10 @@ function validateVariantsArray(
       obj.price < 0 ||
       obj.price > CATALOG_LIMITS.maxPrice
     ) {
-      return { ok: false, error: `Variant "${label}" price must be zero or more.` };
+      return {
+        ok: false,
+        error: `Variant "${label}" price must be between 0 and ${CATALOG_LIMITS.maxPrice}.`,
+      };
     }
     const rawId = typeof obj.id === 'string' ? obj.id.trim() : '';
     const id = VARIANT_ID_RE.test(rawId) ? rawId : `var_${i + 1}`;
@@ -1118,7 +1121,7 @@ export function validateCreateCatalogItemInput(
     obj.price < 0 ||
     obj.price > CATALOG_LIMITS.maxPrice
   ) {
-    return { ok: false, error: 'price must be a non-negative number.' };
+    return { ok: false, error: `price must be between 0 and ${CATALOG_LIMITS.maxPrice}.` };
   }
 
   let costPrice: number | null = null;
@@ -1129,7 +1132,10 @@ export function validateCreateCatalogItemInput(
       obj.costPrice < 0 ||
       obj.costPrice > CATALOG_LIMITS.maxPrice
     ) {
-      return { ok: false, error: 'costPrice must be a non-negative number or null.' };
+      return {
+        ok: false,
+        error: `costPrice must be between 0 and ${CATALOG_LIMITS.maxPrice}, or null.`,
+      };
     }
     costPrice = roundCatalogMoney(obj.costPrice);
   }
@@ -1285,7 +1291,7 @@ export function validateUpdateCatalogItemInput(
       obj.price < 0 ||
       obj.price > CATALOG_LIMITS.maxPrice
     ) {
-      return { ok: false, error: 'price must be a non-negative number.' };
+      return { ok: false, error: `price must be between 0 and ${CATALOG_LIMITS.maxPrice}.` };
     }
     patch.price = roundCatalogMoney(obj.price);
   }
@@ -1300,7 +1306,10 @@ export function validateUpdateCatalogItemInput(
     ) {
       patch.costPrice = roundCatalogMoney(obj.costPrice);
     } else {
-      return { ok: false, error: 'costPrice must be a non-negative number or null.' };
+      return {
+        ok: false,
+        error: `costPrice must be between 0 and ${CATALOG_LIMITS.maxPrice}, or null.`,
+      };
     }
   }
   if ('trackStock' in obj) {
@@ -1474,7 +1483,7 @@ export function validateCatalogImportInput(
       r.price < 0 ||
       r.price > CATALOG_LIMITS.maxPrice
     ) {
-      return { ok: false, error: `Row ${i + 1} price must be a non-negative number.` };
+      return { ok: false, error: `Row ${i + 1} price must be between 0 and ${CATALOG_LIMITS.maxPrice}.` };
     }
     const trackStock = r.trackStock === true;
     let stock: number | null = null;
@@ -1515,7 +1524,10 @@ export function validateCatalogImportInput(
       ) {
         costPrice = roundCatalogMoney(r.costPrice);
       } else {
-        return { ok: false, error: `Row ${i + 1} costPrice must be a non-negative number or null.` };
+        return {
+          ok: false,
+          error: `Row ${i + 1} costPrice must be between 0 and ${CATALOG_LIMITS.maxPrice}, or null.`,
+        };
       }
     }
     let variants: CatalogItemVariant[] = [];

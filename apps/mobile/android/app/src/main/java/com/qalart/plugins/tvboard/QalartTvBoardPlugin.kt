@@ -23,6 +23,9 @@ class QalartTvBoardPlugin : Plugin() {
     @Volatile
     private var server: TvBoardHttpServer? = null
 
+    @Volatile
+    private var voiceSynthesizer: TvBoardVoiceSynthesizer? = null
+
     override fun handleOnDestroy() {
         stopInternal()
         super.handleOnDestroy()
@@ -50,14 +53,29 @@ class QalartTvBoardPlugin : Plugin() {
             } catch (_: Exception) {
                 null
             }
+            val fontAssets = loadFontAssets()
             val instance = TvBoardHttpServer(
                 bindAddress = chosenIp,
                 portRange = TvBoardHttpServer.DEFAULT_PORT_RANGE,
                 sessionToken = token,
                 chimeMp3Bytes = chimeBytes,
+                fontAssets = fontAssets,
             )
             val url = instance.start()
             server = instance
+
+            val synthesizer = TvBoardVoiceSynthesizer(context.applicationContext)
+            voiceSynthesizer = synthesizer
+            Thread({
+                try {
+                    synthesizer.warmUp()
+                } catch (_: Exception) {
+                    // Best-effort warm-up only.
+                }
+            }, "qalart-tvboard-tts-warmup").apply {
+                isDaemon = true
+                start()
+            }
 
             // Optional initial state passed to start().
             val initialState = parseStateFromCall(call, currentVersion = 0L)
@@ -70,6 +88,9 @@ class QalartTvBoardPlugin : Plugin() {
                 val current = server
                 server = null
                 current?.stop()
+                val currentSynth = voiceSynthesizer
+                voiceSynthesizer = null
+                currentSynth?.shutdown()
                 notifyListeners("tvBoardStopped", JSObject())
             }
             val storeTitle = initialState?.storeName?.ifBlank { "Qalart" } ?: "Qalart"
@@ -149,17 +170,40 @@ class QalartTvBoardPlugin : Plugin() {
         val durationMs = call.getInt("durationMs", TvBoardCallAnnouncement.DEFAULT_DURATION_MS.toInt())
             ?.toLong() ?: TvBoardCallAnnouncement.DEFAULT_DURATION_MS
 
+        val announcedAtMs = System.currentTimeMillis()
+        val currentState = instance.getState()
+        val wavBytes = if (currentState.voiceEnabled) {
+            val dest = calledByIdentity ?: subQueueName ?: counterName
+            try {
+                voiceSynthesizer?.synthesizeAnnouncementWav(
+                    locale = currentState.locale,
+                    ticketCode = ticketCode,
+                    dest = dest,
+                    timeoutMs = 5_000L,
+                )
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            null
+        }
+        val hasVoiceAudio = wavBytes != null && wavBytes.isNotEmpty()
+        instance.setVoiceAudio(announcedAtMs, wavBytes)
+
         val announcement = instance.announceCall(
             ticketCode = ticketCode,
             subQueueName = subQueueName,
             calledByIdentity = calledByIdentity,
             counterName = counterName,
             durationMs = durationMs,
+            hasVoiceAudio = hasVoiceAudio,
+            announcedAtMs = announcedAtMs,
         )
         call.resolve(
             JSObject()
                 .put("ok", true)
                 .put("expiresAtMs", announcement.expiresAtMs)
+                .put("hasVoiceAudio", announcement.hasVoiceAudio)
                 .put("clients", instance.currentSseCount()),
         )
     }
@@ -169,11 +213,32 @@ class QalartTvBoardPlugin : Plugin() {
         val current = server
         server = null
         current?.stop()
+        val currentSynth = voiceSynthesizer
+        voiceSynthesizer = null
+        currentSynth?.shutdown()
         try {
             TvBoardForegroundService.stop(context)
         } catch (_: Exception) {
             // Ignore if context is detached during destroy.
         }
+    }
+
+    private fun loadFontAssets(): Map<String, ByteArray> {
+        val loaded = LinkedHashMap<String, ByteArray>(TvBoardHttpServer.ALLOWED_FONT_ROUTES.size)
+        for (route in TvBoardHttpServer.ALLOWED_FONT_ROUTES) {
+            val fileName = route.removePrefix("fonts/")
+            try {
+                context.assets.open("tvboard/$fileName").use { stream ->
+                    val bytes = stream.readBytes()
+                    if (bytes.isNotEmpty()) {
+                        loaded[route] = bytes
+                    }
+                }
+            } catch (_: Exception) {
+                // Best-effort offline font loading; system Arabic fallback remains active.
+            }
+        }
+        return loaded
     }
 
     private fun parseStateFromCall(call: PluginCall, currentVersion: Long): TvBoardState? {

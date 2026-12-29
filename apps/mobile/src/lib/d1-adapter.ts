@@ -39,6 +39,7 @@ import type {
   PublicCatalogResponse,
   PublicQueue,
   PublicQueueLookupResponse,
+  QueueBansResponse,
   QueueRepository,
   QueueStateResponse,
   Store,
@@ -53,6 +54,7 @@ import type {
   TeamRepository,
   TeamsListResponse,
   TicketMutationResponse,
+  UnbanDeviceResponse,
   UpdateCatalogCategoryInput,
   UpdateCatalogItemInput,
   UpdateQueueInput,
@@ -186,6 +188,9 @@ export class D1Adapter
   async deleteAccount(): Promise<void> {
     await this.request<{ deleted: boolean }>('/api/account', {
       method: 'DELETE',
+      headers: {
+        'X-Qalart-Confirm': 'DELETE',
+      },
     });
   }
 
@@ -275,6 +280,23 @@ export class D1Adapter
         method: 'POST',
         body: JSON.stringify(options ?? {}),
       },
+    );
+  }
+
+  async listQueueBans(queueId: string): Promise<QueueBansResponse> {
+    return this.request<QueueBansResponse>(
+      `/api/queues/${encodeURIComponent(queueId)}/bans`,
+      { method: 'GET' },
+    );
+  }
+
+  async unbanQueueDevice(
+    queueId: string,
+    guestDeviceId: string,
+  ): Promise<UnbanDeviceResponse> {
+    return this.request<UnbanDeviceResponse>(
+      `/api/queues/${encodeURIComponent(queueId)}/bans/${encodeURIComponent(guestDeviceId)}`,
+      { method: 'DELETE' },
     );
   }
 

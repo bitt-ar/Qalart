@@ -193,4 +193,47 @@ describe('6-locale i18n bundle', () => {
       }
     }
   });
+
+  it('includes device ban management and max price error keys in all 6 locales', () => {
+    const expectedEn = {
+      'queue.bannedDevices': 'Blocked devices',
+      'queue.bannedEmpty': 'No blocked devices in this queue.',
+      'queue.bannedSearchPlaceholder': 'Search by name, ticket #, note, or ID',
+      'queue.unbanBtn': 'Unblock',
+      'queue.unbannedToast': 'Device unblocked',
+      'queue.bannedToast': 'Device blocked',
+      'queue.banUndo': 'Undo',
+      'queue.banReasonPlaceholder': 'Optional note to identify later (e.g. spam)',
+      'queue.banAnonymousGuest': 'Guest',
+      'queue.blockedAllScope': 'All',
+      'queue.blockedMainOnly': 'Main Queue',
+      'queue.blockedHint': 'Blocked devices cannot rejoin this queue or any of its sub-queues.',
+      'catalog.priceTooHigh': 'Price exceeds the maximum supported value.',
+    } as const;
+
+    const en = getMessages('en');
+    for (const [key, value] of Object.entries(expectedEn)) {
+      expect(en[key as keyof typeof expectedEn]).toBe(value);
+    }
+
+    expect(getMessages('ar')['queue.bannedDevices']).toBe('الأجهزة المحظورة');
+    expect(getMessages('ar')['queue.blockedAllScope']).toBe('الكل');
+    expect(getMessages('ar')['queue.blockedMainOnly']).toBe('الطابور الرئيسي');
+    expect(getMessages('ar')['catalog.priceTooHigh']).toBe('السعر يتجاوز الحد الأقصى المسموح به.');
+    expect(getMessages('fr')['queue.unbanBtn']).toBe('Débloquer');
+    expect(getMessages('fr')['queue.blockedAllScope']).toBe('Tous');
+    expect(getMessages('es')['queue.unbanBtn']).toBe('Desbloquear');
+    expect(getMessages('es')['queue.blockedAllScope']).toBe('Todos');
+    expect(getMessages('de')['queue.unbanBtn']).toBe('Entsperren');
+    expect(getMessages('de')['queue.blockedAllScope']).toBe('Alle');
+    expect(getMessages('tr')['queue.unbanBtn']).toBe('Engeli kaldır');
+    expect(getMessages('tr')['queue.blockedAllScope']).toBe('Tümü');
+
+    for (const locale of SUPPORTED_LOCALES) {
+      const m = getMessages(locale);
+      for (const key of Object.keys(expectedEn) as Array<keyof typeof expectedEn>) {
+        expect(m[key], `${locale}.${key}`).toBeTruthy();
+      }
+    }
+  });
 });

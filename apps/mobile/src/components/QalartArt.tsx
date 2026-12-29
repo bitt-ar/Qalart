@@ -14773,6 +14773,252 @@ export function QFxCounter({ size = 26 }: { size?: number }) {
   return renderRootSvg(QALART_FX_COUNTER_AST, { width: size, height: size });
 }
 
+export type QToastArtKind = 'ban' | 'unban' | 'delete' | 'print' | 'spark';
+
+/**
+ * Handcrafted multi-tone illustrated emblems for floating toasts and device/block rows,
+ * matching Qalart's warm editorial squircle style (zero generic solid green circles).
+ */
+export function QToastArt({
+  kind,
+  size = 22,
+  className,
+}: {
+  kind: QToastArtKind;
+  size?: number;
+  className?: string;
+}) {
+  const stroke = 'var(--toast-ink, #1A2B20)';
+  const cls = className ? `q-toast-art ${className}` : 'q-toast-art';
+
+  if (kind === 'ban') {
+    // Sleek two-tone tilted phone/card with warm coral accent & crisp slash mark
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        width={size}
+        height={size}
+        fill="none"
+        className={cls}
+        aria-hidden="true"
+        data-toast-art="ban"
+      >
+        <g transform="rotate(-8 12 12)">
+          <rect
+            x="6.5"
+            y="3.5"
+            width="11"
+            height="17"
+            rx="3"
+            fill="var(--toast-paper, #FFFDF9)"
+            stroke={stroke}
+            strokeWidth="1.7"
+            strokeLinejoin="round"
+          />
+          <rect
+            x="8.2"
+            y="5.8"
+            width="7.6"
+            height="10.2"
+            rx="1.4"
+            fill="var(--toast-accent-soft, #F7B7A2)"
+            stroke="none"
+          />
+          <line
+            x1="10.6"
+            y1="18.1"
+            x2="13.4"
+            y2="18.1"
+            stroke={stroke}
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+        </g>
+        <line
+          x1="4.8"
+          y1="19.2"
+          x2="19.2"
+          y2="4.8"
+          stroke="var(--toast-slash-halo, #FCE0D2)"
+          strokeWidth="4.2"
+          strokeLinecap="round"
+        />
+        <line
+          x1="5"
+          y1="19"
+          x2="19"
+          y2="5"
+          stroke="var(--toast-accent, #C24432)"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+
+  if (kind === 'unban') {
+    // Warm mint-filled ticket badge with crisp forest check & tiny spark
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        width={size}
+        height={size}
+        fill="none"
+        className={cls}
+        aria-hidden="true"
+        data-toast-art="unban"
+      >
+        <path
+          d="M4.5 7.8a2.2 2.2 0 0 1 2.2-2.2h10.6a2.2 2.2 0 0 1 2.2 2.2v2.1a2.1 2.1 0 0 0 0 4.2v2.1a2.2 2.2 0 0 1-2.2 2.2H6.7a2.2 2.2 0 0 1-2.2-2.2v-2.1a2.1 2.1 0 0 0 0-4.2V7.8Z"
+          fill="var(--toast-paper, #F4FBF6)"
+          stroke={stroke}
+          strokeWidth="1.65"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M7.6 12.1 10.6 15l5.9-5.8"
+          stroke="var(--toast-accent, #1F6B41)"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M19.4 3.4l.55 1.35 1.35.55-1.35.55-.55 1.35-.55-1.35-1.35-.55 1.35-.55.55-1.35Z"
+          fill="var(--toast-spark, #E5A23C)"
+          stroke="none"
+        />
+      </svg>
+    );
+  }
+
+  if (kind === 'delete') {
+    // Warm peach-filled mini ticket fold with clean undo-arrow accent
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        width={size}
+        height={size}
+        fill="none"
+        className={cls}
+        aria-hidden="true"
+        data-toast-art="delete"
+      >
+        <path
+          d="M5 7.5a2 2 0 0 1 2-2h7.6L19 9.9v6.6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-9Z"
+          fill="var(--toast-paper, #FFF9F4)"
+          stroke={stroke}
+          strokeWidth="1.65"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M14.2 5.6V9.2a.9.9 0 0 0 .9.9h3.6"
+          fill="var(--toast-accent-soft, #F6B99B)"
+          stroke={stroke}
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M14.7 13.7a3.2 3.2 0 0 0-5.4-2.1L8 12.9"
+          stroke="var(--toast-accent, #C24D2C)"
+          strokeWidth="1.85"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M7.8 9.8v3.2h3.2"
+          stroke="var(--toast-accent, #C24D2C)"
+          strokeWidth="1.85"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+
+  if (kind === 'print') {
+    // Soft sky-filled mini thermal printer with crisp paper ticket strip
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        width={size}
+        height={size}
+        fill="none"
+        className={cls}
+        aria-hidden="true"
+        data-toast-art="print"
+      >
+        <path
+          d="M7.5 8V4.6a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1V8"
+          fill="var(--toast-paper, #FFFFFF)"
+          stroke={stroke}
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+        <rect
+          x="3.8"
+          y="7.8"
+          width="16.4"
+          height="8.4"
+          rx="2.6"
+          fill="var(--toast-accent-soft, #9BCBED)"
+          stroke={stroke}
+          strokeWidth="1.65"
+          strokeLinejoin="round"
+        />
+        <circle cx="16.6" cy="11.2" r="1.1" fill="var(--toast-accent, #1F5B82)" />
+        <path
+          d="M7.4 13.5h9.2v6a.9.9 0 0 1-.9.9H8.3a.9.9 0 0 1-.9-.9v-6Z"
+          fill="var(--toast-paper, #FFFFFF)"
+          stroke={stroke}
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+        <line x1="9.7" y1="16" x2="14.3" y2="16" stroke={stroke} strokeWidth="1.4" strokeLinecap="round" />
+        <line x1="9.7" y1="18.2" x2="12.9" y2="18.2" stroke="var(--toast-accent, #2A6E9A)" strokeWidth="1.4" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  // 'spark' — warm butter-filled Qalart brass counter bell with gentle chime arc
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      className={cls}
+      aria-hidden="true"
+      data-toast-art="spark"
+    >
+      <path
+        d="M5.6 15.8a6.4 6.4 0 0 1 12.8 0v.8H5.6v-.8Z"
+        fill="var(--toast-accent-soft, #F7CE68)"
+        stroke={stroke}
+        strokeWidth="1.65"
+        strokeLinejoin="round"
+      />
+      <rect
+        x="3.8"
+        y="16.5"
+        width="16.4"
+        height="3.2"
+        rx="1.6"
+        fill="var(--toast-paper, #FFFDF5)"
+        stroke={stroke}
+        strokeWidth="1.6"
+      />
+      <line x1="12" y1="9.4" x2="12" y2="7.4" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" />
+      <circle cx="12" cy="6.6" r="1.35" fill="var(--toast-accent, #C27B18)" stroke={stroke} strokeWidth="1.3" />
+      <path
+        d="M6.4 7.6a7.8 7.8 0 0 1 2.5-2.1M17.6 7.6a7.8 7.8 0 0 0-2.5-2.1"
+        stroke="var(--toast-accent, #C27B18)"
+        strokeWidth="1.65"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 export function QalartBrandLogo({
   size = 64,
   className,

@@ -58,6 +58,18 @@ export interface PublicStoreRow {
   allow_join_without_ordering?: number;
 }
 
+export interface QueueBanRow {
+  queue_id: string;
+  guest_device_id: string;
+  sub_queue_id: string | null;
+  sub_queue_name: string;
+  guest_name: string;
+  ticket_code: string;
+  reason: string;
+  banned_by_uid: string;
+  created_at: number;
+}
+
 export interface QueueRow {
   id: string;
   operator_id: string;

@@ -539,7 +539,8 @@ class TicketLiveTrackingService : Service() {
             // Turn arrival alerts stay strictly OUTSIDE GROUP_KEY_LIVE so silent live-tracking
             // group settings can never mute sound, vibration, or heads-up presentation.
             val builder = NotificationCompat.Builder(this, channelId)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_qalart)
+                .setColor(0xFF1F603B.toInt())
                 .setContentTitle(getString(R.string.qalart_turn_title))
                 .setContentText(body)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -607,7 +608,8 @@ class TicketLiveTrackingService : Service() {
             val title = formatTicketTitle(single)
             val body = formatTicketStatusBody(single)
             val builder = NotificationCompat.Builder(this, AlertChannels.CHANNEL_TICKET_LIVE)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_qalart)
+                .setColor(0xFF1F603B.toInt())
                 .setContentTitle(title)
                 .setContentText(body)
                 .setOngoing(true)
@@ -642,7 +644,8 @@ class TicketLiveTrackingService : Service() {
         }
 
         return NotificationCompat.Builder(this, AlertChannels.CHANNEL_TICKET_LIVE)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_qalart)
+            .setColor(0xFF1F603B.toInt())
             .setContentTitle(getString(R.string.qalart_live_multi_title, list.size))
             .setContentText(getString(R.string.qalart_live_multi_body))
             .setStyle(inbox)
@@ -697,7 +700,8 @@ class TicketLiveTrackingService : Service() {
 
             val sortPriority = if (spec.status == "called") 0 else spec.aheadCount + 1
             val child = NotificationCompat.Builder(this, AlertChannels.CHANNEL_TICKET_LIVE)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_qalart)
+                .setColor(0xFF1F603B.toInt())
                 .setContentTitle(formatTicketTitle(spec))
                 .setContentText(formatTicketStatusBody(spec))
                 .setGroup(GROUP_KEY_LIVE)

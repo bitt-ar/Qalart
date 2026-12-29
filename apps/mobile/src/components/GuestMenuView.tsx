@@ -12,6 +12,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { closeSubScreen } from '@/lib/motion';
 import { resolveSafeImageUrl } from '@/lib/images';
+import { formatCatalogMoney, priceFontScaleClass } from '@/lib/input-utils';
 import { ItemPhoto } from './ItemPhoto';
 import { QFoodArt as QFood, QIcon, type QalartFoodName } from './QalartArt';
 
@@ -34,15 +35,8 @@ function resolveFoodArt(foodArt: string | null | undefined): QalartFoodName {
   return 'coffee_cup';
 }
 
-function formatMoney(minorUnits: number, currency: CurrencyCode): string {
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency,
-    }).format(minorUnits / 100);
-  } catch {
-    return `${(minorUnits / 100).toFixed(2)} ${currency}`;
-  }
+function formatMoney(minorUnits: number, currency: CurrencyCode, locale: LocaleCode): string {
+  return formatCatalogMoney(minorUnits / 100, currency, locale);
 }
 
 function toMinorUnits(price: number): number {
@@ -475,9 +469,19 @@ export function GuestMenuView({
                   <div className="p-name">{item.name}</div>
 
                   <div className="p-foot">
-                    <span className="p-price num">
-                      {formatMoney(toMinorUnits(minDisplayPrice), currency)}
-                    </span>
+                    {(() => {
+                      const formattedPrice = formatMoney(toMinorUnits(minDisplayPrice), currency, locale);
+                      const sizeCls = priceFontScaleClass(formattedPrice);
+                      return (
+                        <span
+                          className={`p-price num${sizeCls ? ` ${sizeCls}` : ''}`}
+                          dir="ltr"
+                          title={formattedPrice}
+                        >
+                          {formattedPrice}
+                        </span>
+                      );
+                    })()}
                     {itemQty > 0 && (
                       <button
                         type="button"
@@ -545,8 +549,8 @@ export function GuestMenuView({
                   <div className="pd-meta">
                     <div className="pd-name">{item.name}</div>
                     <div className="pd-priceline">
-                      <span className="pd-price num">
-                        {formatMoney(toMinorUnits(item.price), currency)}
+                      <span className="pd-price num" dir="ltr">
+                        {formatMoney(toMinorUnits(item.price), currency, locale)}
                       </span>
                       {!item.trackStock ? null : isOut ? (
                         <span className="stock-pill out">{t(locale, 'order.outOfStock')}</span>
@@ -591,8 +595,8 @@ export function GuestMenuView({
                           >
                             <span className="row-txt">
                               <span className="row-title">{variant.label}</span>
-                              <span className="row-sub num">
-                                {formatMoney(toMinorUnits(vPrice), currency)}
+                              <span className="row-sub num" dir="ltr">
+                                {formatMoney(toMinorUnits(vPrice), currency, locale)}
                               </span>
                             </span>
                             <span className="qty-stepper" role="group" aria-label={variant.label}>
@@ -627,7 +631,7 @@ export function GuestMenuView({
                 <div className="pd-foot" id="pdFoot">
                   <div className="pd-foot-sum">
                     <span className="pd-foot-k">{displayFooterLabel}</span>
-                    <span className="pd-foot-v num">{formatMoney(displayFooterVal, currency)}</span>
+                    <span className="pd-foot-v num" dir="ltr">{formatMoney(displayFooterVal, currency, locale)}</span>
                   </div>
                   <div className="pd-foot-actions">
                     {item.variants.length > 0 ? (
@@ -710,7 +714,7 @@ export function GuestMenuView({
                   : t(locale, 'order.newTotalLabel')}
               </small>
               <strong className="num" id="guestCartSummary">
-                {summary.count} · {formatMoney(summary.totalMinor, currency)}
+                {summary.count} · {formatMoney(summary.totalMinor, currency, locale)}
               </strong>
             </span>
             <button

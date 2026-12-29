@@ -678,7 +678,7 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
 
     const valEl = donut.querySelector('.bm-donut-val') as HTMLElement;
     expect(valEl).toHaveTextContent('-$15,993.92');
-    expect(valEl.style.fontSize).toBe('15.5px');
+    expect(valEl.style.fontSize).toBe('14.5px');
 
     const netMarginBdi = donut.querySelector('.bm-donut-margin bdi');
     expect(netMarginBdi?.getAttribute('dir')).toBe('ltr');

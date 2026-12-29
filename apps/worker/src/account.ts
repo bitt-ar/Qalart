@@ -1,5 +1,5 @@
 import type { VerifiedFirebaseUser } from './auth.js';
-import { jsonResponse } from './http.js';
+import { errorResponse, jsonResponse } from './http.js';
 import type { WorkerEnv } from './types.js';
 
 export interface DeleteAccountHooks {
@@ -17,6 +17,33 @@ export async function handleDeleteAccount(
   user: VerifiedFirebaseUser,
   hooks?: DeleteAccountHooks,
 ): Promise<Response> {
+  const confirmHeader = request.headers.get('X-Qalart-Confirm');
+  let confirmed = confirmHeader === 'DELETE';
+  if (!confirmed) {
+    const contentType = request.headers.get('Content-Type') ?? '';
+    if (contentType.toLowerCase().split(';')[0]?.trim() === 'application/json') {
+      try {
+        const text = await request.text();
+        if (text.length > 0 && text.length <= 1024) {
+          const parsed = JSON.parse(text) as unknown;
+          if (
+            parsed &&
+            typeof parsed === 'object' &&
+            !Array.isArray(parsed) &&
+            (parsed as Record<string, unknown>).confirm === 'DELETE'
+          ) {
+            confirmed = true;
+          }
+        }
+      } catch {
+        // Malformed JSON falls through to 400 confirmation error.
+      }
+    }
+  }
+  if (!confirmed) {
+    return errorResponse(400, 'Missing account deletion confirmation.', request, env);
+  }
+
   const imagePaths: string[] = [];
   const seenPaths = new Set<string>();
 

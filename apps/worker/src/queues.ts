@@ -1,4 +1,5 @@
 import {
+  DEVICE_ID_RE,
   INPUT_LIMITS,
   QUEUE_CODE_ALPHABET,
   QUEUE_CODE_LENGTH,
@@ -32,6 +33,8 @@ import {
   type PublicStore,
   type PublicSubQueue,
   type PublicTicket,
+  type QueueBanRecord,
+  type QueueBansResponse,
   type QueueMode,
   type QueueStateResponse,
   type QueueStatus,
@@ -45,6 +48,7 @@ import {
   type TicketMutationResponse,
   type TicketStatus,
   type TicketTokenPayload,
+  type UnbanDeviceResponse,
   type UndoSubQueueTokenPayload,
 } from '@qalart/shared';
 import type { VerifiedFirebaseUser } from './auth.js';
@@ -62,6 +66,7 @@ import type {
   PublicQueueRow,
   PublicStoreRow,
   PublicSubQueueRow,
+  QueueBanRow,
   QueueRow,
   SubQueueRow,
   TeamMemberRow,
@@ -1401,6 +1406,27 @@ export async function handleMoveTicketToBack(
   return jsonResponse(response, 200, request, env);
 }
 
+export function formatDeviceTag(deviceId: string): string {
+  const alnum = deviceId.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  const suffix = alnum.length >= 4 ? alnum.slice(-4) : alnum.padStart(4, '0');
+  return `••••${suffix}`;
+}
+
+function rowToQueueBan(row: QueueBanRow): QueueBanRecord {
+  return {
+    queueId: row.queue_id,
+    guestDeviceId: row.guest_device_id,
+    deviceTag: formatDeviceTag(row.guest_device_id),
+    guestName: row.guest_name ?? '',
+    ticketCode: row.ticket_code ?? '',
+    reason: row.reason ?? '',
+    bannedByUid: row.banned_by_uid ?? '',
+    bannedAtMs: row.created_at,
+    subQueueId: row.sub_queue_id ?? null,
+    subQueueName: row.sub_queue_name ?? '',
+  };
+}
+
 export async function handleBanTicketDevice(
   request: Request,
   env: WorkerEnv,
@@ -1419,6 +1445,18 @@ export async function handleBanTicketDevice(
     typeof payload.reason === 'string'
       ? sanitizeText(payload.reason, INPUT_LIMITS.banReason)
       : '';
+  const guestName = sanitizeText(found.ticket.guest_name ?? '', INPUT_LIMITS.guestName);
+  const ticketCode = formatTicketCode(found.ticket.ticket_seq);
+  const subQueueId = found.ticket.sub_queue_id ?? null;
+  let subQueueName = '';
+  if (subQueueId && (await hasSubQueuesTable(env.DB))) {
+    const sqRow = await env.DB.prepare(
+      'SELECT name FROM sub_queues WHERE id = ? AND queue_id = ? LIMIT 1',
+    )
+      .bind(subQueueId, queueId)
+      .first<{ name: string }>();
+    subQueueName = sanitizeText(sqRow?.name ?? '', INPUT_LIMITS.queueName);
+  }
   const nowMs = Date.now();
   const isTeamQueue = Boolean(found.queue.team_id);
   const accessCheckSql = isTeamQueue
@@ -1438,10 +1476,30 @@ export async function handleBanTicketDevice(
          AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND ${accessCheckSql})`,
     ).bind(nowMs, ticketId, queueId, ...accessBind),
     env.DB.prepare(
-      `INSERT OR IGNORE INTO queue_bans (queue_id, guest_device_id, reason, created_at)
-       SELECT ?, ?, ?, ?
-       WHERE EXISTS (SELECT 1 FROM queues q WHERE q.id = ? AND ${accessCheckSql})`,
-    ).bind(queueId, found.ticket.guest_device_id, reason, nowMs, queueId, ...accessBind),
+      `INSERT INTO queue_bans (queue_id, guest_device_id, sub_queue_id, sub_queue_name, guest_name, ticket_code, reason, banned_by_uid, created_at)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+       WHERE EXISTS (SELECT 1 FROM queues q WHERE q.id = ? AND ${accessCheckSql})
+       ON CONFLICT(queue_id, guest_device_id) DO UPDATE SET
+         sub_queue_id = CASE WHEN excluded.sub_queue_id IS NOT NULL AND excluded.sub_queue_id != '' THEN excluded.sub_queue_id ELSE queue_bans.sub_queue_id END,
+         sub_queue_name = CASE WHEN excluded.sub_queue_name != '' THEN excluded.sub_queue_name ELSE queue_bans.sub_queue_name END,
+         guest_name = excluded.guest_name,
+         ticket_code = excluded.ticket_code,
+         reason = CASE WHEN excluded.reason != '' THEN excluded.reason ELSE queue_bans.reason END,
+         banned_by_uid = excluded.banned_by_uid,
+         created_at = excluded.created_at`,
+    ).bind(
+      queueId,
+      found.ticket.guest_device_id,
+      subQueueId,
+      subQueueName,
+      guestName,
+      ticketCode,
+      reason,
+      user.uid,
+      nowMs,
+      queueId,
+      ...accessBind,
+    ),
     env.DB.prepare(
       `UPDATE queues
        SET version = version + 1
@@ -1462,9 +1520,32 @@ export async function handleBanTicketDevice(
   if (!refreshed.ok) {
     return errorResponse(refreshed.status, refreshed.error, request, env);
   }
+  const banRow = await env.DB.prepare(
+    `SELECT queue_id, guest_device_id, sub_queue_id, sub_queue_name, guest_name, ticket_code, reason, banned_by_uid, created_at
+     FROM queue_bans
+     WHERE queue_id = ? AND guest_device_id = ?
+     LIMIT 1`,
+  )
+    .bind(queueId, found.ticket.guest_device_id)
+    .first<QueueBanRow>();
+  const bannedDevice: QueueBanRecord = banRow
+    ? rowToQueueBan(banRow)
+    : {
+        queueId,
+        guestDeviceId: found.ticket.guest_device_id,
+        deviceTag: formatDeviceTag(found.ticket.guest_device_id),
+        guestName,
+        ticketCode,
+        reason,
+        bannedByUid: user.uid,
+        bannedAtMs: nowMs,
+        subQueueId,
+        subQueueName,
+      };
   const response: TicketMutationResponse = {
     ticket: rowToTicket(refreshed.ticket),
     queue: rowToQueue(refreshed.queue),
+    bannedDevice,
   };
   if (hooks) {
     scheduleDispatch(hooks.ctx, hooks.dispatch, {
@@ -1473,6 +1554,129 @@ export async function handleBanTicketDevice(
       ticketId: refreshed.ticket.id,
       version: refreshed.queue.version,
       eventSeq: refreshed.ticket.event_seq,
+    });
+  }
+  return jsonResponse(response, 200, request, env);
+}
+
+export async function handleListQueueBans(
+  request: Request,
+  env: WorkerEnv,
+  user: VerifiedFirebaseUser,
+  queueId: string,
+): Promise<Response> {
+  const authorized = await loadAuthorizedQueue(env.DB, queueId, user.uid);
+  if (!authorized.ok) {
+    return errorResponse(authorized.status, authorized.error, request, env);
+  }
+  const url = new URL(request.url);
+  const rawCursor = url.searchParams.get('cursor');
+  let cursorMs: number | null = null;
+  if (rawCursor !== null && rawCursor !== '') {
+    if (!/^\d+$/.test(rawCursor)) {
+      return errorResponse(400, 'Invalid cursor parameter.', request, env);
+    }
+    const parsed = Number(rawCursor);
+    if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+      return errorResponse(400, 'Invalid cursor parameter.', request, env);
+    }
+    cursorMs = parsed;
+  }
+
+  const res =
+    cursorMs !== null
+      ? await env.DB.prepare(
+          `SELECT queue_id, guest_device_id, sub_queue_id, sub_queue_name, guest_name, ticket_code, reason, banned_by_uid, created_at
+           FROM queue_bans
+           WHERE queue_id = ? AND created_at < ?
+           ORDER BY created_at DESC
+           LIMIT 501`,
+        )
+          .bind(queueId, cursorMs)
+          .all<QueueBanRow>()
+      : await env.DB.prepare(
+          `SELECT queue_id, guest_device_id, sub_queue_id, sub_queue_name, guest_name, ticket_code, reason, banned_by_uid, created_at
+           FROM queue_bans
+           WHERE queue_id = ?
+           ORDER BY created_at DESC
+           LIMIT 501`,
+        )
+          .bind(queueId)
+          .all<QueueBanRow>();
+  const rows = res.results ?? [];
+  const truncated = rows.length > 500;
+  const page = (truncated ? rows.slice(0, 500) : rows).map(rowToQueueBan);
+  const response: QueueBansResponse = {
+    bans: page,
+    truncated,
+    nextCursor: truncated && page.length > 0 ? page[page.length - 1]!.bannedAtMs : null,
+  };
+  return jsonResponse(response, 200, request, env);
+}
+
+export async function handleUnbanQueueDevice(
+  request: Request,
+  env: WorkerEnv,
+  user: VerifiedFirebaseUser,
+  queueId: string,
+  rawDeviceId: string,
+  hooks?: QueueHandlerContext,
+): Promise<Response> {
+  let guestDeviceId: string;
+  try {
+    guestDeviceId = decodeURIComponent(rawDeviceId).trim();
+  } catch {
+    return errorResponse(400, 'Invalid device identifier.', request, env);
+  }
+  if (!DEVICE_ID_RE.test(guestDeviceId)) {
+    return errorResponse(400, 'Invalid device identifier.', request, env);
+  }
+
+  const authorized = await loadAuthorizedQueue(env.DB, queueId, user.uid);
+  if (!authorized.ok) {
+    return errorResponse(authorized.status, authorized.error, request, env);
+  }
+
+  const isTeamQueue = Boolean(authorized.queue.team_id);
+  const accessCheckSql = isTeamQueue
+    ? '(q.operator_id = ? OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = q.team_id AND tm.member_uid = ?))'
+    : 'q.operator_id = ?';
+  const queueAccessCheckSql = isTeamQueue
+    ? '(operator_id = ? OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = queues.team_id AND tm.member_uid = ?))'
+    : 'operator_id = ?';
+  const accessBind = isTeamQueue ? [user.uid, user.uid] : [user.uid];
+
+  const batchResults = await env.DB.batch([
+    env.DB.prepare(
+      `DELETE FROM queue_bans
+       WHERE queue_id = ? AND guest_device_id = ?
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = queue_bans.queue_id AND ${accessCheckSql})`,
+    ).bind(queueId, guestDeviceId, ...accessBind),
+    env.DB.prepare(
+      `UPDATE queues
+       SET version = version + 1
+       WHERE id = ?
+         AND changes() > 0
+         AND ${queueAccessCheckSql}`,
+    ).bind(queueId, ...accessBind),
+  ]);
+
+  const unbanned = (batchResults[0]?.meta?.changes ?? 0) > 0;
+
+  const refreshed = await loadAuthorizedQueue(env.DB, queueId, user.uid);
+  if (!refreshed.ok) {
+    return errorResponse(refreshed.status, refreshed.error, request, env);
+  }
+  const response: UnbanDeviceResponse = {
+    unbanned,
+    guestDeviceId,
+    queue: rowToQueue(refreshed.queue),
+  };
+  if (hooks && unbanned) {
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'queue_updated',
+      queueId: refreshed.queue.id,
+      version: refreshed.queue.version,
     });
   }
   return jsonResponse(response, 200, request, env);

@@ -13,8 +13,16 @@ import {
   type CurrencyCode,
   type LocaleCode,
 } from '@qalart/shared';
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type MutableRefObject } from 'react';
 import { resolveSafeImageUrl } from '@/lib/images';
+import {
+  ImeInput,
+  formatCatalogMoney,
+  normalizeLocalizedNumber,
+  parseLocalizedInt,
+  parseLocalizedNumber,
+  priceFontScaleClass,
+} from '@/lib/input-utils';
 import { closeFullSheet, useDelayedPresence } from '@/lib/motion';
 import { CsvImportView } from './CsvImportView';
 import { ItemPhoto } from './ItemPhoto';
@@ -60,12 +68,34 @@ const REMOVE_VARIANT_LABEL: Record<LocaleCode, string> = {
 const PASTEL_BG = ['bg-butter', 'bg-peach', 'bg-mint', 'bg-sky'] as const;
 const DEFAULT_LOW_THRESHOLD = 3;
 
-function formatMoney(amount: number, currency: CurrencyCode): string {
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount);
-  } catch {
-    return `${currency} ${amount.toFixed(2)}`;
+function areDraftsEqual(a: ItemDraft | null, b: ItemDraft | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (
+    a.id !== b.id ||
+    a.categoryId !== b.categoryId ||
+    a.name !== b.name ||
+    a.description !== b.description ||
+    a.price !== b.price ||
+    a.costPrice !== b.costPrice ||
+    a.trackStock !== b.trackStock ||
+    a.stock !== b.stock ||
+    a.lowStockThreshold !== b.lowStockThreshold ||
+    a.isAvailable !== b.isAvailable ||
+    a.imagePath !== b.imagePath ||
+    a.foodArt !== b.foodArt ||
+    a.variants.length !== b.variants.length
+  ) {
+    return false;
   }
+  for (let i = 0; i < a.variants.length; i += 1) {
+    const va = a.variants[i]!;
+    const vb = b.variants[i]!;
+    if (va.id !== vb.id || va.label !== vb.label || va.price !== vb.price) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function isLowStock(item: CatalogItem): boolean {
@@ -237,9 +267,7 @@ export function CatalogView({
   );
 
   const isNewItem = Boolean(editorDraft && !editorDraft.id);
-  const isEditorDirty = Boolean(
-    editorDraft && editorBase && JSON.stringify(editorDraft) !== JSON.stringify(editorBase),
-  );
+  const isEditorDirty = !areDraftsEqual(editorDraft, editorBase);
   const hasNewDraftContent = Boolean(
     isNewItem &&
       editorDraft &&
@@ -285,6 +313,7 @@ export function CatalogView({
   const [newCatOpen, setNewCatOpen] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   const [newCatError, setNewCatError] = useState<string | null>(null);
+  const [savingCategory, setSavingCategory] = useState(false);
 
   const [moveSheetOpen, setMoveSheetOpen] = useState(false);
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
@@ -516,6 +545,19 @@ export function CatalogView({
     uploadingPhoto,
   ]);
 
+  const lowCount = useMemo(() => items.filter(isLowStock).length, [items]);
+  const queryLower = searchQuery.trim().toLowerCase();
+  const visibleItems = useMemo(() => {
+    const catNameMap = new Map<string, string>();
+    for (const c of categories) catNameMap.set(c.id, c.name);
+    return items.filter((item) => {
+      if (activeCatId !== 'all' && item.categoryId !== activeCatId) return false;
+      if (!queryLower) return true;
+      const catName = catNameMap.get(item.categoryId) ?? '';
+      return `${item.name} ${item.description} ${catName}`.toLowerCase().includes(queryLower);
+    });
+  }, [activeCatId, categories, items, queryLower]);
+
   if (showCsvImport) {
     return (
       <CsvImportView
@@ -530,15 +572,6 @@ export function CatalogView({
       />
     );
   }
-
-  const lowCount = items.filter(isLowStock).length;
-  const queryLower = searchQuery.trim().toLowerCase();
-  const visibleItems = items.filter((item) => {
-    if (activeCatId !== 'all' && item.categoryId !== activeCatId) return false;
-    if (!queryLower) return true;
-    const catName = categories.find((c) => c.id === item.categoryId)?.name ?? '';
-    return `${item.name} ${item.description} ${catName}`.toLowerCase().includes(queryLower);
-  });
 
   const openNewItem = () => {
     const defaultCat =
@@ -589,6 +622,7 @@ export function CatalogView({
   };
 
   const handleCreateCategory = async (nameInput: string, selectInEditor: boolean) => {
+    if (savingCategory) return;
     const trimmed = nameInput.trim();
     if (!trimmed) {
       setNewCatError('Enter a category name.');
@@ -598,6 +632,7 @@ export function CatalogView({
       setNewCatError(t(locale, 'catalog.limitCategories'));
       return;
     }
+    setSavingCategory(true);
     setNewCatError(null);
     try {
       const created = await catalogRepository.createCategory({ name: trimmed });
@@ -613,6 +648,8 @@ export function CatalogView({
       }
     } catch (err) {
       setNewCatError(err instanceof Error ? err.message : t(locale, 'catalog.errorGeneric'));
+    } finally {
+      setSavingCategory(false);
     }
   };
 
@@ -724,15 +761,23 @@ export function CatalogView({
       setEditorError('Enter an item name.');
       return;
     }
-    const price = Number(editorDraft.price);
+    const price = parseLocalizedNumber(editorDraft.price);
     if (editorDraft.price.trim() === '' || !Number.isFinite(price) || price < 0) {
       setEditorError('Price must be zero or more.');
       return;
     }
+    if (price > CATALOG_LIMITS.maxPrice) {
+      setEditorError(t(locale, 'catalog.priceTooHigh'));
+      return;
+    }
     const costRaw = editorDraft.costPrice.trim();
-    const costPrice = costRaw === '' ? null : Number(costRaw);
+    const costPrice = costRaw === '' ? null : parseLocalizedNumber(costRaw);
     if (costPrice !== null && (!Number.isFinite(costPrice) || costPrice < 0)) {
       setEditorError('Cost price must be zero or more.');
+      return;
+    }
+    if (costPrice !== null && costPrice > CATALOG_LIMITS.maxPrice) {
+      setEditorError(t(locale, 'catalog.priceTooHigh'));
       return;
     }
     if (!editorDraft.categoryId) {
@@ -740,9 +785,16 @@ export function CatalogView({
       return;
     }
 
-    const stock = editorDraft.trackStock ? Math.max(0, Number.parseInt(editorDraft.stock, 10) || 0) : null;
+    const parsedStock = parseLocalizedInt(editorDraft.stock);
+    const stock = editorDraft.trackStock
+      ? Math.max(0, Math.min(CATALOG_LIMITS.maxStock, Number.isFinite(parsedStock) ? parsedStock : 0))
+      : null;
+    const parsedThreshold = parseLocalizedInt(editorDraft.lowStockThreshold);
     const lowStockThreshold = editorDraft.trackStock
-      ? Math.max(0, Number.parseInt(editorDraft.lowStockThreshold, 10) || 0)
+      ? Math.max(
+          0,
+          Math.min(CATALOG_LIMITS.maxStock, Number.isFinite(parsedThreshold) ? parsedThreshold : 0),
+        )
       : null;
 
     const variants: CatalogItemVariant[] = [];
@@ -751,9 +803,13 @@ export function CatalogView({
       const label = v.label.trim();
       const vpRaw = v.price.trim();
       if (!label && !vpRaw) continue;
-      const vp = vpRaw === '' ? 0 : Number(vpRaw);
+      const vp = vpRaw === '' ? 0 : parseLocalizedNumber(vpRaw);
       if (!label || !Number.isFinite(vp) || vp < 0) {
         setEditorError('Each variant needs a label and a non-negative price.');
+        return;
+      }
+      if (vp > CATALOG_LIMITS.maxPrice) {
+        setEditorError(t(locale, 'catalog.priceTooHigh'));
         return;
       }
       variants.push({ id: v.id || `var_${i + 1}`, label, price: vp });
@@ -842,9 +898,9 @@ export function CatalogView({
 
   const editorMargin = (() => {
     if (!editorDraft) return null;
-    const p = Number(editorDraft.price);
+    const p = parseLocalizedNumber(editorDraft.price);
     const cRaw = editorDraft.costPrice.trim();
-    const c = Number(cRaw);
+    const c = parseLocalizedNumber(cRaw);
     if (!editorDraft.price.trim() || !cRaw || !Number.isFinite(p) || !Number.isFinite(c) || p < 0 || c < 0) {
       return null;
     }
@@ -1031,41 +1087,58 @@ export function CatalogView({
 
                 <div className="p-name">{item.name}</div>
 
-                <div className="p-foot" style={{ marginTop: 'auto', alignItems: 'center' }}>
-                  <span className="p-price num">{formatMoney(item.price, currency)}</span>
-                  {!selectMode && item.trackStock ? (
-                    <span
-                      className="inv-step"
-                      style={{ height: 28 }}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        className="inv-step-btn"
-                        aria-label={`Decrease stock ${item.name}`}
-                        disabled={(item.stock ?? 0) <= 0}
-                        onClick={() => void handleStockStep(item, -1)}
-                      >
-                        −
-                      </button>
-                      <span className={`inv-stock num${out ? ' out' : low ? ' low' : ''}`}>
-                        {item.stock ?? 0}
-                      </span>
-                      <button
-                        type="button"
-                        className="inv-step-btn"
-                        aria-label={`Increase stock ${item.name}`}
-                        onClick={() => void handleStockStep(item, 1)}
-                      >
-                        +
-                      </button>
-                    </span>
-                  ) : !selectMode && item.variants.length > 0 ? (
-                    <span className="bm-pcard-meta num">{formatVariantCount(locale, item.variants.length)}</span>
-                  ) : !selectMode && mp !== null ? (
-                    <span className="bm-pcard-meta num">{mp}%</span>
-                  ) : null}
-                </div>
+                {(() => {
+                  const formattedPrice = formatCatalogMoney(item.price, currency, locale);
+                  const priceSizeCls = priceFontScaleClass(formattedPrice);
+                  const showChip = !selectMode && !item.trackStock && formattedPrice.length <= 9;
+                  return (
+                    <div className="p-foot bm-pfoot" style={{ marginTop: 'auto' }}>
+                      <div className="p-price-row">
+                        <span
+                          className={`p-price num${priceSizeCls ? ` ${priceSizeCls}` : ''}`}
+                          dir="ltr"
+                          title={formattedPrice}
+                        >
+                          {formattedPrice}
+                        </span>
+                        {showChip && item.variants.length > 0 ? (
+                          <span className="bm-pcard-meta num">
+                            {formatVariantCount(locale, item.variants.length)}
+                          </span>
+                        ) : showChip && mp !== null ? (
+                          <span className="bm-pcard-meta num">{mp}%</span>
+                        ) : null}
+                      </div>
+                      {!selectMode && item.trackStock && (
+                        <span
+                          className="inv-step bm-card-step"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            className="inv-step-btn"
+                            aria-label={`Decrease stock ${item.name}`}
+                            disabled={(item.stock ?? 0) <= 0}
+                            onClick={() => void handleStockStep(item, -1)}
+                          >
+                            −
+                          </button>
+                          <span className={`inv-stock num${out ? ' out' : low ? ' low' : ''}`}>
+                            {item.stock ?? 0}
+                          </span>
+                          <button
+                            type="button"
+                            className="inv-step-btn"
+                            aria-label={`Increase stock ${item.name}`}
+                            onClick={() => void handleStockStep(item, 1)}
+                          >
+                            +
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {selectMode && (
                   <button
@@ -1207,12 +1280,12 @@ export function CatalogView({
         <div className="q-scrim q-center open" onClick={() => setNewCatOpen(false)}>
           <div className="q-dialog open qs-dlg" onClick={(e) => e.stopPropagation()}>
             <h3 className="dlg-title">{t(locale, 'catalog.newCategoryTitle')}</h3>
-            <input
+            <ImeInput
               className="input"
               maxLength={CATALOG_LIMITS.maxCategoryName}
               placeholder={t(locale, 'catalog.categoryLabel')}
               value={newCatName}
-              onChange={(e) => setNewCatName(e.target.value)}
+              onValueChange={(next) => setNewCatName(next)}
             />
             {newCatError && (
               <div className="form-err" style={{ display: 'block' }}>
@@ -1226,6 +1299,7 @@ export function CatalogView({
               <button
                 type="button"
                 className="qs-link"
+                disabled={savingCategory}
                 onClick={() => void handleCreateCategory(newCatName, false)}
               >
                 {t(locale, 'catalog.addItem')}
@@ -1426,14 +1500,14 @@ export function CatalogView({
               })()}
 
               <div className="field">
-                <input
+                <ImeInput
                   className="input"
                   maxLength={CATALOG_LIMITS.maxItemName}
                   placeholder={t(locale, 'catalog.namePlaceholder')}
                   aria-label={t(locale, 'catalog.namePlaceholder')}
                   value={editorDraft.name}
-                  onChange={(e) =>
-                    setEditorDraft((prev) => (prev ? { ...prev, name: e.target.value } : prev))
+                  onValueChange={(next) =>
+                    setEditorDraft((prev) => (prev ? { ...prev, name: next } : prev))
                   }
                 />
               </div>
@@ -1443,32 +1517,32 @@ export function CatalogView({
                   <label className="label">{t(locale, 'catalog.priceLabel')} ({currency})</label>
                   <input
                     className="input num"
-                    type="number"
-                    min="0"
-                    step="0.01"
+                    type="text"
                     inputMode="decimal"
+                    dir="ltr"
                     aria-label={t(locale, 'catalog.priceLabel')}
                     placeholder="0.00"
                     value={editorDraft.price}
-                    onChange={(e) =>
-                      setEditorDraft((prev) => (prev ? { ...prev, price: e.target.value } : prev))
-                    }
+                    onChange={(e) => {
+                      const next = normalizeLocalizedNumber(e.target.value, { allowDecimal: true });
+                      setEditorDraft((prev) => (prev ? { ...prev, price: next } : prev));
+                    }}
                   />
                 </div>
                 <div className="field">
                   <label className="label">{t(locale, 'catalog.costPriceLabel')}</label>
                   <input
                     className="input num"
-                    type="number"
-                    min="0"
-                    step="0.01"
+                    type="text"
                     inputMode="decimal"
+                    dir="ltr"
                     aria-label={t(locale, 'catalog.costPriceLabel')}
                     placeholder={t(locale, 'catalog.costPriceOptional')}
                     value={editorDraft.costPrice}
-                    onChange={(e) =>
-                      setEditorDraft((prev) => (prev ? { ...prev, costPrice: e.target.value } : prev))
-                    }
+                    onChange={(e) => {
+                      const next = normalizeLocalizedNumber(e.target.value, { allowDecimal: true });
+                      setEditorDraft((prev) => (prev ? { ...prev, costPrice: next } : prev));
+                    }}
                   />
                 </div>
               </div>
@@ -1476,7 +1550,7 @@ export function CatalogView({
               {editorMargin && (
                 <p className={`qs-margin num${editorMargin.diff < 0 ? ' is-neg' : ''}`}>
                   {t(locale, 'catalog.marginLabel')}{' '}
-                  <bdi dir="ltr">{formatMoney(editorMargin.diff, currency)} · {editorMargin.pct}%</bdi>
+                  <bdi dir="ltr">{formatCatalogMoney(editorMargin.diff, currency, locale)} · {editorMargin.pct}%</bdi>
                 </p>
               )}
 
@@ -1506,17 +1580,18 @@ export function CatalogView({
 
               {inlineCatOpen && (
                 <div className="bm-inline-add" style={{ marginBottom: 10 }}>
-                  <input
+                  <ImeInput
                     className="input"
                     maxLength={CATALOG_LIMITS.maxCategoryName}
                     placeholder={t(locale, 'catalog.newCategoryTitle')}
                     aria-label={t(locale, 'catalog.newCategoryTitle')}
                     value={inlineCatName}
-                    onChange={(e) => setInlineCatName(e.target.value)}
+                    onValueChange={(next) => setInlineCatName(next)}
                   />
                   <button
                     type="button"
                     className="btn forest"
+                    disabled={savingCategory}
                     onClick={() => void handleCreateCategory(inlineCatName, true)}
                   >
                     {t(locale, 'catalog.addItem')}
@@ -1525,14 +1600,14 @@ export function CatalogView({
               )}
 
               <div className="field">
-                <input
+                <ImeInput
                   className="input"
                   maxLength={CATALOG_LIMITS.maxDescription}
                   placeholder={t(locale, 'catalog.descPlaceholder')}
                   aria-label={t(locale, 'catalog.descPlaceholder')}
                   value={editorDraft.description}
-                  onChange={(e) =>
-                    setEditorDraft((prev) => (prev ? { ...prev, description: e.target.value } : prev))
+                  onValueChange={(next) =>
+                    setEditorDraft((prev) => (prev ? { ...prev, description: next } : prev))
                   }
                 />
               </div>
@@ -1586,7 +1661,8 @@ export function CatalogView({
                           onClick={() =>
                             setEditorDraft((prev) => {
                               if (!prev) return prev;
-                              const cur = Math.max(0, Number.parseInt(prev.stock, 10) || 0);
+                              const parsed = parseLocalizedInt(prev.stock);
+                              const cur = Math.max(0, Number.isFinite(parsed) ? parsed : 0);
                               return { ...prev, stock: String(Math.max(0, cur - 1)) };
                             })
                           }
@@ -1595,9 +1671,9 @@ export function CatalogView({
                         </button>
                         <input
                           className="inv-stock num"
-                          type="number"
-                          min="0"
-                          step="1"
+                          type="text"
+                          inputMode="numeric"
+                          dir="ltr"
                           aria-label={t(locale, 'catalog.inStockLabel')}
                           style={{
                             width: 44,
@@ -1607,9 +1683,10 @@ export function CatalogView({
                             outline: 'none',
                           }}
                           value={editorDraft.stock}
-                          onChange={(e) =>
-                            setEditorDraft((prev) => (prev ? { ...prev, stock: e.target.value } : prev))
-                          }
+                          onChange={(e) => {
+                            const next = normalizeLocalizedNumber(e.target.value, { allowDecimal: false });
+                            setEditorDraft((prev) => (prev ? { ...prev, stock: next } : prev));
+                          }}
                         />
                         <button
                           type="button"
@@ -1618,7 +1695,8 @@ export function CatalogView({
                           onClick={() =>
                             setEditorDraft((prev) => {
                               if (!prev) return prev;
-                              const cur = Math.max(0, Number.parseInt(prev.stock, 10) || 0);
+                              const parsed = parseLocalizedInt(prev.stock);
+                              const cur = Math.max(0, Number.isFinite(parsed) ? parsed : 0);
                               return { ...prev, stock: String(cur + 1) };
                             })
                           }
@@ -1631,16 +1709,17 @@ export function CatalogView({
                       <span>{t(locale, 'catalog.lowThresholdLabel')}</span>
                       <input
                         className="qs-mini num"
-                        type="number"
-                        min="0"
-                        step="1"
+                        type="text"
+                        inputMode="numeric"
+                        dir="ltr"
                         aria-label={t(locale, 'catalog.lowThresholdLabel')}
                         value={editorDraft.lowStockThreshold}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const next = normalizeLocalizedNumber(e.target.value, { allowDecimal: false });
                           setEditorDraft((prev) =>
-                            prev ? { ...prev, lowStockThreshold: e.target.value } : prev,
-                          )
-                        }
+                            prev ? { ...prev, lowStockThreshold: next } : prev,
+                          );
+                        }}
                       />
                     </div>
                   </>
@@ -1677,35 +1756,36 @@ export function CatalogView({
                     <div className="aui-acc-in">
                       {editorDraft.variants.map((v, idx) => (
                         <div className="ie-var-row" key={v.id}>
-                          <input
+                          <ImeInput
                             className="input ie-var-name"
                             maxLength={CATALOG_LIMITS.maxVariantLabel}
                             placeholder={t(locale, 'catalog.variantNamePlaceholder')}
                             value={v.label}
-                            onChange={(e) =>
+                            onValueChange={(nextVal) =>
                               setEditorDraft((prev) => {
                                 if (!prev) return prev;
                                 const next = [...prev.variants];
-                                next[idx] = { ...v, label: e.target.value };
+                                next[idx] = { ...v, label: nextVal };
                                 return { ...prev, variants: next };
                               })
                             }
                           />
                           <input
                             className="input num ie-var-price"
-                            type="number"
-                            min="0"
-                            step="0.01"
+                            type="text"
+                            inputMode="decimal"
+                            dir="ltr"
                             placeholder={t(locale, 'catalog.variantPriceDefault')}
                             value={v.price}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              const nextVal = normalizeLocalizedNumber(e.target.value, { allowDecimal: true });
                               setEditorDraft((prev) => {
                                 if (!prev) return prev;
                                 const next = [...prev.variants];
-                                next[idx] = { ...v, price: e.target.value };
+                                next[idx] = { ...v, price: nextVal };
                                 return { ...prev, variants: next };
-                              })
-                            }
+                              });
+                            }}
                           />
                           <button
                             type="button"

@@ -14,6 +14,7 @@ import {
   type MainQueue,
   type OrderItemInput,
   type PublicQueueLookupResponse,
+  type QueueBanRecord,
   type QueueRepository,
   type CreateSubQueueInput,
   type QueueStateResponse,
@@ -35,6 +36,7 @@ import { DEFAULT_ALERT_SOUND_ID, type AlertSoundId } from '@/lib/alert-sounds';
 import { capacitorAuthBridge, deleteOrSignOutUser } from '@/lib/auth';
 import { getApiBaseUrl } from '@/lib/config';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
+import { ImeInput } from '@/lib/input-utils';
 import {
   ScreenStage,
   closeFullSheet,
@@ -104,7 +106,9 @@ import type { LifecyclePromptKind } from '@/lib/lifecycle-prompts';
 import { NotificationSettingsSheet } from './NotificationSettingsSheet';
 import {
   ActiveQueueLivePanel,
+  BlockedDevicesScreen,
   ConfirmActionSheet,
+  ConfirmBanSheet,
   CreateQueueSheet,
   QueueOptionsSheet,
   QueueQrSheet,
@@ -113,7 +117,7 @@ import {
   QueuesDirectory,
 } from './OperatorQueuesView';
 import { getSpecialtyMeta } from '@/lib/specialty';
-import { QBizArt, QIcon, QScene, type QalartIconName } from './QalartArt';
+import { QBizArt, QIcon, QScene, QToastArt, type QalartIconName } from './QalartArt';
 import { SettingsView } from './SettingsView';
 import {
   SpotlightTour,
@@ -225,6 +229,7 @@ const PRIMARY_NAV_LABEL: Record<LocaleCode, string> = {
 type ActiveTab = 'home' | 'join' | 'store' | 'account';
 type OperatorSubScreen =
   | 'queues'
+  | 'blocked_devices'
   | 'settings'
   | 'guest_hub'
   | 'archive'
@@ -257,6 +262,12 @@ type UndoToastState = {
   queueId: string;
   subQueueId: string;
   undoToken: string;
+} | null;
+
+type BanToastState = {
+  message: string;
+  queueId: string;
+  guestDeviceId: string;
 } | null;
 
 export function AppShell({
@@ -565,6 +576,19 @@ export function AppShell({
   const [activeTourPart, setActiveTourPart] = useState<TourPart | null>(null);
   const [subQueueSheet, setSubQueueSheet] = useState<SubQueueSheetState>(null);
   const [undoToast, setUndoToast] = useState<UndoToastState>(null);
+  const [banToast, setBanToast] = useState<BanToastState>(null);
+  const [banNoticeToast, setBanNoticeToast] = useState<string | null>(null);
+  const [blockedQueue, setBlockedQueue] = useState<{
+    queue: MainQueue;
+    subQueues: SubQueue[];
+    initialSubQueueId?: string | null;
+    returnTo?: OperatorSubScreen;
+  } | null>(null);
+  const [blockedBans, setBlockedBans] = useState<QueueBanRecord[]>([]);
+  const [blockedTruncated, setBlockedTruncated] = useState(false);
+  const [blockedLoading, setBlockedLoading] = useState(false);
+  const [blockedError, setBlockedError] = useState<string | null>(null);
+  const [unbanningDeviceId, setUnbanningDeviceId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!pendingDeepLinkJoin) return;
@@ -1577,6 +1601,90 @@ export function AppShell({
     return () => clearTimeout(timer);
   }, [undoToast]);
 
+  useEffect(() => {
+    if (!banToast) return;
+    const timer = setTimeout(() => {
+      setBanToast(null);
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [banToast]);
+
+  useEffect(() => {
+    if (!banNoticeToast) return;
+    const timer = setTimeout(() => {
+      setBanNoticeToast(null);
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [banNoticeToast]);
+
+  const openBlockedDevicesScreen = useCallback(
+    async (queue: MainQueue, initialSubQueueId?: string | null) => {
+      const returnTo: OperatorSubScreen =
+        subScreenRef.current && subScreenRef.current !== 'blocked_devices'
+          ? subScreenRef.current
+          : null;
+      const relatedSubQueues =
+        queueState?.queue.id === queue.id
+          ? (queueState.subQueues ?? [])
+          : teamDetail?.activeQueue?.id === queue.id
+            ? (teamDetail.subQueues ?? [])
+            : [];
+      setQueueSheet(null);
+      setSubQueueSheet(null);
+      setBlockedQueue({
+        queue,
+        subQueues: relatedSubQueues,
+        initialSubQueueId: initialSubQueueId ?? null,
+        returnTo,
+      });
+      setBlockedBans([]);
+      setBlockedTruncated(false);
+      setBlockedError(null);
+      setNavDirection('forward');
+      setSubScreen('blocked_devices');
+      if (typeof queueRepository.listQueueBans !== 'function') {
+        setBlockedLoading(false);
+        return;
+      }
+      setBlockedLoading(true);
+      try {
+        const res = await queueRepository.listQueueBans(queue.id);
+        setBlockedBans(res.bans ?? []);
+        setBlockedTruncated(Boolean((res as { truncated?: boolean }).truncated));
+      } catch {
+        setBlockedError(t(locale, 'queue.errorGeneric'));
+      } finally {
+        setBlockedLoading(false);
+      }
+    },
+    [locale, queueRepository, queueState?.queue.id, queueState?.subQueues, teamDetail?.activeQueue?.id, teamDetail?.subQueues],
+  );
+
+  const handleUnbanDevice = useCallback(
+    async (queueId: string, guestDeviceId: string) => {
+      if (typeof queueRepository.unbanQueueDevice !== 'function') return;
+      setUnbanningDeviceId(guestDeviceId);
+      setBlockedError(null);
+      try {
+        await queueRepository.unbanQueueDevice(queueId, guestDeviceId);
+        setBlockedBans((prev) => prev.filter((b) => b.guestDeviceId !== guestDeviceId));
+        setBanToast((prev) =>
+          prev && prev.queueId === queueId && prev.guestDeviceId === guestDeviceId
+            ? null
+            : prev,
+        );
+        setBanNoticeToast(t(locale, 'queue.unbannedToast'));
+        await refreshQueueState(queueId);
+      } catch {
+        setBlockedError(t(locale, 'queue.errorGeneric'));
+        setQueueError(t(locale, 'queue.errorGeneric'));
+      } finally {
+        setUnbanningDeviceId(null);
+      }
+    },
+    [locale, queueRepository, refreshQueueState],
+  );
+
   const handleDeleteSubQueue = async (queueId: string, subQueue: SubQueue) => {
     setQueueBusy(true);
     setQueueError(null);
@@ -1837,9 +1945,9 @@ export function AppShell({
     [activeQueue, locale, printerBridge, queueState?.subQueues, store],
   );
 
-  const runTicketMutation = async (
-    fn: () => Promise<{ ticket: Ticket; queue: MainQueue }>,
-    after?: (res: { ticket: Ticket; queue: MainQueue }) => void,
+  const runTicketMutation = async <T extends { ticket: Ticket; queue: MainQueue }>(
+    fn: () => Promise<T>,
+    after?: (res: T) => void,
   ) => {
     setQueueBusy(true);
     setQueueError(null);
@@ -1985,12 +2093,18 @@ export function AppShell({
         return true;
       }
       if (subScreen) {
-        const fallback: OperatorSubScreen = subScreen === 'team_detail' ? 'teams' : null;
+        const fallback: OperatorSubScreen =
+          subScreen === 'team_detail'
+            ? 'teams'
+            : subScreen === 'blocked_devices'
+              ? (blockedQueue?.returnTo ?? null)
+              : null;
         closeSubScreen(
           (shellRef.current?.querySelector(
             '.q-stage > .screen, .q-stage > section.screen',
           ) as HTMLElement | null) ?? null,
           () => {
+            if (subScreen === 'blocked_devices') setBlockedQueue(null);
             popSubScreen(fallback);
             if (fallback === 'teams') void loadTeams();
           },
@@ -2121,7 +2235,7 @@ export function AppShell({
 
   const drawerPresence = useDelayedPresence(drawerOpen, 520);
   const arcPresence = useDelayedPresence(arcOpen, 440);
-  const drawerSwipe = useDrawerSwipeDismiss(isRtl, () => setDrawerOpen(false));
+  const drawerSwipe = useDrawerSwipeDismiss(isRtl, drawerOpen, () => setDrawerOpen(false));
 
   const lowStockCount = operatorCatalog.items.filter(
     (it) =>
@@ -2179,13 +2293,13 @@ export function AppShell({
             guestActivity.hasActivePass ? (
               <div className="search-pill">
                 <QIcon name="search" size={18} />
-                <input
+                <ImeInput
                   type="text"
                   autoComplete="off"
                   spellCheck={false}
                   placeholder={t(locale, 'nav.searchPasses')}
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onValueChange={(next) => setSearchQuery(next)}
                 />
               </div>
             ) : (
@@ -2195,13 +2309,13 @@ export function AppShell({
             guestActivity.hasActivePass ? (
               <div className="search-pill">
                 <QIcon name="search" size={18} />
-                <input
+                <ImeInput
                   type="text"
                   autoComplete="off"
                   spellCheck={false}
                   placeholder={t(locale, 'nav.searchPasses')}
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onValueChange={(next) => setSearchQuery(next)}
                 />
               </div>
             ) : (
@@ -2212,26 +2326,26 @@ export function AppShell({
           ) : tab === 'store' ? (
             <div className="search-pill">
               <QIcon name="search" size={18} />
-              <input
+              <ImeInput
                 type="text"
                 autoComplete="off"
                 spellCheck={false}
                 placeholder={t(locale, 'nav.searchPantry')}
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onValueChange={(next) => setSearchQuery(next)}
               />
             </div>
           ) : showHomeSearch ? (
             <div className="search-pill">
               <QIcon name="search" size={18} />
-              <input
+              <ImeInput
                 type="text"
                 autoComplete="off"
                 spellCheck={false}
                 autoFocus
                 placeholder={t(locale, 'nav.searchTickets')}
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onValueChange={(next) => setSearchQuery(next)}
               />
             </div>
           ) : (
@@ -2776,6 +2890,28 @@ export function AppShell({
               onOpenCreateQueue={() => setSheet('create_queue')}
               onOpenQueueMenu={(q) => setQueueSheet({ kind: 'options', queue: q })}
             />
+          ) : subScreen === 'blocked_devices' && blockedQueue ? (
+            <BlockedDevicesScreen
+              locale={locale}
+              queueName={blockedQueue.queue.name}
+              subQueues={
+                queueState?.queue.id === blockedQueue.queue.id
+                  ? (queueState.subQueues ?? blockedQueue.subQueues)
+                  : blockedQueue.subQueues
+              }
+              initialSubQueueId={blockedQueue.initialSubQueueId ?? null}
+              bans={blockedBans}
+              loading={blockedLoading}
+              error={blockedError}
+              truncated={blockedTruncated}
+              busyDeviceId={unbanningDeviceId}
+              onBack={() => {
+                const backTarget = blockedQueue.returnTo ?? null;
+                setBlockedQueue(null);
+                popSubScreen(backTarget);
+              }}
+              onUnban={(ban) => void handleUnbanDevice(blockedQueue.queue.id, ban.guestDeviceId)}
+            />
           ) : subScreen === 'queues' ? (
             <QueuesDirectory
               locale={locale}
@@ -3089,6 +3225,10 @@ export function AppShell({
                     onRequestBanTicket={(tk) => {
                       if (!activeQueue) return;
                       setQueueSheet({ kind: 'confirm_ban', queue: activeQueue, ticket: tk });
+                    }}
+                    onOpenBlockedDevices={(tk) => {
+                      if (!activeQueue) return;
+                      void openBlockedDevicesScreen(activeQueue, tk.subQueueId ?? null);
                     }}
                     onOpenTicketOrder={(tk) => {
                       setSelectedOrderTicketId(tk.id);
@@ -3523,13 +3663,16 @@ export function AppShell({
       {/* Exact 1:1 Slide-In .q-drawer Navigation with smooth enter/exit & swipe-to-dismiss */}
       {drawerPresence.mounted && (
         <div
-          className={`q-drawer-scrim${drawerPresence.shown ? ' open' : ''}`}
+          className={`q-drawer-scrim${drawerPresence.shown && !drawerSwipe.swipedClosed ? ' open' : ''}`}
+          style={{
+            pointerEvents: drawerPresence.shown && !drawerSwipe.swipedClosed ? 'auto' : 'none',
+          }}
           role="dialog"
           aria-modal="true"
           aria-label={t(locale, 'nav.menu')}
           data-testid="app-drawer"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setDrawerOpen(false);
+            if (e.target === e.currentTarget && drawerOpen) setDrawerOpen(false);
           }}
         >
           <aside
@@ -3777,6 +3920,7 @@ export function AppShell({
           }}
           onTogglePause={() => void handleTogglePause(queueSheet.queue)}
           onSettings={() => setQueueSheet({ kind: 'settings', queue: queueSheet.queue })}
+          onBlockedDevices={() => void openBlockedDevicesScreen(queueSheet.queue)}
           onAllQueues={() => {
             setQueueSheet(null);
             pushSubScreen('queues');
@@ -3840,21 +3984,32 @@ export function AppShell({
       )}
 
       {queueSheet?.kind === 'confirm_ban' && (
-        <ConfirmActionSheet
+        <ConfirmBanSheet
           locale={locale}
-          title={t(locale, 'queue.banConfirmTitle')}
-          body={t(locale, 'queue.banConfirmBody')}
-          confirmLabel={t(locale, 'queue.banBtn')}
+          ticket={queueSheet.ticket}
           busy={queueBusy}
           onClose={() => setQueueSheet(null)}
-          onConfirm={() => {
+          onConfirm={(reason) => {
             const { queue, ticket } = queueSheet;
             void runTicketMutation(
-              () => queueRepository.banTicketDevice(queue.id, ticket.id),
-              () => {
+              () =>
+                reason
+                  ? queueRepository.banTicketDevice(queue.id, ticket.id, { reason })
+                  : queueRepository.banTicketDevice(queue.id, ticket.id),
+              (res) => {
                 hubCacheRef.current.clear();
                 clearCachedHub(cacheOwnerKeyRef.current);
                 setQueueSheet(null);
+                const bannedId = res?.bannedDevice?.guestDeviceId ?? ticket.guestDeviceId;
+                const guestLabel =
+                  ticket.guestName?.trim() || t(locale, 'queue.banAnonymousGuest');
+                if (bannedId) {
+                  setBanToast({
+                    message: `${t(locale, 'queue.bannedToast')} · ${guestLabel} (${ticket.code})`,
+                    queueId: queue.id,
+                    guestDeviceId: bannedId,
+                  });
+                }
               },
             );
           }}
@@ -3928,6 +4083,17 @@ export function AppShell({
               subQueue: subQueueSheet.subQueue,
             })
           }
+          onBlockedDevices={() => {
+            const targetQueue =
+              queues.find((q) => q.id === subQueueSheet.queueId) ??
+              (activeQueue?.id === subQueueSheet.queueId ? activeQueue : null) ??
+              (teamDetail?.activeQueue?.id === subQueueSheet.queueId
+                ? teamDetail.activeQueue
+                : null);
+            if (targetQueue) {
+              void openBlockedDevicesScreen(targetQueue, subQueueSheet.subQueue.id);
+            }
+          }}
           onDelete={() =>
             void handleDeleteSubQueue(subQueueSheet.queueId, subQueueSheet.subQueue)
           }
@@ -3969,8 +4135,8 @@ export function AppShell({
       {lifecycleToast && (
         <div className="toast-host" role="status" aria-live="polite" data-testid="lifecycle-toast">
           <div className="cozy-toast">
-            <span className="toast-badge" aria-hidden="true">
-              <QIcon name="sparkles" size={16} />
+            <span className="toast-badge tone-butter" aria-hidden="true">
+              <QToastArt kind="spark" size={22} />
             </span>
             <span className="toast-txt">
               <span className="toast-title">{lifecycleToast}</span>
@@ -3982,8 +4148,8 @@ export function AppShell({
       {printToast && (
         <div className="toast-host" role="status" aria-live="polite" data-testid="print-toast">
           <div className="cozy-toast">
-            <span className="toast-badge" aria-hidden="true">
-              <QIcon name="printer" size={16} />
+            <span className="toast-badge tone-sky" aria-hidden="true">
+              <QToastArt kind="print" size={22} />
             </span>
             <span className="toast-txt">
               <span className="toast-title">{printToast}</span>
@@ -4034,11 +4200,58 @@ export function AppShell({
         />
       )}
 
+      {banToast && (
+        <div className="toast-host" role="status" aria-live="polite" data-testid="ban-undo-toast">
+          <div className="cozy-toast">
+            <span className="toast-badge tone-coral" aria-hidden="true">
+              <QToastArt kind="ban" size={22} />
+            </span>
+            <span className="toast-txt">
+              <span className="toast-title">{banToast.message}</span>
+            </span>
+            {typeof queueRepository.unbanQueueDevice === 'function' && (
+              <button
+                type="button"
+                className="toast-act aui-ripple"
+                data-testid="ban-undo-btn"
+                disabled={unbanningDeviceId === banToast.guestDeviceId}
+                onClick={() => void handleUnbanDevice(banToast.queueId, banToast.guestDeviceId)}
+              >
+                {t(locale, 'queue.banUndo')}
+              </button>
+            )}
+            <button
+              type="button"
+              className="icon-btn flat"
+              style={{ width: 28, height: 28, flex: '0 0 28px' }}
+              aria-label={t(locale, 'common.close')}
+              data-testid="ban-toast-dismiss"
+              onClick={() => setBanToast(null)}
+            >
+              <QIcon name="close" size={15} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {banNoticeToast && !banToast && (
+        <div className="toast-host" role="status" aria-live="polite" data-testid="ban-notice-toast">
+          <div className="cozy-toast">
+            <span className="toast-badge tone-mint" aria-hidden="true">
+              <QToastArt kind="unban" size={22} />
+            </span>
+            <span className="toast-txt">
+              <span className="toast-title">{banNoticeToast}</span>
+            </span>
+          </div>
+        </div>
+      )}
+
       {undoToast && (
         <div className="toast-host" role="status" aria-live="polite" data-testid="undo-toast">
           <div className="cozy-toast">
-            <span className="toast-badge" aria-hidden="true">
-              <QIcon name="trash" size={16} />
+            <span className="toast-badge tone-coral" aria-hidden="true">
+              <QToastArt kind="delete" size={22} />
             </span>
             <span className="toast-txt">
               <span className="toast-title">{undoToast.message}</span>

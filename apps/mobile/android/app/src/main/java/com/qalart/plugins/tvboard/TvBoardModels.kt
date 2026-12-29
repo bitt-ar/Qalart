@@ -59,6 +59,7 @@ data class TvBoardCallAnnouncement(
     val durationMs: Long = DEFAULT_DURATION_MS,
     val announcedAtMs: Long,
     val expiresAtMs: Long = announcedAtMs + durationMs,
+    val hasVoiceAudio: Boolean = false,
 ) {
     fun toJson(): String = buildString {
         append('{')
@@ -68,7 +69,8 @@ data class TvBoardCallAnnouncement(
         append("\"counterName\":").append(TvBoardJson.nullableQuote(counterName)).append(',')
         append("\"durationMs\":").append(durationMs).append(',')
         append("\"announcedAtMs\":").append(announcedAtMs).append(',')
-        append("\"expiresAtMs\":").append(expiresAtMs)
+        append("\"expiresAtMs\":").append(expiresAtMs).append(',')
+        append("\"hasVoiceAudio\":").append(hasVoiceAudio)
         append('}')
     }
 

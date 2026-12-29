@@ -500,7 +500,7 @@ export function TvBoardView({
                     <QIcon name="wifi" size={20} />
                   </span>
                   <span className="row-txt">
-                    <span className="row-title num" data-testid="tv-lan-url">
+                    <span className="row-title num" dir="ltr" data-testid="tv-lan-url">
                       {displayAddr}
                     </span>
                     <span className="row-sub">{t(locale, 'tv.tapToCopy')}</span>
@@ -583,8 +583,8 @@ export function TvBoardView({
                               <QIcon name="wifi" size={17} />
                             </span>
                             <span className="row-txt">
-                              <span className="row-title num">{addr}</span>
-                              <span className="row-sub num">{fullUrl}</span>
+                              <span className="row-title num" dir="ltr">{addr}</span>
+                              <span className="row-sub num" dir="ltr">{fullUrl}</span>
                             </span>
                             <span className="act-circle soft small" aria-label={t(locale, 'tv.tapToCopy')}>
                               <QIcon name="copy" size={14} />

@@ -96,6 +96,8 @@ describe('Cloudflare Worker HTTP + D1 seam', () => {
     '0010_archive_daily_rollups.sql',
     '0011_indexes_and_perf.sql',
     '0012_immutable_order_cost_and_price_history.sql',
+    '0013_queue_bans_metadata.sql',
+    '0014_queue_bans_subqueue.sql',
   ].map((file) => readFileSync(resolve(import.meta.dirname, `../migrations/${file}`), 'utf8'));
 
   beforeAll(async () => {
@@ -627,7 +629,13 @@ describe('Cloudflare Worker HTTP + D1 seam', () => {
       },
     });
 
-    const delRes = await customWorker.fetch!(
+    const count = async (sql: string, ...binds: unknown[]) => {
+      const row = await db.prepare(sql).bind(...binds).first<{ cnt: number }>();
+      return Number(row?.cnt ?? -1);
+    };
+
+    // H1: DELETE /api/account without explicit confirmation returns 400 and leaves Operator A intact.
+    const missingConfirmRes = await customWorker.fetch!(
       new Request(`${PUBLIC_BASE_URL}/api/account`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${tokenA}` },
@@ -635,14 +643,28 @@ describe('Cloudflare Worker HTTP + D1 seam', () => {
       env,
       {} as ExecutionContext,
     );
+    expect(missingConfirmRes.status).toBe(400);
+    expect(await missingConfirmRes.json()).toEqual({
+      error: 'Missing account deletion confirmation.',
+    });
+    expect(await count('SELECT COUNT(*) AS cnt FROM stores WHERE owner_uid = ?', 'op-uid-a')).toBe(1);
+    expect(await count('SELECT COUNT(*) AS cnt FROM queues WHERE operator_id = ?', 'op-uid-a')).toBe(1);
+    expect(deletedImages).toEqual([]);
+
+    const delRes = await customWorker.fetch!(
+      new Request(`${PUBLIC_BASE_URL}/api/account`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${tokenA}`,
+          'X-Qalart-Confirm': 'DELETE',
+        },
+      }) as unknown as Request<unknown, IncomingRequestCfProperties>,
+      env,
+      {} as ExecutionContext,
+    );
     expect(delRes.status).toBe(200);
     expect(await delRes.json()).toEqual({ deleted: true });
     expect(deletedImages).toEqual(['/v1/images/op-uid-a/pic-a.webp']);
-
-    const count = async (sql: string, ...binds: unknown[]) => {
-      const row = await db.prepare(sql).bind(...binds).first<{ cnt: number }>();
-      return Number(row?.cnt ?? -1);
-    };
 
     // Operator A rows are completely gone.
     expect(await count('SELECT COUNT(*) AS cnt FROM stores WHERE owner_uid = ?', 'op-uid-a')).toBe(0);

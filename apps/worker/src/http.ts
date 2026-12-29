@@ -48,7 +48,7 @@ export function applySecurityHeaders(
     headers.set('Access-Control-Allow-Methods', 'GET, PATCH, POST, PUT, DELETE, OPTIONS');
     headers.set(
       'Access-Control-Allow-Headers',
-      'Authorization, Content-Type, X-Qalart-Fcm-Token, X-Qalart-Alarm-Mode, X-Qalart-Locale',
+      'Authorization, Content-Type, X-Qalart-Fcm-Token, X-Qalart-Alarm-Mode, X-Qalart-Locale, X-Qalart-Confirm',
     );
     headers.set('Access-Control-Max-Age', '600');
   }

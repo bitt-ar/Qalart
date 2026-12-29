@@ -93,7 +93,8 @@ class QalartFirebaseMessagingService : FirebaseMessagingService() {
         )
 
         val builder = NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_qalart)
+            .setColor(0xFF1F603B.toInt())
             .setContentTitle(getString(R.string.qalart_turn_title))
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -175,7 +176,8 @@ class QalartFirebaseMessagingService : FirebaseMessagingService() {
         )
 
         val notification = NotificationCompat.Builder(this, AlertChannels.resolveOperatorAlertsChannelId(this))
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_qalart)
+            .setColor(0xFF1F603B.toInt())
             .setContentTitle(title)
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

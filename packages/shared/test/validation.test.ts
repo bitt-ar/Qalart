@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BURDEN_LIMITS,
   CANONICAL_SPECIALTIES,
+  CATALOG_LIMITS,
+  SUPPORTED_CURRENCIES,
   normalizeStoreSpecialty,
 } from '../src/domain.js';
 import {
@@ -20,6 +23,7 @@ import {
   validateOrderItemsInput,
   validateQueueUpdateInput,
   validateStorePatch,
+  validateUpdateCatalogItemInput,
 } from '../src/validation.js';
 
 describe('validation & sanitization', () => {
@@ -321,5 +325,73 @@ describe('validation & sanitization', () => {
       false,
     );
     expect(validateOrderItemsInput([], { allowEmpty: false }).ok).toBe(false);
+  });
+
+  it('supports all 32 ISO 4217 currencies and high-denomination limits safely', () => {
+    expect(SUPPORTED_CURRENCIES).toHaveLength(32);
+    expect(new Set(SUPPORTED_CURRENCIES).size).toBe(32);
+    for (const currency of SUPPORTED_CURRENCIES) {
+      expect(currency).toMatch(/^[A-Z]{3}$/);
+      const res = validateStorePatch({ currency });
+      expect(res.ok, `currency ${currency} should be accepted`).toBe(true);
+    }
+
+    expect(CATALOG_LIMITS.maxPrice).toBe(999_999_999);
+    expect(CATALOG_LIMITS.maxStock).toBe(9_999_999);
+    expect(BURDEN_LIMITS.maxAmountMinor).toBe(99_999_999_900);
+    expect(Number.isSafeInteger(CATALOG_LIMITS.maxPrice * 100)).toBe(true);
+    expect(Number.isSafeInteger(BURDEN_LIMITS.maxAmountMinor)).toBe(true);
+
+    const highPriceCreate = validateCreateCatalogItemInput({
+      categoryId: 'cat_1',
+      name: 'Luxury Item',
+      price: 999_999_999,
+      costPrice: 500_000_000,
+      trackStock: true,
+      stock: 9_999_999,
+    });
+    expect(highPriceCreate.ok).toBe(true);
+
+    const tooHighCreate = validateCreateCatalogItemInput({
+      categoryId: 'cat_1',
+      name: 'Too Expensive',
+      price: 1_000_000_000,
+    });
+    expect(tooHighCreate).toEqual({
+      ok: false,
+      error: `price must be between 0 and ${CATALOG_LIMITS.maxPrice}.`,
+    });
+
+    const tooHighUpdate = validateUpdateCatalogItemInput({
+      price: 1_000_000_000,
+    });
+    expect(tooHighUpdate).toEqual({
+      ok: false,
+      error: `price must be between 0 and ${CATALOG_LIMITS.maxPrice}.`,
+    });
+  });
+
+  it('preserves full Unicode text across Arabic, French, Spanish, German, and Turkish', () => {
+    const samples = [
+      'قَهْوَةٌ عَرَبِيَّةٌ مَخْصُوصَة — أَصْلِيَّة',
+      'Café crème brûlée & croissant',
+      'Menú especial ñ jalapeño',
+      'Süßigkeiten & Brötchenstraße',
+      'Türk kahvesi, ılık süt, şeker, çağla',
+    ];
+    for (const sample of samples) {
+      expect(sanitizeText(sample, 120)).toBe(sample);
+      const res = validateCreateCatalogItemInput({
+        categoryId: 'cat_1',
+        name: sample,
+        description: sample,
+        price: 1500,
+      });
+      expect(res.ok, `should preserve Unicode: ${sample}`).toBe(true);
+      if (res.ok) {
+        expect(res.value.name).toBe(sample);
+        expect(res.value.description).toBe(sample);
+      }
+    }
   });
 });

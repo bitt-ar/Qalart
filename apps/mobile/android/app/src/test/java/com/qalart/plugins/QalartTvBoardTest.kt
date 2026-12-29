@@ -2,6 +2,7 @@ package com.qalart.plugins
 
 import com.qalart.plugins.tvboard.TvBoardAssets
 import com.qalart.plugins.tvboard.TvBoardHttpServer
+import com.qalart.plugins.tvboard.TvBoardSpeechFormatter
 import com.qalart.plugins.tvboard.TvBoardState
 import com.qalart.plugins.tvboard.TvBoardWaitingEntry
 import org.junit.After
@@ -150,6 +151,9 @@ class QalartTvBoardTest {
         val html = rawHttp("GET /board/$token/ HTTP/1.1\r\nHost: $validHost\r\n\r\n")
         assertTrue(html.startsWith("HTTP/1.1 200"))
         assertTrue(html.contains("Content-Security-Policy: ${TvBoardHttpServer.CSP_HEADER}"))
+        assertTrue(TvBoardHttpServer.CSP_HEADER.contains("font-src 'self'"))
+        assertTrue(TvBoardHttpServer.CSP_HEADER.contains("media-src 'self'"))
+        assertFalse(TvBoardHttpServer.CSP_HEADER.contains("blob:"))
         assertTrue(html.contains("X-Content-Type-Options: nosniff"))
         assertTrue(html.contains("Cache-Control: no-store"))
         assertTrue(html.contains("./board.js"))
@@ -442,6 +446,128 @@ class QalartTvBoardTest {
             stopFlood.set(true)
             flooder.join(2_000)
             raceServer.stop()
+        }
+    }
+
+    @Test
+    fun arabicNumberToWordsFormatsNaturalModernStandardArabic() {
+        assertEquals("صفر", TvBoardSpeechFormatter.arabicNumberToWords(0))
+        assertEquals("واحد", TvBoardSpeechFormatter.arabicNumberToWords(1))
+        assertEquals("سبعة", TvBoardSpeechFormatter.arabicNumberToWords(7))
+        assertEquals("أربعة عشر", TvBoardSpeechFormatter.arabicNumberToWords(14))
+        assertEquals("اثنان وأربعون", TvBoardSpeechFormatter.arabicNumberToWords(42))
+        assertEquals("مئة", TvBoardSpeechFormatter.arabicNumberToWords(100))
+        assertEquals("مئة وخمسة", TvBoardSpeechFormatter.arabicNumberToWords(105))
+        assertEquals("مئتان وثلاثون", TvBoardSpeechFormatter.arabicNumberToWords(230))
+        assertEquals("ألف وأربعة وعشرون", TvBoardSpeechFormatter.arabicNumberToWords(1024))
+
+        val (arSpeech, arLocale) = TvBoardSpeechFormatter.buildAnnouncementSpeech("ar", "#A-042", "الشباك 2")
+        assertEquals("ar", arLocale.language)
+        assertTrue(arSpeech.contains("التَّذْكِرَةُ رَقْمُ A اثنان وأربعون"))
+        assertTrue(arSpeech.contains("تَفَضَّلْ إِلَى الشُّبَّاكِ 2"))
+
+        val (arDefaultSpeech, _) = TvBoardSpeechFormatter.buildAnnouncementSpeech("ar", "#007", null)
+        assertEquals("التَّذْكِرَةُ رَقْمُ سبعة، تَفَضَّلْ إِلَى الشُّبَّاكِ.", arDefaultSpeech)
+
+        val areVoiceScore = TvBoardSpeechFormatter.scoreVoice("ar-xa-x-are-network", "ar", 400, true, "ar")
+        val ardVoiceScore = TvBoardSpeechFormatter.scoreVoice("ar-xa-x-ard-network", "ar", 400, true, "ar")
+        assertTrue(areVoiceScore > ardVoiceScore)
+
+        val longDest = "A".repeat(120)
+        val (cappedSpeech, _) = TvBoardSpeechFormatter.buildAnnouncementSpeech("en", "#007", longDest)
+        assertTrue(cappedSpeech.contains("A".repeat(80)))
+        assertFalse(cappedSpeech.contains("A".repeat(81)))
+    }
+
+    @Test
+    fun scoreVoiceRejectsMismatchedLanguageAndPrefersNeuralOverRobotic() {
+        val mismatchedEnglish = TvBoardSpeechFormatter.scoreVoice(
+            name = "en-US-Neural2-F",
+            localeTag = "en-US",
+            quality = 500,
+            isNetwork = true,
+            targetLang = "ar",
+        )
+        assertEquals(-1, mismatchedEnglish)
+
+        val neuralArabic = TvBoardSpeechFormatter.scoreVoice(
+            name = "ar-XA-Wavenet-B-Neural",
+            localeTag = "ar-SA",
+            quality = 500,
+            isNetwork = true,
+            targetLang = "ar",
+        )
+        val normalArabic = TvBoardSpeechFormatter.scoreVoice(
+            name = "ar-EG-local",
+            localeTag = "ar-EG",
+            quality = 300,
+            isNetwork = false,
+            targetLang = "ar",
+        )
+        val roboticArabic = TvBoardSpeechFormatter.scoreVoice(
+            name = "espeak-ar-compact",
+            localeTag = "ar",
+            quality = 100,
+            isNetwork = false,
+            targetLang = "ar",
+        )
+
+        assertTrue("Expected neural > normal ($neuralArabic vs $normalArabic)", neuralArabic > normalArabic)
+        assertTrue("Expected normal > robotic ($normalArabic vs $roboticArabic)", normalArabic > roboticArabic)
+        assertTrue("Expected matching robotic >= 1, got $roboticArabic", roboticArabic >= 1)
+    }
+
+    @Test
+    fun servesBundledCairoWoff2FontAndSynthesizedVoiceWav() {
+        val fontBytes = byteArrayOf(0x77, 0x4F, 0x46, 0x32, 0x00, 0x01, 0x00, 0x00)
+        // > 64 KiB exercises the sendBytes writeWithWatchdog path (H4).
+        val wavBytes = "RIFF".toByteArray(Charsets.US_ASCII) + ByteArray(96 * 1024)
+        val mediaToken = TvBoardHttpServer.generateSessionToken()
+        val mediaServer = TvBoardHttpServer(
+            bindAddress = InetAddress.getLoopbackAddress(),
+            portRange = 0..0,
+            sessionToken = mediaToken,
+            fontAssets = mapOf("fonts/cairo-ar-700.woff2" to fontBytes),
+        )
+        mediaServer.start()
+        val host = "${mediaServer.boundIp}:${mediaServer.boundPort}"
+        try {
+            val fontRes = rawHttpBytes(mediaServer, "GET /board/$mediaToken/fonts/cairo-ar-700.woff2 HTTP/1.1\r\nHost: $host\r\n\r\n")
+            val fontHeader = fontRes.substringBefore("\r\n\r\n")
+            assertTrue("Expected 200 OK for font, got: $fontHeader", fontHeader.startsWith("HTTP/1.1 200"))
+            assertTrue(fontHeader.contains("Content-Type: font/woff2"))
+            assertTrue(fontHeader.contains("font-src 'self'"))
+
+            // Before any voice audio is cached, voice.wav returns 404.
+            val missingVoice = rawHttpBytes(mediaServer, "GET /board/$mediaToken/voice.wav HTTP/1.1\r\nHost: $host\r\n\r\n")
+            assertTrue(missingVoice.startsWith("HTTP/1.1 404"))
+
+            val ann = mediaServer.announceCall(ticketCode = "#007", hasVoiceAudio = true, announcedAtMs = 12345L)
+            assertTrue(ann.hasVoiceAudio)
+            assertTrue(ann.toJson().contains("\"hasVoiceAudio\":true"))
+
+            mediaServer.setVoiceAudio(12345L, wavBytes)
+            val voiceRes = rawHttpBytes(mediaServer, "GET /board/$mediaToken/voice.wav?k=12345 HTTP/1.1\r\nHost: $host\r\n\r\n")
+            val voiceHeader = voiceRes.substringBefore("\r\n\r\n")
+            assertTrue("Expected 200 OK for voice.wav, got: $voiceHeader", voiceHeader.startsWith("HTTP/1.1 200"))
+            assertTrue(voiceHeader.contains("Content-Type: audio/wav"))
+            assertTrue(voiceHeader.contains("Content-Length: ${wavBytes.size}"))
+
+            // Unlisted font route must still return 404.
+            val badFont = rawHttpBytes(mediaServer, "GET /board/$mediaToken/fonts/evil.woff2 HTTP/1.1\r\nHost: $host\r\n\r\n")
+            assertTrue(badFont.startsWith("HTTP/1.1 404"))
+        } finally {
+            mediaServer.stop()
+        }
+    }
+
+    private fun rawHttpBytes(target: TvBoardHttpServer, requestText: String): String {
+        Socket(target.boundIp, target.boundPort).use { socket ->
+            socket.soTimeout = 2_000
+            val out = socket.getOutputStream()
+            out.write(requestText.toByteArray(Charsets.ISO_8859_1))
+            out.flush()
+            return socket.getInputStream().readBytes().toString(Charsets.ISO_8859_1)
         }
     }
 }

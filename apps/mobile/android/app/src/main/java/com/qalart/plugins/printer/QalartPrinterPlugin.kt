@@ -550,7 +550,8 @@ class QalartPrinterPlugin : Plugin() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val notification = NotificationCompat.Builder(context, channelId)
-                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setSmallIcon(R.drawable.ic_stat_qalart)
+                .setColor(0xFF1F603B.toInt())
                 .setContentTitle(filename)
                 .setContentText(context.getString(R.string.qalart_downloads_saved))
                 .setAutoCancel(true)

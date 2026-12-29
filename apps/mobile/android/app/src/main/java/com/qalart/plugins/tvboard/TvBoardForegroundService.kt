@@ -172,7 +172,8 @@ class TvBoardForegroundService : Service() {
         }
 
         return NotificationCompat.Builder(this, CHANNEL_TV_BROADCAST)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_qalart)
+            .setColor(0xFF1F603B.toInt())
             .setContentTitle(getString(R.string.qalart_tv_notif_title, storeName))
             .setContentText(contentText)
             .setOngoing(true)

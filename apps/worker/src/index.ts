@@ -95,6 +95,7 @@ import {
   handleGuestJoinQueue,
   handleGuestSwitchSubQueue,
   handleGuestUpdateAlertPrefs,
+  handleListQueueBans,
   handleListQueues,
   handleMintStreamToken,
   handleMoveTicketToBack,
@@ -102,6 +103,7 @@ import {
   handleRegisterOperatorDevice,
   handleRestoreSubQueue,
   handleRotateInvite,
+  handleUnbanQueueDevice,
   handleUpdateQueue,
   handleUpdateSubQueue,
 } from './queues.js';
@@ -997,6 +999,29 @@ export function createWorkerHandler(
           const queueId = safeDecodeSegment(streamTokenMatch[1]);
           if (!queueId) return errorResponse(400, 'Invalid queue identifier.', request, env);
           return handleMintStreamToken(request, env, authResult.user, queueId);
+        }
+
+        const queueBansMatch = /^\/api\/queues\/([^/]+)\/bans$/.exec(pathname);
+        if (queueBansMatch?.[1]) {
+          if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
+          const queueId = safeDecodeSegment(queueBansMatch[1]);
+          if (!queueId) return errorResponse(400, 'Invalid queue identifier.', request, env);
+          return handleListQueueBans(request, env, authResult.user, queueId);
+        }
+
+        const queueBanItemMatch = /^\/api\/queues\/([^/]+)\/bans\/([^/]+)$/.exec(pathname);
+        if (queueBanItemMatch?.[1] && queueBanItemMatch[2]) {
+          if (method !== 'DELETE') return errorResponse(405, 'Method not allowed.', request, env);
+          const queueId = safeDecodeSegment(queueBanItemMatch[1]);
+          if (!queueId) return errorResponse(400, 'Invalid queue identifier.', request, env);
+          return handleUnbanQueueDevice(
+            request,
+            env,
+            authResult.user,
+            queueId,
+            queueBanItemMatch[2],
+            dispatchHooks,
+          );
         }
 
         const rotateInviteMatch = /^\/api\/queues\/([^/]+)\/rotate-invite$/.exec(pathname);

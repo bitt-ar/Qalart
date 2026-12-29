@@ -23,6 +23,14 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { closeFullSheet } from '@/lib/motion';
+import {
+  ImeInput,
+  formatCatalogMoney,
+  normalizeLocalizedNumber,
+  parseLocalizedInt,
+  parseLocalizedNumber,
+  priceFontScaleClass,
+} from '@/lib/input-utils';
 import { openNativeDownloadedFile } from '@/lib/printer';
 import {
   readCachedHubEntry,
@@ -187,18 +195,7 @@ function monthStartIsoDate(): string {
 }
 
 function formatMoney(minor: number, currency: CurrencyCode, locale: LocaleCode): string {
-  const amount = minor / 100;
-  const intlLocale = locale === 'ar' ? 'en-US' : `${locale}-u-nu-latn`;
-  try {
-    return new Intl.NumberFormat(intlLocale, {
-      style: 'currency',
-      currency,
-      numberingSystem: 'latn',
-      maximumFractionDigits: 2,
-    }).format(amount);
-  } catch {
-    return `${currency} ${amount.toFixed(2)}`;
-  }
+  return formatCatalogMoney(minor / 100, currency, locale);
 }
 
 function formatDurationMinutes(seconds: number, locale: LocaleCode): string {
@@ -781,10 +778,10 @@ export function HubView({
     setCostErr(null);
     const incurredAtMs = Date.parse(`${costDate}T12:00:00.000Z`);
     const safeIncurredAtMs = Number.isFinite(incurredAtMs) ? incurredAtMs : Date.now();
-    const parsedDueDay = Math.max(1, Math.min(28, Number.parseInt(dueDay, 10) || 1));
+    const parsedDueDay = Math.max(1, Math.min(28, parseLocalizedInt(dueDay) || 1));
 
     if (costMode === 'operational') {
-      const parsedAmount = Number(costAmount);
+      const parsedAmount = parseLocalizedNumber(costAmount);
       if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
         setCostErr(t(locale, 'burden.errAmount'));
         return;
@@ -818,12 +815,12 @@ export function HubView({
       return;
     }
 
-    const qty = Number(stockQty);
+    const qty = parseLocalizedInt(stockQty);
     if (!Number.isInteger(qty) || qty <= 0) {
       setCostErr(t(locale, 'burden.errQty'));
       return;
     }
-    const unitMajor = Number(stockUnitCost);
+    const unitMajor = parseLocalizedNumber(stockUnitCost);
     if (!Number.isFinite(unitMajor) || unitMajor <= 0) {
       setCostErr(t(locale, 'burden.errUnitCost'));
       return;
@@ -940,7 +937,7 @@ export function HubView({
     setGoalErr(null);
     let monthlyGoalMinor: number | null = null;
     if (!clear) {
-      const parsed = Number(goalInput);
+      const parsed = parseLocalizedNumber(goalInput);
       if (!Number.isFinite(parsed) || parsed <= 0) {
         setGoalErr(t(locale, 'goal.errPositive'));
         return;
@@ -1068,11 +1065,11 @@ export function HubView({
 
   const liveTotalMinor = useMemo(() => {
     if (costMode === 'operational') {
-      const a = Number(costAmount);
+      const a = parseLocalizedNumber(costAmount);
       return Number.isFinite(a) && a > 0 ? Math.round(a * 100) : 0;
     }
-    const q = Number(stockQty);
-    const u = Number(stockUnitCost);
+    const q = parseLocalizedInt(stockQty);
+    const u = parseLocalizedNumber(stockUnitCost);
     if (!Number.isFinite(q) || q <= 0 || !Number.isFinite(u) || u <= 0) return 0;
     return Math.round(q * Math.round(u * 100));
   }, [costAmount, costMode, stockQty, stockUnitCost]);
@@ -1391,7 +1388,13 @@ export function HubView({
       const costPct = donutTotal > 0 ? 100 - profitPct : 0;
       const netProfitDisplay = `${trueNetProfitMinor > 0 ? '+' : ''}${formatMoney(trueNetProfitMinor, currency, locale)}`;
       const donutValFontSize =
-        netProfitDisplay.length >= 11 ? 15.5 : netProfitDisplay.length >= 8 ? 18 : 22;
+        netProfitDisplay.length >= 14
+          ? 12.5
+          : netProfitDisplay.length >= 11
+            ? 14.5
+            : netProfitDisplay.length >= 8
+              ? 17.5
+              : 22;
 
       const rawSegments = [
         { key: 'profit', value: profitSlice, color: '#2A7A4E', label: t(locale, 'hub.profitShort'), pct: profitPct },
@@ -2005,7 +2008,17 @@ export function HubView({
                 <div className="hs-label">
                   {t(locale, 'hub.netCashProfit')} · {rangeLabel}
                 </div>
-                <div className="hs-amount num aui-num" id="hubProfit">
+                <div
+                  className="hs-amount num aui-num"
+                  id="hubProfit"
+                  style={(() => {
+                    const txt = `${netProfit > 0 ? '+' : ''}${formatMoney(netProfit, currency, locale)}`;
+                    if (txt.length >= 15) return { fontSize: 24 };
+                    if (txt.length >= 12) return { fontSize: 29 };
+                    if (txt.length >= 10) return { fontSize: 33 };
+                    return undefined;
+                  })()}
+                >
                   <bdi dir="ltr">
                     {netProfit > 0 ? '+' : ''}
                     {formatMoney(netProfit, currency, locale)}
@@ -2077,9 +2090,15 @@ export function HubView({
               onClick={() => openRepHistory('sales')}
             >
               <span>{t(locale, 'hub.sales')}</span>
-              <strong className="num">
-                <bdi dir="ltr">{formatMoney(fin?.totalSalesMinor ?? 0, currency, locale)}</bdi>
-              </strong>
+              {(() => {
+                const val = formatMoney(fin?.totalSalesMinor ?? 0, currency, locale);
+                const cls = priceFontScaleClass(val);
+                return (
+                  <strong className={`num${cls ? ` ${cls}` : ''}`} title={val}>
+                    <bdi dir="ltr">{val}</bdi>
+                  </strong>
+                );
+              })()}
             </button>
             <button
               type="button"
@@ -2087,9 +2106,15 @@ export function HubView({
               onClick={() => setRepPage('costs')}
             >
               <span>{t(locale, 'hub.burdens')}</span>
-              <strong className="num">
-                <bdi dir="ltr">{formatMoney(totalCostsMinor, currency, locale)}</bdi>
-              </strong>
+              {(() => {
+                const val = formatMoney(totalCostsMinor, currency, locale);
+                const cls = priceFontScaleClass(val);
+                return (
+                  <strong className={`num${cls ? ` ${cls}` : ''}`} title={val}>
+                    <bdi dir="ltr">{val}</bdi>
+                  </strong>
+                );
+              })()}
             </button>
           </div>
 
@@ -2389,12 +2414,12 @@ export function HubView({
 
                       {newCustomCatOpen && (
                         <div className="bm-inline-add" style={{ marginBottom: 10 }}>
-                          <input
+                          <ImeInput
                             className="input"
                             maxLength={BURDEN_LIMITS.maxCustomCategoryName}
                             placeholder={t(locale, 'burden.customCatPlaceholder')}
                             value={newCustomCatName}
-                            onChange={(e) => setNewCustomCatName(e.target.value)}
+                            onValueChange={(next) => setNewCustomCatName(next)}
                           />
                           <button
                             type="button"
@@ -2424,13 +2449,13 @@ export function HubView({
                         <label className="label" htmlFor="expName">
                           {t(locale, 'burden.nameLabel')}
                         </label>
-                        <input
+                        <ImeInput
                           id="expName"
                           className="input"
                           maxLength={BURDEN_LIMITS.maxTitle}
                           placeholder={t(locale, 'burden.namePlaceholder')}
                           value={costTitle}
-                          onChange={(e) => setCostTitle(e.target.value)}
+                          onValueChange={(next) => setCostTitle(next)}
                         />
                       </div>
 
@@ -2442,13 +2467,16 @@ export function HubView({
                           <input
                             id="expAmount"
                             className="input num"
-                            type="number"
-                            min="0"
-                            step="0.01"
+                            type="text"
+                            dir="ltr"
                             inputMode="decimal"
                             placeholder="0.00"
                             value={costAmount}
-                            onChange={(e) => setCostAmount(e.target.value)}
+                            onChange={(e) =>
+                              setCostAmount(
+                                normalizeLocalizedNumber(e.target.value, { allowDecimal: true }),
+                              )
+                            }
                           />
                         </div>
                         <div className="field">
@@ -2493,11 +2521,15 @@ export function HubView({
                           <input
                             id="expDueDay"
                             className="input num"
-                            type="number"
-                            min="1"
-                            max="28"
+                            type="text"
+                            dir="ltr"
+                            inputMode="numeric"
                             value={dueDay}
-                            onChange={(e) => setDueDay(e.target.value)}
+                            onChange={(e) =>
+                              setDueDay(
+                                normalizeLocalizedNumber(e.target.value, { allowDecimal: false }),
+                              )
+                            }
                           />
                         </div>
                       )}
@@ -2547,12 +2579,15 @@ export function HubView({
                           <input
                             id="expQty"
                             className="input num"
-                            type="number"
-                            min="1"
-                            step="1"
+                            type="text"
+                            dir="ltr"
                             inputMode="numeric"
                             value={stockQty}
-                            onChange={(e) => setStockQty(e.target.value)}
+                            onChange={(e) =>
+                              setStockQty(
+                                normalizeLocalizedNumber(e.target.value, { allowDecimal: false }),
+                              )
+                            }
                           />
                         </div>
                         <div className="field">
@@ -2562,13 +2597,16 @@ export function HubView({
                           <input
                             id="expUnitCost"
                             className="input num"
-                            type="number"
-                            min="0"
-                            step="0.01"
+                            type="text"
+                            dir="ltr"
                             inputMode="decimal"
                             placeholder="0.00"
                             value={stockUnitCost}
-                            onChange={(e) => setStockUnitCost(e.target.value)}
+                            onChange={(e) =>
+                              setStockUnitCost(
+                                normalizeLocalizedNumber(e.target.value, { allowDecimal: true }),
+                              )
+                            }
                           />
                         </div>
                       </div>
@@ -2577,13 +2615,13 @@ export function HubView({
                         <label className="label" htmlFor="expStockName">
                           {t(locale, 'burden.nameLabel')}
                         </label>
-                        <input
+                        <ImeInput
                           id="expStockName"
                           className="input"
                           maxLength={BURDEN_LIMITS.maxTitle}
                           placeholder={t(locale, 'burden.namePlaceholder')}
                           value={costTitle}
-                          onChange={(e) => setCostTitle(e.target.value)}
+                          onValueChange={(next) => setCostTitle(next)}
                         />
                       </div>
 
@@ -2632,13 +2670,13 @@ export function HubView({
                     <label className="label" htmlFor="expNote">
                       {t(locale, 'burden.noteLabel')}
                     </label>
-                    <input
+                    <ImeInput
                       id="expNote"
                       className="input"
                       maxLength={BURDEN_LIMITS.maxNote}
                       placeholder={t(locale, 'burden.notePlaceholder')}
                       value={costNote}
-                      onChange={(e) => setCostNote(e.target.value)}
+                      onValueChange={(next) => setCostNote(next)}
                     />
                   </div>
 
@@ -2651,7 +2689,7 @@ export function HubView({
                           <>
                             {stockQty || 0} ×{' '}
                             <bdi dir="ltr">
-                              {formatMoney(Math.round((Number(stockUnitCost) || 0) * 100), currency, locale)}
+                              {formatMoney(Math.round((parseLocalizedNumber(stockUnitCost) || 0) * 100), currency, locale)}
                             </bdi>
                           </>
                         )}
@@ -2721,13 +2759,16 @@ export function HubView({
                     <input
                       id="bmGoalValue"
                       className="input num"
-                      type="number"
-                      min="0"
-                      step="1"
+                      type="text"
+                      dir="ltr"
                       inputMode="decimal"
                       placeholder="0"
                       value={goalInput}
-                      onChange={(e) => setGoalInput(e.target.value)}
+                      onChange={(e) =>
+                        setGoalInput(
+                          normalizeLocalizedNumber(e.target.value, { allowDecimal: true }),
+                        )
+                      }
                     />
                   </div>
                   {goalErr && (

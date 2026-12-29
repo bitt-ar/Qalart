@@ -9,9 +9,12 @@ import {
   type GuestTicketStateResponse,
   type MainQueue,
   type PublicQueue,
+  type QueueBansResponse,
   type QueueStateResponse,
+  type SubQueue,
   type TicketMutationResponse,
   type TicketTokenPayload,
+  type UnbanDeviceResponse,
 } from '@qalart/shared';
 import { createWorkerHandler, type JwksDocument } from '../src/index.js';
 import type { WorkerEnv } from '../src/types.js';
@@ -104,6 +107,8 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
     '0010_archive_daily_rollups.sql',
     '0011_indexes_and_perf.sql',
     '0012_immutable_order_cost_and_price_history.sql',
+    '0013_queue_bans_metadata.sql',
+    '0014_queue_bans_subqueue.sql',
   ].map((file) => readFileSync(resolve(import.meta.dirname, `../migrations/${file}`), 'utf8'));
 
   beforeAll(async () => {
@@ -1110,5 +1115,223 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
     expect(g101Res.status).toBe(201);
     const g101 = (await g101Res.json()) as GuestTicketStateResponse;
     expect(g101.aheadCount).toBe(100);
+  });
+
+  it('records identifiable ban metadata, lists bans, enforces ownership, and unbans devices', async () => {
+    const created = await createQueue('Ban Management Queue', null);
+    const join1 = await joinGuest(created.code, 'dev_ban_a4f2', 'سارة أحمد');
+    expect(join1.status).toBe(201);
+    const g1 = (await join1.json()) as GuestTicketStateResponse;
+
+    const join2 = await joinGuest(created.code, 'dev_ban_b999', 'Jean-Luc');
+    expect(join2.status).toBe(201);
+    const g2 = (await join2.json()) as GuestTicketStateResponse;
+
+    // Ban g1 with a reason and verify returned bannedDevice metadata.
+    const ban1Res = await call(`/api/queues/${created.id}/tickets/${g1.ticket.id}/ban`, {
+      method: 'POST',
+      ...authJson(opToken, { reason: 'طلبات وهمية متكررة' }),
+    });
+    expect(ban1Res.status).toBe(200);
+    const ban1 = (await ban1Res.json()) as TicketMutationResponse;
+    expect(ban1.bannedDevice).toMatchObject({
+      queueId: created.id,
+      guestDeviceId: 'dev_ban_a4f2',
+      deviceTag: '••••A4F2',
+      guestName: 'سارة أحمد',
+      ticketCode: '#001',
+      reason: 'طلبات وهمية متكررة',
+      bannedByUid: 'op-owner-1',
+    });
+    expect(ban1.bannedDevice?.bannedAtMs).toBeGreaterThan(0);
+
+    // Re-banning g1 with an empty reason preserves the previous reason.
+    const rebanRes = await call(`/api/queues/${created.id}/tickets/${g1.ticket.id}/ban`, {
+      method: 'POST',
+      ...authJson(opToken, { reason: '' }),
+    });
+    expect(rebanRes.status).toBe(200);
+    const reban = (await rebanRes.json()) as TicketMutationResponse;
+    expect(reban.bannedDevice?.reason).toBe('طلبات وهمية متكررة');
+
+    // Ban g2 without a reason.
+    const ban2Res = await call(`/api/queues/${created.id}/tickets/${g2.ticket.id}/ban`, {
+      method: 'POST',
+      ...authJson(opToken, {}),
+    });
+    expect(ban2Res.status).toBe(200);
+
+    // Other operator cannot list or unban devices in this queue.
+    const otherListRes = await call(`/api/queues/${created.id}/bans`, {
+      method: 'GET',
+      ...authJson(otherOpToken),
+    });
+    expect(otherListRes.status).toBe(404);
+    const otherUnbanRes = await call(`/api/queues/${created.id}/bans/dev_ban_a4f2`, {
+      method: 'DELETE',
+      ...authJson(otherOpToken),
+    });
+    expect(otherUnbanRes.status).toBe(404);
+
+    // Owner lists bans ordered newest-first.
+    const listRes = await call(`/api/queues/${created.id}/bans`, {
+      method: 'GET',
+      ...authJson(opToken),
+    });
+    expect(listRes.status).toBe(200);
+    const listed = (await listRes.json()) as QueueBansResponse;
+    expect(listed.bans).toHaveLength(2);
+    expect(listed.truncated).toBe(false);
+    expect(listed.nextCursor).toBeNull();
+    expect(listed.bans[0]?.guestDeviceId).toBe('dev_ban_b999');
+    expect(listed.bans[0]?.deviceTag).toBe('••••B999');
+    expect(listed.bans[1]?.guestDeviceId).toBe('dev_ban_a4f2');
+    expect(listed.bans[1]?.guestName).toBe('سارة أحمد');
+
+    // L2: cursor parameter filters older rows and rejects invalid cursors.
+    const cursorRes = await call(
+      `/api/queues/${created.id}/bans?cursor=${listed.bans[0]!.bannedAtMs}`,
+      { method: 'GET', ...authJson(opToken) },
+    );
+    expect(cursorRes.status).toBe(200);
+    const cursorPage = (await cursorRes.json()) as QueueBansResponse;
+    expect(cursorPage.truncated).toBe(false);
+    expect(cursorPage.nextCursor).toBeNull();
+    const badCursorRes = await call(`/api/queues/${created.id}/bans?cursor=abc`, {
+      method: 'GET',
+      ...authJson(opToken),
+    });
+    expect(badCursorRes.status).toBe(400);
+
+    // Banned device cannot rejoin.
+    expect((await joinGuest(created.code, 'dev_ban_a4f2', 'سارة')).status).toBe(403);
+
+    // Unban g1 (URL-encoded path segment) and verify queue version increments & guest can rejoin.
+    const unbanRes = await call(`/api/queues/${created.id}/bans/${encodeURIComponent('dev_ban_a4f2')}`, {
+      method: 'DELETE',
+      ...authJson(opToken),
+    });
+    expect(unbanRes.status).toBe(200);
+    const unbanned = (await unbanRes.json()) as UnbanDeviceResponse;
+    expect(unbanned.unbanned).toBe(true);
+    expect(unbanned.guestDeviceId).toBe('dev_ban_a4f2');
+    expect(unbanned.queue.version).toBeGreaterThan(reban.queue.version);
+
+    // L1: Unbanning again (or an unknown valid device ID) is idempotent, returns unbanned: false,
+    // and does NOT bump queue.version.
+    const unbanAgainRes = await call(`/api/queues/${created.id}/bans/dev_ban_a4f2`, {
+      method: 'DELETE',
+      ...authJson(opToken),
+    });
+    expect(unbanAgainRes.status).toBe(200);
+    const unbannedAgain = (await unbanAgainRes.json()) as UnbanDeviceResponse;
+    expect(unbannedAgain.unbanned).toBe(false);
+    expect(unbannedAgain.queue.version).toBe(unbanned.queue.version);
+
+    const unbanUnknownRes = await call(`/api/queues/${created.id}/bans/dev_never_banned`, {
+      method: 'DELETE',
+      ...authJson(opToken),
+    });
+    expect(unbanUnknownRes.status).toBe(200);
+    const unbannedUnknown = (await unbanUnknownRes.json()) as UnbanDeviceResponse;
+    expect(unbannedUnknown.unbanned).toBe(false);
+    expect(unbannedUnknown.queue.version).toBe(unbanned.queue.version);
+
+    // Guest can now rejoin cleanly.
+    const rejoinRes = await joinGuest(created.code, 'dev_ban_a4f2', 'سارة أحمد');
+    expect(rejoinRes.status).toBe(201);
+
+    // L3: Invalid or malformed device IDs return 400.
+    for (const badId of ['x'.repeat(129), 'x', 'bad%00id']) {
+      const badIdRes = await call(`/api/queues/${created.id}/bans/${badId}`, {
+        method: 'DELETE',
+        ...authJson(opToken),
+      });
+      expect(badIdRes.status, `expected 400 for ${badId}`).toBe(400);
+    }
+  });
+
+  it('stores sub-queue metadata on ban records while blocking across main queue and sibling sub-queues', async () => {
+    const created = await createQueue('SubQueue Ban Scope', null);
+
+    const sqARes = await call(`/api/queues/${created.id}/sub-queues`, {
+      method: 'POST',
+      ...authJson(opToken, { name: 'VIP Counter' }),
+    });
+    expect(sqARes.status).toBe(201);
+    const sqA = (await sqARes.json()) as SubQueue;
+
+    const sqBRes = await call(`/api/queues/${created.id}/sub-queues`, {
+      method: 'POST',
+      ...authJson(opToken, { name: 'Express Lane' }),
+    });
+    expect(sqBRes.status).toBe(201);
+    const sqB = (await sqBRes.json()) as SubQueue;
+
+    // Guest joins Sub-Queue A.
+    const joinARes = await call('/api/public/queues/join', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: sqA.code,
+        guestDeviceId: 'dev_sq_ban_01',
+        guestName: 'Sub Queue Guest',
+      }),
+    });
+    expect(joinARes.status).toBe(201);
+    const joinedA = (await joinARes.json()) as GuestTicketStateResponse;
+
+    // Ban ticket from Sub-Queue A.
+    const banRes = await call(`/api/queues/${created.id}/tickets/${joinedA.ticket.id}/ban`, {
+      method: 'POST',
+      ...authJson(opToken, { reason: 'repeated no-show' }),
+    });
+    expect(banRes.status).toBe(200);
+    const banned = (await banRes.json()) as TicketMutationResponse;
+    expect(banned.bannedDevice).toMatchObject({
+      queueId: created.id,
+      guestDeviceId: 'dev_sq_ban_01',
+      subQueueId: sqA.id,
+      subQueueName: 'VIP Counter',
+      reason: 'repeated no-show',
+    });
+
+    // Listing bans returns subQueueId and subQueueName.
+    const listRes = await call(`/api/queues/${created.id}/bans`, {
+      method: 'GET',
+      ...authJson(opToken),
+    });
+    expect(listRes.status).toBe(200);
+    const listed = (await listRes.json()) as QueueBansResponse;
+    expect(listed.truncated).toBe(false);
+    expect(listed.nextCursor).toBeNull();
+    expect(listed.bans[0]).toMatchObject({
+      guestDeviceId: 'dev_sq_ban_01',
+      subQueueId: sqA.id,
+      subQueueName: 'VIP Counter',
+    });
+
+    // Device is blocked from joining the Main Queue AND sibling Sub-Queue B AND Sub-Queue A.
+    expect((await joinGuest(created.code, 'dev_sq_ban_01', 'Retry Main')).status).toBe(403);
+    const joinBRes = await call('/api/public/queues/join', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: sqB.code,
+        guestDeviceId: 'dev_sq_ban_01',
+        guestName: 'Retry Sub B',
+      }),
+    });
+    expect(joinBRes.status).toBe(403);
+    const joinARetryRes = await call('/api/public/queues/join', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: sqA.code,
+        guestDeviceId: 'dev_sq_ban_01',
+        guestName: 'Retry Sub A',
+      }),
+    });
+    expect(joinARetryRes.status).toBe(403);
   });
 });

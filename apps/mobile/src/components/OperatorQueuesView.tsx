@@ -7,12 +7,21 @@ import {
   type CurrencyCode,
   type LocaleCode,
   type MainQueue,
+  type QueueBanRecord,
   type QueueStateResponse,
   type SubQueue,
   type Ticket,
 } from '@qalart/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getApiBaseUrl } from '@/lib/config';
+import {
+  ImeInput,
+  formatCatalogMoney,
+  formatShortDeviceTag,
+  normalizeLocalizedNumber,
+  parseLocalizedInt,
+  priceFontScaleClass,
+} from '@/lib/input-utils';
 import {
   NO_SHOW_LATE_MS,
   QCallClock,
@@ -25,7 +34,7 @@ import {
 import { celebrateServed } from '@/lib/celebrate';
 import { getSpecialtyMeta } from '@/lib/specialty';
 import { filterWaitingTicketsLowestFirst, pickNowServingTicket } from '@/lib/tv-board';
-import { QFoodArt, QIcon, QScene, QTicketArt, type QalartFoodName } from './QalartArt';
+import { QFoodArt, QIcon, QScene, QTicketArt, QToastArt, type QalartFoodName } from './QalartArt';
 import { RealQrCode } from './RealQrCode';
 import { buildJoinQrPayload } from '@/lib/qr-encode';
 import { SubQueueRowCard } from './SubQueueSheets';
@@ -661,6 +670,7 @@ export interface ActiveQueueLivePanelProps {
   onCompleteTicket: (ticket: Ticket) => void;
   onMoveBackTicket: (ticket: Ticket) => void;
   onRequestBanTicket: (ticket: Ticket) => void;
+  onOpenBlockedDevices?: (ticket: Ticket) => void;
   onOpenTicketOrder?: (ticket: Ticket) => void;
   onPrintReceipt?: (ticket: Ticket) => void;
   onApproveChange?: (ticket: Ticket) => void;
@@ -695,6 +705,7 @@ export function ActiveQueueLivePanel({
   onCompleteTicket,
   onMoveBackTicket,
   onRequestBanTicket,
+  onOpenBlockedDevices,
   onOpenTicketOrder,
   onPrintReceipt,
   onApproveChange,
@@ -767,19 +778,7 @@ export function ActiveQueueLivePanel({
   });
   const activeSubFilter =
     subFilterId !== 'all' ? (subQueueById.get(subFilterId) ?? null) : null;
-  const formatMoney = (minor: number) => {
-    const intlLocale = locale === 'ar' ? 'en-US' : `${locale}-u-nu-latn`;
-    try {
-      return new Intl.NumberFormat(intlLocale, {
-        style: 'currency',
-        currency,
-        numberingSystem: 'latn',
-        maximumFractionDigits: 2,
-      }).format(minor / 100);
-    } catch {
-      return `${currency} ${(minor / 100).toFixed(2)}`;
-    }
-  };
+  const formatMoney = (minor: number) => formatCatalogMoney(minor / 100, currency, locale);
   const waitingCount = queueState?.waitingCount ?? activeQueue.waitingCount ?? 0;
   const statusLabel =
     activeQueue.status === 'open'
@@ -969,17 +968,29 @@ export function ActiveQueueLivePanel({
                 )}
                 <div className="q-line-total">
                   <span>{t(locale, 'order.totalLabel')}</span>
-                  <span className="num">
-                    <bdi dir="ltr">{formatMoney(servingTotalMinor)}</bdi>
-                  </span>
+                  {(() => {
+                    const txt = formatMoney(servingTotalMinor);
+                    const cls = priceFontScaleClass(txt);
+                    return (
+                      <span className={`num q-line-total-val${cls ? ` ${cls}` : ''}`} title={txt}>
+                        <bdi dir="ltr">{txt}</bdi>
+                      </span>
+                    );
+                  })()}
                 </div>
               </>
             ) : servingTotalMinor > 0 ? (
               <div className="q-line-total" style={{ marginTop: 0, marginBottom: 12, borderTop: 'none', paddingTop: 0 }}>
                 <span>{t(locale, 'order.totalLabel')}</span>
-                <span className="num">
-                  <bdi dir="ltr">{formatMoney(servingTotalMinor)}</bdi>
-                </span>
+                {(() => {
+                  const txt = formatMoney(servingTotalMinor);
+                  const cls = priceFontScaleClass(txt);
+                  return (
+                    <span className={`num q-line-total-val${cls ? ` ${cls}` : ''}`} title={txt}>
+                      <bdi dir="ltr">{txt}</bdi>
+                    </span>
+                  );
+                })()}
               </div>
             ) : (
               <div className="q-line-empty">{NO_ORDER_TAP_LABEL[locale]}</div>
@@ -1348,9 +1359,15 @@ export function ActiveQueueLivePanel({
           <span>{SERVED_LABEL[locale]}</span>
         </button>
         <button type="button" className="aui-ripple" onClick={onOpenReports}>
-          <b className="num">
-            <bdi dir="ltr">{formatMoney(salesTotalMinor)}</bdi>
-          </b>
+          {(() => {
+            const txt = formatMoney(salesTotalMinor);
+            const cls = priceFontScaleClass(txt);
+            return (
+              <b className={`num q-day-val${cls ? ` ${cls}` : ''}`} title={txt}>
+                <bdi dir="ltr">{txt}</bdi>
+              </b>
+            );
+          })()}
           <span>{SALES_LABEL[locale]}</span>
         </button>
         <button
@@ -1486,8 +1503,8 @@ export function ActiveQueueLivePanel({
                   onRequestBanTicket(tk);
                 }}
               >
-                <span className="row-sq bg-peach">
-                  <QIcon name="trash" size={18} />
+                <span className="row-sq tone-coral">
+                  <QToastArt kind="ban" size={20} />
                 </span>
                 <span className="row-txt">
                   <span className="row-title" style={{ color: 'var(--danger)' }}>
@@ -1495,6 +1512,41 @@ export function ActiveQueueLivePanel({
                   </span>
                 </span>
               </button>
+              {onOpenBlockedDevices && (
+                <button
+                  type="button"
+                  className="sheet-opt aui-ripple"
+                  disabled={busy}
+                  data-testid="ticket-opt-blocked-devices"
+                  onClick={() => {
+                    const tk = actionTicket;
+                    setActionTicket(null);
+                    onOpenBlockedDevices(tk);
+                  }}
+                >
+                  <span className="row-sq tone-lav">
+                    <svg
+                      viewBox="0 0 24 24"
+                      width={20}
+                      height={20}
+                      fill="none"
+                      stroke="var(--toast-ink, #261E36)"
+                      strokeWidth={1.7}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="4" y="4.5" width="9" height="15" rx="2.3" fill="var(--toast-paper, #FDFBFF)" />
+                      <line x1="7.2" y1="16.5" x2="9.8" y2="16.5" />
+                      <circle cx="17.2" cy="14.2" r="4.1" fill="var(--toast-accent-soft, #D9CCF0)" stroke="var(--toast-accent, #6D4FB0)" strokeWidth="1.65" />
+                      <line x1="14.5" y1="16.9" x2="19.9" y2="11.5" stroke="var(--toast-accent, #6D4FB0)" strokeWidth="1.65" />
+                    </svg>
+                  </span>
+                  <span className="row-txt">
+                    <span className="row-title">{t(locale, 'queue.bannedDevices')}</span>
+                  </span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1527,7 +1579,7 @@ export function CreateQueueSheet({
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
-    const parsedCap = capText.trim() ? Number.parseInt(capText.trim(), 10) : null;
+    const parsedCap = capText.trim() ? parseLocalizedInt(capText) : null;
     const capacity =
       parsedCap && Number.isInteger(parsedCap) && parsedCap > 0 ? parsedCap : null;
     await onCreate({ name: trimmed, capacity });
@@ -1555,14 +1607,14 @@ export function CreateQueueSheet({
             <label className="label" htmlFor="newQueueName">
               {t(locale, 'queue.nameLabel')}
             </label>
-            <input
+            <ImeInput
               id="newQueueName"
               className="input"
               maxLength={80}
               required
               placeholder={t(locale, 'queue.namePlaceholder')}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onValueChange={(next) => setName(next)}
             />
           </div>
           <div className="field">
@@ -1571,14 +1623,15 @@ export function CreateQueueSheet({
             </label>
             <input
               id="newQueueCap"
-              type="number"
-              min={1}
-              max={100000}
+              type="text"
+              dir="ltr"
               inputMode="numeric"
               className="input num"
               placeholder={t(locale, 'queue.capacityPlaceholder')}
               value={capText}
-              onChange={(e) => setCapText(e.target.value)}
+              onChange={(e) =>
+                setCapText(normalizeLocalizedNumber(e.target.value, { allowDecimal: false }))
+              }
             />
           </div>
           <button
@@ -1593,7 +1646,6 @@ export function CreateQueueSheet({
     </div>
   );
 }
-
 export function QueueOptionsSheet({
   locale,
   queue,
@@ -1603,6 +1655,7 @@ export function QueueOptionsSheet({
   onTv,
   onTogglePause,
   onSettings,
+  onBlockedDevices,
   onAllQueues,
   onCloseQueue,
 }: {
@@ -1614,6 +1667,7 @@ export function QueueOptionsSheet({
   onTv: () => void;
   onTogglePause: () => void;
   onSettings: () => void;
+  onBlockedDevices?: () => void;
   onAllQueues: () => void;
   onCloseQueue: () => void;
 }) {
@@ -1677,6 +1731,21 @@ export function QueueOptionsSheet({
               <span className="row-title">{t(locale, 'common.settings')}</span>
             </span>
           </button>
+          {onBlockedDevices && (
+            <button
+              type="button"
+              className="set-row"
+              data-testid="queue-opt-blocked-devices"
+              onClick={onBlockedDevices}
+            >
+              <span className="row-sq tone-coral">
+                <QToastArt kind="ban" size={20} />
+              </span>
+              <span className="row-txt">
+                <span className="row-title">{t(locale, 'queue.bannedDevices')}</span>
+              </span>
+            </button>
+          )}
           {showAllQueuesAction && (
             <button type="button" className="set-row" onClick={onAllQueues}>
               <span className="row-sq bg-well">
@@ -1702,7 +1771,6 @@ export function QueueOptionsSheet({
     </div>
   );
 }
-
 export function QueueQrSheet({
   locale,
   queue,
@@ -1771,7 +1839,6 @@ export function QueueQrSheet({
     </div>
   );
 }
-
 export function QueueTvSheet({
   locale,
   queue,
@@ -1814,7 +1881,6 @@ export function QueueTvSheet({
     </div>
   );
 }
-
 export function QueueSettingsSheet({
   locale,
   queue,
@@ -1839,7 +1905,7 @@ export function QueueSettingsSheet({
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
-    const parsedCap = capText.trim() ? Number.parseInt(capText.trim(), 10) : null;
+    const parsedCap = capText.trim() ? parseLocalizedInt(capText) : null;
     const capacity =
       parsedCap && Number.isInteger(parsedCap) && parsedCap > 0 ? parsedCap : null;
     await onSave({ name: trimmed, capacity });
@@ -1867,13 +1933,13 @@ export function QueueSettingsSheet({
             <label className="label" htmlFor="editQueueName">
               {t(locale, 'queue.nameLabel')}
             </label>
-            <input
+            <ImeInput
               id="editQueueName"
               className="input"
               maxLength={80}
               required
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onValueChange={(next) => setName(next)}
             />
           </div>
           <div className="field">
@@ -1882,14 +1948,15 @@ export function QueueSettingsSheet({
             </label>
             <input
               id="editQueueCap"
-              type="number"
-              min={1}
-              max={100000}
+              type="text"
+              dir="ltr"
               inputMode="numeric"
               className="input num"
               placeholder={t(locale, 'queue.capacityPlaceholder')}
               value={capText}
-              onChange={(e) => setCapText(e.target.value)}
+              onChange={(e) =>
+                setCapText(normalizeLocalizedNumber(e.target.value, { allowDecimal: false }))
+              }
             />
           </div>
           <button
@@ -1915,7 +1982,6 @@ export function QueueSettingsSheet({
     </div>
   );
 }
-
 export function ConfirmActionSheet({
   locale,
   title,
@@ -1975,3 +2041,428 @@ export function ConfirmActionSheet({
     </div>
   );
 }
+
+export function ConfirmBanSheet({
+  locale,
+  ticket,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  locale: LocaleCode;
+  ticket: Ticket;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: (reason: string) => void;
+}) {
+  const [reason, setReason] = useState('');
+  const guestLabel = ticket.guestName?.trim() || t(locale, 'queue.banAnonymousGuest');
+  const deviceTag = formatShortDeviceTag(ticket.guestDeviceId);
+
+  return (
+    <div
+      className="q-scrim open"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t(locale, 'queue.banConfirmTitle')}
+      data-testid="confirm-ban-sheet"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="q-sheet open" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-grip" />
+        <div className="sheet-head">
+          <div className="sheet-head-left">
+            <h2 className="sheet-title">{t(locale, 'queue.banConfirmTitle')}</h2>
+          </div>
+        </div>
+
+        <div className="ban-id-card" data-testid="ban-identity-card">
+          <div className="ban-id-main">
+            <span className="ban-code num">{ticket.code}</span>
+            <strong className="ban-name">{guestLabel}</strong>
+          </div>
+          <span className="ban-tag num" dir="ltr">
+            {deviceTag}
+          </span>
+        </div>
+
+        <p className="dlg-text" style={{ marginBottom: 12 }}>
+          {t(locale, 'queue.banConfirmBody')}
+        </p>
+
+        <div className="field" style={{ marginBottom: 14 }}>
+          <ImeInput
+            id="banReasonInput"
+            data-testid="ban-reason-input"
+            className="input"
+            maxLength={120}
+            placeholder={t(locale, 'queue.banReasonPlaceholder')}
+            aria-label={t(locale, 'queue.banReasonPlaceholder')}
+            value={reason}
+            onValueChange={(next) => setReason(next)}
+          />
+        </div>
+
+        <div className="btn-row">
+          <button
+            type="button"
+            className="btn well"
+            disabled={busy}
+            onClick={onClose}
+          >
+            {t(locale, 'common.cancel')}
+          </button>
+          <button
+            type="button"
+            className="btn danger aui-ripple"
+            data-testid="confirm-ban-submit"
+            disabled={busy}
+            onClick={() => onConfirm(reason.trim())}
+          >
+            {t(locale, 'queue.banBtn')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function formatBanTimestamp(ms: number, locale: LocaleCode): string {
+  if (!Number.isFinite(ms) || ms <= 0) return '';
+  try {
+    return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-u-nu-latn' : locale, {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(ms));
+  } catch {
+    return new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
+  }
+}
+
+type ExtendedQueueBanRecord = QueueBanRecord & {
+  subQueueId?: string | null;
+  subQueueName?: string;
+};
+
+const BLOCKED_ALL_FALLBACK: Record<LocaleCode, string> = {
+  en: 'All',
+  ar: 'الكل',
+  fr: 'Tous',
+  es: 'Todos',
+  de: 'Alle',
+  tr: 'Tümü',
+};
+
+const BLOCKED_MAIN_FALLBACK: Record<LocaleCode, string> = {
+  en: 'Main Queue',
+  ar: 'الطابور الرئيسي',
+  fr: 'File principale',
+  es: 'Cola principal',
+  de: 'Hauptwarteschlange',
+  tr: 'Ana sıra',
+};
+
+const BLOCKED_HINT_FALLBACK: Record<LocaleCode, string> = {
+  en: 'Blocked devices cannot rejoin this queue or any of its sub-queues.',
+  ar: 'لا يمكن للأجهزة المحظورة الانضمام مجددًا إلى هذا الطابور أو أي من طوابيره الفرعية.',
+  fr: 'Les appareils bloqués ne peuvent pas rejoindre cette file ni ses sous-files.',
+  es: 'Los dispositivos bloqueados no pueden volver a unirse a esta cola ni a sus subcolas.',
+  de: 'Gesperrte Geräte können dieser Warteschlange oder ihren Unterwarteschlangen nicht erneut beitreten.',
+  tr: 'Engellenen cihazlar bu sıraya veya alt sıralarına tekrar katılamaz.',
+};
+
+function safeBlockedText(
+  locale: LocaleCode,
+  key: 'queue.blockedAllScope' | 'queue.blockedMainOnly' | 'queue.blockedHint',
+  fallback: Record<LocaleCode, string>,
+): string {
+  const translated = t(locale, key as never);
+  return translated && translated !== key ? translated : fallback[locale];
+}
+
+export interface BlockedDevicesScreenProps {
+  locale: LocaleCode;
+  queueName: string;
+  subQueues?: SubQueue[];
+  initialSubQueueId?: string | null;
+  bans: QueueBanRecord[];
+  loading: boolean;
+  error: string | null;
+  truncated?: boolean;
+  busyDeviceId: string | null;
+  onBack?: () => void;
+  onClose?: () => void;
+  onUnban: (ban: QueueBanRecord) => void;
+}
+
+export function BlockedDevicesScreen({
+  locale,
+  queueName,
+  subQueues = [],
+  initialSubQueueId = null,
+  bans,
+  loading,
+  error,
+  truncated = false,
+  busyDeviceId,
+  onBack,
+  onClose,
+  onUnban,
+}: BlockedDevicesScreenProps) {
+  const screenRef = useRef<HTMLElement | null>(null);
+  const [query, setQuery] = useState('');
+  const [scope, setScope] = useState<string>('all');
+  const userPickedScopeRef = useRef(false);
+  const autoSelectedForRef = useRef<string | null>(null);
+
+  const extendedBans = bans as ExtendedQueueBanRecord[];
+
+  // Build unique sub-queue filter pills from active subQueues + historical ban subQueueIds
+  const subQueueOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const sq of subQueues) {
+      map.set(sq.id, sq.name);
+    }
+    for (const b of extendedBans) {
+      if (b.subQueueId && !map.has(b.subQueueId)) {
+        map.set(b.subQueueId, b.subQueueName?.trim() || b.subQueueId);
+      }
+    }
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+  }, [extendedBans, subQueues]);
+
+  const showScopePills =
+    subQueues.length > 0 || extendedBans.some((b) => Boolean(b.subQueueId));
+
+  // Only pre-select initialSubQueueId once data finishes loading and at least 1 ban matches it
+  useEffect(() => {
+    if (loading || userPickedScopeRef.current) return;
+    const key = initialSubQueueId ?? '';
+    if (!initialSubQueueId || autoSelectedForRef.current === key) return;
+    autoSelectedForRef.current = key;
+    const hasMatchingBan = extendedBans.some((b) => b.subQueueId === initialSubQueueId);
+    setScope(hasMatchingBan ? initialSubQueueId : 'all');
+  }, [extendedBans, initialSubQueueId, loading]);
+
+  const subQueueNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const opt of subQueueOptions) {
+      map.set(opt.id, opt.name);
+    }
+    return map;
+  }, [subQueueOptions]);
+
+  const countByScope = useMemo(() => {
+    const counts = new Map<string, number>();
+    let mainCount = 0;
+    for (const b of extendedBans) {
+      if (b.subQueueId) {
+        counts.set(b.subQueueId, (counts.get(b.subQueueId) ?? 0) + 1);
+      } else {
+        mainCount += 1;
+      }
+    }
+    return { mainCount, counts };
+  }, [extendedBans]);
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return extendedBans.filter((b) => {
+      if (scope === 'main' && b.subQueueId) return false;
+      if (scope !== 'all' && scope !== 'main' && b.subQueueId !== scope) return false;
+      if (!needle) return true;
+      const resolvedSubName =
+        b.subQueueName?.trim() || (b.subQueueId ? (subQueueNameById.get(b.subQueueId) ?? '') : '');
+      return `${b.guestName} ${b.ticketCode} ${resolvedSubName} ${b.reason} ${b.deviceTag} ${b.guestDeviceId}`
+        .toLowerCase()
+        .includes(needle);
+    });
+  }, [extendedBans, query, scope, subQueueNameById]);
+
+  const handleBack = () => {
+    const cb = onBack ?? onClose;
+    if (!cb) return;
+    closeSubScreen(screenRef.current, cb);
+  };
+
+  return (
+    <section
+      ref={screenRef}
+      className="screen ban-screen"
+      id="screen-blocked-devices"
+      data-testid="blocked-devices-screen"
+      aria-label={t(locale, 'queue.bannedDevices')}
+    >
+      <header className="top-bar ban-top-bar">
+        <button
+          type="button"
+          className="icon-btn flat aui-ripple"
+          aria-label={t(locale, 'common.back')}
+          data-testid="blocked-devices-back"
+          onClick={handleBack}
+        >
+          <QIcon name="back" size={18} className="q-flip-rtl" />
+        </button>
+        <div className="ban-top-titles">
+          <h2 className="ban-top-title">{t(locale, 'queue.bannedDevices')}</h2>
+          <span className="ban-top-sub">{queueName}</span>
+        </div>
+        <span className="code-chip num" data-testid="blocked-devices-count">
+          {bans.length}
+        </span>
+      </header>
+
+      <div className="ban-hint-strip" role="note" data-testid="blocked-devices-hint">
+        <QIcon name="info" size={16} />
+        <span>{safeBlockedText(locale, 'queue.blockedHint', BLOCKED_HINT_FALLBACK)}</span>
+      </div>
+
+      <div className="search-pill" style={{ marginBottom: showScopePills ? 10 : 12 }}>
+        <QIcon name="search" size={18} />
+        <ImeInput
+          type="search"
+          data-testid="blocked-devices-search"
+          autoComplete="off"
+          placeholder={t(locale, 'queue.bannedSearchPlaceholder')}
+          aria-label={t(locale, 'queue.bannedSearchPlaceholder')}
+          value={query}
+          onValueChange={(next) => setQuery(next)}
+        />
+      </div>
+
+      {showScopePills && (
+        <div
+          className="ban-scope-pills"
+          role="tablist"
+          aria-label={t(locale, 'queue.bannedDevices')}
+          data-testid="blocked-scope-pills"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scope === 'all'}
+            className={`ban-scope-pill aui-ripple${scope === 'all' ? ' on' : ''}`}
+            data-testid="blocked-scope-all"
+            onClick={() => {
+              userPickedScopeRef.current = true;
+              setScope('all');
+            }}
+          >
+            <span>{safeBlockedText(locale, 'queue.blockedAllScope', BLOCKED_ALL_FALLBACK)}</span>
+            <span className="ban-scope-count num">{bans.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scope === 'main'}
+            className={`ban-scope-pill aui-ripple${scope === 'main' ? ' on' : ''}`}
+            data-testid="blocked-scope-main"
+            onClick={() => {
+              userPickedScopeRef.current = true;
+              setScope('main');
+            }}
+          >
+            <span>{safeBlockedText(locale, 'queue.blockedMainOnly', BLOCKED_MAIN_FALLBACK)}</span>
+            <span className="ban-scope-count num">{countByScope.mainCount}</span>
+          </button>
+          {subQueueOptions.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              role="tab"
+              aria-selected={scope === opt.id}
+              className={`ban-scope-pill aui-ripple${scope === opt.id ? ' on' : ''}`}
+              data-testid={`blocked-scope-${opt.id}`}
+              onClick={() => {
+                userPickedScopeRef.current = true;
+                setScope(opt.id);
+              }}
+            >
+              <span>{opt.name}</span>
+              <span className="ban-scope-count num">{countByScope.counts.get(opt.id) ?? 0}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {truncated && (
+        <div className="info-banner warn" role="status" style={{ marginBottom: 10 }}>
+          {t(locale, 'archive.truncatedBanner' as never) !== 'archive.truncatedBanner'
+            ? t(locale, 'archive.truncatedBanner' as never)
+            : `${bans.length}+`}
+        </div>
+      )}
+
+      {error && (
+        <div className="info-banner danger" role="alert" style={{ marginBottom: 10 }}>
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="empty-mini">...</div>
+      ) : filtered.length === 0 ? (
+        <div className="empty-mini" data-testid="blocked-devices-empty">
+          {t(locale, 'queue.bannedEmpty')}
+        </div>
+      ) : (
+        <div className="ban-list" data-testid="blocked-devices-list">
+          {filtered.map((ban) => {
+            const displayName = ban.guestName?.trim() || t(locale, 'queue.banAnonymousGuest');
+            const tag = formatShortDeviceTag(ban.guestDeviceId, ban.deviceTag);
+            const dateLabel = formatBanTimestamp(ban.bannedAtMs, locale);
+            const subQueueLabel =
+              ban.subQueueName?.trim() ||
+              (ban.subQueueId ? (subQueueNameById.get(ban.subQueueId) ?? '') : '');
+            const isBusy = busyDeviceId === ban.guestDeviceId;
+            return (
+              <div
+                key={ban.guestDeviceId}
+                className="ban-card"
+                data-testid={`blocked-device-row-${ban.guestDeviceId}`}
+              >
+                <span className="ban-row-sq" aria-hidden="true">
+                  <QToastArt kind="ban" size={21} />
+                </span>
+                <div className="ban-row-body">
+                  <div className="ban-row-top">
+                    <strong className="ban-name">{displayName}</strong>
+                    {ban.ticketCode && <span className="ban-code num">{ban.ticketCode}</span>}
+                    {subQueueLabel && (
+                      <span
+                        className="ban-subqueue-pill"
+                        data-testid={`blocked-device-subqueue-${ban.guestDeviceId}`}
+                      >
+                        {subQueueLabel}
+                      </span>
+                    )}
+                    <span className="ban-tag num" dir="ltr">
+                      {tag}
+                    </span>
+                  </div>
+                  {ban.reason?.trim() && <div className="ban-reason">{ban.reason.trim()}</div>}
+                  {dateLabel && <div className="ban-meta num">{dateLabel}</div>}
+                </div>
+                <button
+                  type="button"
+                  className="btn soft sm ban-unban-btn aui-ripple"
+                  data-testid={`unban-device-${ban.guestDeviceId}`}
+                  disabled={isBusy}
+                  onClick={() => onUnban(ban)}
+                >
+                  {t(locale, 'queue.unbanBtn')}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export const BlockedDevicesSheet = BlockedDevicesScreen;
