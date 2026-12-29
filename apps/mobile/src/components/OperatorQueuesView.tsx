@@ -1707,7 +1707,7 @@ export function QueueQrSheet({
   locale,
   queue,
   busy,
-  rotatedNotice,
+  rotatedNotice: _rotatedNotice,
   onClose,
   onRotateInvite,
   onOpenCounterSign,
@@ -1746,9 +1746,6 @@ export function QueueQrSheet({
           <span className="tk-label">{t(locale, 'queue.joinCodeLabel')}</span>
           <div className="qr-big-code num">{queue.code}</div>
         </div>
-        {rotatedNotice && (
-          <div className="info-banner mint">{t(locale, 'queue.inviteRotated')}</div>
-        )}
         {onOpenCounterSign && (
           <button
             type="button"

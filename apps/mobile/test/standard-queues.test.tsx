@@ -205,8 +205,8 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     expect(within(qrDialog).queryByText('inv_initial_token_123456')).not.toBeInTheDocument();
     expect(qrDialog.textContent).not.toContain('inv_');
     fireEvent.click(within(qrDialog).getByRole('button', { name: 'Generate New Code' }));
-    expect(await screen.findByText('New code generated')).toBeInTheDocument();
     expect(await within(qrDialog).findByText('XYZ789')).toBeInTheDocument();
+    expect(within(qrDialog).queryByText('New code generated')).not.toBeInTheDocument();
     expect(within(qrDialog).queryByText('ABC234')).not.toBeInTheDocument();
     expect(within(qrDialog).queryByText('inv_rotated_token_999999')).not.toBeInTheDocument();
     expect(qrDialog.textContent).not.toContain('inv_');
