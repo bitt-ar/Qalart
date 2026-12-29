@@ -660,6 +660,7 @@ export function QalartApp({
           alertSound={alertSound}
           store={store}
           storeStatus={storeStatus}
+          storeRepository={repo}
           queueRepository={qRepo}
           catalogRepository={cRepo}
           teamRepository={tRepo}

@@ -1,8 +1,8 @@
 /**
  * Pure, deterministic, non-stacking lifecycle prompt scheduling state machine.
- * - Support / Donation banner: skipped on session 1; shown on idle home ~every 4 sessions or 6 days (5–7d window).
+ * - External Support banner is disabled for Google Play Payments Policy compliance.
  * - In-App Rating prompt: starts at session 4+ after >= 1 completed Ticket; recurs every 12 days (10–14d) on Maybe later; stops permanently once rated.
- * - Strict MAX 1 prompt per app session (never stacks Support + Rating).
+ * - Strict MAX 1 prompt per app session.
  * - Never interrupts QR scanning, joining, sub-queue picker, turn alerts, deep-link modals, or open sheets/drawers.
  */
 
@@ -111,22 +111,13 @@ export function isRatingPromptDue(state: LifecycleState, nowMs: number): boolean
   return nowMs - state.lastRatingPromptAt >= LIFECYCLE_CADENCE.ratingCooldownDays * DAY_MS;
 }
 
-export function isSupportBannerDue(state: LifecycleState, nowMs: number): boolean {
-  if (state.sessionCount < LIFECYCLE_CADENCE.supportMinSession) return false;
-  if (state.lastSupportPromptAt === null || state.lastSupportSession === null) {
-    return true;
-  }
-  const sessionsElapsed = state.sessionCount - state.lastSupportSession;
-  const msElapsed = nowMs - state.lastSupportPromptAt;
-  return (
-    sessionsElapsed >= LIFECYCLE_CADENCE.supportSessionInterval ||
-    msElapsed >= LIFECYCLE_CADENCE.supportCooldownDays * DAY_MS
-  );
+export function isSupportBannerDue(_state: LifecycleState, _nowMs: number): boolean {
+  return false;
 }
 
 /**
- * Returns at most one eligible lifecycle prompt, or `null` if blocked by cadence,
- * session cap (`promptShownThisSession`), or any active user interaction/overlay.
+ * Returns at most one eligible lifecycle prompt (`'rating'`), or `null` if blocked
+ * by cadence, session cap (`promptShownThisSession`), or any active user interaction/overlay.
  */
 export function getEligibleLifecyclePrompt(
   state: LifecycleState,
@@ -146,13 +137,8 @@ export function getEligibleLifecyclePrompt(
     return null;
   }
 
-  // Prefer Rating prompt when eligible after session 4+ and a completed Ticket;
-  // strict non-stacking means Support waits for a future session.
   if (isRatingPromptDue(state, nowMs)) {
     return 'rating';
-  }
-  if (isSupportBannerDue(state, nowMs)) {
-    return 'support';
   }
   return null;
 }

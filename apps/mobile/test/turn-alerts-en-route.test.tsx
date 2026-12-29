@@ -397,6 +397,7 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
         updatedAtMs: 0,
       })),
       updateMyStore: vi.fn(),
+      deleteAccount: vi.fn(async () => {}),
     };
 
     const { unmount } = render(

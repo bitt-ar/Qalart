@@ -191,6 +191,7 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
         store = { ...store, ...patch };
         return store;
       }),
+      deleteAccount: vi.fn(async () => {}),
     };
 
     const queueRepo = makeBaseQueueRepo({
@@ -322,6 +323,7 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
         storeRepository={{
           getMyStore: vi.fn().mockResolvedValue(BASE_STORE),
           updateMyStore: vi.fn().mockResolvedValue(BASE_STORE),
+          deleteAccount: vi.fn(async () => {}),
         }}
         queueRepository={queueRepo}
       />,
@@ -386,6 +388,7 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
         storeRepository={{
           getMyStore: vi.fn().mockResolvedValue(BASE_STORE),
           updateMyStore: vi.fn().mockResolvedValue(BASE_STORE),
+          deleteAccount: vi.fn(async () => {}),
         }}
         queueRepository={queueRepo}
       />,

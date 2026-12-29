@@ -73,6 +73,7 @@ import type {
 export interface StoreRepository {
   getMyStore(): Promise<Store>;
   updateMyStore(patch: StoreUpdateInput): Promise<Store>;
+  deleteAccount(): Promise<void>;
   getPublicStore?(storeId: string): Promise<PublicStore | null>;
 }
 

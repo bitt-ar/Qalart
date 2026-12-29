@@ -232,6 +232,7 @@ function formatTicketCount(locale: LocaleCode, count: number): string {
     return `${count} ${count === 1 ? 'Ticket' : 'Tickets'}`;
   }
   if (locale === 'ar') {
+    if (count === 2) return 'تذكرتان';
     return `${count} ${arabicPluralNoun(count, { one: 'تذكرة', two: 'تذكرتان', few: 'تذاكر', other: 'تذكرة' })}`;
   }
   if (locale === 'tr') {
@@ -254,6 +255,7 @@ function formatOfTickets(locale: LocaleCode, count: number): string {
     return `of ${count} ${count === 1 ? 'ticket' : 'tickets'}`;
   }
   if (locale === 'ar') {
+    if (count === 2) return 'من تذكرتين';
     return `من ${count} ${arabicPluralNoun(count, { one: 'تذكرة', two: 'تذكرتان', few: 'تذاكر', other: 'تذكرة' })}`;
   }
   if (locale === 'fr') {

@@ -11,6 +11,9 @@ import {
   type ThemeMode,
 } from '@qalart/shared';
 import {
+  handleDeleteAccount,
+} from './account.js';
+import {
   handleDeleteArchivedQueues,
   handleDeleteArchivedTickets,
   handleListArchivedQueueTickets,
@@ -446,6 +449,25 @@ export function createWorkerHandler(
           version: API_VERSION,
         };
         return jsonResponse(health, 200, request, env);
+      }
+
+      if (pathname === '/api/account') {
+        if (method !== 'DELETE') {
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+
+        const authResult = await verifier.verifyIdToken(
+          request.headers.get('Authorization'),
+          env.FIREBASE_PROJECT_ID,
+        );
+        if (!authResult.ok) {
+          return errorResponse(401, authResult.error, request, env);
+        }
+
+        return handleDeleteAccount(request, env, authResult.user, {
+          deleteOracleImage: (imagePath) =>
+            catalogCleanupHooks.deleteOracleImage(authResult.user.uid, imagePath),
+        });
       }
 
       if (pathname === '/api/store/me') {

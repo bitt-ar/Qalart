@@ -6,8 +6,10 @@ import type { Store, StoreRepository } from '@qalart/shared';
 import { LegalModal } from '@/components/LegalModal';
 import { NotificationSettingsSheet } from '@/components/NotificationSettingsSheet';
 import { QalartApp } from '@/components/QalartApp';
-import type { AuthBridge } from '@/lib/auth';
+import { SettingsView } from '@/components/SettingsView';
+import { deleteOrSignOutUser, type AuthBridge } from '@/lib/auth';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
+import { dispatchBackHandler } from '@/lib/motion';
 
 const SAMPLE_STORE: Store = {
   id: 'store_abc',
@@ -143,6 +145,7 @@ describe('Qalart v2.0 mobile client seams', () => {
         ...SAMPLE_STORE,
         ...patch,
       })),
+      deleteAccount: vi.fn(async () => {}),
     };
 
     render(
@@ -239,6 +242,7 @@ describe('Qalart v2.0 mobile client seams', () => {
     const storeRepository: StoreRepository = {
       getMyStore: vi.fn().mockResolvedValue(SAMPLE_STORE),
       updateMyStore: vi.fn().mockResolvedValue(SAMPLE_STORE),
+      deleteAccount: vi.fn(async () => {}),
     };
 
     const { container } = render(
@@ -356,6 +360,12 @@ describe('Qalart v2.0 mobile client seams', () => {
         body: JSON.stringify({ displayName: 'Cedar Bakery' }),
       }),
     );
+
+    await adapter.deleteAccount();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'https://api.example.test/api/account',
+      expect.objectContaining({ method: 'DELETE', cache: 'no-store' }),
+    );
   });
 
   it('clears persisted operator session and returns to Sign In on HTTP 401 from getMyStore', async () => {
@@ -369,6 +379,7 @@ describe('Qalart v2.0 mobile client seams', () => {
     const storeRepository: StoreRepository = {
       getMyStore: vi.fn().mockRejectedValue(new D1AdapterError(401, 'Token has expired.')),
       updateMyStore: vi.fn(),
+      deleteAccount: vi.fn(async () => {}),
     };
 
     render(
@@ -403,6 +414,7 @@ describe('Qalart v2.0 mobile client seams', () => {
     const storeRepository: StoreRepository = {
       getMyStore: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
       updateMyStore: vi.fn(),
+      deleteAccount: vi.fn(async () => {}),
     };
 
     render(
@@ -489,6 +501,129 @@ describe('Qalart v2.0 mobile client seams', () => {
       expect(win.__QALART_HANDLE_BACK__).toBe(parentBack);
     } finally {
       delete win.__QALART_HANDLE_BACK__;
+    }
+  });
+
+  it('supports operator Delete Account flow, hides it for guests, and opens Play Store from About Rate App', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const shareSpy = vi.fn().mockResolvedValue(undefined);
+    const originalShare = navigator.share;
+    Object.defineProperty(navigator, 'share', {
+      value: shareSpy,
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      // Guest must NOT see Delete Account row
+      const guestRender = render(
+        <SettingsView
+          role="guest"
+          locale="en"
+          isDark={false}
+          theme="forest"
+          bg="cafe"
+          onBack={vi.fn()}
+          onChangeLocale={vi.fn()}
+          onChangeTheme={vi.fn()}
+          onChangeBg={vi.fn()}
+          onToggleDarkMode={vi.fn()}
+          onOpenNotifications={vi.fn()}
+          onOpenStoreIdentity={vi.fn()}
+          onReplayWalkthrough={vi.fn()}
+          onOpenLegal={vi.fn()}
+          onDeleteAccount={vi.fn(async () => {})}
+        />,
+      );
+      expect(screen.queryByTestId('settings-delete-account-row')).not.toBeInTheDocument();
+      guestRender.unmount();
+
+      // Operator sees Delete Account row, confirmation sheet has ZERO × button, errors show inline, confirm invokes handler
+      const onDeleteAccount = vi
+        .fn<() => Promise<void>>()
+        .mockRejectedValueOnce(new Error('network'))
+        .mockResolvedValueOnce(undefined);
+
+      render(
+        <SettingsView
+          role="operator"
+          locale="en"
+          isDark={false}
+          theme="forest"
+          bg="cafe"
+          onBack={vi.fn()}
+          onChangeLocale={vi.fn()}
+          onChangeTheme={vi.fn()}
+          onChangeBg={vi.fn()}
+          onToggleDarkMode={vi.fn()}
+          onOpenNotifications={vi.fn()}
+          onOpenStoreIdentity={vi.fn()}
+          onReplayWalkthrough={vi.fn()}
+          onOpenLegal={vi.fn()}
+          onDeleteAccount={onDeleteAccount}
+        />,
+      );
+
+      // About sheet Rate App & Share App
+      fireEvent.click(screen.getByTestId('settings-about-row'));
+      fireEvent.click(screen.getByTestId('about-rate-btn'));
+      expect(openSpy).toHaveBeenCalledWith(
+        'https://play.google.com/store/apps/details?id=com.qalart',
+        '_blank',
+        'noopener,noreferrer',
+      );
+      fireEvent.click(screen.getByTestId('about-share-btn'));
+      await waitFor(() => {
+        expect(shareSpy).toHaveBeenCalledWith({
+          title: 'Qalart',
+          url: 'https://play.google.com/store/apps/details?id=com.qalart',
+        });
+      });
+      fireEvent.click(within(screen.getByTestId('about-sheet')).getByRole('button', { name: 'Back' }));
+
+      // Open Delete Account confirm sheet and dismiss via Hardware Back
+      fireEvent.click(screen.getByTestId('settings-delete-account-row'));
+      const confirmSheet = screen.getByTestId('delete-account-confirm-sheet');
+      expect(confirmSheet.querySelector('.sheet-close')).toBeNull();
+      expect(confirmSheet.querySelector('[aria-label="Close"]')).toBeNull();
+      let handled = false;
+      act(() => {
+        handled = dispatchBackHandler();
+      });
+      expect(handled).toBe(true);
+      expect(screen.queryByTestId('delete-account-confirm-sheet')).not.toBeInTheDocument();
+
+      // Reopen, trigger failure -> inline error banner stays visible
+      fireEvent.click(screen.getByTestId('settings-delete-account-row'));
+      fireEvent.click(screen.getByTestId('delete-account-confirm-btn'));
+      expect(await screen.findByTestId('delete-account-error')).toBeInTheDocument();
+      expect(onDeleteAccount).toHaveBeenCalledTimes(1);
+
+      // Retry confirm -> succeeds and closes sheet
+      fireEvent.click(screen.getByTestId('delete-account-confirm-btn'));
+      await waitFor(() => {
+        expect(onDeleteAccount).toHaveBeenCalledTimes(2);
+        expect(screen.queryByTestId('delete-account-confirm-sheet')).not.toBeInTheDocument();
+      });
+
+      // deleteOrSignOutUser always signs out even if deleteUser rejects with requires-recent-login
+      const signOutSpy = vi.fn().mockResolvedValue(undefined);
+      const deleteUserSpy = vi.fn().mockRejectedValue(new Error('auth/requires-recent-login'));
+      await deleteOrSignOutUser({
+        signInWithGoogle: vi.fn(),
+        getIdToken: vi.fn().mockResolvedValue(null),
+        deleteUser: deleteUserSpy,
+        signOut: signOutSpy,
+      });
+      expect(deleteUserSpy).toHaveBeenCalledTimes(1);
+      expect(signOutSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      openSpy.mockRestore();
+      Object.defineProperty(navigator, 'share', {
+        value: originalShare,
+        configurable: true,
+        writable: true,
+      });
     }
   });
 });

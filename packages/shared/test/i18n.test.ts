@@ -168,4 +168,29 @@ describe('6-locale i18n bundle', () => {
       }
     }
   });
+
+  it('includes account deletion keys in all 6 locales', () => {
+    const deleteAccountKeys = [
+      'settings.deleteAccount',
+      'settings.deleteAccountTitle',
+      'settings.deleteAccountBody',
+      'settings.deleteAccountConfirm',
+      'settings.deletingAccount',
+      'settings.deleteAccountError',
+    ] as const;
+
+    expect(getMessages('en')['settings.deleteAccount']).toBe('Delete account');
+    expect(getMessages('ar')['settings.deleteAccount']).toBe('حذف الحساب');
+    expect(getMessages('fr')['settings.deleteAccount']).toBe('Supprimer le compte');
+    expect(getMessages('es')['settings.deleteAccount']).toBe('Eliminar cuenta');
+    expect(getMessages('de')['settings.deleteAccount']).toBe('Konto löschen');
+    expect(getMessages('tr')['settings.deleteAccount']).toBe('Hesabı sil');
+
+    for (const locale of SUPPORTED_LOCALES) {
+      const m = getMessages(locale);
+      for (const key of deleteAccountKeys) {
+        expect(m[key], `${locale}.${key}`).toBeTruthy();
+      }
+    }
+  });
 });

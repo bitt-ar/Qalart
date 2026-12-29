@@ -18,6 +18,7 @@ import {
   type CreateSubQueueInput,
   type QueueStateResponse,
   type Store,
+  type StoreRepository,
   type StoreUpdateInput,
   type SubQueue,
   type TeamDetailResponse,
@@ -31,8 +32,9 @@ import {
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
 import { DEFAULT_ALERT_SOUND_ID, type AlertSoundId } from '@/lib/alert-sounds';
+import { capacitorAuthBridge, deleteOrSignOutUser } from '@/lib/auth';
 import { getApiBaseUrl } from '@/lib/config';
-import { D1AdapterError } from '@/lib/d1-adapter';
+import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
 import {
   ScreenStage,
   closeFullSheet,
@@ -86,6 +88,7 @@ import {
   saveTvVoiceEnabled,
   setActiveTvBoardHost,
   sortTvWaitingList,
+  stopAnyActiveTvBoard,
   stopLocalTvBoardIfHosting,
   type QalartTvBoardBridge,
   type TvBoardStatePayload,
@@ -147,6 +150,7 @@ interface AppShellProps {
   storeStatus: 'idle' | 'syncing' | 'synced' | 'offline';
   queueRepository: QueueRepository;
   catalogRepository: CatalogRepository;
+  storeRepository?: StoreRepository;
   teamRepository?: TeamRepository;
   ledgerRepository?: LedgerRepository;
   archiveRepository?: ArchiveRepository;
@@ -175,6 +179,7 @@ interface AppShellProps {
   onChangeAlertSound?: (soundId: AlertSoundId) => void;
   onUpdateStore: (patch: StoreUpdateInput) => Promise<void>;
   onSwitchRole: (role: 'operator' | 'guest' | 'signed_out') => void;
+  onDeleteAccount?: () => Promise<void>;
   onReplayOnboarding: () => void;
   activeLifecyclePrompt?: LifecyclePromptKind | null;
   onAcceptLifecyclePrompt?: (kind: LifecyclePromptKind) => void;
@@ -269,6 +274,7 @@ export function AppShell({
   storeStatus,
   queueRepository,
   catalogRepository,
+  storeRepository,
   teamRepository,
   ledgerRepository,
   archiveRepository,
@@ -294,6 +300,7 @@ export function AppShell({
   onChangeAlertSound = () => undefined,
   onUpdateStore,
   onSwitchRole,
+  onDeleteAccount,
   onReplayOnboarding,
   activeLifecyclePrompt = null,
   onAcceptLifecyclePrompt,
@@ -690,6 +697,39 @@ export function AppShell({
     teamDetailCacheRef.current.clear();
     onSwitchRole('signed_out');
   }, [onSwitchRole]);
+
+  const handleDeleteAccount = useCallback(async () => {
+    if (onDeleteAccount) {
+      await onDeleteAccount();
+      return;
+    }
+    if (storeRepository?.deleteAccount) {
+      await storeRepository.deleteAccount();
+    } else {
+      const adapter = new D1Adapter({
+        getIdToken: (forceRefresh) => capacitorAuthBridge.getIdToken(Boolean(forceRefresh)),
+      });
+      await adapter.deleteAccount();
+    }
+    stopAnyActiveTvBoard();
+    clearScreenCache();
+    hubCacheRef.current.clear();
+    archiveCacheRef.current.clear();
+    queueStateCacheRef.current.clear();
+    teamDetailCacheRef.current.clear();
+    teamsLastFetchedAtRef.current = 0;
+    setOperatorCatalogLoaded(false);
+    setTeamsLoaded(false);
+    setQueues([]);
+    setActiveQueueId(null);
+    setQueueState(null);
+    setOperatorCatalog({ categories: [], items: [] });
+    setTeamsData({ teams: [], invitations: [], ownedCount: 0, maxOwned: 2 });
+    setTeamDetail(null);
+    setActiveTeamId(null);
+    await deleteOrSignOutUser();
+    onSwitchRole('signed_out');
+  }, [onDeleteAccount, onSwitchRole, storeRepository]);
 
   // Isolate cache across account changes.
   const prevAuthUidRef = useRef<string | null>(currentUserUid ?? store?.ownerUid ?? null);
@@ -2398,6 +2438,7 @@ export function AppShell({
               setTourLauncherOpen(true);
             }}
             onOpenLegal={(kind) => setLegalKind(kind)}
+            onDeleteAccount={role === 'operator' ? handleDeleteAccount : undefined}
           />
         ) : subScreen === 'archive' ? (
           <ArchiveView

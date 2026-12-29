@@ -19,6 +19,7 @@ import {
   dismissSupportBanner,
   getEligibleLifecyclePrompt,
   isRatingPromptDue,
+  isSupportBannerDue,
   markAppRated,
   recordAppLaunch,
   recordCompletedTicket,
@@ -348,31 +349,29 @@ describe('Respectful non-stacking lifecycle prompts state machine', () => {
     promptShownThisSession: false,
   };
 
-  it('skips session 1 and shows Support banner on session 2, recurring every 4 sessions or 6 days', () => {
+  it('never schedules the retired external Support banner across any session or cooldown window', () => {
     const t0 = 1_750_000_000_000;
     let s = recordAppLaunch(INITIAL_LIFECYCLE_STATE, t0);
     expect(s.sessionCount).toBe(1);
+    expect(isSupportBannerDue(s, t0)).toBe(false);
     expect(getEligibleLifecyclePrompt(s, t0, idleCtx)).toBeNull();
 
-    // Session 2 -> Support banner due
+    // Session 2, 6, and +6 days -> Support banner is always disabled.
     s = recordAppLaunch(s, t0 + 1000);
-    expect(getEligibleLifecyclePrompt(s, t0 + 1000, idleCtx)).toBe('support');
+    expect(isSupportBannerDue(s, t0 + 1000)).toBe(false);
+    expect(getEligibleLifecyclePrompt(s, t0 + 1000, idleCtx)).toBeNull();
 
-    // Dismiss -> blocked on session 3, 4, 5 within 6 days
     s = dismissSupportBanner(s, t0 + 1000);
-    for (let i = 0; i < 3; i += 1) {
+    for (let i = 0; i < 4; i += 1) {
       s = recordAppLaunch(s, t0 + 10_000 * (i + 1));
+      expect(isSupportBannerDue(s, t0 + 10_000 * (i + 1))).toBe(false);
       expect(getEligibleLifecyclePrompt(s, t0 + 10_000 * (i + 1), idleCtx)).toBeNull();
     }
-    // Session 6 (4 sessions elapsed) -> eligible again
-    s = recordAppLaunch(s, t0 + 50_000);
     expect(s.sessionCount).toBe(6);
-    expect(getEligibleLifecyclePrompt(s, t0 + 50_000, idleCtx)).toBe('support');
 
-    // Or after 6 days even if only 1 session elapsed
-    s = dismissSupportBanner(s, t0 + 50_000);
     s = recordAppLaunch(s, t0 + 50_000 + 6 * DAY_MS);
-    expect(getEligibleLifecyclePrompt(s, t0 + 50_000 + 6 * DAY_MS, idleCtx)).toBe('support');
+    expect(isSupportBannerDue(s, t0 + 50_000 + 6 * DAY_MS)).toBe(false);
+    expect(getEligibleLifecyclePrompt(s, t0 + 50_000 + 6 * DAY_MS, idleCtx)).toBeNull();
   });
 
   it('gates Rating prompt to session 4+ post-completed Ticket, recurs after 12 days, and stops once rated', () => {
@@ -423,38 +422,48 @@ describe('Respectful non-stacking lifecycle prompts state machine', () => {
     expect(getEligibleLifecyclePrompt(s, t0 + 4000, { ...idleCtx, hasOpenOverlay: true })).toBeNull();
   });
 
-  it('renders cozy LifecyclePromptCard and applies full-width solid forest class on DeepLinkConfirmModal', async () => {
+  it('renders null for support prompt, opens Play Store for rating, and applies full-width solid forest class on DeepLinkConfirmModal', async () => {
     const user = userEvent.setup();
-    const onAccept = vi.fn();
-    const onDismiss = vi.fn();
-    render(
-      <LifecyclePromptCard
-        kind="support"
-        locale="en"
-        onAccept={onAccept}
-        onDismiss={onDismiss}
-      />,
-    );
-    await user.click(screen.getByTestId('lifecycle-dismiss-btn'));
-    expect(onDismiss).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByTestId('lifecycle-accept-btn'));
-    expect(onAccept).toHaveBeenCalledTimes(1);
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    try {
+      const { container: supportContainer } = render(
+        <LifecyclePromptCard
+          kind="support"
+          locale="en"
+          onAccept={vi.fn()}
+          onDismiss={vi.fn()}
+        />,
+      );
+      expect(supportContainer.innerHTML).toBe('');
+      expect(screen.queryByTestId('lifecycle-support-card')).not.toBeInTheDocument();
 
-    const onRatingDismiss = vi.fn();
-    render(
-      <LifecyclePromptCard
-        kind="rating"
-        locale="en"
-        onAccept={vi.fn()}
-        onDismiss={onRatingDismiss}
-      />,
-    );
-    const ratingDialog = screen.getByRole('dialog', { name: 'Enjoying Qalart?' });
-    expect(ratingDialog).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onRatingDismiss).toHaveBeenCalledTimes(1);
-    fireEvent.click(ratingDialog);
-    expect(onRatingDismiss).toHaveBeenCalledTimes(2);
+      const onRatingAccept = vi.fn();
+      const onRatingDismiss = vi.fn();
+      render(
+        <LifecyclePromptCard
+          kind="rating"
+          locale="en"
+          onAccept={onRatingAccept}
+          onDismiss={onRatingDismiss}
+        />,
+      );
+      const ratingDialog = screen.getByRole('dialog', { name: 'Enjoying Qalart?' });
+      expect(ratingDialog).toBeInTheDocument();
+      await user.click(screen.getByTestId('lifecycle-accept-btn'));
+      expect(openSpy).toHaveBeenCalledWith(
+        'https://play.google.com/store/apps/details?id=com.qalart',
+        '_blank',
+        'noopener,noreferrer',
+      );
+      expect(onRatingAccept).toHaveBeenCalledTimes(1);
+
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(onRatingDismiss).toHaveBeenCalledTimes(1);
+      fireEvent.click(ratingDialog);
+      expect(onRatingDismiss).toHaveBeenCalledTimes(2);
+    } finally {
+      openSpy.mockRestore();
+    }
 
     const queue: PublicQueue = {
       id: 'q1',

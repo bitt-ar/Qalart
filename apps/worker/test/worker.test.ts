@@ -448,4 +448,237 @@ describe('Cloudflare Worker HTTP + D1 seam', () => {
     expect(rotatedResult.ok).toBe(true);
     expect(fetchCount).toBe(2);
   });
+
+  it('rejects unauthenticated and non-DELETE requests to /api/account', async () => {
+    const unauth = await call('/api/account', { method: 'DELETE' });
+    expect(unauth.status).toBe(401);
+
+    const token = await signJwt(validClaims(), rsaPrimary.privateKey);
+    const wrongMethod = await call('/api/account', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(wrongMethod.status).toBe(405);
+  });
+
+  it('DELETE /api/account deletes all Operator A data atomically while leaving Operator B untouched', async () => {
+    const now = Date.now();
+    const tokenA = await signJwt(
+      validClaims({
+        sub: 'op-uid-a',
+        email: 'op-a@example.test',
+        email_verified: true,
+        name: 'Store A',
+      }),
+      rsaPrimary.privateKey,
+    );
+    const tokenB = await signJwt(
+      validClaims({
+        sub: 'op-uid-b',
+        email: 'op-b@example.test',
+        email_verified: true,
+        name: 'Store B',
+      }),
+      rsaPrimary.privateKey,
+    );
+
+    // Bootstrap stores via API so both operators have real store rows.
+    const storeARes = await call('/api/store/me', {
+      headers: { Authorization: `Bearer ${tokenA}` },
+    });
+    const storeBRes = await call('/api/store/me', {
+      headers: { Authorization: `Bearer ${tokenB}` },
+    });
+    expect(storeARes.status).toBe(200);
+    expect(storeBRes.status).toBe(200);
+    const storeA = (await storeARes.json()) as { id: string };
+    const storeB = (await storeBRes.json()) as { id: string };
+
+    const seedOperator = async (
+      tag: 'a' | 'b',
+      uid: string,
+      storeId: string,
+      email: string,
+    ) => {
+      await db.batch([
+        db
+          .prepare(
+            `INSERT INTO operator_devices (id, store_id, operator_uid, caller_identity, fcm_token, platform, locale, created_at_ms, updated_at_ms)
+             VALUES (?, ?, ?, ?, ?, 'android', 'en', ?, ?)`,
+          )
+          .bind(`dev-${tag}`, storeId, uid, `Desk ${tag}`, `fcm-${tag}`, now, now),
+        db
+          .prepare(
+            `INSERT INTO queues (id, operator_id, name, code, invite_token, status, version, next_ticket_seq, now_serving_seq, created_at)
+             VALUES (?, ?, ?, ?, ?, 'open', 1, 1, 0, ?)`,
+          )
+          .bind(`q-${tag}`, uid, `Queue ${tag}`, tag === 'a' ? 'AAAAAA' : 'BBBBBB', `invite-token-${tag}-0123456789`, now),
+        db
+          .prepare(
+            `INSERT INTO sub_queues (id, queue_id, operator_id, name, code, availability, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, 'open', ?, ?)`,
+          )
+          .bind(`sq-${tag}`, `q-${tag}`, uid, `Sub ${tag}`, tag === 'a' ? 'SUBAAA' : 'SUBBBB', now, now),
+        db
+          .prepare(
+            `INSERT INTO tickets (id, queue_id, sub_queue_id, ticket_seq, event_seq, code, status, guest_device_id, guest_name, locale, created_at, sort_order)
+             VALUES (?, ?, ?, 1, 1, ?, 'waiting', ?, ?, 'en', ?, 1)`,
+          )
+          .bind(`t-${tag}`, `q-${tag}`, `sq-${tag}`, tag === 'a' ? 'A01' : 'B01', `guest-${tag}`, `Guest ${tag}`, now),
+        db
+          .prepare(
+            `INSERT INTO queue_bans (queue_id, guest_device_id, reason, created_at)
+             VALUES (?, ?, 'spam', ?)`,
+          )
+          .bind(`q-${tag}`, `banned-${tag}`, now),
+        db
+          .prepare(
+            `INSERT INTO daily_queue_rollups (queue_id, operator_id, day_utc, served_count)
+             VALUES (?, ?, '2026-12-29', 3)`,
+          )
+          .bind(`q-${tag}`, uid),
+        db
+          .prepare(
+            `INSERT INTO burden_custom_categories (id, operator_id, name, created_at)
+             VALUES (?, ?, ?, ?)`,
+          )
+          .bind(`bc-${tag}`, uid, `Custom ${tag}`, now),
+        db
+          .prepare(
+            `INSERT INTO burdens (id, operator_id, kind, category_key, title, amount_minor, is_fixed_monthly, incurred_at, note, created_at)
+             VALUES (?, ?, 'operational', 'rent', ?, 5000, 0, ?, '', ?)`,
+          )
+          .bind(`b-${tag}`, uid, `Rent ${tag}`, now, now),
+        db
+          .prepare(
+            `INSERT INTO burden_presets (id, operator_id, kind, category_key, title, amount_minor, is_fixed_monthly, note, created_at, updated_at)
+             VALUES (?, ?, 'operational', 'rent', ?, 5000, 1, '', ?, ?)`,
+          )
+          .bind(`bp-${tag}`, uid, `Preset ${tag}`, now, now),
+        db
+          .prepare(
+            `INSERT INTO catalog_categories (id, operator_id, name, sort_order, created_at, updated_at)
+             VALUES (?, ?, ?, 0, ?, ?)`,
+          )
+          .bind(`cat-${tag}`, uid, `Category ${tag}`, now, now),
+        db
+          .prepare(
+            `INSERT INTO catalog_items (id, operator_id, category_id, name, price, image_path, sort_order, created_at, updated_at)
+             VALUES (?, ?, ?, ?, 9.5, ?, 0, ?, ?)`,
+          )
+          .bind(`item-${tag}`, uid, `cat-${tag}`, `Item ${tag}`, `/v1/images/${uid}/pic-${tag}.webp`, now, now),
+        db
+          .prepare(
+            `INSERT INTO catalog_price_history (id, operator_id, catalog_item_id, change_kind, price_minor, effective_at)
+             VALUES (?, ?, ?, 'create', 950, ?)`,
+          )
+          .bind(`ph-${tag}`, uid, `item-${tag}`, now),
+        db
+          .prepare(
+            `INSERT INTO teams (id, owner_uid, name, description, logo_key, created_at, updated_at)
+             VALUES (?, ?, ?, '', 'users', ?, ?)`,
+          )
+          .bind(`team-${tag}`, uid, `Team ${tag}`, now, now),
+        db
+          .prepare(
+            `INSERT INTO team_members (team_id, member_uid, email, display_name, caller_identity, role, joined_at)
+             VALUES (?, ?, ?, ?, ?, 'owner', ?)`,
+          )
+          .bind(`team-${tag}`, uid, email, `User ${tag}`, `Desk ${tag}`, now),
+        db
+          .prepare(
+            `INSERT INTO team_invitations (id, team_id, inviter_uid, invitee_email, role, status, created_at)
+             VALUES (?, ?, ?, ?, 'member', 'pending', ?)`,
+          )
+          .bind(`inv-${tag}`, `team-${tag}`, uid, `friend-${tag}@example.test`, now),
+      ]);
+    };
+
+    await seedOperator('a', 'op-uid-a', storeA.id, 'op-a@example.test');
+    await seedOperator('b', 'op-uid-b', storeB.id, 'op-b@example.test');
+
+    // Add Operator A as a member of Operator B's team and add a pending invitation addressed to Operator A.
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO team_members (team_id, member_uid, email, display_name, caller_identity, role, joined_at)
+           VALUES ('team-b', 'op-uid-a', 'op-a@example.test', 'User a', 'Guest a', 'member', ?)`,
+        )
+        .bind(now),
+      db
+        .prepare(
+          `INSERT INTO team_invitations (id, team_id, inviter_uid, invitee_email, role, status, created_at)
+           VALUES ('inv-b-to-a', 'team-b', 'op-uid-b', 'op-a@example.test', 'member', 'pending', ?)`,
+        )
+        .bind(now),
+    ]);
+
+    const deletedImages: string[] = [];
+    const customWorker = createWorkerHandler({
+      fetchJwks: async () => ({ jwks: rsaPrimary.jwks, maxAgeSeconds: 300 }),
+      dispatcherOptions: {
+        fetchImpl: async (input, init) => {
+          if (String(input).endsWith('/internal/images/delete')) {
+            const payload = JSON.parse(String(init?.body ?? '{}')) as { imagePath?: string };
+            if (payload.imagePath) deletedImages.push(payload.imagePath);
+          }
+          return new Response('{}', { status: 200 });
+        },
+      },
+    });
+
+    const delRes = await customWorker.fetch!(
+      new Request(`${PUBLIC_BASE_URL}/api/account`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${tokenA}` },
+      }) as unknown as Request<unknown, IncomingRequestCfProperties>,
+      env,
+      {} as ExecutionContext,
+    );
+    expect(delRes.status).toBe(200);
+    expect(await delRes.json()).toEqual({ deleted: true });
+    expect(deletedImages).toEqual(['/v1/images/op-uid-a/pic-a.webp']);
+
+    const count = async (sql: string, ...binds: unknown[]) => {
+      const row = await db.prepare(sql).bind(...binds).first<{ cnt: number }>();
+      return Number(row?.cnt ?? -1);
+    };
+
+    // Operator A rows are completely gone.
+    expect(await count('SELECT COUNT(*) AS cnt FROM stores WHERE owner_uid = ?', 'op-uid-a')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS cnt FROM operator_devices WHERE operator_uid = ?', 'op-uid-a')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS cnt FROM queues WHERE operator_id = ?', 'op-uid-a')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS cnt FROM sub_queues WHERE operator_id = ?', 'op-uid-a')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS cnt FROM tickets WHERE id = ?', 't-a')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS cnt FROM queue_bans WHERE queue_id = ?', 'q-a')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS cnt FROM daily_queue_rollups WHERE operator_id = ?', 'op-uid-a')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS cnt FROM burden_custom_categories WHERE operator_id = ?', 'op-uid-a')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS cnt FROM burdens WHERE operator_id = ?', 'op-uid-a')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS cnt FROM burden_presets WHERE operator_id = ?', 'op-uid-a')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS cnt FROM catalog_categories WHERE operator_id = ?', 'op-uid-a')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS cnt FROM catalog_items WHERE operator_id = ?', 'op-uid-a')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS cnt FROM catalog_price_history WHERE operator_id = ?', 'op-uid-a')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS cnt FROM teams WHERE owner_uid = ?', 'op-uid-a')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS cnt FROM team_members WHERE member_uid = ?', 'op-uid-a')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS cnt FROM team_invitations WHERE team_id = ?', 'team-a')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS cnt FROM team_invitations WHERE id = ?', 'inv-b-to-a')).toBe(0);
+
+    // Operator B rows remain 100% untouched.
+    expect(await count('SELECT COUNT(*) AS cnt FROM stores WHERE owner_uid = ?', 'op-uid-b')).toBe(1);
+    expect(await count('SELECT COUNT(*) AS cnt FROM operator_devices WHERE operator_uid = ?', 'op-uid-b')).toBe(1);
+    expect(await count('SELECT COUNT(*) AS cnt FROM queues WHERE operator_id = ?', 'op-uid-b')).toBe(1);
+    expect(await count('SELECT COUNT(*) AS cnt FROM sub_queues WHERE operator_id = ?', 'op-uid-b')).toBe(1);
+    expect(await count('SELECT COUNT(*) AS cnt FROM tickets WHERE id = ?', 't-b')).toBe(1);
+    expect(await count('SELECT COUNT(*) AS cnt FROM queue_bans WHERE queue_id = ?', 'q-b')).toBe(1);
+    expect(await count('SELECT COUNT(*) AS cnt FROM daily_queue_rollups WHERE operator_id = ?', 'op-uid-b')).toBe(1);
+    expect(await count('SELECT COUNT(*) AS cnt FROM burden_custom_categories WHERE operator_id = ?', 'op-uid-b')).toBe(1);
+    expect(await count('SELECT COUNT(*) AS cnt FROM burdens WHERE operator_id = ?', 'op-uid-b')).toBe(1);
+    expect(await count('SELECT COUNT(*) AS cnt FROM burden_presets WHERE operator_id = ?', 'op-uid-b')).toBe(1);
+    expect(await count('SELECT COUNT(*) AS cnt FROM catalog_categories WHERE operator_id = ?', 'op-uid-b')).toBe(1);
+    expect(await count('SELECT COUNT(*) AS cnt FROM catalog_items WHERE operator_id = ?', 'op-uid-b')).toBe(1);
+    expect(await count('SELECT COUNT(*) AS cnt FROM catalog_price_history WHERE operator_id = ?', 'op-uid-b')).toBe(1);
+    expect(await count('SELECT COUNT(*) AS cnt FROM teams WHERE owner_uid = ?', 'op-uid-b')).toBe(1);
+    expect(await count('SELECT COUNT(*) AS cnt FROM team_members WHERE team_id = ? AND member_uid = ?', 'team-b', 'op-uid-b')).toBe(1);
+    expect(await count('SELECT COUNT(*) AS cnt FROM team_invitations WHERE id = ?', 'inv-b')).toBe(1);
+  });
 });

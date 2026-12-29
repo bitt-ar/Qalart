@@ -475,6 +475,7 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
         storeState = { ...storeState, ...patch };
         return storeState;
       }),
+      deleteAccount: vi.fn(async () => {}),
     };
     const qRepo = makeQueueRepo({
       listQueues: vi.fn().mockResolvedValue([queue]),
@@ -825,12 +826,8 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     expect(passMenu).toHaveTextContent('Move to Archive');
     expect(passMenu).not.toHaveTextContent('Leave Queue');
     fireEvent.click(within(passMenu).getByRole('button', { name: /Open Pass/i }));
-    // Clicking "Join Another Queue" opens the Join Queue sheet WITHOUT deleting the completed pass early;
-    // pressing Escape keeps the completed pass visible.
-    fireEvent.click(await screen.findByRole('button', { name: 'Join Another Queue' }));
-    expect(await screen.findByRole('dialog', { name: 'Join a Queue' })).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: 'Join a Queue' })).not.toBeInTheDocument();
+    // Terminal pass stays clean with no redundant "Join Another Queue" pill button.
+    expect(screen.queryByRole('button', { name: 'Join Another Queue' })).not.toBeInTheDocument();
     expect(screen.getByTestId('guest-ticket-card')).toBeInTheDocument();
     // Moving to Archive explicitly clears it from Join Home back to "No active passes".
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));

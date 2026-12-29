@@ -116,6 +116,25 @@ function emptyDraft(defaultCategoryId: string): ItemDraft {
   };
 }
 
+function formatItemCount(locale: LocaleCode, count: number): string {
+  if (locale === 'ar') {
+    if (count === 1) return '1 عنصر';
+    if (count === 2) return 'عنصران';
+    const mod100 = Math.abs(count) % 100;
+    return `${count} ${mod100 >= 3 && mod100 <= 10 ? 'عناصر' : 'عنصر'}`;
+  }
+  return `${count} ${t(locale, 'catalog.itemsLabel')}`;
+}
+
+function formatVariantCount(locale: LocaleCode, count: number): string {
+  if (locale === 'ar') {
+    if (count === 1) return '1 خيار';
+    if (count === 2) return 'خياران';
+    return `${count} خيارات`;
+  }
+  return `${count} ${t(locale, 'catalog.variantShort')}`;
+}
+
 function draftFromItem(item: CatalogItem): ItemDraft {
   const art = CATALOG_FOOD_ARTS.includes(item.foodArt as CatalogFoodArt)
     ? (item.foodArt as CatalogFoodArt)
@@ -879,7 +898,7 @@ export function CatalogView({
       {items.length > 0 && (
         <div className="bm-store-head">
           <p className="q-meta num bm-meta">
-            {visibleItems.length} {t(locale, 'catalog.itemsLabel')}
+            {formatItemCount(locale, visibleItems.length)}
             {lowCount > 0 ? ` · ${lowCount} ${t(locale, 'catalog.lowStockLabel')}` : ''}
           </p>
         </div>
@@ -1042,7 +1061,7 @@ export function CatalogView({
                       </button>
                     </span>
                   ) : !selectMode && item.variants.length > 0 ? (
-                    <span className="bm-pcard-meta num">{item.variants.length} var</span>
+                    <span className="bm-pcard-meta num">{formatVariantCount(locale, item.variants.length)}</span>
                   ) : !selectMode && mp !== null ? (
                     <span className="bm-pcard-meta num">{mp}%</span>
                   ) : null}
@@ -1456,7 +1475,8 @@ export function CatalogView({
 
               {editorMargin && (
                 <p className={`qs-margin num${editorMargin.diff < 0 ? ' is-neg' : ''}`}>
-                  {t(locale, 'catalog.marginLabel')} {formatMoney(editorMargin.diff, currency)} · {editorMargin.pct}%
+                  {t(locale, 'catalog.marginLabel')}{' '}
+                  <bdi dir="ltr">{formatMoney(editorMargin.diff, currency)} · {editorMargin.pct}%</bdi>
                 </p>
               )}
 
@@ -1645,7 +1665,7 @@ export function CatalogView({
                     </span>
                     <span>{t(locale, 'catalog.variantsLabel')}</span>
                     <span className="bm-var-count num">
-                      {editorDraft.variants.length} / {CATALOG_LIMITS.maxVariants}
+                      <bdi dir="ltr">{editorDraft.variants.length} / {CATALOG_LIMITS.maxVariants}</bdi>
                     </span>
                   </span>
                   <span className="chev">

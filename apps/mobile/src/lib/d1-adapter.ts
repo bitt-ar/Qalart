@@ -183,6 +183,12 @@ export class D1Adapter
     });
   }
 
+  async deleteAccount(): Promise<void> {
+    await this.request<{ deleted: boolean }>('/api/account', {
+      method: 'DELETE',
+    });
+  }
+
   // ---- QueueRepository (Operator) ----
 
   async createQueue(input: CreateQueueInput): Promise<MainQueue> {

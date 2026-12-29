@@ -5,17 +5,40 @@
 # For more details, see
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Preserve metadata required for reflection, annotations, and readable crash stack traces.
+-keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Keep Capacitor core, JS bridge, and plugin classes/methods.
+-keep class com.getcapacitor.** { *; }
+-keep class io.capawesome.capacitorjs.** { *; }
+-keep class com.qalart.MainActivity { *; }
+-keep class com.qalart.plugins.** { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+-keep @com.getcapacitor.annotation.CapacitorPlugin public class * {
+    @com.getcapacitor.annotation.PermissionCallback <methods>;
+    @com.getcapacitor.annotation.ActivityCallback <methods>;
+    @com.getcapacitor.annotation.Permission <methods>;
+    @com.getcapacitor.PluginMethod public <methods>;
+}
+-keepclassmembers class * {
+    @com.getcapacitor.PluginMethod <methods>;
+    @android.webkit.JavascriptInterface <methods>;
+}
+
+# Keep Firebase Messaging, Google Play Services, and ML Kit Barcode Scanning.
+-keep class com.google.firebase.** { *; }
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.** { *; }
+
+# Keep resource IDs referenced dynamically (e.g., alert sound URIs built by name).
+-keep class com.qalart.R$raw { *; }
+-keep class com.qalart.R$drawable { *; }
+-keep class com.qalart.R$string { *; }
+
+# Suppress optional dependency warnings from OkHttp / Conscrypt / Kotlin annotations / unused Facebook Auth handler.
+-dontwarn javax.annotation.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
+-dontwarn kotlin.annotations.**
+-dontwarn com.facebook.**

@@ -11,6 +11,8 @@
 /docs/tv-chimes/
 /docs/qalart-logo-concepts.html
 /docs/tv-board-10-concepts.html
+/docs/play-console-fgs-demo-*.mp4
+/docs/delete-account-sheet.png
 .commandcode/
 
 # Signing keys, certificates, Firebase secrets & local env files (never commit)

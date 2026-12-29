@@ -12,6 +12,7 @@ interface NativeFirebaseAuthPlugin {
     useCredentialManager?: boolean;
   }): Promise<{ user?: NativeFirebaseUser | null }>;
   getIdToken(options?: { forceRefresh?: boolean }): Promise<{ token?: string }>;
+  deleteUser?(): Promise<void>;
   signOut(): Promise<void>;
 }
 
@@ -30,6 +31,7 @@ export type NativeGoogleSignInResult =
 export interface AuthBridge {
   signInWithGoogle(): Promise<NativeGoogleSignInResult>;
   getIdToken(forceRefresh?: boolean): Promise<string | null>;
+  deleteUser?(): Promise<void>;
   signOut(): Promise<void>;
 }
 
@@ -107,6 +109,11 @@ export const capacitorAuthBridge: AuthBridge = {
     }
   },
 
+  async deleteUser(): Promise<void> {
+    if (!Capacitor.isNativePlatform()) return;
+    await NativeFirebaseAuth.deleteUser?.();
+  },
+
   async signOut(): Promise<void> {
     if (!Capacitor.isNativePlatform()) return;
     try {
@@ -116,3 +123,20 @@ export const capacitorAuthBridge: AuthBridge = {
     }
   },
 };
+
+/**
+ * Attempts to delete the current Firebase Auth user when supported and always
+ * signs out afterward (even if deleteUser throws `requires-recent-login`),
+ * because backend data has already been permanently deleted by DELETE /api/account.
+ */
+export async function deleteOrSignOutUser(
+  bridge: AuthBridge = capacitorAuthBridge,
+): Promise<void> {
+  try {
+    await bridge.deleteUser?.();
+  } catch {
+    // Best-effort Auth user deletion; signOut still runs in finally.
+  } finally {
+    await bridge.signOut();
+  }
+}

@@ -104,6 +104,7 @@ function makeStoreRepo(): StoreRepository {
   return {
     getMyStore: vi.fn().mockResolvedValue(SAMPLE_STORE),
     updateMyStore: vi.fn().mockResolvedValue(SAMPLE_STORE),
+    deleteAccount: vi.fn(async () => {}),
   };
 }
 

@@ -2266,7 +2266,7 @@ export function GuestQueueView({
               </>
             )}
 
-            {!isTerminal ? (
+            {!isTerminal && (
               <div className="guest-leave-wrap">
                 <button
                   type="button"
@@ -2275,20 +2275,6 @@ export function GuestQueueView({
                   onClick={() => setConfirmCancel(true)}
                 >
                   {t(locale, 'guest.leaveQueue')}
-                </button>
-              </div>
-            ) : (
-              <div className="guest-leave-wrap">
-                <button
-                  type="button"
-                  className="btn forest sheet-full aui-ripple"
-                  onClick={() => {
-                    setCode('');
-                    setError(null);
-                    setJoinSheetOpen(true);
-                  }}
-                >
-                  {t(locale, 'guest.newJoinBtn')}
                 </button>
               </div>
             )}

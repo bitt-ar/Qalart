@@ -10,9 +10,11 @@ import {
   type ThemePalette,
 } from '@qalart/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { closeFullSheet, closeSubScreen } from '@/lib/motion';
+import { closeFullSheet, closeSubScreen, registerBackHandler } from '@/lib/motion';
 import { type LegalKind } from './LegalModal';
 import { QIcon, QalartBrandLogo } from './QalartArt';
+
+const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.qalart';
 
 interface ThemeCardDef {
   id: ThemePalette;
@@ -132,6 +134,7 @@ export interface SettingsViewProps {
   onOpenStoreIdentity: () => void;
   onReplayWalkthrough: () => void;
   onOpenLegal: (kind: LegalKind) => void;
+  onDeleteAccount?: () => Promise<void>;
 }
 
 type SettingsOverlay = 'language' | 'theme' | 'about' | null;
@@ -155,9 +158,13 @@ export function SettingsView({
   onOpenStoreIdentity,
   onReplayWalkthrough,
   onOpenLegal,
+  onDeleteAccount,
 }: SettingsViewProps) {
   const [overlay, setOverlay] = useState<SettingsOverlay>(null);
   const [aboutNotice, setAboutNotice] = useState<string | null>(null);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const screenRef = useRef<HTMLDivElement | null>(null);
   const overlayScrimRef = useRef<HTMLDivElement | null>(null);
 
@@ -169,14 +176,80 @@ export function SettingsView({
     closeSubScreen(screenRef.current, onBack);
   }, [onBack]);
 
+  const handleRateApp = useCallback(() => {
+    try {
+      if (typeof window !== 'undefined' && typeof window.open === 'function') {
+        window.open(PLAY_STORE_URL, '_blank', 'noopener,noreferrer');
+      }
+    } catch {
+      // Best-effort external launch.
+    }
+  }, []);
+
+  const handleShareApp = useCallback(async () => {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({ title: 'Qalart', url: PLAY_STORE_URL });
+        return;
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      // Fall through to clipboard/toast fallback.
+    }
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(PLAY_STORE_URL);
+      }
+    } catch {
+      // Best-effort clipboard copy.
+    }
+    setAboutNotice(t(locale, 'about.shareToast'));
+  }, [locale]);
+
+  const handleConfirmDeleteAccount = useCallback(async () => {
+    if (!onDeleteAccount || deletingAccount) return;
+    setDeletingAccount(true);
+    setDeleteError(null);
+    try {
+      await onDeleteAccount();
+      setDeleteConfirmOpen(false);
+    } catch {
+      setDeleteError(t(locale, 'settings.deleteAccountError'));
+    } finally {
+      setDeletingAccount(false);
+    }
+  }, [deletingAccount, locale, onDeleteAccount]);
+
   useEffect(() => {
-    if (!overlay) return;
+    if (!overlay || deleteConfirmOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') handleCloseOverlay();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleCloseOverlay, overlay]);
+  }, [deleteConfirmOpen, handleCloseOverlay, overlay]);
+
+  useEffect(() => {
+    if (!deleteConfirmOpen) return;
+    const unregister = registerBackHandler(() => {
+      if (!deletingAccount) {
+        setDeleteConfirmOpen(false);
+        setDeleteError(null);
+      }
+      return true;
+    });
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !deletingAccount) {
+        setDeleteConfirmOpen(false);
+        setDeleteError(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      unregister();
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [deleteConfirmOpen, deletingAccount]);
 
   useEffect(() => {
     if (!aboutNotice) return;
@@ -334,6 +407,38 @@ export function SettingsView({
           </button>
         </div>
       </div>
+
+      {/* Card group 3: Danger Zone (Operator only) */}
+      {role === 'operator' && onDeleteAccount && (
+        <div className="set-sec">
+          <div className="card-group">
+            <button
+              type="button"
+              className="set-row"
+              data-testid="settings-delete-account-row"
+              onClick={() => {
+                setDeleteError(null);
+                setDeleteConfirmOpen(true);
+              }}
+            >
+              <span
+                className="row-sq bg-danger"
+                style={{ background: 'var(--danger-bg)', color: 'var(--danger)' }}
+              >
+                <QIcon name="trash" size={19} />
+              </span>
+              <span className="row-txt">
+                <span className="row-title" style={{ color: 'var(--danger)' }}>
+                  {t(locale, 'settings.deleteAccount')}
+                </span>
+              </span>
+              <span className="chev">
+                <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Exact 1:1 Language full-page sheet (qalart-app.html buildLanguageSheet) */}
       {overlay === 'language' && (
@@ -516,7 +621,8 @@ export function SettingsView({
                 <button
                   type="button"
                   className="btn soft aui-ripple"
-                  onClick={() => setAboutNotice(t(locale, 'about.shareToast'))}
+                  data-testid="about-share-btn"
+                  onClick={() => void handleShareApp()}
                 >
                   <QIcon name="share" size={16} />
                   <span>{t(locale, 'about.shareApp')}</span>
@@ -524,7 +630,8 @@ export function SettingsView({
                 <button
                   type="button"
                   className="btn ghost aui-ripple"
-                  onClick={() => setAboutNotice(t(locale, 'about.rateToast'))}
+                  data-testid="about-rate-btn"
+                  onClick={handleRateApp}
                 >
                   <QIcon name="star" size={16} />
                   <span>{t(locale, 'about.rateApp')}</span>
@@ -606,6 +713,71 @@ export function SettingsView({
                   </span>
                 </a>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Account confirmation sheet (zero × button; backdrop, Escape & hardware Back dismiss) */}
+      {deleteConfirmOpen && onDeleteAccount && (
+        <div
+          className="q-scrim open"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(locale, 'settings.deleteAccountTitle')}
+          data-testid="delete-account-confirm-sheet"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deletingAccount) {
+              setDeleteConfirmOpen(false);
+              setDeleteError(null);
+            }
+          }}
+        >
+          <div className="q-sheet open">
+            <div className="sheet-grip" />
+            <div className="sheet-head">
+              <h3 className="sheet-title">{t(locale, 'settings.deleteAccountTitle')}</h3>
+            </div>
+            <p className="row-sub row-sub-wrap" style={{ marginBottom: 14 }}>
+              {t(locale, 'settings.deleteAccountBody')}
+            </p>
+            {deleteError && (
+              <div
+                className="info-banner danger"
+                role="alert"
+                data-testid="delete-account-error"
+                style={{ marginBottom: 14 }}
+              >
+                {deleteError}
+              </div>
+            )}
+            <div className="btn-row">
+              <button
+                type="button"
+                className="btn soft aui-ripple"
+                data-testid="delete-account-cancel-btn"
+                disabled={deletingAccount}
+                onClick={() => {
+                  setDeleteConfirmOpen(false);
+                  setDeleteError(null);
+                }}
+              >
+                {t(locale, 'common.cancel')}
+              </button>
+              <button
+                type="button"
+                className="btn danger aui-ripple"
+                data-testid="delete-account-confirm-btn"
+                disabled={deletingAccount}
+                onClick={() => void handleConfirmDeleteAccount()}
+              >
+                <QIcon name="trash" size={15} />
+                <span>
+                  {deletingAccount
+                    ? t(locale, 'settings.deletingAccount')
+                    : t(locale, 'settings.deleteAccountConfirm')}
+                </span>
+              </button>
             </div>
           </div>
         </div>
