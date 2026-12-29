@@ -1334,4 +1334,51 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
     });
     expect(joinARetryRes.status).toBe(403);
   });
+
+  it('cancels an active ticket via POST /api/queues/:id/tickets/:tid/cancel without banning the device', async () => {
+    const created = await createQueue('Swipe Cancel Desk');
+    const joinRes = await joinGuest(created.code, 'dev_swipe_cancel_01', 'Cancelable Guest');
+    expect(joinRes.status).toBe(201);
+    const joined = (await joinRes.json()) as GuestTicketStateResponse;
+
+    const cancelRes = await call(`/api/queues/${created.id}/tickets/${joined.ticket.id}/cancel`, {
+      method: 'POST',
+      ...authJson(opToken),
+    });
+    expect(cancelRes.status).toBe(200);
+    const cancelled = (await cancelRes.json()) as TicketMutationResponse;
+    expect(cancelled.ticket.status).toBe('cancelled');
+    expect(cancelled.ticket.cancelledAtMs).not.toBeNull();
+    expect(cancelled.ticket.eventSeq).toBe(joined.ticket.eventSeq + 1);
+    expect(cancelled.queue.version).toBe(joined.queue.version + 1);
+    expect(cancelled.bannedDevice).toBeUndefined();
+
+    // Repeating cancel on an already-cancelled ticket returns 409 without bumping version.
+    const replayRes = await call(`/api/queues/${created.id}/tickets/${joined.ticket.id}/cancel`, {
+      method: 'POST',
+      ...authJson(opToken),
+    });
+    expect(replayRes.status).toBe(409);
+
+    const stateAfterReplay = (await (
+      await call(`/api/queues/${created.id}/state`, authJson(opToken))
+    ).json()) as QueueStateResponse;
+    expect(stateAfterReplay.queue.version).toBe(cancelled.queue.version);
+
+    // Device is NOT added to queue_bans.
+    const bansRes = await call(`/api/queues/${created.id}/bans`, {
+      method: 'GET',
+      ...authJson(opToken),
+    });
+    expect(bansRes.status).toBe(200);
+    const bans = (await bansRes.json()) as QueueBansResponse;
+    expect(bans.bans).toEqual([]);
+
+    // Same guest device can immediately rejoin the queue.
+    const rejoinRes = await joinGuest(created.code, 'dev_swipe_cancel_01', 'Returning Guest');
+    expect(rejoinRes.status).toBe(201);
+    const rejoined = (await rejoinRes.json()) as GuestTicketStateResponse;
+    expect(rejoined.ticket.id).not.toBe(joined.ticket.id);
+    expect(rejoined.ticket.status).toBe('waiting');
+  });
 });

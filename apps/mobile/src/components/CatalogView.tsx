@@ -246,6 +246,11 @@ export function CatalogView({
   const [confirmDeleteItem, setConfirmDeleteItem] = useState(false);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const editorScrimRef = useRef<HTMLDivElement | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const descInputRef = useRef<HTMLInputElement | null>(null);
+  const newCatInputRef = useRef<HTMLInputElement | null>(null);
+  const inlineCatInputRef = useRef<HTMLInputElement | null>(null);
+  const variantInputRefs = useRef<Map<string, HTMLInputElement>>(new Map());
   const unsavedUploadsRef = useRef<Set<string>>(new Set());
 
   const cleanupUnsavedUploads = useCallback(
@@ -381,13 +386,14 @@ export function CatalogView({
     };
   }, [onCsvImportOpenChange, showCsvImport]);
 
+  const isEditorOpen = editorDraft !== null;
+
   useEffect(() => {
-    const isOpen = editorDraft !== null;
-    onEditorOpenChange?.(isOpen);
+    onEditorOpenChange?.(isEditorOpen);
     return () => {
-      if (isOpen) onEditorOpenChange?.(false);
+      if (isEditorOpen) onEditorOpenChange?.(false);
     };
-  }, [editorDraft, onEditorOpenChange]);
+  }, [isEditorOpen, onEditorOpenChange]);
 
   useEffect(() => {
     return () => {
@@ -756,7 +762,8 @@ export function CatalogView({
 
   const handleSaveItem = async (addAnother: boolean) => {
     if (!editorDraft || saving) return;
-    const name = editorDraft.name.trim();
+    const name = (nameInputRef.current?.value ?? editorDraft.name).trim();
+    const description = (descInputRef.current?.value ?? editorDraft.description).trim();
     if (!name) {
       setEditorError('Enter an item name.');
       return;
@@ -800,7 +807,7 @@ export function CatalogView({
     const variants: CatalogItemVariant[] = [];
     for (let i = 0; i < editorDraft.variants.length; i += 1) {
       const v = editorDraft.variants[i]!;
-      const label = v.label.trim();
+      const label = (variantInputRefs.current.get(v.id)?.value ?? v.label).trim();
       const vpRaw = v.price.trim();
       if (!label && !vpRaw) continue;
       const vp = vpRaw === '' ? 0 : parseLocalizedNumber(vpRaw);
@@ -822,7 +829,7 @@ export function CatalogView({
         const updated = await catalogRepository.updateItem(editorDraft.id, {
           categoryId: editorDraft.categoryId,
           name,
-          description: editorDraft.description.trim(),
+          description,
           price,
           costPrice,
           trackStock: editorDraft.trackStock,
@@ -842,7 +849,7 @@ export function CatalogView({
         const created = await catalogRepository.createItem({
           categoryId: editorDraft.categoryId,
           name,
-          description: editorDraft.description.trim(),
+          description,
           price,
           costPrice,
           trackStock: editorDraft.trackStock,
@@ -1281,6 +1288,7 @@ export function CatalogView({
           <div className="q-dialog open qs-dlg" onClick={(e) => e.stopPropagation()}>
             <h3 className="dlg-title">{t(locale, 'catalog.newCategoryTitle')}</h3>
             <ImeInput
+              ref={newCatInputRef}
               className="input"
               maxLength={CATALOG_LIMITS.maxCategoryName}
               placeholder={t(locale, 'catalog.categoryLabel')}
@@ -1300,7 +1308,7 @@ export function CatalogView({
                 type="button"
                 className="qs-link"
                 disabled={savingCategory}
-                onClick={() => void handleCreateCategory(newCatName, false)}
+                onClick={() => void handleCreateCategory(newCatInputRef.current?.value ?? newCatName, false)}
               >
                 {t(locale, 'catalog.addItem')}
               </button>
@@ -1501,6 +1509,7 @@ export function CatalogView({
 
               <div className="field">
                 <ImeInput
+                  ref={nameInputRef}
                   className="input"
                   maxLength={CATALOG_LIMITS.maxItemName}
                   placeholder={t(locale, 'catalog.namePlaceholder')}
@@ -1581,6 +1590,7 @@ export function CatalogView({
               {inlineCatOpen && (
                 <div className="bm-inline-add" style={{ marginBottom: 10 }}>
                   <ImeInput
+                    ref={inlineCatInputRef}
                     className="input"
                     maxLength={CATALOG_LIMITS.maxCategoryName}
                     placeholder={t(locale, 'catalog.newCategoryTitle')}
@@ -1592,7 +1602,7 @@ export function CatalogView({
                     type="button"
                     className="btn forest"
                     disabled={savingCategory}
-                    onClick={() => void handleCreateCategory(inlineCatName, true)}
+                    onClick={() => void handleCreateCategory(inlineCatInputRef.current?.value ?? inlineCatName, true)}
                   >
                     {t(locale, 'catalog.addItem')}
                   </button>
@@ -1601,6 +1611,7 @@ export function CatalogView({
 
               <div className="field">
                 <ImeInput
+                  ref={descInputRef}
                   className="input"
                   maxLength={CATALOG_LIMITS.maxDescription}
                   placeholder={t(locale, 'catalog.descPlaceholder')}
@@ -1757,6 +1768,10 @@ export function CatalogView({
                       {editorDraft.variants.map((v, idx) => (
                         <div className="ie-var-row" key={v.id}>
                           <ImeInput
+                            ref={(el) => {
+                              if (el) variantInputRefs.current.set(v.id, el);
+                              else variantInputRefs.current.delete(v.id);
+                            }}
                             className="input ie-var-name"
                             maxLength={CATALOG_LIMITS.maxVariantLabel}
                             placeholder={t(locale, 'catalog.variantNamePlaceholder')}

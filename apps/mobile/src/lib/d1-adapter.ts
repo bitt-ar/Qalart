@@ -269,6 +269,13 @@ export class D1Adapter
     );
   }
 
+  async cancelTicket(queueId: string, ticketId: string): Promise<TicketMutationResponse> {
+    return this.request<TicketMutationResponse>(
+      `/api/queues/${encodeURIComponent(queueId)}/tickets/${encodeURIComponent(ticketId)}/cancel`,
+      { method: 'POST' },
+    );
+  }
+
   async banTicketDevice(
     queueId: string,
     ticketId: string,

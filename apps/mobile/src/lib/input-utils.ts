@@ -4,11 +4,13 @@ import type { CurrencyCode, LocaleCode } from '@qalart/shared';
 import {
   createElement,
   forwardRef,
+  useCallback,
   useEffect,
   useRef,
-  useState,
   type ChangeEvent,
   type CompositionEvent,
+  type FocusEvent,
+  type ForwardedRef,
   type InputHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react';
@@ -160,6 +162,16 @@ export function formatShortDeviceTag(
   return `••••${cleanId.slice(-4)}`;
 }
 
+const MAX_PENDING_EMITS = 50;
+
+function assignRef<T>(ref: ForwardedRef<T>, value: T | null): void {
+  if (typeof ref === 'function') {
+    ref(value);
+  } else if (ref) {
+    ref.current = value;
+  }
+}
+
 export interface ImeInputProps
   extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value'> {
   value?: string;
@@ -167,29 +179,76 @@ export interface ImeInputProps
 }
 
 /**
- * IME-safe controlled `<input>` for Arabic cursive, CJK, and multilingual keyboards
- * (especially Android WebView Gboard / Samsung Keyboard). Keeps local state during
- * active composition so parent re-renders never reset the cursor or drop characters.
+ * IME-safe DOM-owned `<input>` for Arabic cursive, CJK, and multilingual keyboards
+ * (especially Android WebView Gboard / Samsung Keyboard). Never writes React's `value`
+ * prop back to the DOM during typing or active composition; emits updates immediately
+ * while ignoring echoed `value` props and applying only genuine external updates.
  */
 export const ImeInput = forwardRef<HTMLInputElement, ImeInputProps>(function ImeInput(
   {
     value,
+    defaultValue,
     onValueChange,
     onChange,
     onCompositionStart,
     onCompositionUpdate,
     onCompositionEnd,
+    onBlur,
     dir,
     ...rest
   },
   ref,
 ) {
-  const [localValue, setLocalValue] = useState<string>(value ?? '');
+  const elRef = useRef<HTMLInputElement | null>(null);
+  const initialDefaultValueRef = useRef<
+    string | number | readonly string[] | undefined
+  >(value !== undefined ? value : (defaultValue ?? ''));
+  const prevValuePropRef = useRef<string | undefined>(value);
+  const pendingEmitsRef = useRef<string[]>([]);
+  const lastEmittedRef = useRef<string>(
+    value ?? (defaultValue !== undefined ? String(defaultValue) : ''),
+  );
   const composingRef = useRef(false);
 
+  const setMergedRef = useCallback(
+    (node: HTMLInputElement | null) => {
+      elRef.current = node;
+      assignRef(ref, node);
+    },
+    [ref],
+  );
+
+  const emitIfChanged = (next: string) => {
+    if (next === lastEmittedRef.current) return;
+    lastEmittedRef.current = next;
+    if (value !== undefined) {
+      pendingEmitsRef.current.push(next);
+      if (pendingEmitsRef.current.length > MAX_PENDING_EMITS) {
+        pendingEmitsRef.current.splice(
+          0,
+          pendingEmitsRef.current.length - MAX_PENDING_EMITS,
+        );
+      }
+    }
+    onValueChange?.(next);
+  };
+
   useEffect(() => {
-    if (!composingRef.current && value !== undefined) {
-      setLocalValue(value);
+    if (value === undefined || value === prevValuePropRef.current) {
+      return;
+    }
+    prevValuePropRef.current = value;
+    const idx = pendingEmitsRef.current.indexOf(value);
+    if (idx !== -1) {
+      pendingEmitsRef.current.splice(0, idx + 1);
+      return;
+    }
+    pendingEmitsRef.current.length = 0;
+    composingRef.current = false;
+    lastEmittedRef.current = value;
+    const el = elRef.current;
+    if (el && el.value !== value) {
+      el.value = value;
     }
   }, [value]);
 
@@ -199,38 +258,36 @@ export const ImeInput = forwardRef<HTMLInputElement, ImeInputProps>(function Ime
   };
 
   const handleCompositionUpdate = (e: CompositionEvent<HTMLInputElement>) => {
-    setLocalValue(e.currentTarget.value);
+    emitIfChanged(e.currentTarget.value);
     onCompositionUpdate?.(e);
   };
 
   const handleCompositionEnd = (e: CompositionEvent<HTMLInputElement>) => {
     composingRef.current = false;
-    const next = e.currentTarget.value;
-    setLocalValue(next);
-    onValueChange?.(next);
+    emitIfChanged(e.currentTarget.value);
     onCompositionEnd?.(e);
   };
 
+  const handleBlur = (e: FocusEvent<HTMLInputElement>) => {
+    composingRef.current = false;
+    emitIfChanged(e.currentTarget.value);
+    onBlur?.(e);
+  };
+
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const next = e.currentTarget.value;
-    setLocalValue(next);
-    const nativeComposing = Boolean(
-      (e.nativeEvent as InputEvent | undefined)?.isComposing,
-    );
-    if (!composingRef.current && !nativeComposing) {
-      onValueChange?.(next);
-      onChange?.(e);
-    }
+    emitIfChanged(e.currentTarget.value);
+    onChange?.(e);
   };
 
   return createElement('input', {
     ...rest,
-    ref,
+    ref: setMergedRef,
     dir: dir ?? 'auto',
-    value: value === undefined ? undefined : localValue,
+    defaultValue: initialDefaultValueRef.current,
     onCompositionStart: handleCompositionStart,
     onCompositionUpdate: handleCompositionUpdate,
     onCompositionEnd: handleCompositionEnd,
+    onBlur: handleBlur,
     onChange: handleChange,
   });
 });
@@ -242,28 +299,74 @@ export interface ImeTextareaProps
 }
 
 /**
- * IME-safe controlled `<textarea>` matching `ImeInput` semantics.
+ * IME-safe DOM-owned `<textarea>` matching `ImeInput` semantics.
  */
 export const ImeTextarea = forwardRef<HTMLTextAreaElement, ImeTextareaProps>(
   function ImeTextarea(
     {
       value,
+      defaultValue,
       onValueChange,
       onChange,
       onCompositionStart,
       onCompositionUpdate,
       onCompositionEnd,
+      onBlur,
       dir,
       ...rest
     },
     ref,
   ) {
-    const [localValue, setLocalValue] = useState<string>(value ?? '');
+    const elRef = useRef<HTMLTextAreaElement | null>(null);
+    const initialDefaultValueRef = useRef<
+      string | number | readonly string[] | undefined
+    >(value !== undefined ? value : (defaultValue ?? ''));
+    const prevValuePropRef = useRef<string | undefined>(value);
+    const pendingEmitsRef = useRef<string[]>([]);
+    const lastEmittedRef = useRef<string>(
+      value ?? (defaultValue !== undefined ? String(defaultValue) : ''),
+    );
     const composingRef = useRef(false);
 
+    const setMergedRef = useCallback(
+      (node: HTMLTextAreaElement | null) => {
+        elRef.current = node;
+        assignRef(ref, node);
+      },
+      [ref],
+    );
+
+    const emitIfChanged = (next: string) => {
+      if (next === lastEmittedRef.current) return;
+      lastEmittedRef.current = next;
+      if (value !== undefined) {
+        pendingEmitsRef.current.push(next);
+        if (pendingEmitsRef.current.length > MAX_PENDING_EMITS) {
+          pendingEmitsRef.current.splice(
+            0,
+            pendingEmitsRef.current.length - MAX_PENDING_EMITS,
+          );
+        }
+      }
+      onValueChange?.(next);
+    };
+
     useEffect(() => {
-      if (!composingRef.current && value !== undefined) {
-        setLocalValue(value);
+      if (value === undefined || value === prevValuePropRef.current) {
+        return;
+      }
+      prevValuePropRef.current = value;
+      const idx = pendingEmitsRef.current.indexOf(value);
+      if (idx !== -1) {
+        pendingEmitsRef.current.splice(0, idx + 1);
+        return;
+      }
+      pendingEmitsRef.current.length = 0;
+      composingRef.current = false;
+      lastEmittedRef.current = value;
+      const el = elRef.current;
+      if (el && el.value !== value) {
+        el.value = value;
       }
     }, [value]);
 
@@ -273,38 +376,36 @@ export const ImeTextarea = forwardRef<HTMLTextAreaElement, ImeTextareaProps>(
     };
 
     const handleCompositionUpdate = (e: CompositionEvent<HTMLTextAreaElement>) => {
-      setLocalValue(e.currentTarget.value);
+      emitIfChanged(e.currentTarget.value);
       onCompositionUpdate?.(e);
     };
 
     const handleCompositionEnd = (e: CompositionEvent<HTMLTextAreaElement>) => {
       composingRef.current = false;
-      const next = e.currentTarget.value;
-      setLocalValue(next);
-      onValueChange?.(next);
+      emitIfChanged(e.currentTarget.value);
       onCompositionEnd?.(e);
     };
 
+    const handleBlur = (e: FocusEvent<HTMLTextAreaElement>) => {
+      composingRef.current = false;
+      emitIfChanged(e.currentTarget.value);
+      onBlur?.(e);
+    };
+
     const handleChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
-      const next = e.currentTarget.value;
-      setLocalValue(next);
-      const nativeComposing = Boolean(
-        (e.nativeEvent as InputEvent | undefined)?.isComposing,
-      );
-      if (!composingRef.current && !nativeComposing) {
-        onValueChange?.(next);
-        onChange?.(e);
-      }
+      emitIfChanged(e.currentTarget.value);
+      onChange?.(e);
     };
 
     return createElement('textarea', {
       ...rest,
-      ref,
+      ref: setMergedRef,
       dir: dir ?? 'auto',
-      value: value === undefined ? undefined : localValue,
+      defaultValue: initialDefaultValueRef.current,
       onCompositionStart: handleCompositionStart,
       onCompositionUpdate: handleCompositionUpdate,
       onCompositionEnd: handleCompositionEnd,
+      onBlur: handleBlur,
       onChange: handleChange,
     });
   },

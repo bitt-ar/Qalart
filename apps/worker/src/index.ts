@@ -84,6 +84,7 @@ import {
 import {
   handleBanTicketDevice,
   handleCallTicket,
+  handleCancelTicket,
   handleCompleteTicket,
   handleCreateQueue,
   handleCreateSubQueue,
@@ -1080,7 +1081,7 @@ export function createWorkerHandler(
         }
 
         const ticketActionMatch =
-          /^\/api\/queues\/([^/]+)\/tickets\/([^/]+)\/(call|complete|move-to-back|ban)$/.exec(
+          /^\/api\/queues\/([^/]+)\/tickets\/([^/]+)\/(call|complete|move-to-back|cancel|ban)$/.exec(
             pathname,
           );
         if (ticketActionMatch?.[1] && ticketActionMatch[2] && ticketActionMatch[3]) {
@@ -1099,6 +1100,9 @@ export function createWorkerHandler(
           }
           if (action === 'move-to-back') {
             return handleMoveTicketToBack(request, env, authResult.user, queueId, ticketId, dispatchHooks);
+          }
+          if (action === 'cancel') {
+            return handleCancelTicket(request, env, authResult.user, queueId, ticketId, dispatchHooks);
           }
           return handleBanTicketDevice(request, env, authResult.user, queueId, ticketId, dispatchHooks);
         }

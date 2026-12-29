@@ -203,7 +203,7 @@ export function useDrawerSwipeDismiss(isRtl: boolean, open: boolean, onClose: ()
     }
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (open) {
       setSwipedClosed(false);
       setSettlingBack(false);
@@ -245,9 +245,9 @@ export function useDrawerSwipeDismiss(isRtl: boolean, open: boolean, onClose: ()
       const rawDy = e.clientY - startYRef.current;
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
       if (!activeRef.current) {
-        if (Math.abs(rawDx) < 8 && Math.abs(rawDy) < 8) return;
+        if (Math.abs(rawDx) < 6 && Math.abs(rawDy) < 6) return;
         const towardsClose = isRtl ? rawDx > 0 : rawDx < 0;
-        if (!towardsClose || Math.abs(rawDx) <= Math.abs(rawDy)) {
+        if (!towardsClose || Math.abs(rawDx) <= Math.abs(rawDy) * 0.85) {
           startXRef.current = null;
           startYRef.current = null;
           return;
@@ -296,8 +296,28 @@ export function useDrawerSwipeDismiss(isRtl: boolean, open: boolean, onClose: ()
   }, [clearSettleTimer]);
 
   const handleEnd = useCallback(
-    (cancelled: boolean) => {
-      const wasActive = activeRef.current;
+    (cancelled: boolean, e?: ReactPointerEvent<HTMLElement>) => {
+      let wasActive = activeRef.current;
+      if (!cancelled && e && startXRef.current !== null && startYRef.current !== null) {
+        const rawDx = e.clientX - startXRef.current;
+        const rawDy = e.clientY - startYRef.current;
+        const towardsClose = isRtl ? rawDx > 0 : rawDx < 0;
+        const clamped = isRtl ? Math.max(0, rawDx) : Math.min(0, rawDx);
+        if (!wasActive && towardsClose && Math.abs(rawDx) >= 6 && Math.abs(rawDx) > Math.abs(rawDy) * 0.85) {
+          wasActive = true;
+        }
+        if (wasActive && clamped !== dxRef.current) {
+          const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          const dt = now - lastTRef.current;
+          if (dt >= 4) {
+            const instVx = (e.clientX - lastXRef.current) / dt;
+            vxRef.current = vxRef.current === 0 ? instVx : vxRef.current * 0.4 + instVx * 0.6;
+            lastXRef.current = e.clientX;
+            lastTRef.current = now;
+          }
+          dxRef.current = clamped;
+        }
+      }
       const dx = dxRef.current;
       const vx = vxRef.current;
       startXRef.current = null;
@@ -311,7 +331,7 @@ export function useDrawerSwipeDismiss(isRtl: boolean, open: boolean, onClose: ()
       const towardsCloseVx = isRtl ? vx : -vx;
 
       if (cancelled) {
-        if (absDx > 45 || (absDx > 16 && towardsCloseVx > 0.35)) {
+        if (absDx > 36 || (absDx > 14 && towardsCloseVx > 0.25)) {
           dismissDrawer();
         } else {
           springBack();
@@ -319,7 +339,7 @@ export function useDrawerSwipeDismiss(isRtl: boolean, open: boolean, onClose: ()
         return;
       }
 
-      if (absDx > 64 || (absDx > 22 && towardsCloseVx > 0.35)) {
+      if (absDx > 52 || (absDx > 16 && towardsCloseVx > 0.25)) {
         dismissDrawer();
       } else {
         springBack();
@@ -328,7 +348,7 @@ export function useDrawerSwipeDismiss(isRtl: boolean, open: boolean, onClose: ()
     [dismissDrawer, isRtl, springBack],
   );
 
-  const onPointerUp = useCallback(() => handleEnd(false), [handleEnd]);
+  const onPointerUp = useCallback((e: ReactPointerEvent<HTMLElement>) => handleEnd(false, e), [handleEnd]);
   const onPointerCancel = useCallback(() => handleEnd(true), [handleEnd]);
 
   const style: CSSProperties | undefined = swipedClosed

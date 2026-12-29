@@ -396,7 +396,7 @@ export function SubQueueOptionsSheet({
               disabled={busy}
               onClick={onBlockedDevices}
             >
-              <span className="row-sq tone-coral">
+              <span className="row-ico-plain danger" aria-hidden="true">
                 <QToastArt kind="ban" size={20} />
               </span>
               <span className="row-txt">

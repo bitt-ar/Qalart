@@ -578,6 +578,7 @@ export function AppShell({
   const [undoToast, setUndoToast] = useState<UndoToastState>(null);
   const [banToast, setBanToast] = useState<BanToastState>(null);
   const [banNoticeToast, setBanNoticeToast] = useState<string | null>(null);
+  const [removeNoticeToast, setRemoveNoticeToast] = useState<string | null>(null);
   const [blockedQueue, setBlockedQueue] = useState<{
     queue: MainQueue;
     subQueues: SubQueue[];
@@ -1617,6 +1618,14 @@ export function AppShell({
     return () => clearTimeout(timer);
   }, [banNoticeToast]);
 
+  useEffect(() => {
+    if (!removeNoticeToast) return;
+    const timer = setTimeout(() => {
+      setRemoveNoticeToast(null);
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [removeNoticeToast]);
+
   const openBlockedDevicesScreen = useCallback(
     async (queue: MainQueue, initialSubQueueId?: string | null) => {
       const returnTo: OperatorSubScreen =
@@ -1673,6 +1682,7 @@ export function AppShell({
             ? null
             : prev,
         );
+        setRemoveNoticeToast(null);
         setBanNoticeToast(t(locale, 'queue.unbannedToast'));
         await refreshQueueState(queueId);
       } catch {
@@ -2233,7 +2243,7 @@ export function AppShell({
     setSubScreen(fallback);
   };
 
-  const drawerPresence = useDelayedPresence(drawerOpen, 520);
+  const drawerPresence = useDelayedPresence(drawerOpen, 340);
   const arcPresence = useDelayedPresence(arcOpen, 440);
   const drawerSwipe = useDrawerSwipeDismiss(isRtl, drawerOpen, () => setDrawerOpen(false));
 
@@ -3222,6 +3232,18 @@ export function AppShell({
                         },
                       );
                     }}
+                    onRemoveTicket={(tk) => {
+                      if (!activeQueue || typeof queueRepository.cancelTicket !== 'function') return;
+                      void runTicketMutation(
+                        () => queueRepository.cancelTicket!(activeQueue.id, tk.id),
+                        () => {
+                          hubCacheRef.current.clear();
+                          clearCachedHub(cacheOwnerKeyRef.current);
+                          setBanNoticeToast(null);
+                          setRemoveNoticeToast(`${t(locale, 'queue.removedToast')} · ${tk.code}`);
+                        },
+                      );
+                    }}
                     onRequestBanTicket={(tk) => {
                       if (!activeQueue) return;
                       setQueueSheet({ kind: 'confirm_ban', queue: activeQueue, ticket: tk });
@@ -3676,7 +3698,7 @@ export function AppShell({
           }}
         >
           <aside
-            className={`q-drawer${drawerPresence.shown ? ' open' : ''}${drawerSwipe.dragging ? ' dragging' : ''}`}
+            className={`q-drawer${drawerPresence.shown && !drawerSwipe.swipedClosed ? ' open' : ''}${drawerSwipe.dragging ? ' dragging' : ''}`}
             style={drawerSwipe.style}
             {...drawerSwipe.handlers}
           >
@@ -4234,7 +4256,7 @@ export function AppShell({
         </div>
       )}
 
-      {banNoticeToast && !banToast && (
+      {banNoticeToast && !banToast && !removeNoticeToast && (
         <div className="toast-host" role="status" aria-live="polite" data-testid="ban-notice-toast">
           <div className="cozy-toast">
             <span className="toast-badge tone-mint" aria-hidden="true">
@@ -4242,6 +4264,19 @@ export function AppShell({
             </span>
             <span className="toast-txt">
               <span className="toast-title">{banNoticeToast}</span>
+            </span>
+          </div>
+        </div>
+      )}
+
+      {removeNoticeToast && !banToast && !undoToast && (
+        <div className="toast-host" role="status" aria-live="polite" data-testid="remove-notice-toast">
+          <div className="cozy-toast">
+            <span className="toast-badge tone-coral" aria-hidden="true">
+              <QToastArt kind="delete" size={20} />
+            </span>
+            <span className="toast-txt">
+              <span className="toast-title">{removeNoticeToast}</span>
             </span>
           </div>
         </div>

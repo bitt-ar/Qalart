@@ -185,7 +185,7 @@ describe('input-utils', () => {
     expect(formatShortDeviceTag('dev_99a1b2c3a4f2')).toBe('••••A4F2');
   });
 
-  it('keeps ImeInput local during Arabic IME composition and commits on compositionEnd', () => {
+  it('emits Arabic IME updates immediately without overwriting the DOM input', () => {
     const onValueChange = vi.fn();
     render(<ImeInput aria-label="item-name" value="" onValueChange={onValueChange} />);
     const input = screen.getByLabelText('item-name') as HTMLInputElement;
@@ -193,15 +193,18 @@ describe('input-utils', () => {
     fireEvent.compositionStart(input);
     fireEvent.compositionUpdate(input, { target: { value: 'ق' } });
     fireEvent.change(input, { target: { value: 'قه' } });
-    expect(onValueChange).not.toHaveBeenCalled();
+    expect(onValueChange).toHaveBeenNthCalledWith(1, 'ق');
+    expect(onValueChange).toHaveBeenNthCalledWith(2, 'قه');
+    expect(input.value).toBe('قه');
 
     fireEvent.compositionEnd(input, { target: { value: 'قهوة عربية' } });
-    expect(onValueChange).toHaveBeenCalledTimes(1);
-    expect(onValueChange).toHaveBeenCalledWith('قهوة عربية');
+    expect(onValueChange).toHaveBeenNthCalledWith(3, 'قهوة عربية');
+    expect(input.value).toBe('قهوة عربية');
     expect(input.getAttribute('dir')).toBe('auto');
 
     fireEvent.change(input, { target: { value: 'لاتيه' } });
     expect(onValueChange).toHaveBeenLastCalledWith('لاتيه');
+    expect(input.value).toBe('لاتيه');
   });
 });
 

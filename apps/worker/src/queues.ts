@@ -1427,6 +1427,68 @@ function rowToQueueBan(row: QueueBanRow): QueueBanRecord {
   };
 }
 
+export async function handleCancelTicket(
+  request: Request,
+  env: WorkerEnv,
+  user: VerifiedFirebaseUser,
+  queueId: string,
+  ticketId: string,
+  hooks?: QueueHandlerContext,
+): Promise<Response> {
+  const found = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
+  if (!found.ok) {
+    return errorResponse(found.status, found.error, request, env);
+  }
+  if (found.ticket.status === 'completed' || found.ticket.status === 'cancelled') {
+    return errorResponse(409, 'Ticket is no longer active.', request, env);
+  }
+
+  const nowMs = Date.now();
+  const isTeamQueue = Boolean(found.queue.team_id);
+  const accessCheckSql = isTeamQueue
+    ? '(q.operator_id = ? OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = q.team_id AND tm.member_uid = ?))'
+    : 'q.operator_id = ?';
+  const accessBind = isTeamQueue ? [user.uid, user.uid] : [user.uid];
+
+  const batchResults = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE tickets
+       SET status = 'cancelled', event_seq = event_seq + 1, cancelled_at = ?
+       WHERE id = ? AND queue_id = ?
+         AND status IN ('waiting', 'called', 'en_route')
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed' AND ${accessCheckSql})`,
+    ).bind(nowMs, ticketId, queueId, ...accessBind),
+    env.DB.prepare(
+      `UPDATE queues
+       SET version = version + 1
+       WHERE id = ? AND changes() > 0`,
+    ).bind(queueId),
+  ]);
+
+  if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
+    return errorResponse(409, 'Ticket is no longer active.', request, env);
+  }
+
+  const refreshed = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
+  if (!refreshed.ok) {
+    return errorResponse(500, 'Failed to read updated ticket.', request, env);
+  }
+  const response: TicketMutationResponse = {
+    ticket: rowToTicket(refreshed.ticket),
+    queue: rowToQueue(refreshed.queue),
+  };
+  if (hooks) {
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'ticket_cancelled',
+      queueId: refreshed.queue.id,
+      ticketId: refreshed.ticket.id,
+      version: refreshed.queue.version,
+      eventSeq: refreshed.ticket.event_seq,
+    });
+  }
+  return jsonResponse(response, 200, request, env);
+}
+
 export async function handleBanTicketDevice(
   request: Request,
   env: WorkerEnv,

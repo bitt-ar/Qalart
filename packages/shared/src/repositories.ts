@@ -114,6 +114,7 @@ export interface QueueRepository {
   ): Promise<TicketMutationResponse>;
   completeTicket(queueId: string, ticketId: string): Promise<TicketMutationResponse>;
   moveTicketToBack(queueId: string, ticketId: string): Promise<TicketMutationResponse>;
+  cancelTicket?(queueId: string, ticketId: string): Promise<TicketMutationResponse>;
   banTicketDevice(
     queueId: string,
     ticketId: string,

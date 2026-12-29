@@ -669,6 +669,7 @@ export interface ActiveQueueLivePanelProps {
   onCallTicket: (ticket: Ticket) => void;
   onCompleteTicket: (ticket: Ticket) => void;
   onMoveBackTicket: (ticket: Ticket) => void;
+  onRemoveTicket?: (ticket: Ticket) => void;
   onRequestBanTicket: (ticket: Ticket) => void;
   onOpenBlockedDevices?: (ticket: Ticket) => void;
   onOpenTicketOrder?: (ticket: Ticket) => void;
@@ -704,6 +705,7 @@ export function ActiveQueueLivePanel({
   onCallTicket,
   onCompleteTicket,
   onMoveBackTicket,
+  onRemoveTicket,
   onRequestBanTicket,
   onOpenBlockedDevices,
   onOpenTicketOrder,
@@ -1213,11 +1215,11 @@ export function ActiveQueueLivePanel({
                     isRtl={isRtl}
                     disabled={busy}
                     callLabel={t(locale, 'queue.callBtn')}
-                    removeLabel={t(locale, 'queue.banBtn')}
+                    removeLabel={t(locale, 'queue.removeBtn')}
                     onTap={onOpenTicketOrder ? () => onOpenTicketOrder(tk) : () => setActionTicket(tk)}
                     onHold={() => setActionTicket(tk)}
                     onSwipeCall={() => onCallTicket(tk)}
-                    onSwipeRemove={() => onRequestBanTicket(tk)}
+                    onSwipeRemove={onRemoveTicket ? () => onRemoveTicket(tk) : undefined}
                   >
                     <article
                       className={`row-card q-wait${idx === 0 ? ' first' : ''}${isSelectedOrder ? ' on' : ''}`}
@@ -1493,6 +1495,28 @@ export function ActiveQueueLivePanel({
                   <span className="row-title">{t(locale, 'queue.moveBackBtn')}</span>
                 </span>
               </button>
+              {onRemoveTicket && (
+                <button
+                  type="button"
+                  className="sheet-opt aui-ripple"
+                  disabled={busy}
+                  data-testid="ticket-opt-remove"
+                  onClick={() => {
+                    const tk = actionTicket;
+                    setActionTicket(null);
+                    onRemoveTicket(tk);
+                  }}
+                >
+                  <span className="row-ico-plain danger" aria-hidden="true">
+                    <QToastArt kind="delete" size={20} />
+                  </span>
+                  <span className="row-txt">
+                    <span className="row-title" style={{ color: 'var(--danger)' }}>
+                      {t(locale, 'queue.removeBtn')}
+                    </span>
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 className="sheet-opt aui-ripple"
@@ -1503,7 +1527,7 @@ export function ActiveQueueLivePanel({
                   onRequestBanTicket(tk);
                 }}
               >
-                <span className="row-sq tone-coral">
+                <span className="row-ico-plain danger" aria-hidden="true">
                   <QToastArt kind="ban" size={20} />
                 </span>
                 <span className="row-txt">
@@ -1524,23 +1548,8 @@ export function ActiveQueueLivePanel({
                     onOpenBlockedDevices(tk);
                   }}
                 >
-                  <span className="row-sq tone-lav">
-                    <svg
-                      viewBox="0 0 24 24"
-                      width={20}
-                      height={20}
-                      fill="none"
-                      stroke="var(--toast-ink, #261E36)"
-                      strokeWidth={1.7}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <rect x="4" y="4.5" width="9" height="15" rx="2.3" fill="var(--toast-paper, #FDFBFF)" />
-                      <line x1="7.2" y1="16.5" x2="9.8" y2="16.5" />
-                      <circle cx="17.2" cy="14.2" r="4.1" fill="var(--toast-accent-soft, #D9CCF0)" stroke="var(--toast-accent, #6D4FB0)" strokeWidth="1.65" />
-                      <line x1="14.5" y1="16.9" x2="19.9" y2="11.5" stroke="var(--toast-accent, #6D4FB0)" strokeWidth="1.65" />
-                    </svg>
+                  <span className="row-ico-plain" aria-hidden="true">
+                    <QToastArt kind="ban" size={20} />
                   </span>
                   <span className="row-txt">
                     <span className="row-title">{t(locale, 'queue.bannedDevices')}</span>
@@ -1738,7 +1747,7 @@ export function QueueOptionsSheet({
               data-testid="queue-opt-blocked-devices"
               onClick={onBlockedDevices}
             >
-              <span className="row-sq tone-coral">
+              <span className="row-ico-plain danger" aria-hidden="true">
                 <QToastArt kind="ban" size={20} />
               </span>
               <span className="row-txt">
