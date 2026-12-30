@@ -156,8 +156,14 @@ export function ArchiveView({
   const [queues, setQueues] = useState<ArchivedQueue[]>(
     () => initialArchiveCache?.queues ?? [],
   );
+  const [queuesLoaded, setQueuesLoaded] = useState<boolean>(
+    () => !isGuest && Boolean(initialArchiveCache?.queues),
+  );
   const [tickets, setTickets] = useState<ArchivedTicket[]>(
     () => initialArchiveCache?.tickets ?? initialTicketsCache?.tickets ?? [],
+  );
+  const [ticketsLoaded, setTicketsLoaded] = useState<boolean>(
+    () => !isGuest && Boolean(initialArchiveCache?.tickets ?? initialTicketsCache?.tickets),
   );
   const [guestPasses, setGuestPasses] = useState<GuestArchivedPass[]>(
     () => initialArchiveCache?.guestPasses ?? [],
@@ -199,8 +205,13 @@ export function ArchiveView({
     if (!force && cached && Date.now() - cached.fetchedAt < ARCHIVE_CACHE_TTL_MS) {
       if (isGuest && cached.guestPasses) setGuestPasses(cached.guestPasses);
       else if (drillQueue && cached.tickets) setTickets(cached.tickets);
-      else if (tab === 'queues' && cached.queues) setQueues(cached.queues);
-      else if (cached.tickets) setTickets(cached.tickets);
+      else if (tab === 'queues' && cached.queues) {
+        setQueues(cached.queues);
+        setQueuesLoaded(true);
+      } else if (cached.tickets) {
+        setTickets(cached.tickets);
+        setTicketsLoaded(true);
+      }
       setError(null);
       setLoading(false);
       return;
@@ -209,8 +220,13 @@ export function ArchiveView({
     if (cached) {
       if (isGuest && cached.guestPasses) setGuestPasses(cached.guestPasses);
       else if (drillQueue && cached.tickets) setTickets(cached.tickets);
-      else if (tab === 'queues' && cached.queues) setQueues(cached.queues);
-      else if (cached.tickets) setTickets(cached.tickets);
+      else if (tab === 'queues' && cached.queues) {
+        setQueues(cached.queues);
+        setQueuesLoaded(true);
+      } else if (cached.tickets) {
+        setTickets(cached.tickets);
+        setTicketsLoaded(true);
+      }
       setLoading(false);
     } else {
       setLoading(true);
@@ -245,6 +261,7 @@ export function ArchiveView({
           archiveCacheRef?.current.set(cacheKey, entry);
           writeCachedArchiveEntry(cacheOwnerKey, cacheKey, entry);
           setQueues(res.queues);
+          if (!query) setQueuesLoaded(true);
         } else {
           const res = await archiveRepository.listArchivedTickets({
             ...(query ? { q: query } : {}),
@@ -255,6 +272,7 @@ export function ArchiveView({
           archiveCacheRef?.current.set(cacheKey, entry);
           writeCachedArchiveEntry(cacheOwnerKey, cacheKey, entry);
           setTickets(res.tickets);
+          if (!query) setTicketsLoaded(true);
         }
       }
     } catch {
@@ -482,8 +500,8 @@ export function ArchiveView({
       visibleQueues={visibleQueues}
       visibleTickets={visibleTickets}
       visibleGuestPasses={visibleGuestPasses}
-      allQueuesCount={queues.length}
-      allTicketsCount={tickets.length}
+      allQueuesCount={queuesLoaded ? queues.length : undefined}
+      allTicketsCount={ticketsLoaded ? tickets.length : undefined}
       currentListCount={currentListCount}
       visibleListIds={visibleListIds}
       allVisibleSelected={allVisibleSelected}

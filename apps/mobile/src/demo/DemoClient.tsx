@@ -268,8 +268,37 @@ export function DemoClient() {
       seed['qalart.v2.activeTicketId'] = activeTicketId;
       seed['qalart.v2.activeTicketToken'] = token;
     }
+    if (parsed.role === 'guest' && !harness.world.emptyGuestArchive) {
+      const passes = harness.world.state.archivedTickets
+        .filter((_, idx) => idx % 2 === 0)
+        .map((tk) => ({
+          id: `gp-${tk.id}`,
+          ticketCode: tk.code,
+          queueCode: tk.queueCode,
+          queueName: tk.queueName,
+          storeName: harness.world.state.store.displayName,
+          subQueueName: tk.subQueueName,
+          guestName: tk.guestName,
+          status: tk.status,
+          calledByIdentity: tk.calledByIdentity,
+          orderItems: tk.orderItems,
+          orderTotalMinor: tk.orderTotalMinor,
+          currency: harness.world.state.store.currency,
+          createdAtMs: tk.createdAtMs,
+          endedAtMs: tk.completedAtMs ?? tk.cancelledAtMs ?? tk.createdAtMs,
+        }));
+      seed['qalart.v2.guestArchivedPasses'] = JSON.stringify(passes);
+    }
     return seed;
-  }, [harness.world.showRatingPrompt, harness.world.state.activeGuestTicketId, parsed.role]);
+  }, [
+    harness.world.emptyGuestArchive,
+    harness.world.showRatingPrompt,
+    harness.world.state.activeGuestTicketId,
+    harness.world.state.archivedTickets,
+    harness.world.state.store.currency,
+    harness.world.state.store.displayName,
+    parsed.role,
+  ]);
 
   // Install in-memory storage BEFORE QalartApp mounts so child effects read seeded ticket state
   // and never persist preferences or sessions to real localStorage.

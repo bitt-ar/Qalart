@@ -45,12 +45,26 @@ export type V3ArchiveInspector =
   | { kind: 'guest_pass'; pass: GuestArchivedPass }
   | null;
 
-function formatShortStamp(ms: number | null | undefined): string {
+function formatDateTimeStamp(ms: number | null | undefined): string {
   if (!ms || !Number.isFinite(ms)) return '—';
   const d = new Date(ms);
   if (Number.isNaN(d.getTime())) return '—';
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function formatTicketStamp(ms: number | null | undefined): string {
+  if (!ms || !Number.isFinite(ms)) return '—';
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return '—';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const now = new Date();
+  const isToday =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (isToday) return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${pad(d.getMonth() + 1)}/${pad(d.getDate())}`;
 }
 
 function statusKey(status: string): 'archive.statusCompleted' | 'archive.statusCancelled' | 'archive.statusClosed' {
@@ -81,8 +95,8 @@ export interface V3ArchiveScreenProps {
   visibleQueues: ArchivedQueue[];
   visibleTickets: ArchivedTicket[];
   visibleGuestPasses: GuestArchivedPass[];
-  allQueuesCount: number;
-  allTicketsCount: number;
+  allQueuesCount?: number;
+  allTicketsCount?: number;
   currentListCount: number;
   visibleListIds: string[];
   allVisibleSelected: boolean;
@@ -361,7 +375,7 @@ export function V3ArchiveScreen({
                       {t(locale, 'archive.tabQueues')}
                     </span>
                   ),
-                  count: allQueuesCount,
+                  ...(allQueuesCount !== undefined ? { count: allQueuesCount } : {}),
                 },
                 {
                   id: 'tickets',
@@ -370,7 +384,7 @@ export function V3ArchiveScreen({
                       {t(locale, 'archive.tabTickets')}
                     </span>
                   ),
-                  count: allTicketsCount,
+                  ...(allTicketsCount !== undefined ? { count: allTicketsCount } : {}),
                 },
               ]}
             />
@@ -506,20 +520,34 @@ export function V3ArchiveScreen({
                         else onInspect({ kind: 'guest_pass', pass });
                       }}
                     >
-                      <b
-                        className="num dg"
-                        style={
-                          look.texture
-                            ? { backgroundImage: `url(${look.texture})` }
-                            : undefined
-                        }
-                      >
+                      <b className="num dg">
                         {padTicketDigits(pass.ticketCode)}
                       </b>
                       <span className="sti">
-                        <h3>{pass.storeName || pass.queueName}</h3>
+                        <h3>{pass.guestName || pass.storeName || pass.queueName}</h3>
                         <p>
-                          {t(locale, statusKey(pass.status))} · <bdi className="num">{pass.queueCode}</bdi>
+                          {t(locale, statusKey(pass.status))}
+                          {pass.orderItems.length > 0 ? (
+                            <>
+                              {' · '}
+                              {pass.orderItems.map((it, idx) => (
+                                <span key={idx}>
+                                  {idx > 0 ? (locale === 'ar' ? '، ' : ', ') : null}
+                                  {it.qty > 1 ? (
+                                    <>
+                                      <bdi className="num">{it.qty}×</bdi>{' '}
+                                    </>
+                                  ) : null}
+                                  {it.name}
+                                </span>
+                              ))}
+                            </>
+                          ) : (
+                            <>
+                              {' · '}
+                              <bdi className="num">{pass.queueCode}</bdi>
+                            </>
+                          )}
                         </p>
                       </span>
                       <span className="lre">
@@ -531,7 +559,7 @@ export function V3ArchiveScreen({
                             </bdi>
                           );
                         })() : null}
-                        <small className="num">{formatShortStamp(pass.endedAtMs)}</small>
+                        <small className="num">{formatTicketStamp(pass.endedAtMs)}</small>
                       </span>
                       {selecting ? (
                         <i className="ckb" aria-hidden="true">
@@ -570,23 +598,29 @@ export function V3ArchiveScreen({
                           else onInspect({ kind: 'ticket', ticket: tk });
                         }}
                       >
-                        <b
-                          className="num dg"
-                          style={
-                            look.texture
-                              ? { backgroundImage: `url(${look.texture})` }
-                              : undefined
-                          }
-                        >
+                        <b className="num dg">
                           {padTicketDigits(tk.code, tk.ticketSeq)}
                         </b>
                         <span className="sti">
                           <h3>{tk.guestName || t(locale, 'drawer.guest')}</h3>
                           <p>
                             {t(locale, statusKey(tk.status))}
-                            {tk.orderItems.length > 0
-                              ? ` · ${tk.orderItems.map((it) => (it.qty > 1 ? `${it.qty}× ${it.name}` : it.name)).join(locale === 'ar' ? '، ' : ', ')}`
-                              : ''}
+                            {tk.orderItems.length > 0 ? (
+                              <>
+                                {' · '}
+                                {tk.orderItems.map((it, idx) => (
+                                  <span key={idx}>
+                                    {idx > 0 ? (locale === 'ar' ? '، ' : ', ') : null}
+                                    {it.qty > 1 ? (
+                                      <>
+                                        <bdi className="num">{it.qty}×</bdi>{' '}
+                                      </>
+                                    ) : null}
+                                    {it.name}
+                                  </span>
+                                ))}
+                              </>
+                            ) : null}
                           </p>
                         </span>
                         <span className="lre">
@@ -599,7 +633,7 @@ export function V3ArchiveScreen({
                             );
                           })()}
                           <small className="num">
-                            {formatShortStamp(tk.completedAtMs ?? tk.cancelledAtMs ?? tk.createdAtMs)}
+                            {formatTicketStamp(tk.completedAtMs ?? tk.cancelledAtMs ?? tk.createdAtMs)}
                           </small>
                         </span>
                         {selecting ? (
@@ -640,7 +674,7 @@ export function V3ArchiveScreen({
                         </span>
                         <span className="lre">
                           <small className="num">
-                            {formatShortStamp(q.closedAtMs ?? q.createdAtMs)}
+                            {formatDateTimeStamp(q.closedAtMs ?? q.createdAtMs)}
                           </small>
                         </span>
                         {selecting ? (
@@ -731,12 +765,12 @@ export function V3ArchiveScreen({
               <Row
                 icon="clock"
                 title={t(locale, 'archive.openedLabel')}
-                end={<bdi className="num">{formatShortStamp(q.createdAtMs)}</bdi>}
+                end={<bdi className="num">{formatDateTimeStamp(q.createdAtMs)}</bdi>}
               />
               <Row
                 icon="clock"
                 title={t(locale, 'archive.closedLabel')}
-                end={<bdi className="num">{formatShortStamp(q.closedAtMs)}</bdi>}
+                end={<bdi className="num">{formatDateTimeStamp(q.closedAtMs)}</bdi>}
               />
               <button
                 type="button"
@@ -920,7 +954,7 @@ export function V3ArchiveScreen({
               />
               <Row
                 title={t(locale, 'archive.closedLabel')}
-                end={<bdi className="num">{formatShortStamp(pass.endedAtMs)}</bdi>}
+                end={<bdi className="num">{formatDateTimeStamp(pass.endedAtMs)}</bdi>}
               />
             </div>
             {pass.orderItems.length > 0 ? (

@@ -3,7 +3,6 @@
  * lives in src/v3/v3.css. */
 
 .v3.v3-archive-host .ph2r .lk {
-  text-decoration: none;
   padding-inline: 3px;
   min-width: 44px;
   justify-content: center;
@@ -32,6 +31,10 @@
   min-width: 78px;
   text-align: center;
   flex: none;
+  color: inherit;
+  -webkit-text-fill-color: currentColor;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
 }
 
 .v3.v3-archive-host .lr.v3-arch-queue .dg {
@@ -41,10 +44,6 @@
   min-width: 70px;
   -webkit-background-clip: border-box;
   background-clip: border-box;
-}
-
-.v3.v3-archive-host .lr.sld {
-  box-shadow: inset 0 0 0 3px var(--in);
 }
 
 .v3.v3-archive-host .lr .ckb .i {
@@ -98,7 +97,7 @@
 }
 
 .v3.v3-archive-host .v3-selb-dock .selb .dg {
-  background: none;
+  background: #ffffff24;
   -webkit-background-clip: border-box;
   background-clip: border-box;
   color: #FFB3A8 !important;
