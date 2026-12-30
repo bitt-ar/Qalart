@@ -4,6 +4,7 @@ import {
   BG_PATTERNS,
   SUPPORTED_LOCALES,
   THEME_PALETTES,
+  generateSampleCsv,
   t,
   type BgPattern,
   type LocaleCode,
@@ -251,14 +252,44 @@ export function DemoClient() {
     window.__QALART_DEMO__ = handle;
 
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let observer: MutationObserver | undefined;
     if (parsed.scenario?.component === 'DeepLinkConfirmModal') {
       timer = setTimeout(() => {
         handle.emitDeepLink();
       }, 60);
     }
 
+    const scIdx = parsed.scenario?.index;
+    if (scIdx === 113 || scIdx === 114 || scIdx === 115) {
+      let triggered = false;
+      const runCsvDemo = () => {
+        if (triggered) return;
+        const input = document.querySelector<HTMLInputElement>('[data-testid="csv-file-input"]');
+        if (!input || typeof DataTransfer === 'undefined') return;
+        triggered = true;
+        observer?.disconnect();
+        const csvText = `${generateSampleCsv()}\nBakery,Overpriced,999999999,,true,5,`;
+        const file = new File([csvText], 'menu-demo.csv', { type: 'text/csv' });
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        if (scIdx === 114 || scIdx === 115) {
+          timer = setTimeout(() => {
+            if (scIdx === 114) harness.world.latencyMs = 5000;
+            const commit = document.querySelector<HTMLButtonElement>('[data-testid="csv-import-commit"]');
+            commit?.click();
+          }, 180);
+        }
+      };
+      observer = new MutationObserver(runCsvDemo);
+      observer.observe(document.body, { childList: true, subtree: true });
+      runCsvDemo();
+    }
+
     return () => {
       if (timer) clearTimeout(timer);
+      observer?.disconnect();
       delete window.__QALART_DEMO__;
       harness.world.dispose();
       restoreStorage();
