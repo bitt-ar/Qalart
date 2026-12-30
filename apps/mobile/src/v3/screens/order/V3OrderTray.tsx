@@ -639,7 +639,7 @@ export function V3OrderTray({
       className={rootClass}
       dir={dir}
       lang={locale}
-      style={buildV3FixedRootStyle(32)}
+      style={buildV3FixedRootStyle(46)}
       id="screen-ticket-order-tray"
       data-testid="ticket-order-tray"
     >

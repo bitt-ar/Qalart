@@ -171,12 +171,7 @@ export function V3ItemEditor({
     ...categories.map((cat) => ({ id: cat.id, label: cat.name })),
     {
       id: NEW_CAT_ID,
-      label: (
-        <>
-          <Icon name="plus" />
-          <span>{t(locale, 'catalog.newCategoryShort')}</span>
-        </>
-      ),
+      label: `+ ${t(locale, 'catalog.newCategoryShort')}`,
     },
   ];
 
@@ -194,7 +189,7 @@ export function V3ItemEditor({
       className={rootClass}
       dir={dir}
       lang={locale}
-      style={buildV3FixedRootStyle(35)}
+      style={buildV3FixedRootStyle(45)}
       role="dialog"
       aria-modal="true"
       aria-label={draft.id ? t(locale, 'catalog.editItem') : t(locale, 'catalog.newItem')}
@@ -301,7 +296,7 @@ export function V3ItemEditor({
           {priceTooHigh && <p className="errt">{t(locale, 'catalog.priceTooHigh')}</p>}
           {marginPercent !== null && (
             <p className="mgn">
-              {t(locale, 'catalog.marginLabel')} <b className="num">{marginPercent}%</b>
+              {t(locale, 'catalog.marginLabel')} <b className="num">{`${marginPercent}%`}</b>
             </p>
           )}
 

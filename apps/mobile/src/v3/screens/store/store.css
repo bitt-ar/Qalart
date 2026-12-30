@@ -1,6 +1,10 @@
 /* Minimal scoped rules for Store, Editor, Picture Picker, and CSV Import.
  * Prototype geometry lives in src/v3/v3.css; do not duplicate or override it here. */
 
+.v3 .edh {
+  height: calc(var(--sa-top) + 250px);
+}
+
 .v3 .v3-own-crop {
   border-radius: 22px;
   object-fit: cover !important;

@@ -501,7 +501,7 @@ describe('Arabic IME typing in ImeInput / ImeTextarea and CatalogView', () => {
       />,
     );
     await screen.findByTestId('catalog-item-editor');
-    await user.click(screen.getByRole('button', { name: t('en', 'catalog.newCategoryShort') }));
+    await user.click(screen.getByRole('button', { name: `+ ${t('en', 'catalog.newCategoryShort')}` }));
 
     const inlineCatInput = screen.getByLabelText(
       t('en', 'catalog.newCategoryTitle'),

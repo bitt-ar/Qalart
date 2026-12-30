@@ -154,7 +154,7 @@ export function V3OrderPage({
       className={rootClass}
       dir={dir}
       lang={locale}
-      style={buildV3FixedRootStyle(30)}
+      style={buildV3FixedRootStyle(45)}
       id="screen-ticket-order"
       data-testid="ticket-order-page"
     >
@@ -180,10 +180,7 @@ export function V3OrderPage({
           <div className="orh">
             <div>
               <h1>{ticket.guestName || t(locale, 'drawer.guest')}</h1>
-              <small>
-                {statusLabel}
-                {subQueueName ? ` · ${subQueueName}` : ''}
-              </small>
+              <small>{`${statusLabel}${subQueueName ? ` · ${subQueueName}` : ''}`}</small>
             </div>
             <Digits
               variant="dg"
@@ -217,7 +214,7 @@ export function V3OrderPage({
                     className={`oln ${cls} v3-oln-stagger`}
                     style={{ animationDelay: `${Math.min(idx, 10) * 25}ms` }}
                   >
-                    <b className="num oq">{qtyShown}×</b>
+                    <b className="num oq">{`${qtyShown}×`}</b>
                     {src ? (
                       <Cut src={src} alt="" className={uploaded ? 'v3-own-crop' : undefined} />
                     ) : null}
@@ -230,7 +227,7 @@ export function V3OrderPage({
                         <em>{t(locale, 'v3.removed')}</em>
                       ) : !isSame ? (
                         <em>
-                          {t(locale, 'v3.was')} <bdi className="num">{row.oldQty}×</bdi>
+                          {t(locale, 'v3.was')} <bdi className="num">{`${row.oldQty}×`}</bdi>
                         </em>
                       ) : null}
                     </span>
@@ -255,7 +252,7 @@ export function V3OrderPage({
                     className="oln v3-oln-stagger"
                     style={{ animationDelay: `${Math.min(idx, 10) * 25}ms` }}
                   >
-                    <b className="num oq">{item.qty}×</b>
+                    <b className="num oq">{`${item.qty}×`}</b>
                     {src ? (
                       <Cut src={src} alt="" className={uploaded ? 'v3-own-crop' : undefined} />
                     ) : null}

@@ -274,7 +274,6 @@ export function formatVariantCountLabel(
 ): string {
   if (locale === 'ar') {
     if (count === 1) return '1 خيار';
-    if (count === 2) return 'خياران';
     return `${count} خيارات`;
   }
   return `${count} ${shortLabel}`;

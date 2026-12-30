@@ -1163,7 +1163,7 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     expect(onOpenQueueMenu).not.toHaveBeenCalled();
   });
 
-  it('intercepts Android Hardware Back inside CounterSignView Print PDF Stand dialog', async () => {
+  it('intercepts Android Hardware Back inside CounterSignView picture picker overlay', async () => {
     const win = window as Window & { __QALART_HANDLE_BACK__?: () => boolean };
     const parentBack = vi.fn(() => true);
     win.__QALART_HANDLE_BACK__ = parentBack;
@@ -1179,8 +1179,8 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
         />,
       );
 
-      fireEvent.click(screen.getByTestId('open-poster-dialog-btn'));
-      expect(await screen.findByRole('dialog', { name: 'Print PDF Stand' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Change picture' }));
+      expect(await screen.findByTestId('v3-picture-picker')).toBeInTheDocument();
 
       let handled = false;
       act(() => {
@@ -1190,7 +1190,7 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
       expect(parentBack).not.toHaveBeenCalled();
       expect(onBack).not.toHaveBeenCalled();
       await waitFor(() => {
-        expect(screen.queryByRole('dialog', { name: 'Print PDF Stand' })).not.toBeInTheDocument();
+        expect(screen.queryByTestId('v3-picture-picker')).not.toBeInTheDocument();
       });
       expect(screen.getByTestId('counter-sign-screen')).toBeInTheDocument();
       expect(win.__QALART_HANDLE_BACK__).toBe(parentBack);

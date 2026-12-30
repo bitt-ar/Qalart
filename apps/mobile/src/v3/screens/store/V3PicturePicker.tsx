@@ -143,7 +143,7 @@ export function V3PicturePicker({
       className={rootClass}
       dir={dir}
       lang={locale}
-      style={buildV3FixedRootStyle(45)}
+      style={buildV3FixedRootStyle(46)}
       role="dialog"
       aria-modal="true"
       aria-label={t(locale, 'v3.photo')}

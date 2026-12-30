@@ -88,7 +88,7 @@ export function V3CsvImport({
       className={rootClass}
       dir={dir}
       lang={locale}
-      style={buildV3FixedRootStyle(30)}
+      style={buildV3FixedRootStyle(45)}
       id="screen-csv-import"
     >
       <Page

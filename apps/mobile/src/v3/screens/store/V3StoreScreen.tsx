@@ -228,7 +228,7 @@ export function V3StoreScreen({
       className={rootClass}
       dir={dir}
       lang={locale}
-      style={buildV3FixedRootStyle(10)}
+      style={buildV3FixedRootStyle(45)}
       id="screen-store"
     >
       <div className="vw stv">

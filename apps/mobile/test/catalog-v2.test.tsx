@@ -218,7 +218,7 @@ describe('Catalog v2 & CSV import UI seam (Ticket #22)', () => {
     const editorDialog = await screen.findByTestId('catalog-item-editor');
     expect(editorDialog).toHaveAttribute('role', 'dialog');
     expect(editorDialog.querySelector('.edv')).not.toBeNull();
-    await user.click(screen.getByRole('button', { name: 'New' }));
+    await user.click(screen.getByRole('button', { name: '+ New' }));
     await user.type(screen.getByLabelText('New category'), 'Tea Bar');
     const addButtons = screen.getAllByRole('button', { name: 'Add item' });
     // First inside inline category row

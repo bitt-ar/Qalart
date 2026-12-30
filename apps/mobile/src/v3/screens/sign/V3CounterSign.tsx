@@ -7,7 +7,7 @@ import {
   type MainQueue,
   type SubQueue,
 } from '@qalart/shared';
-import { useState, type ChangeEvent } from 'react';
+import { useEffect, useState, type ChangeEvent } from 'react';
 import { resolveSafeImageUrl } from '@/lib/images';
 import { buildJoinQrPayload } from '@/lib/qr-encode';
 import type { PosterSize } from '@/lib/printer';
@@ -80,6 +80,19 @@ export function V3CounterSign({
   onOpenCreateQueue,
 }: V3CounterSignProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
+
+  useEffect(() => {
+    if (!pickerOpen || typeof window === 'undefined') return;
+    const win = window as Window & { __QALART_HANDLE_BACK__?: () => boolean };
+    const prev = win.__QALART_HANDLE_BACK__;
+    win.__QALART_HANDLE_BACK__ = () => {
+      setPickerOpen(false);
+      return true;
+    };
+    return () => {
+      win.__QALART_HANDLE_BACK__ = prev;
+    };
+  }, [pickerOpen]);
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
   const rootClass = useV3RootClass({ surfaceKey: 't' });
 
@@ -134,7 +147,7 @@ export function V3CounterSign({
       className={rootClass}
       dir={dir}
       lang={locale}
-      style={buildV3FixedRootStyle(30)}
+      style={buildV3FixedRootStyle(45)}
       id="screen-counter-sign"
       data-testid="counter-sign-screen"
     >
