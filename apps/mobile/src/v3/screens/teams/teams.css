@@ -103,8 +103,8 @@
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  margin: 0 2px 4px;
-  line-height: 1.4;
+  margin: 0 2px 6px;
+  line-height: 1.5;
 }
 
 .v3.v3-teams-host .v3-tm-lbl-row span:first-child {
@@ -116,7 +116,7 @@
   margin-bottom: 10px;
 }
 
-.v3.v3-teams-host .sheet .bt + .bt {
+.v3.v3-teams-host .sheet > form > .bt + .bt {
   margin-top: 8px;
 }
 

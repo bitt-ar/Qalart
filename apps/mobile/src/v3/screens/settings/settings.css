@@ -60,8 +60,6 @@
 
 .v3.v3-settings-host .lgs button {
   width: 100%;
-  min-height: 54px;
-  padding: 2px 2px;
   border-radius: 14px;
   transition: opacity 160ms ease, transform 120ms ease;
 }

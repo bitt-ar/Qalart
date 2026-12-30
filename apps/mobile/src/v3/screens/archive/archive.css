@@ -37,6 +37,12 @@
   background-clip: border-box;
 }
 
+.v3.v3-archive-host .lr:not(.v3-arch-queue) .dg {
+  font-size: 76px;
+  line-height: 84px;
+  min-width: 112px;
+}
+
 .v3.v3-archive-host .lr.v3-arch-queue .dg {
   color: inherit;
   -webkit-text-fill-color: currentColor;
