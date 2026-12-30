@@ -1,0 +1,102 @@
+.v3-brand-mark {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+  color: var(--bm-fg, #FFF3DF);
+}
+
+.v3-brand-mark path {
+  fill: none;
+  stroke: var(--bm-fg, #FFF3DF);
+  stroke-width: 58;
+  stroke-linecap: round;
+  transition: opacity 160ms cubic-bezier(.2, .9, .25, 1),
+    stroke 180ms cubic-bezier(.2, .9, .25, 1),
+    stroke-dashoffset 280ms cubic-bezier(.2, .9, .25, 1);
+}
+
+.v3-brand-mark .bm-tail {
+  stroke-dasharray: 105.08 999;
+}
+
+.v3-brand-mark[data-state="idle"] .bm-arm {
+  opacity: 1;
+}
+
+.v3-brand-mark[data-state="idle"] .bm-tail {
+  stroke: var(--bm-accent, #FF5A26);
+  stroke-dashoffset: 0;
+}
+
+.v3-brand-mark[data-state="progress"] .bm-arm {
+  transition: none;
+}
+
+.v3-brand-mark[data-state="progress"] .bm-tail {
+  transition: stroke 120ms cubic-bezier(.2, .9, .25, 1);
+}
+
+.v3-brand-mark[data-state="loading"] .bm-arm {
+  animation: v3-bm-pulse 1.12s ease-in-out infinite both;
+}
+
+.v3-brand-mark[data-state="loading"] .bm-a0 { animation-delay: 0s; }
+.v3-brand-mark[data-state="loading"] .bm-a1 { animation-delay: 0.14s; }
+.v3-brand-mark[data-state="loading"] .bm-a2 { animation-delay: 0.28s; }
+.v3-brand-mark[data-state="loading"] .bm-a3 { animation-delay: 0.42s; }
+.v3-brand-mark[data-state="loading"] .bm-a4 { animation-delay: 0.56s; }
+.v3-brand-mark[data-state="loading"] .bm-a5 { animation-delay: 0.70s; }
+.v3-brand-mark[data-state="loading"] .bm-a6 { animation-delay: 0.84s; }
+.v3-brand-mark[data-state="loading"] .bm-a7 {
+  animation-delay: 0.98s;
+  stroke: var(--bm-accent, #FF5A26);
+  stroke-dashoffset: 53;
+}
+
+.v3-brand-mark[data-state="success"] .bm-arm {
+  opacity: 1;
+}
+
+.v3-brand-mark[data-state="success"] .bm-tail {
+  stroke: var(--bm-accent, #FF5A26);
+  stroke-dashoffset: 0;
+  animation: v3-bm-step-out 340ms cubic-bezier(.2, .9, .25, 1) both;
+}
+
+@keyframes v3-bm-pulse {
+  0%, 100% { opacity: 0.22; }
+  35% { opacity: 1; }
+  70% { opacity: 0.22; }
+}
+
+@keyframes v3-bm-step-out {
+  0% {
+    stroke-dashoffset: 53;
+    stroke: var(--bm-fg, #FFF3DF);
+  }
+  45% {
+    stroke: var(--bm-accent, #FF5A26);
+  }
+  100% {
+    stroke-dashoffset: 0;
+    stroke: var(--bm-accent, #FF5A26);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3-brand-mark path {
+    transition: none;
+    animation: none !important;
+  }
+
+  .v3-brand-mark[data-state="loading"] .bm-arm,
+  .v3-brand-mark[data-state="success"] .bm-arm {
+    opacity: 1;
+  }
+
+  .v3-brand-mark[data-state="loading"] .bm-tail,
+  .v3-brand-mark[data-state="success"] .bm-tail {
+    stroke: var(--bm-accent, #FF5A26);
+    stroke-dashoffset: 0;
+  }
+}
