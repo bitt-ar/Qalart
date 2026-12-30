@@ -79,6 +79,7 @@ export interface RowProps {
   flipKey?: string;
   className?: string;
   ariaLabel?: string;
+  testId?: string;
 }
 
 export function Row({
@@ -93,6 +94,7 @@ export function Row({
   flipKey,
   className = '',
   ariaLabel,
+  testId,
 }: RowProps) {
   const chevron = showChevron ?? Boolean(onClick);
   const content = (
@@ -122,6 +124,7 @@ export function Row({
         onClick={onClick}
         aria-label={ariaLabel}
         data-flip={flipKey}
+        data-testid={testId}
       >
         {content}
       </button>
@@ -129,7 +132,7 @@ export function Row({
   }
 
   return (
-    <div className={cls} data-flip={flipKey}>
+    <div className={cls} data-flip={flipKey} data-testid={testId}>
       {content}
     </div>
   );

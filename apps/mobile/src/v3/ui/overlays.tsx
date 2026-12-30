@@ -36,6 +36,7 @@ export interface ToastItem {
   testId?: string;
   undoTestId?: string;
   dismissTestId?: string;
+  dismissLabel?: string;
 }
 
 export interface ToastHostProps {
@@ -157,7 +158,7 @@ export function ToastHost({ toast, onDismiss, className = '' }: ToastHostProps) 
         <button
           type="button"
           data-testid={toast.dismissTestId}
-          aria-label="Close"
+          aria-label={toast.dismissLabel ?? 'Close'}
           onClick={() => onDismiss(toast.id)}
         >
           <Icon name="x" />

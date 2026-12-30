@@ -171,6 +171,11 @@ export interface GuestQueueViewProps {
   } | null;
   onConsumeDeepLinkJoin?: () => void;
   searchQuery?: string;
+  onSearchQueryChange?: (q: string) => void;
+  onOpenDrawer?: () => void;
+  onSurfaceChange?: (colorKey: import('@/v3/motion').SurfaceKey, cutoutSrc: string | null) => void;
+  isOperatorJoinTab?: boolean;
+  operatorJoinTitle?: string;
   onToggleNotifications?: (enabled: boolean) => void;
   onToggleSound?: (enabled: boolean) => void;
   openJoinRequestSeq?: number;
@@ -268,6 +273,11 @@ export function GuestQueueView({
   pendingDeepLinkJoin = null,
   onConsumeDeepLinkJoin,
   searchQuery = '',
+  onSearchQueryChange,
+  onOpenDrawer,
+  onSurfaceChange,
+  isOperatorJoinTab = false,
+  operatorJoinTitle,
   onToggleNotifications,
   onToggleSound,
   openJoinRequestSeq = 0,
@@ -295,6 +305,17 @@ export function GuestQueueView({
     },
     [onViewChange],
   );
+  const [searchOpen, setSearchOpen] = useState(Boolean(searchQuery.trim()));
+  const [localSearchQuery, setLocalSearchQuery] = useState(searchQuery);
+  const effectiveSearch = onSearchQueryChange ? searchQuery : localSearchQuery;
+  const setEffectiveSearch = (next: string) => {
+    setLocalSearchQuery(next);
+    onSearchQueryChange?.(next);
+  };
+  useEffect(() => {
+    setLocalSearchQuery(searchQuery);
+    if (searchQuery.trim()) setSearchOpen(true);
+  }, [searchQuery]);
   const [joinSheetOpen, setJoinSheetOpen] = useState(false);
   const [pendingMenu, setPendingMenu] = useState<{
     mode: 'join' | 'change_request';
@@ -600,6 +621,38 @@ export function GuestQueueView({
     if (!sessionResolved || !onTicketStatesChange) return;
     onTicketStatesChange(ticketStates);
   }, [onTicketStatesChange, sessionResolved, ticketStates]);
+
+  const onSurfaceChangeRef = useRef(onSurfaceChange);
+  onSurfaceChangeRef.current = onSurfaceChange;
+  const firstActivePassForSurface =
+    ticketStates.find(
+      (st) =>
+        st.ticket.status === 'waiting' ||
+        st.ticket.status === 'called' ||
+        st.ticket.status === 'en_route',
+    ) ?? null;
+  useEffect(() => {
+    const cb = onSurfaceChangeRef.current;
+    if (!cb) return;
+    if (!firstActivePassForSurface) {
+      cb('a', null);
+      return;
+    }
+    const tk = firstActivePassForSurface.ticket;
+    const isStd = firstActivePassForSurface.store?.queueMode === 'standard';
+    const look = lookForTicket(
+      {
+        id: tk.id,
+        ticketSeq: tk.ticketSeq,
+        subQueueId: firstActivePassForSurface.subQueue?.id ?? null,
+        orderItems: tk.orderItems ?? null,
+      },
+      [],
+      firstActivePassForSurface.store?.specialty ?? null,
+      { standard: isStd },
+    );
+    cb(look.colorKey, isStd ? null : look.cutout);
+  }, [firstActivePassForSurface]);
 
   const [isScanning, setIsScanning] = useState(false);
   const [scannerPhase, setScannerPhase] = useState<GuestScannerPhase | null>(null);
@@ -2284,22 +2337,22 @@ export function GuestQueueView({
   }
 
   // ---------- GUEST HOME (v3 full-width coloured bands list) ----------
-  const trimmedSearch = searchQuery.trim().toLowerCase();
+  const trimmedSearch = searchOpen ? effectiveSearch.trim().toLowerCase() : '';
   const matchesPassSearch = (st: GuestTicketStateResponse) =>
     !trimmedSearch ||
     `${st.ticket.code} ${st.queue.name} ${st.queue.code} ${st.store?.displayName ?? ''} ${st.subQueue?.name ?? ''}`
       .toLowerCase()
       .includes(trimmedSearch);
 
-  const activePassList = ticketStates.filter(
+  const allActivePasses = ticketStates.filter(
     (st) =>
-      (st.ticket.status === 'waiting' ||
-        st.ticket.status === 'called' ||
-        st.ticket.status === 'en_route') &&
-      matchesPassSearch(st),
+      st.ticket.status === 'waiting' ||
+      st.ticket.status === 'called' ||
+      st.ticket.status === 'en_route',
   );
+  const activePassList = allActivePasses.filter(matchesPassSearch);
   const completedPassList = ticketStates.filter(
-    (st) => st.ticket.status === 'completed' && matchesPassSearch(st),
+    (st) => st.ticket.status === 'completed' && !trimmedSearch,
   );
 
   const toBandItem = (st: GuestTicketStateResponse): GuestBandItem => {
@@ -2336,13 +2389,21 @@ export function GuestQueueView({
       colorKey: look.colorKey,
       textureUrl: look.texture,
       statusLine: cardStatusText,
-      title: st.store?.displayName ? `${st.store.displayName} · ${q.name}` : q.name,
+      title: st.store?.displayName || q.name,
       subtitle: isDone
-        ? q.code
-        : st.aheadCount === 0
-          ? t(locale, 'v3.youNext')
-          : `${st.aheadCount} ${t(locale, 'guest.aheadLabel')}`,
-      subQueueName: sq?.name ?? null,
+        ? undefined
+        : tk.status === 'en_route'
+          ? t(locale, 'turn.onTheWayBanner')
+          : tk.status === 'called'
+            ? t(locale, 'turn.title')
+            : st.aheadCount === 0
+              ? t(locale, 'v3.youNext')
+              : (
+                <>
+                  {t(locale, 'guest.aheadLabel')} <b className="num">{st.aheadCount}</b>
+                </>
+              ),
+      subQueueName: isDone ? null : (sq?.name ?? null),
       done: isDone,
       onTap: () => {
         setSelectedTicketId(tk.id);
@@ -2358,9 +2419,30 @@ export function GuestQueueView({
   return (
     <GuestPassBandsView
       locale={locale}
+      headerTitle={isOperatorJoinTab ? (operatorJoinTitle || t(locale, 'nav.joinQueue')) : t(locale, 'app.name')}
+      headerSubtitle={isOperatorJoinTab ? t(locale, 'drawer.guestMode') : t(locale, 'drawer.guest')}
+      menuLabel={t(locale, 'nav.menu')}
+      searchBtnLabel={t(locale, 'common.search')}
+      closeSearchLabel={t(locale, 'nav.closeSearch')}
+      searchPlaceholder={t(locale, 'nav.searchPasses')}
+      scanBtnLabel={t(locale, 'guest.scanQrBtn')}
+      showSearchBtn={allActivePasses.length > 1}
+      searchOpen={searchOpen}
+      searchQuery={effectiveSearch}
+      onOpenMenu={onOpenDrawer}
+      onOpenSearch={() => setSearchOpen(true)}
+      onCloseSearch={() => {
+        setSearchOpen(false);
+        setEffectiveSearch('');
+      }}
+      onSearchQueryChange={setEffectiveSearch}
+      onOpenScan={() => void handleScanQr()}
+      operatorJoinMode={isOperatorJoinTab}
+      joinCodeBtnLabel={t(locale, 'guest.joinCodeBtn')}
       activeHeading={t(locale, 'guest.activePasses')}
       completedHeading={t(locale, 'guest.statusCompleted')}
       emptyTitle={t(locale, 'guest.noActivePasses')}
+      emptyBody={t(locale, 'guest.noTicketBody')}
       joinBtnLabel={t(locale, 'guest.joinBtn')}
       activeBands={activePassList.map(toBandItem)}
       completedBands={completedPassList.map(toBandItem)}

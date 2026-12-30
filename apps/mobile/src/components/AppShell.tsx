@@ -137,6 +137,8 @@ import {
   type GuestNavId,
   type OperatorTabId,
 } from '@/v3/screens/shell';
+import { V3GuestHubView } from '@/v3/screens/guest/V3GuestHubView';
+import { lookForTicket } from '@/v3/look';
 import { resolveTicketLook } from '@/v3/screens/operator/helpers';
 import { getSpecialtyMeta } from '@/lib/specialty';
 import { QBizArt, QIcon } from './QalartArt';
@@ -2417,7 +2419,7 @@ export function AppShell({
   const standardMode = store?.queueMode === 'standard';
   const [overlayRoot, setOverlayRoot] = useState<HTMLDivElement | null>(null);
   const showV3Home = !isGuest && tab === 'home' && !subScreen && !mobileOrderOpen;
-  const showLegacyTopBar = isRoot && (isGuest ? guestView === 'home' : tab !== 'home');
+  const showLegacyTopBar = isRoot && !isGuest && tab !== 'home' && tab !== 'join';
 
   const activeToast: ActiveShellToast | null = banToast
     ? {
@@ -2431,6 +2433,7 @@ export function AppShell({
             : undefined,
         undoTestId: 'ban-undo-btn',
         dismissTestId: 'ban-toast-dismiss',
+        dismissLabel: t(locale, 'common.close'),
         onUndo: () => void handleUnbanDevice(banToast.queueId, banToast.guestDeviceId),
         onDismiss: () => setBanToast(null),
       }
@@ -2441,6 +2444,7 @@ export function AppShell({
           message: undoToast.message,
           undoLabel: t(locale, 'subq.undo'),
           dismissTestId: 'undo-toast-dismiss',
+          dismissLabel: t(locale, 'common.close'),
           durationMs: 6000,
           onUndo: () => void handleUndoDeleteSubQueue(),
           onDismiss: () => setUndoToast(null),
@@ -2684,41 +2688,9 @@ export function AppShell({
             <QIcon name="menu" size={21} />
           </button>
 
-          {isGuest ? (
-            guestActivity.hasActivePass ? (
-              <div className="search-pill">
-                <QIcon name="search" size={18} />
-                <ImeInput
-                  type="text"
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder={t(locale, 'nav.searchPasses')}
-                  value={searchQuery}
-                  onValueChange={(next) => setSearchQuery(next)}
-                />
-              </div>
-            ) : (
-              <div className="qs-title">{t(locale, 'app.name')}</div>
-            )
-          ) : tab === 'join' ? (
-            guestActivity.hasActivePass ? (
-              <div className="search-pill">
-                <QIcon name="search" size={18} />
-                <ImeInput
-                  type="text"
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder={t(locale, 'nav.searchPasses')}
-                  value={searchQuery}
-                  onValueChange={(next) => setSearchQuery(next)}
-                />
-              </div>
-            ) : (
-              <div className="qs-title">{FOOTER_JOIN_LABEL[locale]}</div>
-            )
-          ) : tab === 'account' ? (
+          {tab === 'account' ? (
             <div className="qs-title">{t(locale, 'nav.reports')}</div>
-          ) : tab === 'store' ? (
+          ) : (
             <div className="search-pill">
               <QIcon name="search" size={18} />
               <ImeInput
@@ -2730,71 +2702,9 @@ export function AppShell({
                 onValueChange={(next) => setSearchQuery(next)}
               />
             </div>
-          ) : showHomeSearch ? (
-            <div className="search-pill">
-              <QIcon name="search" size={18} />
-              <ImeInput
-                type="text"
-                autoComplete="off"
-                spellCheck={false}
-                autoFocus
-                placeholder={t(locale, 'nav.searchTickets')}
-                value={searchQuery}
-                onValueChange={(next) => setSearchQuery(next)}
-              />
-            </div>
-          ) : (
-            <button
-              type="button"
-              className="q-store"
-              data-tour="store-switcher"
-              aria-label={t(locale, 'queue.allQueues')}
-              onClick={() => pushSubScreen('queues')}
-            >
-              <strong>
-                <b>{store?.displayName || t(locale, 'app.name')}</b>
-                <QIcon name="chevron_down" size={14} />
-              </strong>
-              <span className="num">
-                <i className={activeQueue?.status === 'open' ? '' : 'off'} />
-                {!activeQueue
-                  ? t(locale, 'operator.badge')
-                  : `${activeQueue.status === 'paused' ? t(locale, 'queue.statusPaused') : t(locale, 'queue.statusOpen')} · ${activeQueue.code}`}
-              </span>
-            </button>
           )}
 
-          {!isGuest && tab === 'home' && (
-            <button
-              type="button"
-              className="icon-btn aui-ripple"
-              aria-label={showHomeSearch ? t(locale, 'nav.closeSearch') : t(locale, 'common.search')}
-              onClick={() => {
-                if (showHomeSearch) {
-                  setHomeSearchOpen(false);
-                  setSearchQuery('');
-                } else {
-                  setHomeSearchOpen(true);
-                }
-              }}
-            >
-              <QIcon name={showHomeSearch ? 'close' : 'search'} size={showHomeSearch ? 18 : 19} />
-            </button>
-          )}
-
-          {(isGuest || tab === 'join') && (
-            <button
-              type="button"
-              className="icon-btn aui-ripple"
-              data-tour="scan-qr-btn"
-              aria-label={t(locale, 'guest.scanQrBtn')}
-              onClick={() => setGuestScanSeq((n) => n + 1)}
-            >
-              <QIcon name="scan" size={19} />
-            </button>
-          )}
-
-          {!isGuest && tab === 'account' ? (
+          {tab === 'account' ? (
             <button
               type="button"
               className="icon-btn aui-ripple"
@@ -2803,22 +2713,6 @@ export function AppShell({
             >
               <QIcon name="download" size={19} />
             </button>
-          ) : !isGuest && tab === 'home' ? (
-            <button
-              type="button"
-              className="icon-btn aui-ripple"
-              data-testid="home-qr-btn"
-              data-tour="home-qr-btn"
-              aria-label={t(locale, 'queue.qrCode')}
-              disabled={!activeQueue}
-              onClick={() => {
-                if (activeQueue) {
-                  setQueueSheet({ kind: 'qr', queue: activeQueue, rotatedNotice: false });
-                }
-              }}
-            >
-              <QIcon name="qr" size={19} />
-            </button>
           ) : null}
         </header>
       )}
@@ -2826,103 +2720,21 @@ export function AppShell({
       <main className="q-scroll">
         <ScreenStage stageKey={stageKey} direction={navDirection}>
         {subScreen === 'guest_hub' ? (
-          <div ref={guestHubRef} className="screen" id="screen-guest-hub" data-testid="guest-hub-screen">
-            <div className="sub-top">
-              <button
-                type="button"
-                className="icon-btn flat aui-ripple"
-                aria-label={t(locale, 'common.back')}
-                onClick={() => closeSubScreen(guestHubRef.current, () => popSubScreen(null))}
-              >
-                <QIcon name="back" size={18} className="q-flip-rtl" />
-              </button>
-              <div className="sub-title">{t(locale, 'nav.hub')}</div>
-              <div className="sub-act">
-                <span className="sub-spacer" />
-              </div>
-            </div>
-
-            <div className="q-hub-hero aui-stagger">
-              <div className="q-hub-avatar" aria-hidden="true">
-                <QIcon name="user" size={26} />
-              </div>
-              <div className="q-hub-txt">
-                <div className="q-hub-name">{t(locale, 'drawer.guest')}</div>
-                <div className="q-hub-sub">{t(locale, 'drawer.guestMode')}</div>
-              </div>
-            </div>
-
-            <div className="card-group aui-stagger">
-              {Boolean(store) && (
-                <button
-                  type="button"
-                  className="set-row aui-ripple"
-                  data-testid="guest-back-to-store-btn"
-                  onClick={() => {
-                    popSubScreen(null);
-                    onSwitchRole('operator');
-                  }}
-                >
-                  <span className="row-sq bg-mint">
-                    <QIcon name="store" size={18} />
-                  </span>
-                  <span className="row-txt">
-                    <span className="row-title">{BACK_TO_STORE_LABEL[locale]}</span>
-                    <span className="row-sub">{store?.displayName ?? t(locale, 'app.name')}</span>
-                  </span>
-                  <span className="chev">
-                    <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                  </span>
-                </button>
-              )}
-              <button
-                type="button"
-                className="set-row aui-ripple"
-                onClick={() => pushSubScreen('archive')}
-              >
-                <span className="row-sq bg-mint">
-                  <QIcon name="archive" size={18} />
-                </span>
-                <span className="row-txt">
-                  <span className="row-title">{t(locale, 'drawer.archive')}</span>
-                </span>
-                <span className="chev">
-                  <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                </span>
-              </button>
-              <button
-                type="button"
-                className="set-row aui-ripple"
-                onClick={() => pushSubScreen('settings')}
-              >
-                <span className="row-sq bg-lav">
-                  <QIcon name="settings" size={18} />
-                </span>
-                <span className="row-txt">
-                  <span className="row-title">{t(locale, 'settings.title')}</span>
-                  <span className="row-sub">{LOCALE_META[locale].nativeName}</span>
-                </span>
-                <span className="chev">
-                  <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                </span>
-              </button>
-              <button
-                type="button"
-                className="set-row aui-ripple"
-                onClick={() => onSwitchRole('signed_out')}
-              >
-                <span className="row-sq bg-sky">
-                  <QIcon name="login" size={18} />
-                </span>
-                <span className="row-txt">
-                  <span className="row-title">{t(locale, 'drawer.logIn')}</span>
-                </span>
-                <span className="chev">
-                  <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                </span>
-              </button>
-            </div>
-          </div>
+          <V3GuestHubView
+            locale={locale}
+            storeName={store?.displayName}
+            hasStore={Boolean(store)}
+            backToStoreLabel={BACK_TO_STORE_LABEL[locale]}
+            onBack={() => popSubScreen(null)}
+            onBackToStore={() => {
+              popSubScreen(null);
+              onSwitchRole('operator');
+            }}
+            onOpenArchive={() => pushSubScreen('archive')}
+            onOpenSettings={() => pushSubScreen('settings')}
+            onLogOut={handleSignOut}
+            onLogIn={() => onSwitchRole('signed_out')}
+          />
         ) : subScreen === 'settings' ? (
           <SettingsView
             role={role}
@@ -3417,6 +3229,10 @@ export function AppShell({
               pendingDeepLinkJoin={pendingDeepLinkJoin}
               onConsumeDeepLinkJoin={onConsumeDeepLinkJoin}
               searchQuery={searchQuery}
+              onSearchQueryChange={setSearchQuery}
+              onOpenDrawer={() => setDrawerOpen(true)}
+              isOperatorJoinTab
+              operatorJoinTitle={FOOTER_JOIN_LABEL[locale]}
               onToggleNotifications={onToggleNotifications}
               onToggleSound={onToggleNotifSound}
               openJoinRequestSeq={guestJoinSeq}
@@ -3814,6 +3630,12 @@ export function AppShell({
             pendingDeepLinkJoin={pendingDeepLinkJoin}
             onConsumeDeepLinkJoin={onConsumeDeepLinkJoin}
             searchQuery={searchQuery}
+            onSearchQueryChange={setSearchQuery}
+            onOpenDrawer={() => setDrawerOpen(true)}
+            onSurfaceChange={(k, cut) => {
+              setStageSurfaceColor(k);
+              setStageCutoutSrc(cut);
+            }}
             onToggleNotifications={onToggleNotifications}
             onToggleSound={onToggleNotifSound}
             openJoinRequestSeq={guestJoinSeq}
@@ -3913,7 +3735,19 @@ export function AppShell({
             teamsCount={teamsData.teams.length}
             invitationsCount={teamsData.invitations.length}
             colorKey={stageSurfaceColor}
-            cutoutSrc={standardMode ? null : stageCutoutSrc}
+            cutoutSrc={
+              standardMode
+                ? null
+                : stageCutoutSrc ??
+                  (isGuest
+                    ? lookForTicket(
+                        { ticketSeq: 0 },
+                        [],
+                        store?.specialty ?? 'cafe_bakery',
+                        { standard: false },
+                      ).cutout
+                    : null)
+            }
             onBackToStore={() => onSwitchRole('operator')}
             onOpenQueues={() => pushSubScreen('queues')}
             onOpenArchive={() => pushSubScreen('archive')}
