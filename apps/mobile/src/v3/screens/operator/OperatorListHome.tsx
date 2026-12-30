@@ -10,9 +10,9 @@ import {
   type SubQueue,
   type Ticket,
 } from '@qalart/shared';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ImeInput } from '@/lib/input-utils';
-import { QCallClock, QDropdownMenu, type QMenuItem } from '@/lib/motion';
+import { QCallClock, registerBackHandler } from '@/lib/motion';
 import { filterWaitingTicketsLowestFirst, pickNowServingTicket } from '@/lib/tv-board';
 import { HoldButton, SwipeRow, useFlip } from '@/v3/motion';
 import {
@@ -28,6 +28,7 @@ import {
   NO_GUESTS_IN_SUB,
   OPERATOR_LABELS,
   computePendingChangeDiffCount,
+  formatMoneyParts,
   formatMoneyText,
   formatQueueStatusLabel,
   formatStageDigits,
@@ -37,6 +38,7 @@ import {
   summarizeOrderItems,
   waitMinutesLabel,
 } from './helpers';
+import { OrderSummary } from './OrderSummary';
 
 export interface OperatorListHomeProps {
   locale: LocaleCode;
@@ -123,9 +125,40 @@ export function OperatorListHome({
   onOpenTicket,
   onOpenTicketOptions,
 }: OperatorListHomeProps) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const subBtnRef = useRef<HTMLButtonElement | null>(null);
-  const [subMenuAnchor, setSubMenuAnchor] = useState<HTMLElement | null>(null);
+  const [subMenuTop, setSubMenuTop] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (subMenuTop === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSubMenuTop(null);
+    };
+    window.addEventListener('keydown', onKey);
+    const unregisterBack = registerBackHandler(() => {
+      setSubMenuTop(null);
+      return true;
+    });
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      unregisterBack();
+    };
+  }, [subMenuTop]);
+
+  const openSubMenu = () => {
+    if (subMenuTop !== null) {
+      setSubMenuTop(null);
+      return;
+    }
+    const button = subBtnRef.current;
+    const root = rootRef.current;
+    if (!button || !root) return;
+    const anchorRect = button.getBoundingClientRect();
+    const rootRect = root.getBoundingClientRect();
+    const scale = rootRect.width / 390 || 1;
+    setSubMenuTop(Math.min((anchorRect.bottom - rootRect.top) / scale + 4, 540));
+  };
 
   const subQueues: SubQueue[] = useMemo(
     () => queueState?.subQueues ?? [],
@@ -154,24 +187,39 @@ export function OperatorListHome({
     [activeTickets],
   );
 
+  const filteredWaiting = useMemo(
+    () =>
+      activeSubFilter
+        ? waitingLowest.filter((tk) => tk.subQueueId === activeSubFilter.id)
+        : waitingLowest,
+    [activeSubFilter, waitingLowest],
+  );
+
   const needle = searchQuery.trim().toLowerCase();
   const isSearching = searchOpen && needle.length > 0;
 
   const rows = useMemo(() => {
-    const base = isSearching
-      ? (servingTicket ? [servingTicket, ...waitingLowest] : waitingLowest)
-      : servingTicket
-        ? waitingLowest
-        : waitingLowest.slice(1);
-    return base.filter((tk) => {
-      if (activeSubFilter && tk.subQueueId !== activeSubFilter.id) return false;
-      if (!needle) return true;
-      const sqName = tk.subQueueId ? (subQueueById.get(tk.subQueueId)?.name ?? '') : '';
-      return `${tk.code} ${tk.ticketSeq} ${tk.guestName ?? ''} ${sqName}`
-        .toLowerCase()
-        .includes(needle);
-    });
-  }, [activeSubFilter, isSearching, needle, servingTicket, subQueueById, waitingLowest]);
+    if (isSearching) {
+      const base = servingTicket ? [servingTicket, ...waitingLowest] : waitingLowest;
+      return base.filter((tk) => {
+        if (activeSubFilter && tk.subQueueId !== activeSubFilter.id) return false;
+        const sqName = tk.subQueueId ? (subQueueById.get(tk.subQueueId)?.name ?? '') : '';
+        return `${tk.code} ${tk.ticketSeq} ${tk.guestName ?? ''} ${sqName}`
+          .toLowerCase()
+          .includes(needle);
+      });
+    }
+    const leadId = servingTicket ? null : (waitingLowest[0]?.id ?? null);
+    return filteredWaiting.filter((tk) => tk.id !== leadId);
+  }, [
+    activeSubFilter,
+    filteredWaiting,
+    isSearching,
+    needle,
+    servingTicket,
+    subQueueById,
+    waitingLowest,
+  ]);
 
   const flipKey = rows.map((r) => r.id).join('|');
   useFlip(listRef, flipKey);
@@ -269,10 +317,10 @@ export function OperatorListHome({
           <div className="hrt">
             <Digits
               value={pausedDigits}
-              variant="dg"
+              variant="hrd"
+              className={stageDigitScaleClass(pausedDigits)}
               textureUrl={heroLook.texture}
               rolling={false}
-              className="hrd"
             />
             <span className="hri">
               <span className="hrn">
@@ -299,10 +347,10 @@ export function OperatorListHome({
           <div className="hrt">
             <Digits
               value={nextDigits}
-              variant="dg"
+              variant="hrd"
+              className={stageDigitScaleClass(nextDigits)}
               textureUrl={heroLook.texture}
               rolling={false}
-              className="hrd"
             />
             <span className="hri">
               <span className="hrn">
@@ -358,16 +406,22 @@ export function OperatorListHome({
         >
           <Digits
             value={digits}
-            variant="dg"
+            variant="hrd"
+            className={stageDigitScaleClass(digits)}
             textureUrl={heroLook.texture}
             rolling={isServing}
             sharedId={`ticket-num-${heroTicket.id}`}
-            className={`hrd ${stageDigitScaleClass(digits)}`}
           />
           <span className="hri">
             <span className="hrn">
               <strong>{guestLabel}</strong>
-              <em>{summaryText}</em>
+              <em>
+                {!standardMode && lines.length > 0 ? (
+                  <OrderSummary items={lines} maxLines={3} locale={locale} />
+                ) : (
+                  summaryText
+                )}
+              </em>
             </span>
             {changeCount > 0 ? (
               <span className="chb">
@@ -422,13 +476,14 @@ export function OperatorListHome({
                 disabled={busy}
                 hapticsEnabled={hapticsEnabled}
                 endSlot={
-                  !standardMode && totalMinor > 0 ? (
-                    <bdi className="mny">
-                      <span className="num">
-                        {formatMoneyText(totalMinor, currency, locale)}
-                      </span>
-                    </bdi>
-                  ) : undefined
+                  !standardMode && totalMinor > 0 ? (() => {
+                    const mp = formatMoneyParts(totalMinor, currency, locale);
+                    return (
+                      <bdi className="mny">
+                        <span className="num">{mp.num}</span> <small>{mp.cur}</small>
+                      </bdi>
+                    );
+                  })() : undefined
                 }
                 onConfirm={() => onCompleteTicket(heroTicket)}
               />
@@ -459,7 +514,8 @@ export function OperatorListHome({
 
   return (
     <div
-      className={`vw pst lsv k-${heroLook.colorKey}${standardMode ? ' ns' : ''}`}
+      ref={rootRef}
+      className={`vw pst k-${heroLook.colorKey}${standardMode ? ' ns' : ''}`}
       id="screen-home"
       data-tour="operator-stage"
     >
@@ -527,45 +583,13 @@ export function OperatorListHome({
                       type="button"
                       className={`fil${activeSubFilter ? ' on' : ''}`}
                       aria-haspopup="menu"
-                      aria-expanded={Boolean(subMenuAnchor)}
+                      aria-expanded={subMenuTop !== null}
                       aria-label={activeSubFilter ? activeSubFilter.name : OPERATOR_LABELS.all[locale]}
-                      onClick={() =>
-                        setSubMenuAnchor((prev) => (prev ? null : subBtnRef.current))
-                      }
+                      onClick={openSubMenu}
                     >
                       <Icon name="filt" />
                       {activeSubFilter ? <span>{activeSubFilter.name}</span> : null}
                     </button>
-                    <QDropdownMenu
-                      anchorEl={subMenuAnchor}
-                      onClose={() => setSubMenuAnchor(null)}
-                      items={[
-                        {
-                          id: 'all',
-                          label: OPERATOR_LABELS.all[locale],
-                          checked: subFilterId === 'all',
-                          onPick: () => onSubFilterChange('all'),
-                        },
-                        ...subQueues.map((sq): QMenuItem => ({
-                          id: sq.id,
-                          label: sq.name,
-                          count: activeTickets.filter((tk) => tk.subQueueId === sq.id).length,
-                          checked: subFilterId === sq.id,
-                          onPick: () => onSubFilterChange(sq.id),
-                        })),
-                        ...(onAddSubQueue
-                          ? [
-                              { sep: true as const },
-                              {
-                                id: 'add-sub-queue',
-                                label: OPERATOR_LABELS.newSubQueue[locale],
-                                icon: <Icon name="plus" />,
-                                onPick: onAddSubQueue,
-                              },
-                            ]
-                          : []),
-                      ]}
-                    />
                   </>
                 )}
               </div>
@@ -626,7 +650,15 @@ export function OperatorListHome({
                         >
                           <div className="sti">
                             <h3>{guestLabel}</h3>
-                            {subText ? <p>{subText}</p> : null}
+                            {subText ? (
+                              <p>
+                                {!standardMode && lines.length > 0 ? (
+                                  <OrderSummary items={lines} maxLines={2} locale={locale} />
+                                ) : (
+                                  subText
+                                )}
+                              </p>
+                            ) : null}
                             {changeCount > 0 ? (
                               <span className="chb">
                                 {t(locale, 'order.changeRequestLabel')}{' '}
@@ -667,7 +699,9 @@ export function OperatorListHome({
                 {!standardMode ? (
                   <>
                     <button type="button" className="w" onClick={onOpenReports}>
-                      <b className="num">{formatMoneyText(salesTotalMinor, currency, locale)}</b>
+                      <b className="num">
+                        {formatMoneyParts(salesTotalMinor, currency, locale).num}
+                      </b>
                       <span>{OPERATOR_LABELS.sales[locale]}</span>
                     </button>
                     <button type="button" onClick={onOpenStore}>
@@ -686,6 +720,62 @@ export function OperatorListHome({
           </div>
         </PullRefresh>
       </div>
+
+      {subMenuTop !== null && activeQueue ? (
+        <div
+          className="mnu"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSubMenuTop(null);
+          }}
+        >
+          <div role="menu" style={{ top: subMenuTop }} onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={subFilterId === 'all'}
+              onClick={() => {
+                setSubMenuTop(null);
+                onSubFilterChange('all');
+              }}
+            >
+              {subFilterId === 'all' ? <Icon name="check" /> : <i aria-hidden="true" />}
+              <span>{OPERATOR_LABELS.all[locale]}</span>
+              <b className="num">{waitingLowest.length}</b>
+            </button>
+            {subQueues.map((sq) => (
+              <button
+                key={sq.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={subFilterId === sq.id}
+                onClick={() => {
+                  setSubMenuTop(null);
+                  onSubFilterChange(sq.id);
+                }}
+              >
+                {subFilterId === sq.id ? <Icon name="check" /> : <i aria-hidden="true" />}
+                <span>{sq.name}</span>
+                <b className="num">
+                  {waitingLowest.filter((tk) => tk.subQueueId === sq.id).length}
+                </b>
+              </button>
+            ))}
+            {onAddSubQueue ? (
+              <button
+                type="button"
+                className="nwm"
+                onClick={() => {
+                  setSubMenuTop(null);
+                  onAddSubQueue();
+                }}
+              >
+                <Icon name="plus" />
+                <span>{OPERATOR_LABELS.newSubQueue[locale]}</span>
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -57,6 +57,7 @@ import {
   summarizeOrderItems,
   waitMinutesLabel,
 } from './helpers';
+import { OrderSummary } from './OrderSummary';
 
 export interface OperatorStageHomeProps {
   locale: LocaleCode;
@@ -76,6 +77,7 @@ export interface OperatorStageHomeProps {
   searchQuery: string;
   hapticsEnabled?: boolean;
   exitHint?: { key: string | number; reason: StageExitReason } | null;
+  initialStageIndex?: number;
   onOpenDrawer: () => void;
   onOpenDirectory: () => void;
   onOpenSearch: () => void;
@@ -128,6 +130,59 @@ export function renderStageBanners(options: {
   );
 }
 
+function StageTapButton({
+  ariaLabel,
+  onTap,
+  onHold,
+}: {
+  ariaLabel: string;
+  onTap: () => void;
+  onHold: () => void;
+}) {
+  const timerRef = useRef<number | null>(null);
+  const heldRef = useRef(false);
+  const startRef = useRef<{ x: number; y: number } | null>(null);
+  const clear = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+  useEffect(() => clear, [clear]);
+  return (
+    <button
+      type="button"
+      className="tap"
+      aria-label={ariaLabel}
+      onPointerDown={(e) => {
+        heldRef.current = false;
+        startRef.current = { x: e.clientX, y: e.clientY };
+        clear();
+        timerRef.current = window.setTimeout(() => {
+          timerRef.current = null;
+          heldRef.current = true;
+          onHold();
+        }, 480);
+      }}
+      onPointerMove={(e) => {
+        const s = startRef.current;
+        if (s && Math.hypot(e.clientX - s.x, e.clientY - s.y) > 8) clear();
+      }}
+      onPointerUp={clear}
+      onPointerCancel={clear}
+      onClick={(e) => {
+        if (heldRef.current) {
+          heldRef.current = false;
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        onTap();
+      }}
+    />
+  );
+}
+
 export function OperatorStageHome({
   locale,
   storeName,
@@ -146,6 +201,7 @@ export function OperatorStageHome({
   searchQuery,
   hapticsEnabled = true,
   exitHint = null,
+  initialStageIndex = 0,
   onOpenDrawer,
   onOpenDirectory,
   onOpenSearch,
@@ -253,6 +309,14 @@ export function OperatorStageHome({
     },
   });
 
+  const initialStageJumpedRef = useRef(false);
+  useEffect(() => {
+    if (initialStageJumpedRef.current || stageTickets.length === 0) return;
+    initialStageJumpedRef.current = true;
+    const target = Math.min(Math.max(initialStageIndex, 0), stageTickets.length - 1);
+    if (target > 0) controller.setProgress(target);
+  }, [controller, initialStageIndex, stageTickets.length]);
+
   // Notify parent of active guest look for drawer colour/cutout sync
   const activeTicket = stageTickets[activeSlideIdx] ?? stageTickets[0] ?? null;
   const activeLook = useMemo(
@@ -359,19 +423,12 @@ export function OperatorStageHome({
           onTitleClick={onOpenDirectory}
           titleAriaLabel={t(locale, 'queue.allQueues')}
           right={
-            <>
-              <IconButton
-                icon="search"
-                ariaLabel={t(locale, 'common.search')}
-                onClick={onOpenSearch}
-              />
-              <IconButton
-                icon="qr"
-                ariaLabel={t(locale, 'queue.qrCode')}
-                disabled
-                onClick={onOpenQr}
-              />
-            </>
+            <IconButton
+              icon="qr"
+              ariaLabel={t(locale, 'queue.qrCode')}
+              disabled
+              onClick={onOpenQr}
+            />
           }
         />
       );
@@ -431,11 +488,7 @@ export function OperatorStageHome({
           <span ref={qChipPillRef} className="v3-qchip-pill" aria-hidden="true" />
           {chipQueues.map((q) => {
             const isActive = q.id === activeQueue.id;
-            const chipCount = isActive
-              ? activeSubFilter
-                ? waitingTickets.length
-                : waitingCount
-              : (q.waitingCount ?? 0);
+            const chipCount = isActive ? waitingTickets.length : (q.waitingCount ?? 0);
             return (
               <button
                 key={q.id}
@@ -573,54 +626,6 @@ export function OperatorStageHome({
     );
   }
 
-  // Solo state 3: closed queue
-  if (activeQueue.status === 'closed') {
-    const closedLook = resolveTicketLook(null, catalogItems, specialty, standardMode, activeQueue.nextTicketSeq);
-    const digits = formatStageDigits(activeQueue.nextTicketSeq);
-    return (
-      <div
-        ref={surfaceRef}
-        className={`vw st0 k-${closedLook.colorKey}${standardMode ? ' ns' : ''} psd v3-stage-surface`}
-        id="screen-home"
-        data-tour="operator-stage"
-        data-specialty={specId}
-        data-testid="operator-hero-card"
-      >
-        <div className="stg" aria-hidden="true" />
-        {renderHeader()}
-        {renderQueueChips()}
-        <PullRefresh onRefresh={onRefresh} ariaLabel={t(locale, 'queue.refreshBtn')} hapticsEnabled={hapticsEnabled}>
-          <div className="v3-solo-body">
-            {renderStageBanners({ locale, offline, errorMessage, onRefresh: () => void onRefresh() })}
-            <Digits
-              value={digits}
-              variant="gh"
-              textureUrl={closedLook.texture}
-              rolling={false}
-              className={stageDigitScaleClass(digits)}
-            />
-            {!standardMode && closedLook.cutout ? (
-              <div className="pr n1">
-                <Cut src={closedLook.cutout} />
-              </div>
-            ) : null}
-            <div className="tx">
-              <h2>{t(locale, 'queue.statusClosed')}</h2>
-              <p>
-                {t(locale, 'operator.waitingLabel')} <b className="num">{waitingCount}</b>
-              </p>
-              <div className="cta">
-                <Button variant="p" icon="plus" onClick={onOpenCreateQueue}>
-                  {t(locale, 'queue.createBtn')}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </PullRefresh>
-      </div>
-    );
-  }
-
   // Solo state 4: open queue with no tickets waiting (or none in selected sub-queue)
   if (stageTickets.length === 0) {
     const emptyLook = resolveTicketLook(null, catalogItems, specialty, standardMode, 0);
@@ -727,11 +732,10 @@ export function OperatorStageHome({
             className={scaleCls}
           />
 
-          <button
-            type="button"
-            className="tap"
-            aria-label={`${t(locale, 'order.openOrderBtn')} ${digits}`}
-            onClick={() => onOpenTicket(tk)}
+          <StageTapButton
+            ariaLabel={`${t(locale, 'order.openOrderBtn')} ${digits}`}
+            onTap={() => onOpenTicket(tk)}
+            onHold={() => onOpenTicketOptions(tk)}
           />
 
           {!standardMode && cutouts.length > 0 ? (
@@ -750,7 +754,13 @@ export function OperatorStageHome({
 
           <div className="tx">
             <h2 title={guestLabel}>{guestLabel}</h2>
-            <p title={summaryText}>{summaryText}</p>
+            <p title={summaryText}>
+              {!standardMode && orderLines.length > 0 ? (
+                <OrderSummary items={orderLines} maxLines={2} locale={locale} />
+              ) : (
+                summaryText
+              )}
+            </p>
 
             <div className="mt">
               {changeCount > 0 ? (

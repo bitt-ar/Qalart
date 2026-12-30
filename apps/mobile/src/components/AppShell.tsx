@@ -167,6 +167,8 @@ interface AppShellProps {
   theme?: ThemePalette;
   bg?: BgPattern;
   queueListView?: boolean;
+  initialStageIndex?: number;
+  todayStatsOverride?: { servedCount: number; salesTotalMinor: number };
   notificationsEnabled: boolean;
   notifSound?: boolean;
   notifVib?: boolean;
@@ -300,6 +302,8 @@ export function AppShell({
   theme = 'forest',
   bg = 'cafe',
   queueListView = false,
+  initialStageIndex,
+  todayStatsOverride,
   notificationsEnabled,
   notifSound = true,
   notifVib = true,
@@ -1151,6 +1155,7 @@ export function AppShell({
   const loadOperatorQueues = useCallback(async () => {
     try {
       const list = await queueRepository.listQueues();
+      setQueueError(null);
       setQueues(list);
       writeCachedQueues(cacheOwnerKeyRef.current, list);
       const currActiveId = activeQueueIdRef.current;
@@ -1169,9 +1174,9 @@ export function AppShell({
         setQueueState(null);
       }
     } catch {
-      // Keep UI usable offline/when unconfigured.
+      setQueueError(t(locale, 'queue.errorGeneric'));
     }
-  }, [queueRepository]);
+  }, [locale, queueRepository]);
 
   useEffect(() => {
     if (role !== 'operator') {
@@ -2270,9 +2275,11 @@ export function AppShell({
       </div>
     ) : null;
   const showHomeSearch = !isGuest && tab === 'home' && (homeSearchOpen || searchQuery.length > 0);
-  const ownerDisplayName = store?.displayName
-    ? store.displayName.split(/\s+/)[0] || store.displayName
-    : t(locale, 'operator.badge');
+  const ownerDisplayName =
+    teamsData.teams.find((tm) => tm.role === 'owner')?.ownerName ||
+    (store?.displayName
+      ? store.displayName.split(/\s+/)[0] || store.displayName
+      : t(locale, 'operator.badge'));
 
   const navigateOperatorTab = (next: ActiveTab) => {
     setNavDirection('tab');
@@ -2324,11 +2331,10 @@ export function AppShell({
     const completedMs = tk.completedAtMs ?? tk.createdAtMs;
     return completedMs >= startOfTodayMs && completedMs < endOfTodayMs;
   });
-  const todayServedCount = completedTodayTickets.length;
-  const todaySalesMinor = completedTodayTickets.reduce(
-    (sum, tk) => sum + (Number(tk.orderTotalMinor) || 0),
-    0,
-  );
+  const todayServedCount = todayStatsOverride?.servedCount ?? completedTodayTickets.length;
+  const todaySalesMinor =
+    todayStatsOverride?.salesTotalMinor ??
+    completedTodayTickets.reduce((sum, tk) => sum + (Number(tk.orderTotalMinor) || 0), 0);
 
   const stageKey = subScreen
     ? `sub:${subScreen}`
@@ -3606,6 +3612,7 @@ export function AppShell({
                   searchQuery={searchQuery}
                   hapticsEnabled={notifVib}
                   exitHint={homeExitHint}
+                  initialStageIndex={initialStageIndex}
                   onOpenDrawer={() => setDrawerOpen(true)}
                   onOpenDirectory={() => pushSubScreen('queues')}
                   onOpenSearch={() => setHomeSearchOpen(true)}

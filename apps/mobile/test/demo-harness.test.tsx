@@ -135,6 +135,8 @@ describe('v3 demo harness, scenarios, and i18n wording', () => {
     expect(findDemoScenario('28')?.id).toBe('home-late');
     expect(findDemoScenario('guest-turn')?.role).toBe('guest');
     expect(findDemoScenario('home-rating')?.mode).toBe('direct');
+    expect(findDemoScenario('30')?.stageIndex).toBe(1);
+    expect(findDemoScenario('31')?.stageIndex).toBe(5);
     expect(findDemoScenario('guest-rating')?.mode).toBe('direct');
 
     for (const loc of SUPPORTED_LOCALES) {

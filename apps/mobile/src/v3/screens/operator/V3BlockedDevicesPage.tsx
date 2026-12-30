@@ -55,16 +55,15 @@ function safeText(
 
 function formatBanDate(ms: number, locale: LocaleCode): string {
   if (!Number.isFinite(ms) || ms <= 0) return '';
-  try {
-    return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-u-nu-latn' : locale, {
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(new Date(ms));
-  } catch {
-    return new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
-  }
+  const lang = locale === 'ar' ? 'ar-u-nu-latn' : locale;
+  const d = new Date(ms);
+  const day = new Intl.DateTimeFormat(lang, { month: 'numeric', day: 'numeric' }).format(d);
+  const time = new Intl.DateTimeFormat(lang, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(d);
+  return `${day} · ${time}`;
 }
 
 export interface V3BlockedDevicesPageProps {
@@ -130,16 +129,6 @@ export function V3BlockedDevicesPage({
     [subOptions],
   );
 
-  const countByScope = useMemo(() => {
-    const counts = new Map<string, number>();
-    let main = 0;
-    for (const b of extBans) {
-      if (b.subQueueId) counts.set(b.subQueueId, (counts.get(b.subQueueId) ?? 0) + 1);
-      else main += 1;
-    }
-    return { main, counts };
-  }, [extBans]);
-
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return extBans.filter((b) => {
@@ -159,34 +148,24 @@ export function V3BlockedDevicesPage({
     {
       id: 'all',
       label: safeText(locale, 'queue.blockedAllScope', BLOCKED_FALLBACK.all),
-      count: bans.length,
     },
     {
       id: 'main',
       label: safeText(locale, 'queue.blockedMainOnly', BLOCKED_FALLBACK.main),
-      count: countByScope.main,
     },
     ...subOptions.map((opt) => ({
       id: opt.id,
       label: opt.name,
-      count: countByScope.counts.get(opt.id) ?? 0,
     })),
   ];
-
-  const showChips = subOptions.length > 0;
 
   return (
     <div data-testid="blocked-devices-screen" id="screen-blocked-devices" className="v3-bans-host">
       <Page
         title={t(locale, 'queue.bannedDevices')}
-        subtitle={`${queueName} · ${safeText(locale, 'queue.blockedHint', BLOCKED_FALLBACK.hint)}`}
+        subtitle={safeText(locale, 'queue.blockedHint', BLOCKED_FALLBACK.hint)}
         backLabel={t(locale, 'common.back')}
         onBack={onBack}
-        right={
-          <span className="pi num" data-testid="blocked-devices-count">
-            {bans.length}
-          </span>
-        }
       >
         <Field
           type="search"
@@ -197,17 +176,15 @@ export function V3BlockedDevicesPage({
           onValueChange={setQuery}
         />
 
-        {showChips ? (
-          <Chips
-            items={chipItems}
-            activeId={scope}
-            ariaLabel={t(locale, 'queue.bannedDevices')}
-            onChange={(next) => {
-              userPickedRef.current = true;
-              setScope(next);
-            }}
-          />
-        ) : null}
+        <Chips
+          items={chipItems}
+          activeId={scope}
+          ariaLabel={`${t(locale, 'queue.bannedDevices')} · ${queueName}`}
+          onChange={(next) => {
+            userPickedRef.current = true;
+            setScope(next);
+          }}
+        />
 
         {truncated ? (
           <p className="lead" role="status">
@@ -225,12 +202,13 @@ export function V3BlockedDevicesPage({
 
         {loading ? (
           <Skeleton variant="list" lines={3} />
-        ) : filtered.length === 0 ? (
-          <p className="nob" data-testid="blocked-devices-empty">
-            {t(locale, 'queue.bannedEmpty')}
-          </p>
         ) : (
           <div ref={listRef} className="rws" data-testid="blocked-devices-list">
+            {filtered.length === 0 ? (
+              <p className="nob" data-testid="blocked-devices-empty">
+                {t(locale, 'queue.bannedEmpty')}
+              </p>
+            ) : null}
             {filtered.map((ban) => {
               const name = ban.guestName?.trim() || t(locale, 'queue.banAnonymousGuest');
               const digits = ban.ticketCode ? formatStageDigits(ban.ticketCode) : '—';
