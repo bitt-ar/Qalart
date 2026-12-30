@@ -958,6 +958,7 @@ export const EN_MESSAGES = {
   'v3.use': 'Use this',
   'v3.another': 'Another photo',
   'v3.nomatch': 'No match yet. Pick from the whole library:',
+  'v3.posterHint': 'No camera? Type this code in the Qalart app.',
 } as const;
 
 export type MessageKey = keyof typeof EN_MESSAGES;
@@ -1887,6 +1888,7 @@ const AR_MESSAGES: MessageBundle = {
   'v3.use': 'استخدم هذه',
   'v3.another': 'صورة أخرى',
   'v3.nomatch': 'لا صورة مطابقة بعد. اختر من كل المكتبة:',
+  'v3.posterHint': 'بلا كاميرا؟ اكتب هذا الرمز في تطبيق Qalart.',
 };
 
 const FR_MESSAGES: MessageBundle = {
@@ -2813,6 +2815,7 @@ const FR_MESSAGES: MessageBundle = {
   'v3.use': 'Utiliser',
   'v3.another': 'Autre photo',
   'v3.nomatch': 'Aucune correspondance. Toute la bibliothèque :',
+  'v3.posterHint': 'Pas de caméra ? Saisissez ce code dans l’application Qalart.',
 };
 
 const ES_MESSAGES: MessageBundle = {
@@ -3739,6 +3742,7 @@ const ES_MESSAGES: MessageBundle = {
   'v3.use': 'Usar esta',
   'v3.another': 'Otra foto',
   'v3.nomatch': 'Sin coincidencias. Toda la biblioteca:',
+  'v3.posterHint': '¿Sin cámara? Escribe este código en la app Qalart.',
 };
 
 const DE_MESSAGES: MessageBundle = {
@@ -4665,6 +4669,7 @@ const DE_MESSAGES: MessageBundle = {
   'v3.use': 'Übernehmen',
   'v3.another': 'Anderes Foto',
   'v3.nomatch': 'Kein Treffer. Ganze Bibliothek:',
+  'v3.posterHint': 'Keine Kamera? Gib diesen Code in der Qalart-App ein.',
 };
 
 const TR_MESSAGES: MessageBundle = {
@@ -5591,6 +5596,7 @@ const TR_MESSAGES: MessageBundle = {
   'v3.use': 'Bunu kullan',
   'v3.another': 'Başka fotoğraf',
   'v3.nomatch': 'Eşleşme yok. Tüm kitaplık:',
+  'v3.posterHint': 'Kamera yok mu? Bu kodu Qalart uygulamasında yazın.',
 };
 
 const ALL_MESSAGES: Record<LocaleCode, MessageBundle> = {
