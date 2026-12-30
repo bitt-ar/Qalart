@@ -3,8 +3,9 @@
 import type { CurrencyCode, LocaleCode } from '@qalart/shared';
 import { useRef } from 'react';
 import { ItemPhoto } from '@/components/ItemPhoto';
-import { Sheet, useFlip, type SurfaceKey } from '@/v3/motion';
-import { Button, Chips, CountUp, Cut, Header, Icon, IconButton, Stepper } from '@/v3/ui';
+import { useFlip, type SurfaceKey } from '@/v3/motion';
+import { Button, Chips, CountUp, Cut, Icon, IconButton, Page, Section, Stepper } from '@/v3/ui';
+import { currencyLabel } from '../operator/helpers';
 import { useV3RootProps } from '../entry/v3Scope';
 import './guest.css';
 
@@ -81,14 +82,22 @@ export interface GuestMenuScreenViewProps {
     colorKey: SurfaceKey;
     cutoutUrl: string | null;
     uploadedImagePath?: string | null;
+    descriptionLabel: string;
     description: string;
+    stockLabel: string;
+    lowLabel?: string | null;
+    inTrayLabel?: string | null;
+    priceLabel: string;
     qty: number;
     maxQty?: number;
+    trayQtyAria: string;
     variantsLabel?: string;
     variants?: readonly GuestMenuVariantOption[];
     decreaseLabel: string;
     increaseLabel: string;
+    addLabel: string;
     doneLabel: string;
+    onAddToTray: () => void;
     onChangeQty: (next: number) => void;
     onClose: () => void;
   };
@@ -126,20 +135,23 @@ export function GuestMenuScreenView({
   detailSheet,
 }: GuestMenuScreenViewProps) {
   const { className, dir, lang } = useV3RootProps(locale, 'v3-guest-fixed');
+  const currencyText = currencyLabel(currency, locale);
   const gridRef = useRef<HTMLDivElement | null>(null);
   useFlip(gridRef, `${activeCategoryId}:${items.map((i) => i.id).join(',')}`);
 
   return (
     <div className={className} dir={dir} lang={lang} id="screen-guest-menu" data-testid="guest-menu-view">
       <div className="v3-guest-col gmn">
-        <Header
-          left={<IconButton icon="bk" ariaLabel={backLabel} onClick={onBack} />}
-          title={storeTitle}
-          subtitle={subtitle}
-          right={<span className="ib no" aria-hidden="true" />}
-        />
+        <header className="hd">
+          <IconButton icon="bk" ariaLabel={backLabel} onClick={onBack} />
+          <button type="button" className="tt" tabIndex={-1}>
+            <b>{storeTitle}</b>
+            <small>{subtitle}</small>
+          </button>
+          <span className="ib no" aria-hidden="true" />
+        </header>
 
-        <div className="gmn-scroll">
+        <div className="scroll pb">
           {subQueueName && onEditSubQueue && (
             <button
               type="button"
@@ -175,7 +187,7 @@ export function GuestMenuScreenView({
               items.map((item) => (
                 <div
                   key={item.id}
-                  className={`it k-${item.colorKey}${item.disabled ? ' off' : ''}${item.qty > 0 ? ' it-has' : ''}`}
+                  className={`it k-${item.colorKey}${item.disabled ? ' off' : ''}`}
                   data-flip={item.id}
                   data-testid={`menu-item-${item.id}`}
                   role="button"
@@ -197,12 +209,12 @@ export function GuestMenuScreenView({
                   )}
                   <strong>{item.name}</strong>
                   <div className="itp">
-                    <CountUp value={item.priceMajor} currency={currency} />
+                    <CountUp value={item.priceMajor} currency={currencyText} />
                   </div>
-                  {item.badge && <span className="avb">{item.badge}</span>}
+                  {item.badge && <span className="avb p">{item.badge}</span>}
                   {!item.disabled && (
                     <span
-                      className={`qs${item.qty > 0 ? ' has' : ''}`}
+                      className={`qs nh${item.qty > 0 ? ' has' : ''}`}
                       onClick={(e) => e.stopPropagation()}
                     >
                       {item.qty > 0 && (
@@ -235,7 +247,7 @@ export function GuestMenuScreenView({
         <div className="ordb" data-testid="guest-cart-dock">
           <div className="tft">
             <span>{totalLabel}</span>
-            <CountUp value={totalMajor} currency={currency} />
+            <CountUp value={totalMajor} currency={currencyText} />
             {totalQty > 0 && (
               <button type="button" aria-label={clearTrayLabel} onClick={onClearTray}>
                 <Icon name="trash" />
@@ -253,15 +265,14 @@ export function GuestMenuScreenView({
               {confirmLabel}
             </Button>
           ) : allowEmptyJoin && onJoinWithoutOrdering ? (
-            <button
-              type="button"
-              className="gmn-empty-join"
+            <Button
+              variant="s"
               data-testid="join-without-ordering-link"
               disabled={busy}
               onClick={onJoinWithoutOrdering}
             >
-              {joinWithoutOrderingLabel}
-            </button>
+              {joinWithoutOrderingLabel ?? ''}
+            </Button>
           ) : (
             <Button variant="p" data-testid="guest-menu-confirm-btn" disabled>
               {confirmLabel}
@@ -269,92 +280,113 @@ export function GuestMenuScreenView({
           )}
         </div>
 
-        {detailSheet && (
-          <Sheet
-            open={detailSheet.open}
-            onClose={detailSheet.onClose}
-            ariaLabel={detailSheet.title}
+      </div>
+
+      {detailSheet && (() => {
+        const hasVariants = Boolean(detailSheet.variants && detailSheet.variants.length > 0);
+        const showDone = detailSheet.qty > 0 || hasVariants;
+        return (
+          <Page
             title={detailSheet.title}
+            colorKey="t"
+            className="lp pdp"
+            backLabel={backLabel}
+            onBack={detailSheet.onClose}
+            footer={
+              <Button
+                variant="p"
+                onClick={showDone ? detailSheet.onClose : detailSheet.onAddToTray}
+              >
+                {showDone ? detailSheet.doneLabel : detailSheet.addLabel}
+              </Button>
+            }
           >
-            <div data-testid="guest-variant-sheet">
-              <div className={`pdi k-${detailSheet.colorKey}`}>
-                {detailSheet.uploadedImagePath ? (
-                  <ItemPhoto imagePath={detailSheet.uploadedImagePath}>
-                    {detailSheet.cutoutUrl ? <Cut src={detailSheet.cutoutUrl} alt="" /> : null}
-                  </ItemPhoto>
-                ) : (
-                  detailSheet.cutoutUrl && <Cut src={detailSheet.cutoutUrl} alt="" />
-                )}
-              </div>
-              <div className="pdh">
-                <h2>{detailSheet.name}</h2>
-                <CountUp value={detailSheet.priceMajor} currency={currency} />
-              </div>
-              <p className="lead" style={{ marginTop: 8 }}>
-                {detailSheet.description}
-              </p>
-              {detailSheet.variants && detailSheet.variants.length > 0 ? (
-                <div className="v3-variant-list">
-                  {detailSheet.variantsLabel && (
-                    <div className="lbl">{detailSheet.variantsLabel}</div>
-                  )}
+            <div
+              className={`pdi k-${detailSheet.colorKey}`}
+              data-testid="guest-variant-sheet"
+            >
+              {detailSheet.uploadedImagePath ? (
+                <ItemPhoto imagePath={detailSheet.uploadedImagePath}>
+                  {detailSheet.cutoutUrl ? <Cut src={detailSheet.cutoutUrl} alt="" /> : null}
+                </ItemPhoto>
+              ) : (
+                detailSheet.cutoutUrl && <Cut src={detailSheet.cutoutUrl} alt="" />
+              )}
+            </div>
+            <div className="pdh">
+              <h2>{detailSheet.name}</h2>
+              <CountUp value={detailSheet.priceMajor} currency={currencyText} />
+            </div>
+            <div className="mt l">
+              <span className="pi">{detailSheet.stockLabel}</span>
+              {detailSheet.lowLabel && <span className="pi wr">{detailSheet.lowLabel}</span>}
+              {detailSheet.inTrayLabel && (
+                <span className="pi act">{detailSheet.inTrayLabel}</span>
+              )}
+            </div>
+            <Section title={detailSheet.descriptionLabel} />
+            <p className="lead">{detailSheet.description}</p>
+            {hasVariants && detailSheet.variants ? (
+              <>
+                {detailSheet.variantsLabel && <Section title={detailSheet.variantsLabel} />}
+                <div className="rws">
                   {detailSheet.variants.map((v) => (
                     <div
                       key={v.id}
-                      className="v3-variant-row"
+                      className="rw"
                       data-testid={`variant-pill-${v.itemId}-${v.id}`}
                     >
-                      <span>
+                      <span className="rt">
                         <b>{v.label}</b>
                         <small>
-                          <CountUp value={v.priceMajor} currency={currency} />
+                          {detailSheet.priceLabel}{' '}
+                          <CountUp value={v.priceMajor} currency={currencyText} />
                         </small>
                       </span>
-                      <span className="stp" role="group" aria-label={v.label}>
-                        <button
-                          type="button"
-                          aria-label={v.removeAriaLabel}
-                          disabled={v.disabled || v.qty <= 0}
-                          onClick={v.onRemove}
-                        >
-                          <Icon name="minus" />
-                        </button>
-                        <b className="num">{v.qty}</b>
-                        <button
-                          type="button"
-                          aria-label={v.addAriaLabel}
-                          data-testid={`variant-add-${v.itemId}-${v.id}`}
-                          disabled={
-                            v.disabled ||
-                            (v.maxQty !== undefined && v.qty >= v.maxQty)
-                          }
-                          onClick={v.onAdd}
-                        >
-                          <Icon name="plus" />
-                        </button>
+                      <span className="re">
+                        <span className="stp">
+                          <button
+                            type="button"
+                            aria-label={v.removeAriaLabel}
+                            disabled={v.disabled || v.qty <= 0}
+                            onClick={v.onRemove}
+                          >
+                            <Icon name="minus" />
+                          </button>
+                          <b className="num">{v.qty}</b>
+                          <button
+                            type="button"
+                            aria-label={v.addAriaLabel}
+                            data-testid={`variant-add-${v.itemId}-${v.id}`}
+                            disabled={
+                              v.disabled ||
+                              (v.maxQty !== undefined && v.qty >= v.maxQty)
+                            }
+                            onClick={v.onAdd}
+                          >
+                            <Icon name="plus" />
+                          </button>
+                        </span>
                       </span>
                     </div>
                   ))}
                 </div>
-              ) : (
-                <div className="pdq">
-                  <Stepper
-                    value={detailSheet.qty}
-                    min={0}
-                    max={detailSheet.maxQty}
-                    onChange={detailSheet.onChangeQty}
-                    decreaseLabel={detailSheet.decreaseLabel}
-                    increaseLabel={detailSheet.increaseLabel}
-                  />
-                </div>
-              )}
-              <Button variant="p" onClick={detailSheet.onClose}>
-                {detailSheet.doneLabel}
-              </Button>
-            </div>
-          </Sheet>
-        )}
-      </div>
+              </>
+            ) : (
+              <div className="pdq" aria-label={detailSheet.trayQtyAria}>
+                <Stepper
+                  value={detailSheet.qty}
+                  min={0}
+                  max={detailSheet.maxQty}
+                  onChange={detailSheet.onChangeQty}
+                  decreaseLabel={detailSheet.decreaseLabel}
+                  increaseLabel={detailSheet.increaseLabel}
+                />
+              </div>
+            )}
+          </Page>
+        );
+      })()}
     </div>
   );
 }

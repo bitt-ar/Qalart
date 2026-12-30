@@ -41,26 +41,15 @@ function cartSignature(entries: Array<{ itemId: string; variantId?: string | nul
     .join('|');
 }
 
-const PRODUCT_DETAIL_LABELS: Record<
-  LocaleCode,
-  {
-    title: string;
-    noDescription: string;
-  }
-> = {
-  en: { title: 'Product Details', noDescription: 'No description available.' },
-  ar: { title: 'تفاصيل المنتج', noDescription: 'لا يوجد وصف متاح.' },
-  fr: { title: 'Détails du produit', noDescription: 'Aucune description disponible.' },
-  es: { title: 'Detalles del producto', noDescription: 'No hay descripción disponible.' },
-  de: { title: 'Produktdetails', noDescription: 'Keine Beschreibung verfügbar.' },
-  tr: { title: 'Ürün Detayları', noDescription: 'Açıklama bulunmuyor.' },
-};
+// shortcut: public catalog projection omits lowStockThreshold, so guest low badge uses a fixed 5 until the worker exposes it.
+const GUEST_LOW_STOCK_THRESHOLD = 5;
 
 export interface GuestMenuViewProps {
   mode: 'join' | 'change_request';
   locale: LocaleCode;
   currency: CurrencyCode;
   queueName: string;
+  storeName?: string | null;
   subQueueName?: string | null;
   specialty?: string | null;
   categories: PublicCatalogCategory[];
@@ -85,6 +74,7 @@ export function GuestMenuView({
   locale,
   currency,
   queueName,
+  storeName,
   subQueueName,
   specialty,
   categories,
@@ -218,17 +208,13 @@ export function GuestMenuView({
   const hasCartChanged =
     mode === 'join' ? summary.count > 0 : currentCartSig !== initialCartSig;
 
-  const title =
-    mode === 'join'
-      ? subQueueName
-        ? `${queueName} · ${subQueueName}`
-        : queueName
-      : t(locale, 'order.requestChange');
+  const headerTitle = storeName?.trim() || queueName;
 
   const cardItems: GuestMenuCardItem[] = visibleItems.map((item) => {
     const stock = item.trackStock ? Math.max(0, Math.floor(item.stock ?? 0)) : null;
     const isOut = item.trackStock && stock !== null && stock <= 0;
-    const isLow = item.trackStock && stock !== null && stock > 0 && stock <= 3;
+    const isLow =
+      item.trackStock && stock !== null && stock > 0 && stock <= GUEST_LOW_STOCK_THRESHOLD;
     const hasVariants = item.variants.length > 0;
     const itemQty = totalQtyForItem(item.id);
     const minDisplayPrice = hasVariants
@@ -248,7 +234,7 @@ export function GuestMenuView({
       badge: isOut
         ? t(locale, 'order.outOfStock')
         : isLow
-          ? `${t(locale, 'order.lowStock')} · ${stock}`
+          ? t(locale, 'order.lowStock')
           : null,
       addAriaLabel: `${t(locale, 'order.addOneAria')} ${item.name}`,
       removeAriaLabel: `${t(locale, 'order.removeOneAria')} ${item.name}`,
@@ -278,7 +264,6 @@ export function GuestMenuView({
       ? Math.max(0, Math.floor(detailItem.stock ?? 0))
       : undefined;
   const detailQty = detailItem ? totalQtyForItem(detailItem.id) : 0;
-  const pdLabels = PRODUCT_DETAIL_LABELS[locale];
 
   const detailVariants: GuestMenuVariantOption[] | undefined =
     detailItem && detailItem.variants.length > 0
@@ -314,8 +299,8 @@ export function GuestMenuView({
     <GuestMenuScreenView
       locale={locale}
       currency={currency}
-      storeTitle={title}
-      subtitle={mode === 'join' ? t(locale, 'order.confirmOrderLabel') : t(locale, 'order.newTotalLabel')}
+      storeTitle={headerTitle}
+      subtitle={mode === 'join' ? queueName : t(locale, 'order.requestChange')}
       backLabel={t(locale, 'common.back')}
       hint={mode === 'join' ? t(locale, 'order.menuHintJoin') : t(locale, 'order.menuHintChange')}
       subQueueName={mode === 'join' ? subQueueName : null}
@@ -350,20 +335,38 @@ export function GuestMenuView({
         detailItem && detailLook
           ? {
               open: true,
-              title: pdLabels.title,
+              title: t(locale, 'order.productDetailsTitle'),
               name: detailItem.name,
               priceMajor: detailItem.price,
               colorKey: detailLook.colorKey,
               cutoutUrl: detailLook.cutout,
               uploadedImagePath: detailItem.imagePath ?? null,
-              description: detailItem.description?.trim() || pdLabels.noDescription,
+              descriptionLabel: t(locale, 'order.productDescriptionLabel'),
+              description:
+                detailItem.description?.trim() || t(locale, 'order.productNoDescription'),
+              stockLabel:
+                detailStock === undefined
+                  ? t(locale, 'nav.menu')
+                  : t(locale, 'order.productInStock').replace('{n}', String(detailStock)),
+              lowLabel:
+                detailStock !== undefined && detailStock <= GUEST_LOW_STOCK_THRESHOLD
+                  ? t(locale, 'order.lowStock')
+                  : null,
+              inTrayLabel:
+                detailQty > 0
+                  ? t(locale, 'order.productInTrayCount').replace('{n}', String(detailQty))
+                  : null,
+              priceLabel: t(locale, 'catalog.priceLabel'),
               qty: detailQty,
               maxQty: detailStock,
+              trayQtyAria: t(locale, 'order.productTrayQtyAria'),
               variantsLabel: t(locale, 'catalog.variantsLabel'),
               variants: detailVariants,
-              decreaseLabel: `${t(locale, 'order.removeOneAria')} ${detailItem.name}`,
-              increaseLabel: `${t(locale, 'order.addOneAria')} ${detailItem.name}`,
+              decreaseLabel: t(locale, 'order.removeOneAria'),
+              increaseLabel: t(locale, 'order.addOneAria'),
+              addLabel: t(locale, 'order.productAddToTray'),
               doneLabel: t(locale, 'common.done'),
+              onAddToTray: () => adjustVariantCart(detailItem, null, 1),
               onChangeQty: (next) => setExactQty(detailItem, next),
               onClose: () => setDetailItemId(null),
             }

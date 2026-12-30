@@ -1700,6 +1700,9 @@ export function GuestQueueView({
     const menuQueueName = isJoin
       ? (pendingMenu.lookup?.queue.name ?? pendingMenu.targetCode)
       : (activeQueue?.name ?? pendingMenu.targetCode);
+    const menuStoreName = isJoin
+      ? (pendingMenu.lookup?.store?.displayName ?? menuQueueName)
+      : (activeStore?.displayName ?? menuQueueName);
     const allowEmptyJoin = pendingMenu.lookup?.store?.allowJoinWithoutOrdering !== false;
     const canEditSubQueue =
       isJoin &&
@@ -1713,6 +1716,7 @@ export function GuestQueueView({
           locale={locale}
           currency={menuCurrency}
           queueName={menuQueueName}
+          storeName={menuStoreName}
           subQueueName={pendingMenu.subQueue?.name ?? null}
           specialty={isJoin ? pendingMenu.lookup?.store?.specialty : activeStore?.specialty}
           categories={pendingMenu.catalog.categories}
