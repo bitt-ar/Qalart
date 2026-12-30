@@ -7,6 +7,15 @@ if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
 
+def isQalartDemo = project.hasProperty('qalartDemo') &&
+    !project.findProperty('qalartDemo').toString().equalsIgnoreCase('false')
+def qalartDemoStartPath = isQalartDemo
+    ? (project.findProperty('qalartDemoStartPath') ?: '/demo/').toString().trim()
+    : ''
+if (isQalartDemo && !qalartDemoStartPath.isEmpty() && !qalartDemoStartPath.startsWith('/')) {
+    qalartDemoStartPath = '/' + qalartDemoStartPath
+}
+
 android {
     namespace "com.qalart"
     compileSdk rootProject.ext.compileSdkVersion
@@ -82,6 +91,38 @@ android {
     }
 }
 
+if (isQalartDemo) {
+    def demoResDir = layout.buildDirectory.dir("generated/qalartDemo/res").get().asFile
+    def demoValuesDir = new File(demoResDir, "values")
+    demoValuesDir.mkdirs()
+    def escapedStartPath = qalartDemoStartPath
+        .replace('&', '&amp;')
+        .replace('<', '&lt;')
+        .replace('>', '&gt;')
+        .replace('"', '&quot;')
+    new File(demoValuesDir, "demo_overrides.xml").setText("""<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Qalart Demo</string>
+    <string name="title_activity_main">Qalart Demo</string>
+    <string name="package_name">com.qalart.demo</string>
+    <string name="custom_url_scheme">com.qalart.demo</string>
+    <bool name="qalart_demo_enabled">true</bool>
+    <string name="qalart_demo_start_path">${escapedStartPath}</string>
+</resources>
+""", "UTF-8")
+
+    android {
+        defaultConfig {
+            applicationId "com.qalart.demo"
+        }
+        sourceSets {
+            debug {
+                res.srcDir(demoResDir)
+            }
+        }
+    }
+}
+
 repositories {
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
@@ -112,11 +153,15 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
+if (!isQalartDemo) {
+    try {
+        def servicesJSON = file('google-services.json')
+        if (servicesJSON.text) {
+            apply plugin: 'com.google.gms.google-services'
+        }
+    } catch(Exception e) {
+        logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
     }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+} else {
+    logger.lifecycle("Qalart Demo build enabled (applicationId=com.qalart.demo, startPath=${qalartDemoStartPath}); google-services plugin skipped.")
 }
