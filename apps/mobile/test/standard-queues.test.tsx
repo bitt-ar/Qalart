@@ -167,12 +167,12 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
       />,
     );
 
-    // No-queue top bar matches the approved prototype: Menu + inert store title + QR only.
+    // No-queue top bar matches the approved prototype: Menu + queues title + QR only.
     const header = screen.getByRole('banner');
     expect(header.querySelectorAll('button')).toHaveLength(3);
     expect(within(header).getByRole('button', { name: 'Menu' })).toBeInTheDocument();
     expect(within(header).getByRole('button', { name: 'QR code' })).toBeInTheDocument();
-    expect(within(header).queryByRole('button', { name: 'All queues' })).not.toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: 'All queues' })).toBeInTheDocument();
     expect(within(header).queryByRole('button', { name: 'Search' })).not.toBeInTheDocument();
     expect(within(header).queryByRole('button', { name: 'Scan QR' })).not.toBeInTheDocument();
 

@@ -275,7 +275,6 @@ export interface HeaderProps {
   right?: ReactNode;
   onTitleClick?: () => void;
   titleAriaLabel?: string;
-  titleAsButton?: boolean;
   className?: string;
 }
 
@@ -286,17 +285,15 @@ export function Header({
   right,
   onTitleClick,
   titleAriaLabel,
-  titleAsButton = false,
   className = '',
 }: HeaderProps) {
   return (
     <header className={`hd${className ? ` ${className}` : ''}`}>
       {left}
-      {onTitleClick || titleAsButton ? (
+      {onTitleClick ? (
         <button
           type="button"
           className="tt"
-          tabIndex={onTitleClick ? undefined : -1}
           onClick={onTitleClick}
           aria-label={titleAriaLabel}
         >

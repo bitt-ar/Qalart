@@ -170,14 +170,13 @@ describe('Qalart v2.0 mobile client seams', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect((await screen.findAllByText('Garden Bistro')).length).toBeGreaterThanOrEqual(1);
 
-    // No-queue top bar matches the approved prototype: Menu + inert store title + QR only.
+    // No-queue top bar matches the approved prototype: Menu + queues title + QR only.
     const header = screen.getByRole('banner');
     const headerButtons = header.querySelectorAll('button');
     expect(headerButtons).toHaveLength(3);
     expect(screen.getByRole('button', { name: 'Menu' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Garden Bistro Operator' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All queues' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'QR code' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'All queues' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Notifications' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Scan QR' })).not.toBeInTheDocument();
@@ -208,7 +207,7 @@ describe('Qalart v2.0 mobile client seams', () => {
       expect(screen.queryByTestId('app-drawer')).not.toBeInTheDocument();
     });
     fireEvent.click(screen.getByRole('button', { name: 'Home' }));
-    expect(await screen.findByRole('button', { name: 'Garden Bistro Operator' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'All queues' })).toBeInTheDocument();
 
     // Exact 1:1 Drawer opens from Menu button — NO × close button, NO Language/Dark Mode inside Drawer.
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));

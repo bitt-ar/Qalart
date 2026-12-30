@@ -420,7 +420,8 @@ export function OperatorStageHome({
           }
           title={storeName || t(locale, 'app.name')}
           subtitle={t(locale, 'operator.badge')}
-          titleAsButton
+          onTitleClick={onOpenDirectory}
+          titleAriaLabel={t(locale, 'queue.allQueues')}
           right={
             <IconButton
               icon="qr"

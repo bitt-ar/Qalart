@@ -12,7 +12,7 @@ import {
 } from '@qalart/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ImeInput } from '@/lib/input-utils';
-import { QCallClock } from '@/lib/motion';
+import { QCallClock, registerBackHandler } from '@/lib/motion';
 import { filterWaitingTicketsLowestFirst, pickNowServingTicket } from '@/lib/tv-board';
 import { HoldButton, SwipeRow, useFlip } from '@/v3/motion';
 import {
@@ -136,7 +136,14 @@ export function OperatorListHome({
       if (e.key === 'Escape') setSubMenuTop(null);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const unregisterBack = registerBackHandler(() => {
+      setSubMenuTop(null);
+      return true;
+    });
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      unregisterBack();
+    };
   }, [subMenuTop]);
 
   const openSubMenu = () => {
@@ -308,14 +315,13 @@ export function OperatorListHome({
       return (
         <section className="hro" data-testid="operator-hero-card">
           <div className="hrt">
-            <b
-              className="num hrd"
-              style={
-                heroLook.texture ? { backgroundImage: `url("${heroLook.texture}")` } : undefined
-              }
-            >
-              {pausedDigits}
-            </b>
+            <Digits
+              value={pausedDigits}
+              variant="hrd"
+              className={stageDigitScaleClass(pausedDigits)}
+              textureUrl={heroLook.texture}
+              rolling={false}
+            />
             <span className="hri">
               <span className="hrn">
                 <strong>{t(locale, 'queue.statusPaused')}</strong>
@@ -339,14 +345,13 @@ export function OperatorListHome({
       return (
         <section className="hro" data-testid="operator-hero-card">
           <div className="hrt">
-            <b
-              className="num hrd"
-              style={
-                heroLook.texture ? { backgroundImage: `url("${heroLook.texture}")` } : undefined
-              }
-            >
-              {nextDigits}
-            </b>
+            <Digits
+              value={nextDigits}
+              variant="hrd"
+              className={stageDigitScaleClass(nextDigits)}
+              textureUrl={heroLook.texture}
+              rolling={false}
+            />
             <span className="hri">
               <span className="hrn">
                 <strong>{OPERATOR_LABELS.noGuestAtCounter[locale]}</strong>
@@ -399,14 +404,14 @@ export function OperatorListHome({
             onOpenTicketOptions(heroTicket);
           }}
         >
-          <b
-            className="num hrd"
-            style={
-              heroLook.texture ? { backgroundImage: `url("${heroLook.texture}")` } : undefined
-            }
-          >
-            {digits}
-          </b>
+          <Digits
+            value={digits}
+            variant="hrd"
+            className={stageDigitScaleClass(digits)}
+            textureUrl={heroLook.texture}
+            rolling={isServing}
+            sharedId={`ticket-num-${heroTicket.id}`}
+          />
           <span className="hri">
             <span className="hrn">
               <strong>{guestLabel}</strong>
@@ -695,9 +700,7 @@ export function OperatorListHome({
                   <>
                     <button type="button" className="w" onClick={onOpenReports}>
                       <b className="num">
-                        {(salesTotalMinor / 100).toLocaleString('en', {
-                          maximumFractionDigits: 2,
-                        })}
+                        {formatMoneyParts(salesTotalMinor, currency, locale).num}
                       </b>
                       <span>{OPERATOR_LABELS.sales[locale]}</span>
                     </button>

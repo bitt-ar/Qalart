@@ -375,12 +375,12 @@ describe('OperatorStageHome states', () => {
       </div>,
     );
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /^043 / })).toHaveAttribute(
+      expect(screen.getByRole('tab', { name: /^043 / })).toHaveAttribute(
         'aria-selected',
         'true',
       );
     });
-    expect(screen.getByRole('button', { name: /^042 / })).toHaveAttribute(
+    expect(screen.getByRole('tab', { name: /^042 / })).toHaveAttribute(
       'aria-selected',
       'false',
     );
@@ -416,7 +416,7 @@ describe('OperatorStageHome states', () => {
     );
     expect(screen.getByTestId('active-queue-chip')).toHaveTextContent('2');
   });
-  it('renders an inert no-queue title button and a single QR action', () => {
+  it('opens the queue directory from the no-queue title and offers a single QR action', () => {
     const onOpenDirectory = vi.fn();
     const onOpenSearch = vi.fn();
     render(
@@ -444,12 +444,11 @@ describe('OperatorStageHome states', () => {
     );
     const header = screen.getByRole('banner');
     expect(header.querySelectorAll('button')).toHaveLength(3);
-    const title = screen.getByRole('button', { name: 'Corner Coffee Operator' });
-    expect(title).toHaveAttribute('tabindex', '-1');
+    const title = screen.getByRole('button', { name: 'All queues' });
+    expect(title).toHaveTextContent('Corner Coffee');
     fireEvent.click(title);
-    expect(onOpenDirectory).not.toHaveBeenCalled();
+    expect(onOpenDirectory).toHaveBeenCalledTimes(1);
     expect(onOpenSearch).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: t('en', 'queue.allQueues') })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: t('en', 'common.search') })).not.toBeInTheDocument();
   });
 });

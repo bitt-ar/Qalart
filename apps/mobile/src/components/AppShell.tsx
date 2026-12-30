@@ -3944,19 +3944,6 @@ export function AppShell({
         <QueueOptionsSheet
           locale={locale}
           queue={queueSheet.queue}
-          waitingCount={
-            queueSheet.queue.id === activeQueue?.id
-              ? (queueState?.waitingCount ?? queueSheet.queue.waitingCount)
-              : queueSheet.queue.waitingCount
-          }
-          subQueues={
-            queueSheet.queue.id === activeQueue?.id ? (queueState?.subQueues ?? []) : []
-          }
-          activeSubFilterId={subFilterId === 'all' ? '' : subFilterId}
-          onSelectSubFilter={(sub) => {
-            setSubFilterId(sub || 'all');
-            setQueueSheet(null);
-          }}
           showAllQueuesAction={subScreen !== 'queues'}
           waitingCount={
             queueSheet.queue.id === activeQueue?.id ? activeQueueWaitingCount : undefined

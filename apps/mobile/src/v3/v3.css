@@ -889,6 +889,11 @@
 .v3 .hro { padding:0 16px 18px;color:var(--k) }
 .v3 .hrt { display:block;width:100%;text-align:start }
 .v3 .hrd { display:block;direction:ltr;text-align:center;font-size:232px;line-height:212px;font-weight:900!important;letter-spacing:-5px;margin:0 -12px;text-indent:-5px;background-size:cover;background-position:center;-webkit-background-clip:text;background-clip:text;color:transparent; }
+.v3 .hrd.v3-digits { display:flex }
+.v3 .hrd .v3-digit-slot { text-indent:0 }
+.v3 .hrd.v3-gh-md { font-size:174px;line-height:170px }
+.v3 .hrd.v3-gh-sm { font-size:138px;line-height:140px }
+.v3 .hrd.v3-gh-xs { font-size:114px;line-height:120px }
 .v3 .hri { display:flex;align-items:flex-end;gap:12px;margin-top:4px }
 .v3 .hrn { flex:1;min-width:0 }
 .v3 .hrn strong { display:block;font-size:33px;font-weight:900;line-height:1.3;overflow-wrap:anywhere }

@@ -53,11 +53,17 @@ function safeText(
   return value && value !== key ? value : fallback[locale];
 }
 
-function formatBanDate(ms: number, _locale: LocaleCode): string {
+function formatBanDate(ms: number, locale: LocaleCode): string {
   if (!Number.isFinite(ms) || ms <= 0) return '';
+  const lang = locale === 'ar' ? 'ar-u-nu-latn' : locale;
   const d = new Date(ms);
-  const pad2 = (n: number) => String(n).padStart(2, '0');
-  return `${d.getMonth() + 1}/${d.getDate()} · ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  const day = new Intl.DateTimeFormat(lang, { month: 'numeric', day: 'numeric' }).format(d);
+  const time = new Intl.DateTimeFormat(lang, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(d);
+  return `${day} · ${time}`;
 }
 
 export interface V3BlockedDevicesPageProps {
@@ -153,8 +159,6 @@ export function V3BlockedDevicesPage({
     })),
   ];
 
-  const showChips = true;
-
   return (
     <div data-testid="blocked-devices-screen" id="screen-blocked-devices" className="v3-bans-host">
       <Page
@@ -172,17 +176,15 @@ export function V3BlockedDevicesPage({
           onValueChange={setQuery}
         />
 
-        {showChips ? (
-          <Chips
-            items={chipItems}
-            activeId={scope}
-            ariaLabel={t(locale, 'queue.bannedDevices')}
-            onChange={(next) => {
-              userPickedRef.current = true;
-              setScope(next);
-            }}
-          />
-        ) : null}
+        <Chips
+          items={chipItems}
+          activeId={scope}
+          ariaLabel={`${t(locale, 'queue.bannedDevices')} · ${queueName}`}
+          onChange={(next) => {
+            userPickedRef.current = true;
+            setScope(next);
+          }}
+        />
 
         {truncated ? (
           <p className="lead" role="status">
@@ -212,6 +214,9 @@ export function V3BlockedDevicesPage({
               const digits = ban.ticketCode ? formatStageDigits(ban.ticketCode) : '—';
               const tag = formatShortDeviceTag(ban.guestDeviceId, ban.deviceTag);
               const dateLabel = formatBanDate(ban.bannedAtMs, locale);
+              const subName =
+                ban.subQueueName?.trim() ||
+                (ban.subQueueId ? (subNameById.get(ban.subQueueId) ?? '') : '');
               const isBusy = busyDeviceId === ban.guestDeviceId;
 
               return (
@@ -223,8 +228,18 @@ export function V3BlockedDevicesPage({
                 >
                   <b className="num bn">{digits}</b>
                   <span className="rt">
-                    <b>{name}</b>
-                    <small>{ban.reason?.trim() ?? ''}</small>
+                    <b>
+                      {name}
+                      {subName ? (
+                        <small
+                          className="v3-ban-sub"
+                          data-testid={`blocked-device-subqueue-${ban.guestDeviceId}`}
+                        >
+                          {' '}· {subName}
+                        </small>
+                      ) : null}
+                    </b>
+                    {ban.reason?.trim() ? <small>{ban.reason.trim()}</small> : null}
                     <small>
                       <bdi className="num">
                         {tag}

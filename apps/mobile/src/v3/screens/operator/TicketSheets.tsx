@@ -8,6 +8,7 @@ import {
   type Ticket,
 } from '@qalart/shared';
 import { useState } from 'react';
+import { formatShortDeviceTag } from '@/lib/input-utils';
 import { Sheet } from '@/v3/motion';
 import { Button, Digits, Field, Icon, Row } from '@/v3/ui';
 import {
@@ -266,6 +267,7 @@ export function V3ConfirmBanSheet({
   const [reason, setReason] = useState('');
   const digits = ticket ? formatStageDigits(ticket.code) : '';
   const guestLabel = ticket?.guestName?.trim() || t(locale, 'queue.banAnonymousGuest');
+  const deviceTag = ticket ? formatShortDeviceTag(ticket.guestDeviceId) : '';
 
   return (
     <Sheet
@@ -279,7 +281,12 @@ export function V3ConfirmBanSheet({
           <p className="lead" data-testid="ban-identity-card">
             <b>
               <bdi className="num">{digits}</bdi> {guestLabel}
-            </b>
+            </b>{' '}
+            {deviceTag ? (
+              <bdi className="num v3-ban-tag" dir="ltr">
+                · {deviceTag}
+              </bdi>
+            ) : null}
           </p>
           <p className="lead">{t(locale, 'queue.banConfirmBody')}</p>
           <Field
