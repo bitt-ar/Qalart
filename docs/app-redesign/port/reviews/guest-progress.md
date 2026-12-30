@@ -13,3 +13,6 @@ Next: guest QR scanner (217-219).
 Done: guest QR scanner overlay above sheets/shells with prompt, invalid and unavailable phases, torch/close/manual fallback and frame capture join (217-219).
 Numbers: 217 100%, 218 100%, 219 100% at bd5d677; 209 and 226 rechecked 100%.
 Next: guest sub-queue choice (220, 232-234).
+Done: guest sub-queue choice: full-page picker/switch via body portal with coloured library-picture tiles, availability labels/disabled full tiles, current check, code fallback and confirm sheet highlight (220, 221, 232-234).
+Numbers: 220 100%, 221 100%, 232 100%, 233 100%, 234 100% at 394670f; 226, 235, 207, 217-219, 209 rechecked 100%; en dark and de 100%; clinic, retail, standard 100%.
+Next: task complete (items 1-6 done; ticket list/hub/sign-in out of scope).
