@@ -200,7 +200,7 @@ function SubQueueRowV3({
   useEffect(() => () => clearPress(), []);
 
   const eff = subQueue.effectiveAvailability;
-  const count = subQueue.waitingCount ?? subQueue.activeCount ?? 0;
+  const count = subQueue.activeCount ?? subQueue.waitingCount ?? 0;
 
   return (
     <div
@@ -224,64 +224,47 @@ function SubQueueRowV3({
       onPointerCancel={clearPress}
       onPointerLeave={clearPress}
     >
-      <div className="rw" style={{ paddingInlineEnd: 8 }}>
-        <button
-          type="button"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 12,
-            flex: 1,
-            minWidth: 0,
-            padding: 0,
-            background: 'none',
-            border: 0,
-            color: 'inherit',
-            textAlign: 'start',
-          }}
-          onClick={() => {
-            if (longPressedRef.current) {
-              longPressedRef.current = false;
-              return;
-            }
-            onOpenOptions(queue, subQueue);
-          }}
-        >
-          <span className="ri">
-            <Icon name="door" />
-          </span>
-          <span className="rt">
-            <b>{subQueue.name}</b>
-            <small>
-              <bdi className="num">{subQueue.code}</bdi> ·{' '}
-              <em className={`av ${eff}`}>{availabilityLabel(locale, eff)}</em>
-            </small>
-          </span>
-          <span className="re num">
+      <button
+        type="button"
+        className="rw"
+        onClick={() => {
+          if (longPressedRef.current) {
+            longPressedRef.current = false;
+            return;
+          }
+          onOpenOptions(queue, subQueue);
+        }}
+      >
+        <span className="ri">
+          <Icon name="door" />
+        </span>
+        <span className="rt">
+          <b>{subQueue.name}</b>
+          <small>
+            <bdi className="num">{subQueue.code}</bdi> ·{' '}
+            <em className={`av ${eff}`}>{availabilityLabel(locale, eff)}</em>
+          </small>
+        </span>
+        <span className="re">
+          <span className="num">
             {count}
             {subQueue.capacity ? `/${subQueue.capacity}` : ''}
           </span>
-        </button>
-        <button
-          type="button"
-          aria-label={`${t(locale, 'subq.qrCode')} ${subQueue.name}`}
-          data-testid={`subq-qr-${subQueue.code}`}
-          style={{
-            width: 36,
-            height: 36,
-            flex: 'none',
-            display: 'grid',
-            placeItems: 'center',
-            borderRadius: 12,
-          }}
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpenQr(subQueue);
-          }}
-        >
-          <Icon name="qr" />
-        </button>
-      </div>
+        </span>
+        <span className="v3-subq-tail" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className="v3-subq-qr"
+        aria-label={`${t(locale, 'subq.qrCode')} ${subQueue.name}`}
+        data-testid={`subq-qr-${subQueue.code}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpenQr(subQueue);
+        }}
+      >
+        <Icon name="qr" />
+      </button>
     </div>
   );
 }

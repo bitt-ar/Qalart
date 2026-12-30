@@ -17,10 +17,69 @@ import {
   computePendingChangeDiffCount,
   formatStageDigits,
   resolveTicketLook,
-  summarizeOrderItems,
   waitMinutesLabel,
 } from '@/v3/screens/operator/helpers';
-import { Button, Cut, Digits, Icon, IconButton } from '@/v3/ui';
+import { Button, Cut, Digits, IconButton } from '@/v3/ui';
+
+const NO_ORDER_YET_LABEL: Record<LocaleCode, string> = {
+  en: 'No order yet',
+  ar: 'بلا طلب بعد',
+  fr: 'Sans commande',
+  es: 'Sin pedido',
+  de: 'Keine Bestellung',
+  tr: 'Sipariş yok',
+};
+
+type SummaryItem = { itemId: string; name: string; qty: number };
+
+/** `summ` + `ord` in core.js: quantities per item, joined with a comma, `+N` after `max`. */
+function renderOrderSummary(
+  items: readonly SummaryItem[] | undefined,
+  max: number,
+  locale: LocaleCode,
+): ReactNode {
+  const grouped = new Map<string, { name: string; qty: number }>();
+  for (const item of items ?? []) {
+    const entry = grouped.get(item.itemId);
+    if (entry) entry.qty += item.qty;
+    else grouped.set(item.itemId, { name: item.name, qty: item.qty });
+  }
+  const list = [...grouped.values()];
+  if (list.length === 0) return NO_ORDER_YET_LABEL[locale];
+  const sep = locale === 'ar' ? '، ' : ', ';
+  const shown = list.slice(0, list.length > max ? max : 99);
+  const nodes: ReactNode[] = [];
+  let buf = '';
+  let key = 0;
+  shown.forEach((entry, idx) => {
+    if (idx > 0) buf += sep;
+    if (entry.qty > 1) {
+      if (buf) {
+        nodes.push(buf);
+        buf = '';
+      }
+      nodes.push(
+        <bdi key={`q${key++}`} className="num">
+          {entry.qty}×
+        </bdi>,
+      );
+      buf = ' ';
+    }
+    buf += entry.name;
+  });
+  if (list.length > max) {
+    buf += ' ';
+    nodes.push(buf);
+    nodes.push(
+      <bdi key={`m${key++}`} className="num mor">
+        {`+${list.length - max}`}
+      </bdi>,
+    );
+  } else {
+    nodes.push(buf);
+  }
+  return nodes;
+}
 
 export interface V3TabletLeftPaneProps {
   locale: LocaleCode;
@@ -48,8 +107,8 @@ export interface V3TabletLeftPaneProps {
 
 /**
  * `WD.tab` left pane for the 1100px+ split layout: the guest at the counter on top,
- * everyone else below as coloured rows. The slim bar on top is not in the drawing; it keeps
- * the menu, the queue switch, search and the QR code within reach on a tablet.
+ * everyone else below as coloured rows. The menu, queue switch, search and QR code
+ * float over the "up next" bar so the hero starts at the same height as the prototype.
  */
 export function V3TabletLeftPane({
   locale,
@@ -103,31 +162,6 @@ export function V3TabletLeftPane({
 
   return (
     <div className="tbl" data-testid="tablet-left-pane">
-      <div className={`v3-tab-bar k-${heroLook.colorKey}`}>
-        <IconButton icon="menu" ariaLabel={t(locale, 'nav.menu')} onClick={onOpenDrawer} />
-        <div className="v3-tab-queues" role="tablist" data-hscroll="">
-          {queues.map((q) => {
-            const isActive = q.id === activeQueue.id;
-            return (
-              <button
-                key={q.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                className={isActive ? 'on' : undefined}
-                onClick={() => (isActive ? onOpenQueueMenu(q) : onSelectQueue(q))}
-              >
-                {q.name}{' '}
-                <b className="num">
-                  {isActive ? (queueState?.waitingCount ?? waitingTickets.length) : (q.waitingCount ?? 0)}
-                </b>
-              </button>
-            );
-          })}
-        </div>
-        <IconButton icon="search" ariaLabel={t(locale, 'common.search')} onClick={onOpenSearch} />
-        <IconButton icon="qr" ariaLabel={t(locale, 'queue.qrCode')} onClick={onOpenQr} />
-      </div>
       {notice}
       <div className={`tb1 k-${heroLook.colorKey}`}>
         <small>
@@ -152,14 +186,6 @@ export function V3TabletLeftPane({
               {t(locale, 'queue.callBtn')} <b className="num">{heroDigits}</b>
             </Button>
           )}
-          <button
-            type="button"
-            className="rg"
-            aria-label={`${t(locale, 'queue.menuTitle')} ${heroDigits}`}
-            onClick={() => onOpenTicketOptions(heroTicket)}
-          >
-            <Icon name="more" />
-          </button>
         </div>
       </div>
 
@@ -167,6 +193,31 @@ export function V3TabletLeftPane({
         <h2>
           {OPERATOR_LABELS.upNext[locale]} <b className="num">{waitingTickets.length}</b>
         </h2>
+        <div className="v3-tab-tools">
+          <IconButton icon="menu" ariaLabel={t(locale, 'nav.menu')} onClick={onOpenDrawer} />
+          <div className="v3-tab-queues" role="tablist" data-hscroll="">
+            {queues.map((q) => {
+              const isActive = q.id === activeQueue.id;
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  className={isActive ? 'on' : undefined}
+                  onClick={() => (isActive ? onOpenQueueMenu(q) : onSelectQueue(q))}
+                >
+                  {q.name}{' '}
+                  <b className="num">
+                    {isActive ? (queueState?.waitingCount ?? waitingTickets.length) : (q.waitingCount ?? 0)}
+                  </b>
+                </button>
+              );
+            })}
+          </div>
+          <IconButton icon="search" ariaLabel={t(locale, 'common.search')} onClick={onOpenSearch} />
+          <IconButton icon="qr" ariaLabel={t(locale, 'queue.qrCode')} onClick={onOpenQr} />
+        </div>
       </div>
 
       <div className="v3-tab-strips">
@@ -175,7 +226,6 @@ export function V3TabletLeftPane({
           const digits = formatStageDigits(tk.code || tk.ticketSeq);
           const guestName = tk.guestName || t(locale, 'drawer.guest');
           const sq = tk.subQueueId ? subById.get(tk.subQueueId) : undefined;
-          const summary = summarizeOrderItems(tk.orderItems, 2, locale);
           const pendingCount = computePendingChangeDiffCount(tk);
 
           return (
@@ -188,28 +238,28 @@ export function V3TabletLeftPane({
               hapticsEnabled={hapticsEnabled}
               onCall={() => onCallTicket(tk)}
               onRemove={onRemoveTicket ? () => onRemoveTicket(tk) : undefined}
-              onTap={() => onSelectTicket(tk)}
               onHold={() => onOpenTicketOptions(tk)}
             >
               <button
                 type="button"
                 className={`str k-${look.colorKey}`}
                 data-testid={`tablet-strip-${digits}`}
+                onClick={() => onSelectTicket(tk)}
               >
                 <span className="sti">
                   <h3>{guestName}</h3>
-                  {summary ? <p>{summary}</p> : null}
-                  <span className="stm">
-                    {pendingCount > 0 ? (
-                      <span className="chb">
-                        {t(locale, 'order.changeRequestLabel')}{' '}
-                        <b className="num">{pendingCount}</b>
-                      </span>
-                    ) : (
+                  <p>{renderOrderSummary(tk.orderItems, 2, locale)}</p>
+                  {pendingCount > 0 ? (
+                    <span className="chb">
+                      {t(locale, 'order.changeRequestLabel')}{' '}
+                      <b className="num">{pendingCount}</b>
+                    </span>
+                  ) : (
+                    <span className="stm">
                       <b>{waitMinutesLabel(tk.createdAtMs, locale)}</b>
-                    )}
-                    {sq ? <span>{sq.name}</span> : null}
-                  </span>
+                      {sq ? <i>{sq.name}</i> : null}
+                    </span>
+                  )}
                 </span>
                 <Digits value={digits} textureUrl={look.texture} className="dg" />
               </button>

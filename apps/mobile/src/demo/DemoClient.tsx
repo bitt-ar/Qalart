@@ -599,6 +599,8 @@ export function DemoClient() {
       initialNotificationsEnabled={parsed.scenario?.notificationsEnabled}
       initialRole={parsed.role}
       initialGuestPassOpen={harness.world.forceGuestPassOpen}
+      initialMobileOrderOpen={harness.world.forceMobileOrderOpen}
+      initialOrderCategoryId={harness.world.forceOrderCategoryId}
       initialLocale={parsed.locale}
       initialThemeMode={parsed.themeMode}
       initialTheme={parsed.theme}

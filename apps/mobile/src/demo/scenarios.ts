@@ -111,9 +111,15 @@ const APPLIERS: Record<string, (world: DemoWorld) => void> = {
     w.recomputeCounts(DEMO_MAIN_QUEUE_ID);
   },
   emptyCategory: (w) => {
-    const newCat = { id: 'cat-empty', operatorId: w.state.store.ownerUid, name: w.state.locale === 'ar' ? 'جديد' : 'New', sortOrder: 0, createdAtMs: Date.now(), updatedAtMs: Date.now() };
-    w.state.categories.splice(0, 0, newCat);
-    w.state.categories.forEach((c, i) => { c.sortOrder = i; });
+    const sortOrder = w.state.categories.reduce((m, c) => Math.max(m, c.sortOrder), -1) + 1;
+    const newCat = { id: 'cat-empty', operatorId: w.state.store.ownerUid, name: w.state.locale === 'ar' ? 'جديد' : 'New', sortOrder, createdAtMs: Date.now(), updatedAtMs: Date.now() };
+    w.state.categories.push(newCat);
+    w.forceOrderCategoryId = newCat.id;
+  },
+  emptyQueueTray: (w) => {
+    w.state.tickets = w.state.tickets.filter((t) => t.queueId !== DEMO_MAIN_QUEUE_ID);
+    w.recomputeCounts(DEMO_MAIN_QUEUE_ID);
+    w.forceMobileOrderOpen = true;
   },
   soldOutItem: (w) => { if (w.state.items[3]) w.state.items[3].isAvailable = false; },
   noSubQueues: (w) => { w.state.subQueues = []; },
@@ -317,10 +323,10 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   { index: 57, id: "p057", section: "الطلب والتعديل", parityTitle: "طلب فارغ", component: "TicketOrderTray", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "048", "role": "button", "literal": true}, {"do": "wait", "name": "الطلب 048", "role": "button", "literal": true, "timeoutMs": 3000}, {"do": "tap", "name": "الطلب 048", "role": "button", "literal": true}] },
   { index: 58, id: "p058", section: "الطلب والتعديل", parityTitle: "تفاصيل المنتج والخيارات", component: "TicketOrderTray", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "042", "role": "button", "literal": true}, {"do": "tap", "name": "v3.editOrd", "role": "button"}, {"do": "tap", "name": "فلات وايت", "role": "button", "literal": true}] },
   { index: 59, id: "p059", section: "الطلب والتعديل", parityTitle: "منتج غير مضاف بعد", component: "TicketOrderTray", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "042", "role": "button", "literal": true}, {"do": "tap", "name": "v3.editOrd", "role": "button"}, {"do": "hold", "name": "إضافة أوبرا بالفستق", "role": "button", "ms": 650, "literal": true}] },
-  { index: 60, id: "p060", section: "الطلب والتعديل", parityTitle: "قسم بلا أصناف في الصينية", component: "TicketOrderTray", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["emptyCategory"], steps: [{"do": "tap", "name": "042", "role": "button", "literal": true}, {"do": "tap", "name": "v3.editOrd", "role": "button"}, {"do": "tap", "name": "جديد", "role": "button", "literal": true}] },
+  { index: 60, id: "p060", section: "الطلب والتعديل", parityTitle: "قسم بلا أصناف في الصينية", component: "TicketOrderTray", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["emptyCategory"], steps: [{"do": "tap", "name": "042", "role": "button", "literal": true}, {"do": "tap", "name": "v3.editOrd", "role": "button"}] },
   { index: 61, id: "p061", section: "الطلب والتعديل", parityTitle: "صنف نفد في الصينية", component: "TicketOrderTray", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["soldOutItem"], steps: [{"do": "tap", "name": "042", "role": "button", "literal": true}, {"do": "tap", "name": "v3.editOrd", "role": "button"}] },
-  { index: 62, id: "p062", section: "الطلب والتعديل", parityTitle: "لم تُختر تذكرة", component: "TicketOrderTray", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["emptyQueue"], steps: [{"do": "resize", "width": 1100, "height": 800}] },
-  { index: 63, id: "p063", section: "الطلب والتعديل", parityTitle: "شاشة لوحية بعرض مقسوم", component: "AppShell", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "resize", "width": 1100, "height": 800}] },
+  { index: 62, id: "p062", section: "الطلب والتعديل", parityTitle: "لم تُختر تذكرة", component: "TicketOrderTray", role: "operator", mode: "direct", onboardingDone: true, apply: APPLIERS["emptyQueueTray"] },
+  { index: 63, id: "p063", section: "الطلب والتعديل", parityTitle: "شاشة لوحية بعرض مقسوم", component: "AppShell", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "resize", "width": 1100, "height": 900}] },
   { index: 64, id: "p064", section: "الطلب والتعديل", parityTitle: "إيصال 80 مم", component: "lib/printer", role: "operator", mode: "unmapped", onboardingDone: true, unmappedReason: "Thermal/PDF print output; no standalone in-app screen." },
   { index: 65, id: "p065", section: "الطوابير والفروع", parityTitle: "جميع الطوابير", component: "QueuesDirectory", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "queue.allQueues", "role": "button"}] },
   { index: 66, id: "p066", section: "الطوابير والفروع", parityTitle: "بلا طوابير فرعية", component: "QueuesDirectory", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["noSubQueues"], steps: [{"do": "tap", "name": "queue.allQueues", "role": "button"}] },

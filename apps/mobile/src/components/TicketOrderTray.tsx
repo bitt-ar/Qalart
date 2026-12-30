@@ -56,6 +56,7 @@ export interface TicketOrderTrayProps {
   specialty?: string;
   printerBridge?: QalartPrinterBridge;
   initialMode?: 'order' | 'tray';
+  initialActiveCatId?: string;
   theme?: ThemePalette;
   isDark?: boolean;
   hapticsEnabled?: boolean;
@@ -87,13 +88,14 @@ export function TicketOrderTray({
   specialty = 'cafe_bakery',
   printerBridge = capacitorPrinterBridge,
   initialMode,
+  initialActiveCatId,
   hapticsEnabled = true,
 }: TicketOrderTrayProps) {
   const isEmptyOrder = !ticket || ((ticket.orderItems?.length ?? 0) === 0 && !ticket.pendingChange);
   const [viewMode, setViewMode] = useState<'order' | 'tray'>(
     initialMode ?? (embedded || isEmptyOrder ? 'tray' : 'order'),
   );
-  const [activeCatId, setActiveCatId] = useState<string>('all');
+  const [activeCatId, setActiveCatId] = useState<string>(initialActiveCatId ?? 'all');
   const [draft, setDraft] = useState<TicketOrderItem[]>(ticket?.orderItems ?? []);
   const [dirty, setDirty] = useState(false);
   const [printingKitchen, setPrintingKitchen] = useState(false);
