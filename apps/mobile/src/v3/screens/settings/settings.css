@@ -93,14 +93,6 @@
   height: 20px;
 }
 
-.v3.v3-settings-host .due > ul {
-  margin-block: 4px 8px;
-}
-
-.v3.v3-settings-host .due > ul li {
-  margin-bottom: 2px;
-}
-
 .v3.v3-settings-host .faq p {
   animation: v3FaqReveal 220ms cubic-bezier(.2, .9, .25, 1) both;
 }

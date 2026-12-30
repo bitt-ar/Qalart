@@ -6,36 +6,14 @@
   text-align: start;
 }
 
-.v3.v3-teams-host .tmc p {
-  font-weight: 700;
-  font-size: 14.5px;
-  line-height: 1.45;
-}
-
-.v3.v3-teams-host .invc small {
-  display: block;
-  font-weight: 800;
-  font-size: 13px;
-  line-height: 1.45;
-  margin-bottom: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.v3.v3-teams-host .invc h2 {
+  line-height: 1.5;
 }
 
 .v3.v3-teams-host .invc small .num {
   font-size: inherit;
   line-height: inherit;
   font-weight: inherit;
-}
-
-.v3.v3-teams-host .invc h2 {
-  line-height: 1.35;
-  margin-bottom: 8px;
-}
-
-.v3.v3-teams-host .invc .b2 {
-  margin-top: 0;
 }
 
 .v3.v3-teams-host .pvs .pav {
@@ -72,6 +50,7 @@
 }
 
 .v3.v3-teams-host .v3-tm-desc {
+  display: block;
   width: 100%;
   height: 54px;
   min-height: 54px;
@@ -103,8 +82,7 @@
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  margin: 0 2px 6px;
-  line-height: 1.5;
+  margin: 0 2px 4px;
 }
 
 .v3.v3-teams-host .v3-tm-lbl-row span:first-child {
@@ -117,7 +95,7 @@
 }
 
 .v3.v3-teams-host .sheet > form > .bt + .bt {
-  margin-top: 8px;
+  margin-top: 10px;
 }
 
 .v3.v3-teams-host .v3-tm-inv-desc {

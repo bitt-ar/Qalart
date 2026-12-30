@@ -76,6 +76,7 @@ FIND_TARGET_JS = """({ name, role, nth, exact }) => {
     tab: '[role="tab"]',
     menuitem: '[role="menuitem"]',
     checkbox: 'input[type="checkbox"], [role="checkbox"]',
+    radio: '[role="radio"], input[type="radio"]',
     switch: '[role="switch"]',
     textbox: 'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, [role="textbox"]',
     link: 'a, [role="link"]',

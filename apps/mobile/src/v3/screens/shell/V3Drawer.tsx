@@ -27,7 +27,7 @@ export interface V3DrawerProps {
   onOpenTvBoard: () => void;
   onOpenSettings: () => void;
   onAuthAction: () => void;
-  onOpenLegal: (kind: "faq" | "terms" | "privacy") => void;
+  onOpenLegal: (kind: "page" | "faq" | "terms" | "privacy") => void;
 }
 
 /**
@@ -223,6 +223,15 @@ export function V3Drawer({
             }}
           >
             {t(locale, "auth.privacy")}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenLegal("page");
+            }}
+          >
+            {t(locale, "common.help")}
           </button>
           <button
             type="button"

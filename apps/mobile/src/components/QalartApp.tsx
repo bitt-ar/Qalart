@@ -95,6 +95,7 @@ export interface QalartAppProps {
   initialSuggestedCost?: SuggestedCostUpdate | null;
   allowDemoOpenFile?: boolean;
   initialGuestPassOpen?: boolean;
+  initialTab?: 'home' | 'counter_sign';
   skipPreferencesLoad?: boolean;
 }
 
@@ -133,6 +134,7 @@ export function QalartApp({
   initialSuggestedCost,
   allowDemoOpenFile,
   initialGuestPassOpen = false,
+  initialTab = 'home',
   skipPreferencesLoad = false,
 }: QalartAppProps) {
   const [ready, setReady] = useState(skipPreferencesLoad);
@@ -707,6 +709,7 @@ export function QalartApp({
           bg={bg}
           queueListView={queueListView}
           initialStageIndex={initialStageIndex}
+          initialTab={initialTab}
           todayStatsOverride={todayStatsOverride}
           initialHubPeriod={initialHubPeriod}
           initialTvAnnouncement={initialTvAnnouncement}

@@ -602,6 +602,7 @@ export function DemoClient() {
       initialNotificationsEnabled={parsed.scenario?.notificationsEnabled}
       initialRole={parsed.role}
       initialGuestPassOpen={harness.world.forceGuestPassOpen}
+      initialTab={parsed.scenario?.index === 82 ? 'counter_sign' : 'home'}
       initialLocale={parsed.locale}
       initialThemeMode={parsed.themeMode}
       initialTheme={parsed.theme}
