@@ -211,7 +211,7 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/\+\$120\.00/)).toBeInTheDocument();
+      expect(document.querySelector('#hubProfit')).toHaveTextContent('+$120.00');
     });
     // Overview matches qalart-app.html renderAccountV2 (compact, no wall of analytical cards)
     expect(screen.queryByText(/Product Gross Margin/i)).not.toBeInTheDocument();
@@ -345,7 +345,7 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/\+\$120\.00/)).toBeInTheDocument();
+      expect(document.querySelector('#hubProfit')).toHaveTextContent('+$120.00');
     });
 
     rerender(
@@ -404,13 +404,13 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
     // Fresh response resolves FIRST.
     resolveSecond(freshSummary);
     await waitFor(() => {
-      expect(screen.getByText(/\+\$999\.00/)).toBeInTheDocument();
+      expect(document.querySelector('#hubProfit')).toHaveTextContent('+$999.00');
     });
 
     // Stale first response resolves AFTER — must NOT overwrite fresh data!
     resolveFirst(baseSummary);
     await waitFor(() => {
-      expect(screen.getByText(/\+\$999\.00/)).toBeInTheDocument();
+      expect(document.querySelector('#hubProfit')).toHaveTextContent('+$999.00');
     });
     expect(screen.queryByText(/\+\$120\.00/)).not.toBeInTheDocument();
   });
@@ -567,27 +567,25 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
     const topPage = screen.getByTestId('rep-page-top');
     expect(topPage.querySelectorAll('.chs').length).toBeGreaterThanOrEqual(2);
 
-    // Qty sort (default): trailing primary is "8 sold", subtitle has revenue & profit (no duplicate "8")
+    // Qty sort (default): trailing primary is solo "8" with aria-label "8 sold"; second line has unit cost & profit
     const row = topPage.querySelector('.tpr')!;
     expect(row.querySelector('.tpr-end b')).toHaveTextContent('8');
-    expect(row.querySelector('.tpr-end .tpr-unit')).toHaveTextContent('sold');
-    expect(row.querySelector('.tpr-end')).toHaveTextContent('67%');
-    expect(row.querySelector('.tpr-sub')).toHaveTextContent('$120.00');
+    expect(row.querySelector('.tpr-end')).toHaveAttribute('aria-label', '8 sold');
+    expect(row.querySelector('.tpr-sub')).toHaveTextContent('$5.00');
     expect(row.querySelector('.tpr-sub')).toHaveTextContent('$80.00');
     expect(row.querySelector('.tpr-sub')).not.toHaveTextContent('8 sold');
 
-    // Switch to Revenue sort: trailing primary is "$120.00", subtitle has sold count & cost ($40.00)
+    // Switch to Revenue sort: trailing primary is "$120.00", second line has unit cost & profit
     await user.click(screen.getByRole('button', { name: /Revenue/i }));
     expect(row.querySelector('.tpr-end')).toHaveTextContent('$120.00');
-    expect(row.querySelector('.tpr-sub')).toHaveTextContent('8 sold');
-    expect(row.querySelector('.tpr-sub')).toHaveTextContent('$40.00');
-    expect(row.querySelector('.tpr-sub')).not.toHaveTextContent('$120.00');
+    expect(row.querySelector('.tpr-sub')).toHaveTextContent('$5.00');
+    expect(row.querySelector('.tpr-sub')).toHaveTextContent('$80.00');
 
-    // Switch to Margin sort: trailing primary is "$80.00" with .v3-pos, subtitle has sold count & cost ($40.00)
+    // Switch to Margin sort: trailing primary is "67%"
     await user.click(screen.getByRole('button', { name: /Margin/i }));
-    expect(row.querySelector('.tpr-end b.v3-pos')).toHaveTextContent('$80.00');
-    expect(row.querySelector('.tpr-sub')).toHaveTextContent('8 sold');
-    expect(row.querySelector('.tpr-sub')).toHaveTextContent('$40.00');
+    expect(row.querySelector('.tpr-end b')).toHaveTextContent('67%');
+    expect(row.querySelector('.tpr-sub')).toHaveTextContent('$5.00');
+    expect(row.querySelector('.tpr-sub')).toHaveTextContent('$80.00');
   });
 
   it('formats long loss net profit and RTL signed % & Arabic sold counts cleanly', async () => {
@@ -672,18 +670,20 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
     const rows = Array.from(topPage.querySelectorAll('.tpr'));
     const lossRow = rows.find((r) => r.textContent?.includes('Espresso'))!;
     expect(lossRow.querySelector('.tpr-end b')).toHaveTextContent('3');
-    expect(lossRow.querySelector('.tpr-end .tpr-unit')).toHaveTextContent('مبيعات');
-    const lossPctSpan = lossRow.querySelector('.tpr-end small.v3-neg');
-    expect(lossPctSpan).not.toBeNull();
-    expect(lossPctSpan?.querySelector('bdi[dir="ltr"]')).toHaveTextContent('-1603%');
+    expect(lossRow.querySelector('.tpr-end')).toHaveAttribute('aria-label', '3 مبيعات');
 
     const oneRow = rows.find((r) => r.textContent?.includes('Tea'))!;
     expect(oneRow.querySelector('.tpr-end b')).toHaveTextContent('1');
-    expect(oneRow.querySelector('.tpr-end .tpr-unit')).toHaveTextContent('مبيعة');
+    expect(oneRow.querySelector('.tpr-end')).toHaveAttribute('aria-label', '1 مبيعة');
 
     const manyRow = rows.find((r) => r.textContent?.includes('Croissant'))!;
     expect(manyRow.querySelector('.tpr-end b')).toHaveTextContent('11');
-    expect(manyRow.querySelector('.tpr-end .tpr-unit')).toHaveTextContent('مبيعة');
+    expect(manyRow.querySelector('.tpr-end')).toHaveAttribute('aria-label', '11 مبيعة');
+
+    await user.click(screen.getByRole('button', { name: /الهامش/i }));
+    const lossPctSpan = lossRow.querySelector('.tpr-end b.v3-neg');
+    expect(lossPctSpan).not.toBeNull();
+    expect(lossPctSpan?.querySelector('bdi[dir="ltr"]')).toHaveTextContent('-1603%');
   });
 
   it('uses server-provided productCostMinor directly in Profit Breakdown waterfall', async () => {

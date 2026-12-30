@@ -85,15 +85,11 @@ export function formatDurationShort(seconds: number): string {
 }
 
 export function formatHourRange(h: number): string {
-  const a = String(h).padStart(2, '0');
-  const b = String((h + 1) % 24).padStart(2, '0');
-  return `${a}:00 – ${b}:00`;
+  return `${h}–${(h + 1) % 24}`;
 }
 
 export function formatHourShort(h: number): string {
-  if (h === 0) return '12a';
-  if (h === 12) return '12p';
-  return h < 12 ? `${h}a` : `${h - 12}p`;
+  return String(h);
 }
 
 export function formatDateShort(msOrIso: number | string, locale: LocaleCode): string {

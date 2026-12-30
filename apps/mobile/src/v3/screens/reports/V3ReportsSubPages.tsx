@@ -627,63 +627,40 @@ export function V3ReportsSubPage({
                       </u>
                     <div className="tpr-sub">
                       <small>
-                        {catalogSort === 'qty' && (
-                          <>
-                            <FormattedMoney
-                              minor={item.revenueMinor}
-                              currency={currency}
-                              locale={locale}
-                              animate={false}
-                            />
-                            {hasMargin && (
-                              <>
-                                {' · '}
-                                {t(locale, 'hub.profitShort')}{' '}
-                                <FormattedMoney
-                                  minor={item.grossMarginMinor ?? 0}
-                                  currency={currency}
-                                  locale={locale}
-                                  animate={false}
-                                />
-                              </>
-                            )}
-                          </>
+                        {t(locale, 'hub.costShort')}{' '}
+                        {hasMargin ? (
+                          <FormattedMoney
+                            minor={
+                              item.unitsSold > 0
+                                ? Math.round((item.revenueMinor - (item.grossMarginMinor ?? 0)) / item.unitsSold)
+                                : 0
+                            }
+                            currency={currency}
+                            locale={locale}
+                            animate={false}
+                          />
+                        ) : (
+                          t(locale, 'hub.noCostPrice')
                         )}
-                        {catalogSort === 'revenue' && (
-                          <>
-                            {formatSoldCount(locale, item.unitsSold)}
-                            {hasMargin && (
-                              <>
-                                {' · '}
-                                {t(locale, 'hub.costShort')}{' '}
-                                <FormattedMoney
-                                  minor={Math.max(0, item.revenueMinor - (item.grossMarginMinor ?? 0))}
-                                  currency={currency}
-                                  locale={locale}
-                                  animate={false}
-                                />
-                              </>
-                            )}
-                          </>
-                        )}
-                        {catalogSort === 'margin' &&
-                          (!hasMargin ? (
-                            t(locale, 'hub.noCostPrice')
-                          ) : (
-                            <>
-                              {formatSoldCount(locale, item.unitsSold)} · {t(locale, 'hub.costShort')}{' '}
-                              <FormattedMoney
-                                minor={Math.max(0, item.revenueMinor - (item.grossMarginMinor ?? 0))}
-                                currency={currency}
-                                locale={locale}
-                                animate={false}
-                              />
-                            </>
-                          ))}
+                        {' · '}
+                        {t(locale, 'hub.profitShort')}{' '}
+                        <FormattedMoney
+                          minor={hasMargin ? (item.grossMarginMinor ?? 0) : item.revenueMinor}
+                          currency={currency}
+                          locale={locale}
+                          animate={false}
+                        />
                       </small>
                     </div>
                     </div>
-                    <strong className="tpr-end">
+                    <strong
+                      className="tpr-end"
+                      aria-label={
+                        catalogSort === 'qty'
+                          ? formatSoldCount(locale, item.unitsSold)
+                          : undefined
+                      }
+                    >
                       {catalogSort === 'revenue' ? (
                         <FormattedMoney
                           minor={item.revenueMinor}
@@ -692,33 +669,11 @@ export function V3ReportsSubPage({
                           animate={false}
                         />
                       ) : catalogSort === 'margin' ? (
-                        <b className={`num${hasMargin ? ((item.grossMarginMinor ?? 0) < 0 ? ' v3-neg' : ' v3-pos') : ''}`}>
-                          {hasMargin ? (
-                            <FormattedMoney
-                              minor={item.grossMarginMinor ?? 0}
-                              currency={currency}
-                              locale={locale}
-                              animate={false}
-                            />
-                          ) : (
-                            '—'
-                          )}
+                        <b className={`num${hasMargin && marginPct < 0 ? ' v3-neg' : ''}`}>
+                          {hasMargin ? <bdi dir="ltr">{marginPct}%</bdi> : '—'}
                         </b>
                       ) : (
-                        <>
-                          <b className="num">{item.unitsSold}</b>
-                          <small className="tpr-unit">{formatSoldCount(locale, item.unitsSold).replace(/^\d+\s*/, '')}</small>
-                          {hasMargin ? (
-                            <small className={`num${marginPct < 0 ? ' v3-neg' : ''}`}>
-                              <bdi dir="ltr">{marginPct}%</bdi>
-                            </small>
-                          ) : null}
-                        </>
-                      )}
-                      {catalogSort !== 'qty' && hasMargin && (
-                        <small className={`num${marginPct < 0 ? ' v3-neg' : ''}`}>
-                          <bdi dir="ltr">{marginPct}%</bdi>
-                        </small>
+                        <b className="num">{item.unitsSold}</b>
                       )}
                     </strong>
                   </div>
