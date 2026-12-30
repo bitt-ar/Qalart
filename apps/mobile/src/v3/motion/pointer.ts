@@ -20,6 +20,7 @@ export interface DragState {
   vx: number;
   vy: number;
   axis: 'x' | 'y';
+  started: boolean;
   cancelled: boolean;
 }
 
@@ -136,7 +137,7 @@ export function usePointerDrag(options: PointerDragOptions) {
       detachWindow();
       const s = activeRef.current;
       activeRef.current = null;
-      if (s?.started) {
+      if (s) {
         optsRef.current.onEnd?.({
           pointerId: s.pointerId,
           pointerType: s.pointerType,
@@ -147,6 +148,7 @@ export function usePointerDrag(options: PointerDragOptions) {
           vx: 0,
           vy: 0,
           axis: s.locked ?? 'x',
+          started: s.started,
           cancelled: true,
         });
       }
@@ -175,21 +177,22 @@ export function usePointerDrag(options: PointerDragOptions) {
         swallowClickRef.current = false;
         swallowTimerRef.current = null;
       }, 120);
-
-      const now = nowMs();
-      optsRef.current.onEnd?.({
-        pointerId: s.pointerId,
-        pointerType: s.pointerType,
-        startX: s.startX,
-        startY: s.startY,
-        dx: s.dx,
-        dy: s.dy,
-        vx: s.vxTracker.getVelocity(now),
-        vy: s.vyTracker.getVelocity(now),
-        axis: s.locked ?? 'x',
-        cancelled,
-      });
     }
+
+    const now = nowMs();
+    optsRef.current.onEnd?.({
+      pointerId: s.pointerId,
+      pointerType: s.pointerType,
+      startX: s.startX,
+      startY: s.startY,
+      dx: s.dx,
+      dy: s.dy,
+      vx: s.started ? s.vxTracker.getVelocity(now) : 0,
+      vy: s.started ? s.vyTracker.getVelocity(now) : 0,
+      axis: s.locked ?? 'x',
+      started: s.started,
+      cancelled,
+    });
   };
 
   const handleMove = (e: PointerEvent) => {
@@ -204,9 +207,22 @@ export function usePointerDrag(options: PointerDragOptions) {
       const lock = resolveAxisLock(dx, dy, opts.slop ?? DRAG_SLOP_PX, opts.xBias ?? 1);
       if (!lock) return;
       if (opts.axis !== 'both' && lock !== opts.axis) {
-        // Wrong axis — release cleanly so native scroll wins
+        // Wrong axis — release cleanly so native scroll wins AND resume any interrupted settle
         activeRef.current = null;
         detachWindow();
+        opts.onEnd?.({
+          pointerId: s.pointerId,
+          pointerType: s.pointerType,
+          startX: s.startX,
+          startY: s.startY,
+          dx,
+          dy,
+          vx: 0,
+          vy: 0,
+          axis: lock,
+          started: false,
+          cancelled: false,
+        });
         return;
       }
       s.locked = lock;
@@ -220,22 +236,7 @@ export function usePointerDrag(options: PointerDragOptions) {
       } catch {
         // Ignore synthetic pointers without active capture.
       }
-      opts.onStart?.(
-        {
-          pointerId: s.pointerId,
-          pointerType: s.pointerType,
-          startX: s.startX,
-          startY: s.startY,
-          dx,
-          dy,
-          vx: 0,
-          vy: 0,
-          axis: lock,
-          cancelled: false,
-        },
-        e,
-      );
-      opts.onMove?.({
+      const startState: DragState = {
         pointerId: s.pointerId,
         pointerType: s.pointerType,
         startX: s.startX,
@@ -245,8 +246,11 @@ export function usePointerDrag(options: PointerDragOptions) {
         vx: 0,
         vy: 0,
         axis: lock,
+        started: true,
         cancelled: false,
-      });
+      };
+      opts.onStart?.(startState, e);
+      opts.onMove?.(startState);
       return;
     }
 
@@ -271,6 +275,7 @@ export function usePointerDrag(options: PointerDragOptions) {
           vx: cur.vxTracker.getVelocity(now),
           vy: cur.vyTracker.getVelocity(now),
           axis: cur.locked ?? 'x',
+          started: true,
           cancelled: false,
         });
       });

@@ -40,6 +40,7 @@ export function Toggle({
 }: ToggleProps) {
   const btnRef = useRef<HTMLButtonElement | null>(null);
   const isRtlRef = useRef(false);
+  const draggedRef = useRef(false);
   const [dragChecked, setDragChecked] = useState<boolean | null>(null);
 
   const drag = usePointerDrag({
@@ -48,6 +49,7 @@ export function Toggle({
     enabled: !disabled,
     onPress: () => {
       isRtlRef.current = detectRtl(btnRef.current);
+      draggedRef.current = false;
       setDragChecked(null);
     },
     onMove: (state) => {
@@ -57,10 +59,12 @@ export function Toggle({
       }
     },
     onEnd: (state) => {
+      if (!state.started) return;
       const logical = startToEndDelta(state.dx, isRtlRef.current);
       setDragChecked(null);
       if (state.cancelled) return;
       if (Math.abs(logical) >= 10) {
+        draggedRef.current = true;
         const next = logical > 0;
         if (next !== checked) {
           triggerHaptic('tick', hapticsEnabled);
@@ -84,6 +88,10 @@ export function Toggle({
       onClickCapture={drag.onClickCapture}
       onClick={() => {
         if (disabled) return;
+        if (draggedRef.current) {
+          draggedRef.current = false;
+          return;
+        }
         triggerHaptic('tick', hapticsEnabled);
         onChange(!checked);
       }}
@@ -307,7 +315,7 @@ export function Segmented<T extends string = string>({
       }
     },
     onEnd: (state) => {
-      if (state.cancelled) {
+      if (!state.started || state.cancelled) {
         movePillTo(activeIdx, false);
         return;
       }

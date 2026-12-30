@@ -293,7 +293,29 @@ export function Sheet({
       dragging = false;
       handedOver = false;
 
-      if (!wasDragging) return;
+      if (!wasDragging) {
+        // A press that interrupted a settle and lifted without dragging must resume settling
+        if (Math.abs(yRef.current) > 0.5) {
+          sheet.style.transition = 'none';
+          if (ovRef.current) ovRef.current.style.transition = 'none';
+          animRef.current?.stop();
+          animRef.current = animateSpring({
+            from: yRef.current,
+            to: 0,
+            velocityPerMs: 0,
+            config: SPRING_SHEET,
+            reducedMotion: prefersReducedMotion(),
+            onUpdate: setSheetY,
+            onComplete: () => {
+              animRef.current = null;
+              sheet.style.transition = '';
+              if (ovRef.current) ovRef.current.style.transition = '';
+              setSheetY(0);
+            },
+          });
+        }
+        return;
+      }
       try {
         sheet.releasePointerCapture?.(pid);
       } catch {

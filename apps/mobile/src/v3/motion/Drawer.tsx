@@ -148,6 +148,26 @@ export function Drawer({
       setDrawerX(nextX);
     },
     onEnd: (state) => {
+      if (!state.started) {
+        if (Math.abs(xRef.current) > 0.5) {
+          animRef.current?.stop();
+          animRef.current = animateSpring({
+            from: xRef.current,
+            to: 0,
+            velocityPerMs: 0,
+            config: SPRING_SHEET,
+            reducedMotion: prefersReducedMotion(),
+            onUpdate: setDrawerX,
+            onComplete: () => {
+              animRef.current = null;
+              if (drwRef.current) drwRef.current.style.transition = '';
+              if (ovRef.current) ovRef.current.style.transition = '';
+              setDrawerX(0);
+            },
+          });
+        }
+        return;
+      }
       const isRtl = isRtlRef.current;
       const closeDist = Math.max(0, -startToEndDelta(xRef.current, isRtl));
       const closeVel = -startToEndDelta(state.vx, isRtl);
@@ -225,7 +245,7 @@ export function DrawerEdgeTrigger({
       isRtlRef.current = detectRtl(stripRef.current);
     },
     onEnd: (state) => {
-      if (state.cancelled) return;
+      if (!state.started || state.cancelled) return;
       const dist = startToEndDelta(state.dx, isRtlRef.current);
       const vel = startToEndDelta(state.vx, isRtlRef.current);
       if (shouldCommit(dist, 180, vel, 0.25, 0.4)) {

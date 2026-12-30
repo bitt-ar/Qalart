@@ -16,7 +16,7 @@ import { clamp, nowMs } from './spring';
 export interface HoldButtonProps {
   label: string;
   hint: string;
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<unknown>;
   durationMs?: number;
   drainMs?: number;
   ariaLabel?: string;
@@ -44,11 +44,14 @@ export function HoldButton({
   const rafRef = useRef<number | null>(null);
   const tipTimerRef = useRef<number | null>(null);
   const progressRef = useRef(0);
-  const modeRef = useRef<'idle' | 'holding' | 'draining'>('idle');
+  const modeRef = useRef<'idle' | 'holding' | 'draining' | 'pending'>('idle');
   const startTimeRef = useRef(0);
   const startProgressRef = useRef(0);
   const pointerIdRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
   const [holding, setHolding] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [tipActive, setTipActive] = useState(false);
 
   const stopRaf = useCallback(() => {
@@ -119,23 +122,46 @@ export function HoldButton({
     stopRaf();
     pointerIdRef.current = null;
     setHolding(false);
+    setFailed(false);
     writeFill(1);
     modeRef.current = 'idle';
     triggerHaptic('commit', hapticsEnabled);
-    onConfirm();
-    // Reset cleanly after confirm
+
+    const result = onConfirm();
+    if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+      modeRef.current = 'pending';
+      setPending(true);
+      Promise.resolve(result).then(
+        () => {
+          if (!mountedRef.current) return;
+          setPending(false);
+          modeRef.current = 'idle';
+          startDrain(false);
+        },
+        () => {
+          if (!mountedRef.current) return;
+          setPending(false);
+          setFailed(true);
+          triggerHaptic('warn', hapticsEnabled);
+          startDrain(true);
+        },
+      );
+      return;
+    }
+
     if (fillRef.current) {
       startDrain(false);
     }
   }, [hapticsEnabled, onConfirm, startDrain, stopRaf, writeFill]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
       stopRaf();
       if (tipTimerRef.current !== null) window.clearTimeout(tipTimerRef.current);
-    },
-    [stopRaf],
-  );
+    };
+  }, [stopRaf]);
 
   const onPointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
     if (disabled) return;
@@ -209,7 +235,8 @@ export function HoldButton({
       disabled={disabled}
       aria-label={ariaLabel ?? `${label}, ${hint}`}
       aria-pressed={holding}
-      className={`hold v3-hold${holding ? ' is-holding' : ''}${tipActive ? ' tip' : ''}${className ? ` ${className}` : ''}`}
+      aria-busy={pending ? true : undefined}
+      className={`hold v3-hold${holding ? ' is-holding' : ''}${failed ? ' is-failed' : ''}${tipActive ? ' tip' : ''}${className ? ` ${className}` : ''}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}

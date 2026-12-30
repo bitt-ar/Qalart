@@ -43,6 +43,7 @@ export {
   ThumbStrip,
   useStageController,
   type StageController,
+  type StageExitReason,
   type StageProps,
   type StageSlideData,
   type SurfaceKey,

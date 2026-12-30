@@ -28,7 +28,7 @@ export interface SwipeRowProps {
   callIcon?: ReactNode;
   removeIcon?: ReactNode;
   onCall?: () => void;
-  onRemove?: () => void;
+  onRemove?: () => void | Promise<unknown>;
   onTap?: () => void;
   onHold?: () => void;
   threshold?: number;
@@ -133,16 +133,65 @@ export function SwipeRow({
     [applyX],
   );
 
+  const mountedRef = useRef(true);
+  const unfold = useCallback(() => {
+    if (collapseTimerRef.current !== null) {
+      window.clearTimeout(collapseTimerRef.current);
+      collapseTimerRef.current = null;
+    }
+    const row = rowRef.current;
+    if (row) {
+      row.style.maxHeight = '';
+      row.style.opacity = '';
+      row.style.transition = '';
+    }
+    if (bodyRef.current) {
+      bodyRef.current.style.transition = '';
+    }
+    setCollapsing(false);
+    crossedRef.current = false;
+    applyX(0);
+  }, [applyX]);
+
   const commitRemove = useCallback(
     (dir: 1 | -1, velocityPxPerMs: number) => {
       animRef.current?.stop();
       const targetX = dir * (widthRef.current + 40);
       triggerHaptic('commit', hapticsEnabled);
 
+      const triggerCallback = () => {
+        if (!onRemove) return;
+        const result = onRemove();
+        if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+          Promise.resolve(result).then(
+            () => {
+              // If the parent refused silently or left the row mounted, unfold after a tick
+              collapseTimerRef.current = window.setTimeout(() => {
+                if (mountedRef.current && rowRef.current?.isConnected) {
+                  unfold();
+                }
+              }, 350);
+            },
+            () => {
+              if (!mountedRef.current) return;
+              triggerHaptic('warn', hapticsEnabled);
+              unfold();
+            },
+          );
+        } else {
+          // If row stays mounted (e.g. undo/refusal) unfold cleanly
+          collapseTimerRef.current = window.setTimeout(() => {
+            if (mountedRef.current && rowRef.current?.isConnected) {
+              unfold();
+            }
+          }, 500);
+        }
+      };
+
       const finishCollapse = () => {
         const row = rowRef.current;
         if (!row || prefersReducedMotion()) {
-          onRemove?.();
+          triggerCallback();
           return;
         }
         const h = row.getBoundingClientRect().height;
@@ -155,7 +204,7 @@ export function SwipeRow({
         });
         collapseTimerRef.current = window.setTimeout(() => {
           collapseTimerRef.current = null;
-          onRemove?.();
+          triggerCallback();
         }, 210);
       };
 
@@ -172,17 +221,18 @@ export function SwipeRow({
         },
       });
     },
-    [applyX, hapticsEnabled, onRemove],
+    [applyX, hapticsEnabled, onRemove, unfold],
   );
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
       clearHold();
       animRef.current?.stop();
       if (collapseTimerRef.current !== null) window.clearTimeout(collapseTimerRef.current);
-    },
-    [clearHold],
-  );
+    };
+  }, [clearHold]);
 
   const drag = usePointerDrag({
     axis: 'x',
@@ -243,6 +293,10 @@ export function SwipeRow({
     },
     onEnd: (state) => {
       clearHold();
+      if (!state.started) {
+        if (Math.abs(xRef.current) > 0.5) springBack(0);
+        return;
+      }
       const x = xRef.current;
       const isRtl = isRtlRef.current;
       const logical = startToEndDelta(x, isRtl);

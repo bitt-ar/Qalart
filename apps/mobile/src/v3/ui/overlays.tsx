@@ -85,6 +85,13 @@ export function ToastHost({ toast, onDismiss, className = '' }: ToastHostProps) 
     onEnd: (state) => {
       const el = elRef.current;
       if (!el || !toast) return;
+      if (!state.started) {
+        if (el.style.transform) {
+          el.style.transform = '';
+          el.style.opacity = '';
+        }
+        return;
+      }
       const dismissX = Math.abs(state.dx) > 90 || Math.abs(state.vx) > 0.5;
       const dismissY = state.dy < -36 || state.vy < -0.45;
       if (!state.cancelled && ((state.axis === 'x' && dismissX) || (state.axis === 'y' && dismissY))) {
@@ -551,7 +558,7 @@ export function PullRefresh({
       }
     },
     onEnd: (s) => {
-      if (s.cancelled) {
+      if (!s.started || s.cancelled) {
         setState('idle');
         setPullPx(0);
         crossedRef.current = false;
