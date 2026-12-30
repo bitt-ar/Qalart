@@ -18,7 +18,11 @@ import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
 import { getApiBaseUrl } from '@/lib/config';
 import { D1AdapterError } from '@/lib/d1-adapter';
 import { closeSubScreen } from '@/lib/motion';
-import { capacitorQrScannerBridge, type QrScannerBridge } from '@/lib/qr-scanner';
+import {
+  capacitorQrScannerBridge,
+  type QrScanResult,
+  type QrScannerBridge,
+} from '@/lib/qr-scanner';
 import { createSseClient, type SseClientHandle } from '@/lib/sse-client';
 import {
   getOrCreateGuestDeviceId,
@@ -31,6 +35,10 @@ import { celebrateServed } from '@/lib/celebrate';
 import { getSpecialtyMeta } from '@/lib/specialty';
 import { lookForItem, lookForTicket } from '@/v3/look';
 import { GuestJoinSheetView } from '@/v3/screens/guest/GuestJoinSheetView';
+import {
+  GuestScannerView,
+  type GuestScannerPhase,
+} from '@/v3/screens/guest/GuestScannerView';
 import {
   GuestPassBandsView,
   type GuestBandItem,
@@ -594,35 +602,38 @@ export function GuestQueueView({
   }, [onTicketStatesChange, sessionResolved, ticketStates]);
 
   const [isScanning, setIsScanning] = useState(false);
+  const [scannerPhase, setScannerPhase] = useState<GuestScannerPhase | null>(null);
+  const [scannerTorch, setScannerTorch] = useState(false);
+  const scannerOpen = scannerPhase !== null;
   const completedRecordedRef = useRef<Set<string>>(new Set());
   const archivedSavedRef = useRef<Set<string>>(new Set());
   const prevTicketStatusRef = useRef<{ id: string; status: string } | null>(null);
 
-  const handleScanQr = async () => {
-    setError(null);
-    setScanNotice(null);
-    setIsScanning(true);
-    let result;
-    try {
-      result = await qrScannerBridge.scanJoinCode({
-        promptText: t(locale, 'scanner.prompt'),
-        invalidQrText: t(locale, 'scanner.invalidQr'),
-        manualFallbackText: t(locale, 'scanner.manualFallback'),
-        torchText: t(locale, 'scanner.torch'),
-        closeText: t(locale, 'scanner.close'),
-      });
-    } finally {
-      setIsScanning(false);
-    }
-    if (result.cancelled) return;
-    if (result.fallbackToManual) {
+  const applyScanResult = async (result: QrScanResult) => {
+    if (!('code' in result)) {
+      if ('pending' in result) return;
+      if ('invalid' in result && result.invalid) {
+        setScannerPhase('invalid');
+        return;
+      }
+      if (result.cancelled) {
+        setScannerPhase(null);
+        setScannerTorch(false);
+        return;
+      }
       if ('unavailable' in result && result.unavailable) {
         setScanNotice(t(locale, 'scanner.unavailable'));
+        setScannerPhase('unavailable');
+        return;
       }
+      setScannerPhase(null);
+      setScannerTorch(false);
       codeInputRef.current?.focus();
       return;
     }
 
+    setScannerPhase(null);
+    setScannerTorch(false);
     setBusy(true);
     try {
       const details =
@@ -667,6 +678,38 @@ export function GuestQueueView({
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleScanQr = async () => {
+    setError(null);
+    setScanNotice(null);
+    setScannerTorch(false);
+    setScannerPhase('prompt');
+    setIsScanning(true);
+    let result: QrScanResult | null = null;
+    try {
+      result = await qrScannerBridge.scanJoinCode({
+        promptText: t(locale, 'scanner.prompt'),
+        invalidQrText: t(locale, 'scanner.invalidQr'),
+        manualFallbackText: t(locale, 'scanner.manualFallback'),
+        torchText: t(locale, 'scanner.torch'),
+        closeText: t(locale, 'scanner.close'),
+      });
+    } finally {
+      setIsScanning(false);
+    }
+    if (result) await applyScanResult(result);
+  };
+
+  const handleScannerFrameTap = () => {
+    const result = qrScannerBridge.captureFrame?.();
+    if (result) void applyScanResult(result);
+  };
+
+  const handleScannerManualFallback = () => {
+    setScannerPhase(null);
+    setScannerTorch(false);
+    codeInputRef.current?.focus();
   };
 
   useEffect(() => {
@@ -1065,6 +1108,7 @@ export function GuestQueueView({
     turnOverlayOpen && turnOverlayState && turnOverlayState.ticket.status === 'called',
   );
   const hasOpenSheet =
+    scannerOpen ||
     confirmCancelVisible ||
     passMenuOpen ||
     pendingSwitchVisible ||
@@ -1075,6 +1119,11 @@ export function GuestQueueView({
   useEffect(() => {
     if (!backHandlerRef) return;
     backHandlerRef.current = () => {
+      if (scannerOpen) {
+        setScannerPhase(null);
+        setScannerTorch(false);
+        return true;
+      }
       if (confirmCancelVisible) {
         setConfirmCancel(false);
         return true;
@@ -1132,6 +1181,7 @@ export function GuestQueueView({
     pendingMenu?.mode,
     pendingSwitchVisible,
     pickerSheetVisible,
+    scannerOpen,
     setView,
     switchSheetVisible,
     turnOverlayVisible,
@@ -1142,7 +1192,10 @@ export function GuestQueueView({
     if (!hasOpenSheet) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || busy || turnOverlayVisible) return;
-      if (confirmCancelVisible) {
+      if (scannerOpen) {
+        setScannerPhase(null);
+        setScannerTorch(false);
+      } else if (confirmCancelVisible) {
         setConfirmCancel(false);
       } else if (passMenuOpen) {
         setPassMenuOpen(false);
@@ -1167,6 +1220,7 @@ export function GuestQueueView({
     passMenuOpen,
     pendingSwitchVisible,
     pickerSheetVisible,
+    scannerOpen,
     switchSheetVisible,
     turnOverlayVisible,
   ]);
@@ -1186,7 +1240,7 @@ export function GuestQueueView({
   );
   useEffect(() => {
     onGuestActivityChange?.({
-      isScanning,
+      isScanning: isScanning || scannerOpen,
       isJoining: busy,
       hasActiveSubQueuePicker: pickerSheetVisible,
       hasTurnAlert: turnOverlayVisible,
@@ -1202,6 +1256,7 @@ export function GuestQueueView({
     isScanning,
     onGuestActivityChange,
     pickerSheetVisible,
+    scannerOpen,
     turnOverlayVisible,
   ]);
 
@@ -1453,6 +1508,38 @@ export function GuestQueueView({
     } finally {
       setEnRouteBusy(false);
     }
+  };
+
+  const renderScannerOverlay = () => {
+    if (!scannerPhase) return null;
+    const scannerMessage =
+      scannerPhase === 'invalid'
+        ? t(locale, 'scanner.invalidQr')
+        : scannerPhase === 'unavailable'
+          ? t(locale, 'scanner.unavailable')
+          : t(locale, 'scanner.prompt');
+    const scannerSpecialty =
+      activeStore?.specialty ?? pendingMenu?.lookup?.store?.specialty ?? 'cafe_bakery';
+    const scannerBackdropUrl = `/assets/library/c_${getSpecialtyMeta(scannerSpecialty).bizKey}0.webp`;
+    return (
+      <GuestScannerView
+        locale={locale}
+        phase={scannerPhase}
+        backdropUrl={scannerBackdropUrl}
+        message={scannerMessage}
+        closeLabel={t(locale, 'scanner.close')}
+        torchLabel={t(locale, 'scanner.torch')}
+        manualFallbackLabel={t(locale, 'scanner.manualFallback')}
+        torchOn={scannerTorch}
+        onToggleTorch={() => setScannerTorch((value) => !value)}
+        onFrameTap={handleScannerFrameTap}
+        onManualFallback={handleScannerManualFallback}
+        onClose={() => {
+          setScannerPhase(null);
+          setScannerTorch(false);
+        }}
+      />
+    );
   };
 
   const renderTurnOverlay = () => {
@@ -1827,6 +1914,7 @@ export function GuestQueueView({
           }}
         />
         {renderSubQueueSheets()}
+        {renderScannerOverlay()}
       </>
     );
   }
@@ -1854,6 +1942,7 @@ export function GuestQueueView({
         >
           {renderSubQueueSheets()}
           {renderJoinSheet()}
+          {renderScannerOverlay()}
           {renderTurnOverlay()}
         </GuestPassNoTicketView>
       );
@@ -2126,6 +2215,7 @@ export function GuestQueueView({
         {renderPassMenuSheet()}
         {renderSubQueueSheets()}
         {renderJoinSheet()}
+        {renderScannerOverlay()}
         {renderTurnOverlay()}
       </GuestPassDetailView>
     );
@@ -2223,6 +2313,7 @@ export function GuestQueueView({
 
       {renderSubQueueSheets()}
       {renderJoinSheet()}
+      {renderScannerOverlay()}
       {renderTurnOverlay()}
     </GuestPassBandsView>
   );

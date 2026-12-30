@@ -1641,8 +1641,12 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         return { cancelled: false, fallbackToManual: true, unavailable: true };
       }
       if (world.scannerMode === 'invalid') {
-        return { cancelled: true, fallbackToManual: false };
+        return { cancelled: true, fallbackToManual: false, invalid: true };
       }
+      return { cancelled: false, fallbackToManual: false, pending: true };
+    },
+    captureFrame(): QrScanResult | null {
+      if (world.scannerMode !== 'valid') return null;
       const code = world.state.queues[0]?.code ?? 'RB7K42';
       return {
         cancelled: false,

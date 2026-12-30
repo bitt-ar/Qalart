@@ -402,12 +402,22 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Join Queue' }));
     const joinDialog = await screen.findByRole('dialog', { name: 'Join a Queue' });
 
-    // Web/manual fallback surfaces gentle unavailable message & focuses code input.
+    // Web/manual fallback surfaces the scanner overlay above the sheet; manual fallback focuses the code input.
     fireEvent.click(within(joinDialog).getByRole('button', { name: 'Scan QR' }));
+    const overlay = await screen.findByTestId('guest-scanner-overlay');
+    expect(overlay).toHaveAttribute('data-phase', 'unavailable');
+    expect(overlay.closest('.v3-scan-overlay')?.parentElement).toBe(document.body);
     expect(
-      await within(joinDialog).findByText(/Camera scanning runs inside the Qalart Android app/i),
+      within(overlay).getByText(/Camera scanning runs inside the Qalart Android app/i),
     ).toBeInTheDocument();
     expect(joinQueueAsGuest).not.toHaveBeenCalled();
+
+    fireEvent.click(within(overlay).getByRole('button', { name: 'Enter code instead' }));
+    await waitFor(() => expect(screen.queryByTestId('guest-scanner-overlay')).toBeNull());
+    expect(document.activeElement).toBe(document.getElementById('guestQueueCode'));
+    expect(
+      within(joinDialog).getByText(/Camera scanning runs inside the Qalart Android app/i),
+    ).toBeInTheDocument();
 
     // Native valid scan joins with inviteToken & renders salon artwork on ticket pass.
     fireEvent.click(within(joinDialog).getByRole('button', { name: 'Scan QR' }));
@@ -421,7 +431,64 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     });
     const pass = await screen.findByTestId('guest-ticket-card');
     expect(pass).toHaveAttribute('data-specialty', 'barber_salon');
-    expect(pass).toHaveAttribute('data-specialty', 'barber_salon');
+    expect(screen.queryByTestId('guest-scanner-overlay')).toBeNull();
+  });
+
+  it('renders scanner prompt and invalid phases, closes, toggles torch, and joins on captured frame', async () => {
+    const joinQueueAsGuest = vi.fn().mockResolvedValue(makeTicketResponse('cafe_bakery', 'Cedar Roastery'));
+    const scanJoinCode = vi
+      .fn()
+      .mockResolvedValueOnce({ cancelled: false, fallbackToManual: false, pending: true })
+      .mockResolvedValueOnce({ cancelled: true, fallbackToManual: false, invalid: true })
+      .mockResolvedValueOnce({ cancelled: false, fallbackToManual: false, pending: true });
+    const captureFrame = vi.fn().mockReturnValue({
+      cancelled: false,
+      fallbackToManual: false,
+      code: 'CED234',
+      rawPayload: 'qalart://join?code=CED234',
+    });
+
+    render(
+      <QalartApp
+        skipPreferencesLoad
+        initialOnboardingDone
+        initialRole="guest"
+        queueRepository={makeQueueRepo({ joinQueueAsGuest })}
+        qrScannerBridge={makeScannerBridge({ scanJoinCode, captureFrame })}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Join Queue' }));
+    const joinDialog = await screen.findByRole('dialog', { name: 'Join a Queue' });
+
+    fireEvent.click(within(joinDialog).getByRole('button', { name: 'Scan QR' }));
+    const overlay = await screen.findByTestId('guest-scanner-overlay');
+    expect(overlay).toHaveAttribute('data-phase', 'prompt');
+    expect(within(overlay).getByText('Align the Qalart queue QR inside the frame')).toBeInTheDocument();
+    expect(overlay.querySelector('img.scb')).toHaveAttribute('src', '/assets/library/c_cafe0.webp');
+    expect(overlay.querySelector('.frm .qrs svg')).toBeTruthy();
+    const torch = within(overlay).getByRole('button', { name: 'Flash' });
+    fireEvent.click(torch);
+    expect(torch).toHaveClass('on');
+    fireEvent.click(within(overlay).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByTestId('guest-scanner-overlay')).toBeNull());
+    expect(joinQueueAsGuest).not.toHaveBeenCalled();
+
+    fireEvent.click(within(joinDialog).getByRole('button', { name: 'Scan QR' }));
+    const invalidOverlay = await screen.findByTestId('guest-scanner-overlay');
+    expect(invalidOverlay).toHaveAttribute('data-phase', 'invalid');
+    expect(within(invalidOverlay).getByText('Not a Qalart queue QR')).toBeInTheDocument();
+    fireEvent.click(within(invalidOverlay).getByRole('button', { name: 'Enter code instead' }));
+    await waitFor(() => expect(screen.queryByTestId('guest-scanner-overlay')).toBeNull());
+
+    fireEvent.click(within(joinDialog).getByRole('button', { name: 'Scan QR' }));
+    const promptOverlay = await screen.findByTestId('guest-scanner-overlay');
+    expect(promptOverlay).toHaveAttribute('data-phase', 'prompt');
+    fireEvent.click(within(promptOverlay).getByTestId('guest-scanner-frame'));
+    await waitFor(() => {
+      expect(joinQueueAsGuest).toHaveBeenCalledWith(expect.objectContaining({ code: 'CED234' }));
+    });
+    await waitFor(() => expect(screen.queryByTestId('guest-scanner-overlay')).toBeNull());
   });
 
   it('renders vertical Queue & Business Type list with 6 bespoke SVGs and adapts Operator artwork', async () => {

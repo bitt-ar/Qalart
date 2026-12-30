@@ -357,6 +357,12 @@
   z-index: 700;
 }
 
+/* Scanner portal sits above sheets and both app shells. */
+.v3.v3-guest-fixed.v3-scan-overlay {
+  z-index: 650;
+  background: #0d0906;
+}
+
 .v3 .trn .bt.p:disabled {
   opacity: 1;
 }
@@ -372,6 +378,9 @@
   .v3 .trn .pr .cut {
     animation: none !important;
     transition: opacity 0.12s linear !important;
+  }
+  .v3 .frm i {
+    animation: none !important;
   }
 }
 /* Guest menu uses prototype card padding and scroll offset, matching the prototype's 102px scroll top at 36px safe area. */
