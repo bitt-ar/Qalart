@@ -1,0 +1,267 @@
+'use client';
+
+import {
+  BG_PATTERNS,
+  SUPPORTED_LOCALES,
+  THEME_PALETTES,
+  type BgPattern,
+  type LocaleCode,
+  type ThemeMode,
+  type ThemePalette,
+} from '@qalart/shared';
+import { useEffect, useMemo, useState } from 'react';
+import { QalartApp } from '@/components/QalartApp';
+import { createDemoHarness, type DemoHarness } from './repositories';
+import {
+  DEMO_SCENARIOS,
+  UNMAPPED_SCENARIOS,
+  findDemoScenario,
+  type DemoRole,
+  type DemoScenario,
+} from './scenarios';
+import { DEMO_BUSINESS_SPECS, DEMO_GUEST_DEVICE_ID, type DemoSpec } from './seed';
+import { DemoWorld } from './world';
+
+const DEMO_SPECS: readonly DemoSpec[] = ['cafe', 'restaurant', 'clinic', 'salon', 'office', 'retail'];
+
+interface ParsedDemoQuery {
+  role: DemoRole;
+  spec: DemoSpec;
+  locale: LocaleCode;
+  dark: boolean;
+  themeMode: ThemeMode;
+  theme: ThemePalette;
+  bg: BgPattern;
+  standard: boolean;
+  latencyMs: number;
+  fail: boolean;
+  offline: boolean;
+  onboardingDone: boolean;
+  scenario: DemoScenario | null;
+}
+
+function parseQuery(search: string): ParsedDemoQuery {
+  const params = new URLSearchParams(search);
+  const scenario = findDemoScenario(params.get('state')) ?? null;
+
+  const rawRole = params.get('role');
+  const role: DemoRole =
+    rawRole === 'operator' || rawRole === 'guest' || rawRole === 'signed_out'
+      ? rawRole
+      : scenario?.role ?? 'operator';
+
+  const rawSpec = params.get('spec') as DemoSpec | null;
+  const spec: DemoSpec = rawSpec && DEMO_SPECS.includes(rawSpec) ? rawSpec : 'cafe';
+
+  const rawLocale = params.get('locale') as LocaleCode | null;
+  const locale: LocaleCode =
+    rawLocale && (SUPPORTED_LOCALES as readonly string[]).includes(rawLocale) ? rawLocale : 'ar';
+
+  const dark = params.get('dark') === '1' || params.get('dark') === 'true';
+  const themeMode: ThemeMode = dark ? 'dark' : 'light';
+
+  const rawTheme = params.get('theme') as ThemePalette | null;
+  const theme: ThemePalette =
+    rawTheme && (THEME_PALETTES as readonly string[]).includes(rawTheme) ? rawTheme : 'clay';
+
+  const rawBg = params.get('bg') as BgPattern | null;
+  const bg: BgPattern =
+    rawBg && (BG_PATTERNS as readonly string[]).includes(rawBg)
+      ? rawBg
+      : DEMO_BUSINESS_SPECS[spec].bg;
+
+  const standard = params.get('standard') === '1' || Boolean(scenario?.standard);
+  const latencyRaw = Number.parseInt(params.get('latency') ?? '0', 10);
+  const latencyMs = Number.isFinite(latencyRaw) && latencyRaw > 0 ? latencyRaw : 0;
+  const fail = params.get('fail') === '1' || Boolean(scenario?.fail);
+  const offline = params.get('offline') === '1' || Boolean(scenario?.offline);
+  const onboardingDone = scenario ? scenario.onboardingDone : params.get('onboarding') !== '1';
+
+  return {
+    role,
+    spec,
+    locale,
+    dark,
+    themeMode,
+    theme,
+    bg,
+    standard,
+    latencyMs,
+    fail,
+    offline,
+    onboardingDone,
+    scenario,
+  };
+}
+
+function installInMemoryStorage(seed: Record<string, string>): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+  const map = new Map<string, string>(Object.entries(seed));
+  const memoryStorage: Storage = {
+    get length() {
+      return map.size;
+    },
+    clear() {
+      map.clear();
+    },
+    getItem(key: string) {
+      return map.has(key) ? (map.get(key) ?? null) : null;
+    },
+    key(index: number) {
+      return Array.from(map.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      map.delete(key);
+    },
+    setItem(key: string, value: string) {
+      map.set(key, String(value));
+    },
+  };
+
+  const originalDescriptor = Object.getOwnPropertyDescriptor(window, 'localStorage');
+  try {
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get: () => memoryStorage,
+    });
+  } catch {
+    // Some restricted environments disallow redefining localStorage.
+    return () => undefined;
+  }
+
+  return () => {
+    try {
+      if (originalDescriptor) {
+        Object.defineProperty(window, 'localStorage', originalDescriptor);
+      }
+    } catch {
+      // Ignore restore failure on unmount.
+    }
+  };
+}
+
+interface DemoWindowHandle {
+  scenario: DemoScenario | null;
+  scenarios: readonly DemoScenario[];
+  unmapped: readonly DemoScenario[];
+  world: DemoWorld;
+  harness: DemoHarness;
+  emitDeepLink: (code?: string) => void;
+}
+
+declare global {
+  interface Window {
+    __QALART_DEMO__?: DemoWindowHandle;
+  }
+}
+
+export function DemoClient() {
+  const [mounted, setMounted] = useState(false);
+  const [search, setSearch] = useState('');
+
+  useEffect(() => {
+    setSearch(window.location.search);
+    setMounted(true);
+  }, []);
+
+  const parsed = useMemo(() => parseQuery(search), [search]);
+
+  const harness = useMemo(() => {
+    const world = new DemoWorld({
+      spec: parsed.spec,
+      locale: parsed.locale,
+      standard: parsed.standard,
+      latencyMs: parsed.latencyMs,
+      fail: parsed.fail,
+      offline: parsed.offline,
+      useBroadcastChannel: true,
+    });
+    if (parsed.scenario?.apply) {
+      parsed.scenario.apply(world);
+    }
+    return createDemoHarness(world);
+  }, [parsed]);
+
+  const storageSeed = useMemo<Record<string, string>>(() => {
+    const seed: Record<string, string> = {
+      'qalart.v2.guestDeviceId': DEMO_GUEST_DEVICE_ID,
+    };
+    const activeTicketId = harness.world.state.activeGuestTicketId;
+    if (parsed.role === 'guest' && activeTicketId) {
+      const token = `demo-tok-${activeTicketId}`;
+      seed['qalart.v2.guestTicketSessions'] = JSON.stringify([
+        { ticketId: activeTicketId, ticketToken: token },
+      ]);
+      seed['qalart.v2.activeTicketId'] = activeTicketId;
+      seed['qalart.v2.activeTicketToken'] = token;
+    }
+    return seed;
+  }, [harness.world.state.activeGuestTicketId, parsed.role]);
+
+  // Install in-memory storage BEFORE QalartApp mounts so child effects read seeded ticket state
+  // and never persist preferences or sessions to real localStorage.
+  const restoreStorage = useMemo(() => {
+    if (!mounted) return () => undefined;
+    return installInMemoryStorage(storageSeed);
+  }, [mounted, storageSeed]);
+
+  useEffect(() => {
+    if (!mounted) return undefined;
+
+    const handle: DemoWindowHandle = {
+      scenario: parsed.scenario,
+      scenarios: DEMO_SCENARIOS,
+      unmapped: UNMAPPED_SCENARIOS,
+      world: harness.world,
+      harness,
+      emitDeepLink(code) {
+        const target = code ?? harness.world.state.queues[0]?.code ?? 'RB7K42';
+        harness.qrScannerBridge.emitDeepLink({
+          code: target,
+          rawPayload: `qalart://join?code=${target}`,
+        });
+      },
+    };
+    window.__QALART_DEMO__ = handle;
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (parsed.scenario?.component === 'DeepLinkConfirmModal') {
+      timer = setTimeout(() => {
+        handle.emitDeepLink();
+      }, 60);
+    }
+
+    return () => {
+      if (timer) clearTimeout(timer);
+      delete window.__QALART_DEMO__;
+      harness.world.dispose();
+      restoreStorage();
+    };
+  }, [harness, mounted, parsed.scenario, restoreStorage]);
+
+  if (!mounted) {
+    return null;
+  }
+
+  return (
+    <QalartApp
+      key={`${parsed.role}-${parsed.spec}-${parsed.locale}-${parsed.themeMode}-${parsed.theme}-${parsed.standard ? 1 : 0}-${parsed.scenario?.id ?? 'default'}`}
+      skipPreferencesLoad
+      initialOnboardingDone={parsed.onboardingDone}
+      initialRole={parsed.role}
+      initialLocale={parsed.locale}
+      initialThemeMode={parsed.themeMode}
+      initialTheme={parsed.theme}
+      initialBg={parsed.bg}
+      authBridge={harness.authBridge}
+      storeRepository={harness.storeRepository}
+      queueRepository={harness.queueRepository}
+      catalogRepository={harness.catalogRepository}
+      teamRepository={harness.teamRepository}
+      ledgerRepository={harness.ledgerRepository}
+      archiveRepository={harness.archiveRepository}
+      qrScannerBridge={harness.qrScannerBridge}
+      alertsBridge={harness.alertsBridge}
+    />
+  );
+}
