@@ -778,7 +778,6 @@ export function ThumbStrip({
             btnRefs.current[i] = node;
           }}
           type="button"
-          role="tab"
           data-thumb-index={i}
           aria-selected={activeIdx === i}
           aria-label={item.ariaLabel}

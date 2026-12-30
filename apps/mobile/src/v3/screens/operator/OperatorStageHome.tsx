@@ -128,6 +128,59 @@ function renderStageBanners(options: {
   );
 }
 
+function StageTapButton({
+  ariaLabel,
+  onTap,
+  onHold,
+}: {
+  ariaLabel: string;
+  onTap: () => void;
+  onHold: () => void;
+}) {
+  const timerRef = useRef<number | null>(null);
+  const heldRef = useRef(false);
+  const startRef = useRef<{ x: number; y: number } | null>(null);
+  const clear = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+  useEffect(() => clear, [clear]);
+  return (
+    <button
+      type="button"
+      className="tap"
+      aria-label={ariaLabel}
+      onPointerDown={(e) => {
+        heldRef.current = false;
+        startRef.current = { x: e.clientX, y: e.clientY };
+        clear();
+        timerRef.current = window.setTimeout(() => {
+          timerRef.current = null;
+          heldRef.current = true;
+          onHold();
+        }, 480);
+      }}
+      onPointerMove={(e) => {
+        const s = startRef.current;
+        if (s && Math.hypot(e.clientX - s.x, e.clientY - s.y) > 8) clear();
+      }}
+      onPointerUp={clear}
+      onPointerCancel={clear}
+      onClick={(e) => {
+        if (heldRef.current) {
+          heldRef.current = false;
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        onTap();
+      }}
+    />
+  );
+}
+
 export function OperatorStageHome({
   locale,
   storeName,
@@ -727,11 +780,10 @@ export function OperatorStageHome({
             className={scaleCls}
           />
 
-          <button
-            type="button"
-            className="tap"
-            aria-label={`${t(locale, 'order.openOrderBtn')} ${digits}`}
-            onClick={() => onOpenTicket(tk)}
+          <StageTapButton
+            ariaLabel={`${t(locale, 'order.openOrderBtn')} ${digits}`}
+            onTap={() => onOpenTicket(tk)}
+            onHold={() => onOpenTicketOptions(tk)}
           />
 
           {!standardMode && cutouts.length > 0 ? (

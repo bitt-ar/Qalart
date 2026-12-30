@@ -8,11 +8,10 @@ import {
   type Ticket,
 } from '@qalart/shared';
 import { useState } from 'react';
-import { formatShortDeviceTag } from '@/lib/input-utils';
 import { Sheet } from '@/v3/motion';
 import { Button, Digits, Field, Icon, Row } from '@/v3/ui';
 import {
-  formatMoneyText,
+  formatMoneyParts,
   formatStageDigits,
   resolveTicketLook,
 } from './helpers';
@@ -123,7 +122,8 @@ export function V3TicketOptionsSheet({
               end={
                 totalMinor > 0 ? (
                   <bdi className="mny">
-                    <span className="num">{formatMoneyText(totalMinor, currency, locale)}</span>
+                    <span className="num">{formatMoneyParts(totalMinor, currency, locale).num}</span>{' '}
+                    <small>{formatMoneyParts(totalMinor, currency, locale).cur}</small>
                   </bdi>
                 ) : undefined
               }
@@ -231,7 +231,6 @@ export function V3ConfirmBanSheet({
   const [reason, setReason] = useState('');
   const digits = ticket ? formatStageDigits(ticket.code) : '';
   const guestLabel = ticket?.guestName?.trim() || t(locale, 'queue.banAnonymousGuest');
-  const deviceTag = ticket ? formatShortDeviceTag(ticket.guestDeviceId) : '';
 
   return (
     <Sheet
@@ -245,12 +244,7 @@ export function V3ConfirmBanSheet({
           <p className="lead" data-testid="ban-identity-card">
             <b>
               <bdi className="num">{digits}</bdi> {guestLabel}
-            </b>{' '}
-            {deviceTag ? (
-              <bdi className="num v3-ban-tag" dir="ltr">
-                · {deviceTag}
-              </bdi>
-            ) : null}
+            </b>
           </p>
           <p className="lead">{t(locale, 'queue.banConfirmBody')}</p>
           <Field

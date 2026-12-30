@@ -1309,6 +1309,7 @@
   background-clip: text;
   -webkit-text-fill-color: transparent;
   color: transparent;
+  font-weight: 900;
 }
 
 /* .dg is also the danger modifier of a list row: its words must stay visible */
