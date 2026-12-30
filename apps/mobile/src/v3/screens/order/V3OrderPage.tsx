@@ -18,6 +18,7 @@ import {
 import {
   buildV3FixedRootStyle,
   formatMoneyParts,
+  priceScaleClass,
   resolveStoreItemLook,
   useV3RootClass,
 } from '@/v3/screens/store/v3Root';
@@ -261,7 +262,8 @@ export function V3OrderPage({
                       {item.variantLabel ? <small>{item.variantLabel}</small> : null}
                     </span>
                     <bdi className="mny">
-                      <span className="num">{parts.num}</span> <small>{parts.cur}</small>
+                      <span className={`num${priceScaleClass(parts.num)}`}>{parts.num}</span>{' '}
+                      <small>{parts.cur}</small>
                     </bdi>
                   </div>
                 );

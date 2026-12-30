@@ -89,8 +89,9 @@ export function TicketOrderTray({
   initialMode,
   hapticsEnabled = true,
 }: TicketOrderTrayProps) {
+  const isEmptyOrder = !ticket || ((ticket.orderItems?.length ?? 0) === 0 && !ticket.pendingChange);
   const [viewMode, setViewMode] = useState<'order' | 'tray'>(
-    initialMode ?? (embedded || !ticket ? 'tray' : 'order'),
+    initialMode ?? (embedded || isEmptyOrder ? 'tray' : 'order'),
   );
   const [activeCatId, setActiveCatId] = useState<string>('all');
   const [draft, setDraft] = useState<TicketOrderItem[]>(ticket?.orderItems ?? []);
@@ -112,7 +113,8 @@ export function TicketOrderTray({
     if (initialMode) {
       setViewMode(initialMode);
     } else {
-      setViewMode(ticket ? 'order' : 'tray');
+      const empty = !ticket || ((ticket.orderItems?.length ?? 0) === 0 && !ticket.pendingChange);
+      setViewMode(empty ? 'tray' : 'order');
     }
   }, [embedded, initialMode, ticket?.id]);
 

@@ -46,7 +46,6 @@ import type {
   Store,
   StoreRepository,
   StoreUpdateInput,
-  StreamTokenResponse,
   SubQueue,
   SwitchSubQueueInput,
   Team,
@@ -716,10 +715,8 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         updatedAtMs: now,
       };
     },
-    async mintStreamToken(queueId: string): Promise<StreamTokenResponse> {
-      await world.guard();
-      return { streamToken: `demo-stream-${queueId}`, expiresAtMs: Date.now() + 900_000, queueId };
-    },
+    // Omit mintStreamToken in demo mode so AppShell does not attempt a live network SSE
+    // connection that would immediately trip sseOffline and show a false offline banner.
     async getPublicCatalogByQueueCode(code: string): Promise<PublicCatalogResponse | null> {
       await world.guard();
       if (!code.trim()) return null;

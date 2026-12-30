@@ -1,6 +1,34 @@
 /* Minimal scoped rules for Order page, Order Tray, and Change Request Diff.
  * Prototype geometry lives in src/v3/v3.css. */
 
+.v3 .orp .ph2,
+.v3 .try .ph2 {
+  padding-top: calc(var(--sa-top) + 10px);
+}
+
+.v3 .orp .orh .dg,
+.v3 .try .ph2 .dg {
+  font-weight: 900;
+}
+
+.v3 .orp .on b,
+.v3 .try .tln b,
+.v3 .try .mi b {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.v3 .mny .num.v3-price-md {
+  font-size: 1.08em;
+}
+
+.v3 .mny .num.v3-price-sm {
+  font-size: 0.92em;
+}
+
 @keyframes v3OrderLineIn {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }

@@ -243,7 +243,7 @@ export function V3CounterSign({
                 <div className="qrs">
                   <RealQrCode
                     payload={buildJoinQrPayload(displayCode, selectedSub ? null : queue.inviteToken)}
-                    size={196}
+                    size={168}
                     margin={4}
                     label={displayName}
                   />
@@ -260,19 +260,20 @@ export function V3CounterSign({
               </button>
             </div>
 
-            <div style={{ textAlign: 'center' }}>
-              <button
-                type="button"
-                className="v3-stand-pic-btn"
-                data-testid="counter-sign-change-pic-btn"
-                onClick={() => setPickerOpen(true)}
-              >
-                <Icon name="cam" />
-                <span>{POSTER_CHANGE_PIC_LABEL[locale]}</span>
-              </button>
-            </div>
-
-            <Section title={t(locale, 'printer.printPosterTitle')} />
+            <Section
+              title={t(locale, 'printer.printPosterTitle')}
+              end={
+                <button
+                  type="button"
+                  className="v3-stand-pic-btn"
+                  data-testid="counter-sign-change-pic-btn"
+                  onClick={() => setPickerOpen(true)}
+                >
+                  <Icon name="cam" />
+                  <span>{POSTER_CHANGE_PIC_LABEL[locale]}</span>
+                </button>
+              }
+            />
             <Segmented
               items={[
                 { id: 'a4', label: t(locale, 'printer.sizeA4') },

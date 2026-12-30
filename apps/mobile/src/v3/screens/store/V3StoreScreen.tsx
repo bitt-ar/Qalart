@@ -9,15 +9,17 @@ import {
   type LocaleCode,
 } from '@qalart/shared';
 import {
+  useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
   type MutableRefObject,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { resolveSafeImageUrl } from '@/lib/images';
 import { ImeInput } from '@/lib/input-utils';
-import { Sheet, triggerHaptic, useFlip } from '@/v3/motion';
+import { OverlayRootContext, Sheet, triggerHaptic, useFlip } from '@/v3/motion';
 import {
   Button,
   Chips,
@@ -31,10 +33,14 @@ import {
   Stepper,
 } from '@/v3/ui';
 import {
+  DECREASE_STOCK_LABEL,
+  INCREASE_STOCK_LABEL,
+  SELECT_ITEM_LABEL,
   buildV3FixedRootStyle,
   formatMoneyParts,
   formatStoreItemCountLabel,
   formatVariantCountLabel,
+  priceScaleClass,
   resolveStoreItemLook,
   triggerShellDrawer,
   useV3RootClass,
@@ -164,6 +170,7 @@ export function V3StoreScreen({
 
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
   const rootClass = useV3RootClass({});
+  const overlayRoot = useContext(OverlayRootContext);
   const effectiveQuery = onSearchChange ? searchQuery : localQuery;
 
   useEffect(() => {
@@ -362,7 +369,7 @@ export function V3StoreScreen({
                     tabIndex={0}
                     draggable={false}
                     data-testid={`catalog-card-${item.id}`}
-                    aria-label={selectMode ? `Select ${item.name}` : item.name}
+                    aria-label={selectMode ? `${SELECT_ITEM_LABEL[locale]} ${item.name}` : item.name}
                     onDragStart={(e) => e.preventDefault()}
                     onPointerDown={(e) => {
                       longPressedRef.current = false;
@@ -421,7 +428,8 @@ export function V3StoreScreen({
 
                     <div className="itp">
                       <bdi className="mny">
-                        <span className="num">{priceParts.num}</span> <small>{priceParts.cur}</small>
+                        <span className={`num${priceScaleClass(priceParts.num)}`}>{priceParts.num}</span>{' '}
+                        <small>{priceParts.cur}</small>
                       </bdi>
                       {item.variants.length > 0 && (
                         <small>
@@ -470,8 +478,8 @@ export function V3StoreScreen({
                           value={item.stock ?? 0}
                           min={0}
                           max={CATALOG_LIMITS.maxStock}
-                          decreaseLabel={`Decrease stock ${item.name}`}
-                          increaseLabel={`Increase stock ${item.name}`}
+                          decreaseLabel={`${DECREASE_STOCK_LABEL[locale]} ${item.name}`}
+                          increaseLabel={`${INCREASE_STOCK_LABEL[locale]} ${item.name}`}
                           hapticsEnabled={hapticsEnabled}
                           onChange={(next) => onStockStep(item, next - (item.stock ?? 0))}
                         />
@@ -485,56 +493,59 @@ export function V3StoreScreen({
         </div>
       </div>
 
-      {selectDockMounted && (
-        <div
-          className={`v3-selb-wrap${selectDockShown ? '' : ' is-closing'}`}
-          data-testid="catalog-bulk-bar"
-        >
-          <div className="selb" role="toolbar" aria-label={selectionActionsLabel}>
-            <div>
-              <b>
-                <span className="num">{selectedIds.size}</span> {t(locale, 'catalog.selectedCount')}
-              </b>
-              <button type="button" onClick={onSelectAll}>
-                {selectedAllVisible ? t(locale, 'catalog.doneSelecting') : t(locale, 'catalog.selectAll')}
-              </button>
-              <button type="button" onClick={onClearSelect}>
-                {t(locale, 'catalog.doneSelecting')}
-              </button>
-            </div>
-            <div>
-              <button
-                type="button"
-                aria-label={t(locale, 'catalog.moveCategory')}
-                disabled={selectedIds.size === 0}
-                onClick={onOpenMoveSheet}
-              >
-                <Icon name="tag" />
-                {t(locale, 'catalog.moveCategory')}
-              </button>
-              <button
-                type="button"
-                aria-label={t(locale, 'catalog.toggleAvailability')}
-                disabled={selectedIds.size === 0}
-                onClick={onBulkToggleAvail}
-              >
-                <Icon name="pause" />
-                {t(locale, 'catalog.availableLabel')}
-              </button>
-              <button
-                type="button"
-                className="dg"
-                aria-label={t(locale, 'catalog.deleteSelected')}
-                disabled={selectedIds.size === 0}
-                onClick={onOpenBulkDelete}
-              >
-                <Icon name="trash" />
-                {t(locale, 'catalog.deleteSelected')}
-              </button>
+      {selectDockMounted && !moveSheetOpen && !bulkDeleteConfirm && (() => {
+        const dockNode = (
+          <div
+            className={`v3-selb-wrap${selectDockShown ? '' : ' is-closing'}`}
+            data-testid="catalog-bulk-bar"
+          >
+            <div className="selb" role="toolbar" aria-label={selectionActionsLabel}>
+              <div>
+                <b>
+                  <span className="num">{selectedIds.size}</span> {t(locale, 'catalog.selectedCount')}
+                </b>
+                <button type="button" onClick={onSelectAll}>
+                  {selectedAllVisible ? t(locale, 'catalog.doneSelecting') : t(locale, 'catalog.selectAll')}
+                </button>
+                <button type="button" onClick={onClearSelect}>
+                  {t(locale, 'catalog.doneSelecting')}
+                </button>
+              </div>
+              <div>
+                <button
+                  type="button"
+                  aria-label={t(locale, 'catalog.moveCategory')}
+                  disabled={selectedIds.size === 0}
+                  onClick={onOpenMoveSheet}
+                >
+                  <Icon name="tag" />
+                  {t(locale, 'catalog.moveCategory')}
+                </button>
+                <button
+                  type="button"
+                  aria-label={t(locale, 'catalog.toggleAvailability')}
+                  disabled={selectedIds.size === 0}
+                  onClick={onBulkToggleAvail}
+                >
+                  <Icon name="pause" />
+                  {t(locale, 'catalog.availableLabel')}
+                </button>
+                <button
+                  type="button"
+                  className="dg"
+                  aria-label={t(locale, 'catalog.deleteSelected')}
+                  disabled={selectedIds.size === 0}
+                  onClick={onOpenBulkDelete}
+                >
+                  <Icon name="trash" />
+                  {t(locale, 'catalog.deleteSelected')}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+        return overlayRoot ? createPortal(dockNode, overlayRoot) : dockNode;
+      })()}
 
       <Sheet
         open={newCatOpen}

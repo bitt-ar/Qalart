@@ -5,6 +5,46 @@
   height: calc(var(--sa-top) + 250px);
 }
 
+.v3 .lbg {
+  margin-bottom: 6px;
+}
+
+.v3 .selb .dg {
+  background-clip: border-box;
+  -webkit-text-fill-color: currentColor;
+  color: #FFB3A8 !important;
+}
+
+.v3 .it {
+  padding-top: 122px;
+}
+
+.v3 .it strong {
+  position: relative;
+  z-index: 1;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.v3 .itp {
+  min-width: 0;
+}
+
+.v3 .itp .mny {
+  min-width: 0;
+}
+
+.v3 .itp .num.v3-price-md {
+  font-size: 20px;
+}
+
+.v3 .itp .num.v3-price-sm {
+  font-size: 16.5px;
+}
+
 .v3 .v3-own-crop {
   border-radius: 22px;
   object-fit: cover !important;
@@ -136,7 +176,7 @@
   bottom: 0;
   width: min(100vw, 480px);
   margin-inline: auto;
-  z-index: 65;
+  z-index: 15;
   pointer-events: none;
 }
 

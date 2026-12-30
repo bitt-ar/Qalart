@@ -30,6 +30,8 @@ import {
 } from '@/v3/ui';
 import { V3PicturePicker } from './V3PicturePicker';
 import {
+  DECREASE_VALUE_LABEL,
+  INCREASE_VALUE_LABEL,
   buildV3FixedRootStyle,
   formatCurrencySymbol,
   resolveStoreItemLook,
@@ -375,8 +377,8 @@ export function V3ItemEditor({
                       value={stockNum}
                       min={0}
                       max={CATALOG_LIMITS.maxStock}
-                      decreaseLabel={`Decrease ${t(locale, 'catalog.inStockLabel')}`}
-                      increaseLabel={`Increase ${t(locale, 'catalog.inStockLabel')}`}
+                      decreaseLabel={`${DECREASE_VALUE_LABEL[locale]} ${t(locale, 'catalog.inStockLabel')}`}
+                      increaseLabel={`${INCREASE_VALUE_LABEL[locale]} ${t(locale, 'catalog.inStockLabel')}`}
                       hapticsEnabled={hapticsEnabled}
                       onChange={(next) => onUpdateDraft((prev) => ({ ...prev, stock: String(next) }))}
                     />
@@ -391,8 +393,8 @@ export function V3ItemEditor({
                       value={lowNum}
                       min={0}
                       max={CATALOG_LIMITS.maxStock}
-                      decreaseLabel={`Decrease ${t(locale, 'catalog.lowThresholdLabel')}`}
-                      increaseLabel={`Increase ${t(locale, 'catalog.lowThresholdLabel')}`}
+                      decreaseLabel={`${DECREASE_VALUE_LABEL[locale]} ${t(locale, 'catalog.lowThresholdLabel')}`}
+                      increaseLabel={`${INCREASE_VALUE_LABEL[locale]} ${t(locale, 'catalog.lowThresholdLabel')}`}
                       hapticsEnabled={hapticsEnabled}
                       onChange={(next) =>
                         onUpdateDraft((prev) => ({ ...prev, lowStockThreshold: String(next) }))

@@ -24,6 +24,7 @@ import {
 import {
   buildV3FixedRootStyle,
   formatMoneyParts,
+  priceScaleClass,
   resolveStoreItemLook,
   useV3RootClass,
 } from '@/v3/screens/store/v3Root';
@@ -350,7 +351,8 @@ export function V3OrderTray({
                         <b>{itemDisplayName(line)}</b>
                         <small>
                           <bdi className="mny">
-                            <span className="num">{unitParts.num}</span> <small>{unitParts.cur}</small>
+                            <span className={`num${priceScaleClass(unitParts.num)}`}>{unitParts.num}</span>{' '}
+                            <small>{unitParts.cur}</small>
                           </bdi>{' '}
                           {t(locale, 'order.each')}
                         </small>
@@ -451,7 +453,8 @@ export function V3OrderTray({
                       t(locale, 'order.outOfStock')
                     ) : (
                       <bdi className="mny">
-                        <span className="num">{priceParts.num}</span> <small>{priceParts.cur}</small>
+                        <span className={`num${priceScaleClass(priceParts.num)}`}>{priceParts.num}</span>{' '}
+                        <small>{priceParts.cur}</small>
                       </bdi>
                     )}
                   </span>
@@ -467,7 +470,8 @@ export function V3OrderTray({
         <div className="tft">
           <span>{t(locale, 'order.totalLabel')}</span>
           <bdi className="mny" id="trayTotal">
-            <span className="num">{totalParts.num}</span> <small>{totalParts.cur}</small>
+            <span className={`num${priceScaleClass(totalParts.num)}`}>{totalParts.num}</span>{' '}
+            <small>{totalParts.cur}</small>
           </bdi>
         </div>
         <div className="cta">

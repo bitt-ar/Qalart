@@ -358,7 +358,7 @@ export class DemoWorld {
         const variant = entry.variantId
           ? item.variants.find((v) => v.id === entry.variantId) ?? null
           : null;
-        const unitPriceMinor = variant ? variant.price : item.price;
+        const unitPriceMinor = Math.round((variant ? variant.price : item.price) * 100);
         return {
           itemId: item.id,
           variantId: variant?.id ?? null,
@@ -369,7 +369,7 @@ export class DemoWorld {
           qty: entry.qty,
           unitPriceMinor,
           lineTotalMinor: unitPriceMinor * entry.qty,
-          unitCostMinor: item.costPrice,
+          unitCostMinor: item.costPrice != null ? Math.round(item.costPrice * 100) : null,
         };
       });
     const totalMinor = orderItems.reduce((sum, l) => sum + l.lineTotalMinor, 0);

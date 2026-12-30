@@ -259,6 +259,7 @@ export function formatStoreItemCountLabel(
   itemsLabel: string,
 ): string {
   if (locale === 'ar') {
+    if (count === 0) return '0 عناصر';
     if (count === 1) return '1 عنصر';
     if (count === 2) return 'عنصران';
     const mod100 = Math.abs(count) % 100;
@@ -305,3 +306,55 @@ export const POSTER_CHANGE_PIC_LABEL: Record<LocaleCode, string> = {
   de: 'Bild ändern',
   tr: 'Görseli değiştir',
 };
+
+export const DECREASE_STOCK_LABEL: Record<LocaleCode, string> = {
+  en: 'Decrease stock',
+  ar: 'تقليل المخزون',
+  fr: 'Diminuer le stock',
+  es: 'Reducir stock',
+  de: 'Bestand verringern',
+  tr: 'Stoku azalt',
+};
+
+export const INCREASE_STOCK_LABEL: Record<LocaleCode, string> = {
+  en: 'Increase stock',
+  ar: 'زيادة المخزون',
+  fr: 'Augmenter le stock',
+  es: 'Aumentar stock',
+  de: 'Bestand erhöhen',
+  tr: 'Stoku artır',
+};
+
+export const DECREASE_VALUE_LABEL: Record<LocaleCode, string> = {
+  en: 'Decrease',
+  ar: 'تقليل',
+  fr: 'Diminuer',
+  es: 'Reducir',
+  de: 'Verringern',
+  tr: 'Azalt',
+};
+
+export const INCREASE_VALUE_LABEL: Record<LocaleCode, string> = {
+  en: 'Increase',
+  ar: 'زيادة',
+  fr: 'Augmenter',
+  es: 'Aumentar',
+  de: 'Erhöhen',
+  tr: 'Artır',
+};
+
+export const SELECT_ITEM_LABEL: Record<LocaleCode, string> = {
+  en: 'Select',
+  ar: 'تحديد',
+  fr: 'Sélectionner',
+  es: 'Seleccionar',
+  de: 'Auswählen',
+  tr: 'Seç',
+};
+
+export function priceScaleClass(formattedNum: string): string {
+  const len = formattedNum.replace(/\s+/g, '').length;
+  if (len >= 9) return ' v3-price-sm';
+  if (len >= 6) return ' v3-price-md';
+  return '';
+}
