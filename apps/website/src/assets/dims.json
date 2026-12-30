@@ -1,0 +1,902 @@
+{
+"pics/cut-cafe0-180.webp": [
+180,
+148
+],
+"pics/cut-cafe0.webp": [
+440,
+362
+],
+"pics/cut-cafe1-180.webp": [
+180,
+264
+],
+"pics/cut-cafe1.webp": [
+300,
+440
+],
+"pics/cut-cafe2-180.webp": [
+180,
+126
+],
+"pics/cut-cafe2.webp": [
+440,
+307
+],
+"pics/cut-cafe3-180.webp": [
+180,
+136
+],
+"pics/cut-cafe3.webp": [
+440,
+333
+],
+"pics/cut-cafe4-180.webp": [
+180,
+142
+],
+"pics/cut-cafe4.webp": [
+440,
+347
+],
+"pics/cut-cafe5-180.webp": [
+180,
+296
+],
+"pics/cut-cafe5.webp": [
+268,
+440
+],
+"pics/cut-clinic0-180.webp": [
+180,
+143
+],
+"pics/cut-clinic0.webp": [
+440,
+349
+],
+"pics/cut-clinic1-180.webp": [
+180,
+182
+],
+"pics/cut-clinic1.webp": [
+434,
+440
+],
+"pics/cut-clinic2-180.webp": [
+180,
+198
+],
+"pics/cut-clinic2.webp": [
+401,
+440
+],
+"pics/cut-clinic3-180.webp": [
+180,
+250
+],
+"pics/cut-clinic3.webp": [
+317,
+440
+],
+"pics/cut-clinic4-180.webp": [
+180,
+88
+],
+"pics/cut-clinic4.webp": [
+440,
+215
+],
+"pics/cut-clinic5-180.webp": [
+180,
+135
+],
+"pics/cut-clinic5.webp": [
+440,
+330
+],
+"pics/cut-office0-180.webp": [
+180,
+183
+],
+"pics/cut-office0.webp": [
+433,
+440
+],
+"pics/cut-office1-180.webp": [
+180,
+263
+],
+"pics/cut-office1.webp": [
+301,
+440
+],
+"pics/cut-office2-180.webp": [
+180,
+144
+],
+"pics/cut-office2.webp": [
+440,
+351
+],
+"pics/cut-office3-180.webp": [
+180,
+163
+],
+"pics/cut-office3.webp": [
+440,
+399
+],
+"pics/cut-office4-180.webp": [
+180,
+153
+],
+"pics/cut-office4.webp": [
+440,
+375
+],
+"pics/cut-office5-180.webp": [
+180,
+148
+],
+"pics/cut-office5.webp": [
+440,
+363
+],
+"pics/cut-restaurant0-180.webp": [
+180,
+171
+],
+"pics/cut-restaurant0.webp": [
+416,
+395
+],
+"pics/cut-restaurant1-180.webp": [
+180,
+110
+],
+"pics/cut-restaurant1.webp": [
+440,
+268
+],
+"pics/cut-restaurant2-180.webp": [
+180,
+108
+],
+"pics/cut-restaurant2.webp": [
+440,
+265
+],
+"pics/cut-restaurant3-180.webp": [
+180,
+135
+],
+"pics/cut-restaurant3.webp": [
+440,
+329
+],
+"pics/cut-restaurant4-180.webp": [
+180,
+134
+],
+"pics/cut-restaurant4.webp": [
+440,
+328
+],
+"pics/cut-restaurant5-180.webp": [
+180,
+232
+],
+"pics/cut-restaurant5.webp": [
+342,
+440
+],
+"pics/cut-retail0-180.webp": [
+180,
+101
+],
+"pics/cut-retail0.webp": [
+440,
+248
+],
+"pics/cut-retail1-180.webp": [
+180,
+229
+],
+"pics/cut-retail1.webp": [
+346,
+440
+],
+"pics/cut-retail2-180.webp": [
+180,
+220
+],
+"pics/cut-retail2.webp": [
+360,
+440
+],
+"pics/cut-retail3-180.webp": [
+180,
+232
+],
+"pics/cut-retail3.webp": [
+341,
+440
+],
+"pics/cut-retail4-180.webp": [
+180,
+286
+],
+"pics/cut-retail4.webp": [
+277,
+440
+],
+"pics/cut-retail5-180.webp": [
+180,
+313
+],
+"pics/cut-retail5.webp": [
+253,
+440
+],
+"pics/cut-salon0-180.webp": [
+180,
+187
+],
+"pics/cut-salon0.webp": [
+424,
+440
+],
+"pics/cut-salon1-180.webp": [
+180,
+164
+],
+"pics/cut-salon1.webp": [
+440,
+401
+],
+"pics/cut-salon2-180.webp": [
+180,
+183
+],
+"pics/cut-salon2.webp": [
+433,
+440
+],
+"pics/cut-salon3-180.webp": [
+180,
+210
+],
+"pics/cut-salon3.webp": [
+377,
+440
+],
+"pics/cut-salon4-180.webp": [
+180,
+120
+],
+"pics/cut-salon4.webp": [
+440,
+293
+],
+"pics/cut-salon5-180.webp": [
+180,
+152
+],
+"pics/cut-salon5.webp": [
+440,
+372
+],
+"pics/tex-cafe0.webp": [
+360,
+360
+],
+"pics/tex-cafe1.webp": [
+360,
+360
+],
+"pics/tex-cafe2.webp": [
+360,
+360
+],
+"pics/tex-cafe3.webp": [
+360,
+360
+],
+"pics/tex-cafe4.webp": [
+360,
+360
+],
+"pics/tex-cafe5.webp": [
+360,
+360
+],
+"pics/tex-clinic0.webp": [
+360,
+360
+],
+"pics/tex-clinic1.webp": [
+360,
+360
+],
+"pics/tex-clinic2.webp": [
+360,
+360
+],
+"pics/tex-clinic3.webp": [
+360,
+360
+],
+"pics/tex-clinic4.webp": [
+360,
+360
+],
+"pics/tex-clinic5.webp": [
+360,
+360
+],
+"pics/tex-office0.webp": [
+360,
+360
+],
+"pics/tex-office1.webp": [
+360,
+360
+],
+"pics/tex-office2.webp": [
+360,
+360
+],
+"pics/tex-office3.webp": [
+360,
+360
+],
+"pics/tex-office4.webp": [
+360,
+360
+],
+"pics/tex-office5.webp": [
+360,
+360
+],
+"pics/tex-restaurant0.webp": [
+360,
+360
+],
+"pics/tex-restaurant1.webp": [
+360,
+360
+],
+"pics/tex-restaurant2.webp": [
+360,
+360
+],
+"pics/tex-restaurant3.webp": [
+360,
+360
+],
+"pics/tex-restaurant4.webp": [
+360,
+360
+],
+"pics/tex-restaurant5.webp": [
+360,
+360
+],
+"pics/tex-retail0.webp": [
+360,
+360
+],
+"pics/tex-retail1.webp": [
+360,
+360
+],
+"pics/tex-retail2.webp": [
+360,
+360
+],
+"pics/tex-retail3.webp": [
+360,
+360
+],
+"pics/tex-retail4.webp": [
+360,
+360
+],
+"pics/tex-retail5.webp": [
+360,
+360
+],
+"pics/tex-salon0.webp": [
+360,
+360
+],
+"pics/tex-salon1.webp": [
+360,
+360
+],
+"pics/tex-salon2.webp": [
+360,
+360
+],
+"pics/tex-salon3.webp": [
+360,
+360
+],
+"pics/tex-salon4.webp": [
+360,
+360
+],
+"pics/tex-salon5.webp": [
+360,
+360
+],
+"shots/list-ar-390.webp": [
+390,
+845
+],
+"shots/list-ar.webp": [
+640,
+1387
+],
+"shots/list-en-390.webp": [
+390,
+845
+],
+"shots/list-en.webp": [
+640,
+1387
+],
+"shots/menu-ar-390.webp": [
+390,
+845
+],
+"shots/menu-ar.webp": [
+640,
+1387
+],
+"shots/menu-en-390.webp": [
+390,
+845
+],
+"shots/menu-en.webp": [
+640,
+1387
+],
+"shots/order-ar-390.webp": [
+390,
+845
+],
+"shots/order-ar.webp": [
+640,
+1387
+],
+"shots/order-en-390.webp": [
+390,
+845
+],
+"shots/order-en.webp": [
+640,
+1387
+],
+"shots/pass-ar-390.webp": [
+390,
+845
+],
+"shots/pass-ar.webp": [
+640,
+1387
+],
+"shots/pass-clinic-ar-390.webp": [
+390,
+845
+],
+"shots/pass-clinic-ar.webp": [
+640,
+1387
+],
+"shots/pass-clinic-en-390.webp": [
+390,
+845
+],
+"shots/pass-clinic-en.webp": [
+640,
+1387
+],
+"shots/pass-en-390.webp": [
+390,
+845
+],
+"shots/pass-en.webp": [
+640,
+1387
+],
+"shots/pass-salon-ar-390.webp": [
+390,
+845
+],
+"shots/pass-salon-ar.webp": [
+640,
+1387
+],
+"shots/pass-salon-en-390.webp": [
+390,
+845
+],
+"shots/pass-salon-en.webp": [
+640,
+1387
+],
+"shots/poster-ar-390.webp": [
+390,
+553
+],
+"shots/poster-ar-640.webp": [
+640,
+907
+],
+"shots/poster-ar.webp": [
+700,
+992
+],
+"shots/poster-en-390.webp": [
+390,
+553
+],
+"shots/poster-en-640.webp": [
+640,
+907
+],
+"shots/poster-en.webp": [
+700,
+992
+],
+"shots/reports-ar-390.webp": [
+390,
+845
+],
+"shots/reports-ar.webp": [
+640,
+1387
+],
+"shots/reports-en-390.webp": [
+390,
+845
+],
+"shots/reports-en.webp": [
+640,
+1387
+],
+"shots/scan-ar-390.webp": [
+390,
+845
+],
+"shots/scan-ar.webp": [
+640,
+1387
+],
+"shots/scan-en-390.webp": [
+390,
+845
+],
+"shots/scan-en.webp": [
+640,
+1387
+],
+"shots/sign-ar-390.webp": [
+390,
+845
+],
+"shots/sign-ar.webp": [
+640,
+1387
+],
+"shots/sign-en-390.webp": [
+390,
+845
+],
+"shots/sign-en.webp": [
+640,
+1387
+],
+"shots/stage-ar-390.webp": [
+390,
+845
+],
+"shots/stage-ar.webp": [
+640,
+1387
+],
+"shots/stage-clinic-ar-390.webp": [
+390,
+845
+],
+"shots/stage-clinic-ar.webp": [
+640,
+1387
+],
+"shots/stage-clinic-en-390.webp": [
+390,
+845
+],
+"shots/stage-clinic-en.webp": [
+640,
+1387
+],
+"shots/stage-en-390.webp": [
+390,
+845
+],
+"shots/stage-en.webp": [
+640,
+1387
+],
+"shots/stage-next-ar-390.webp": [
+390,
+845
+],
+"shots/stage-next-ar.webp": [
+640,
+1387
+],
+"shots/stage-next-en-390.webp": [
+390,
+845
+],
+"shots/stage-next-en.webp": [
+640,
+1387
+],
+"shots/stage-office-ar-390.webp": [
+390,
+845
+],
+"shots/stage-office-ar.webp": [
+640,
+1387
+],
+"shots/stage-office-en-390.webp": [
+390,
+845
+],
+"shots/stage-office-en.webp": [
+640,
+1387
+],
+"shots/stage-restaurant-ar-390.webp": [
+390,
+845
+],
+"shots/stage-restaurant-ar.webp": [
+640,
+1387
+],
+"shots/stage-restaurant-en-390.webp": [
+390,
+845
+],
+"shots/stage-restaurant-en.webp": [
+640,
+1387
+],
+"shots/stage-retail-ar-390.webp": [
+390,
+845
+],
+"shots/stage-retail-ar.webp": [
+640,
+1387
+],
+"shots/stage-retail-en-390.webp": [
+390,
+845
+],
+"shots/stage-retail-en.webp": [
+640,
+1387
+],
+"shots/stage-salon-ar-390.webp": [
+390,
+845
+],
+"shots/stage-salon-ar.webp": [
+640,
+1387
+],
+"shots/stage-salon-en-390.webp": [
+390,
+845
+],
+"shots/stage-salon-en.webp": [
+640,
+1387
+],
+"shots/store-ar-390.webp": [
+390,
+845
+],
+"shots/store-ar.webp": [
+640,
+1387
+],
+"shots/store-en-390.webp": [
+390,
+845
+],
+"shots/store-en.webp": [
+640,
+1387
+],
+"shots/teams-ar-390.webp": [
+390,
+845
+],
+"shots/teams-ar.webp": [
+640,
+1387
+],
+"shots/teams-en-390.webp": [
+390,
+845
+],
+"shots/teams-en.webp": [
+640,
+1387
+],
+"shots/tickets-ar-390.webp": [
+390,
+845
+],
+"shots/tickets-ar.webp": [
+640,
+1387
+],
+"shots/tickets-en-390.webp": [
+390,
+845
+],
+"shots/tickets-en.webp": [
+640,
+1387
+],
+"shots/turn-ar-390.webp": [
+390,
+845
+],
+"shots/turn-ar.webp": [
+640,
+1387
+],
+"shots/turn-en-390.webp": [
+390,
+845
+],
+"shots/turn-en.webp": [
+640,
+1387
+],
+"shots/tv-ar-390.webp": [
+390,
+220
+],
+"shots/tv-ar-640.webp": [
+640,
+360
+],
+"shots/tv-ar.webp": [
+1280,
+721
+],
+"shots/tv-en-390.webp": [
+390,
+220
+],
+"shots/tv-en-640.webp": [
+640,
+360
+],
+"shots/tv-en.webp": [
+1280,
+721
+],
+"og/404-ar.png": [
+1200,
+630
+],
+"og/404-en.png": [
+1200,
+630
+],
+"og/businesses-ar.png": [
+1200,
+630
+],
+"og/businesses-en.png": [
+1200,
+630
+],
+"og/delete-account-ar.png": [
+1200,
+630
+],
+"og/delete-account-en.png": [
+1200,
+630
+],
+"og/faq-ar.png": [
+1200,
+630
+],
+"og/faq-en.png": [
+1200,
+630
+],
+"og/features-ar.png": [
+1200,
+630
+],
+"og/features-en.png": [
+1200,
+630
+],
+"og/guests-ar.png": [
+1200,
+630
+],
+"og/guests-en.png": [
+1200,
+630
+],
+"og/home-ar.png": [
+1200,
+630
+],
+"og/home-en.png": [
+1200,
+630
+],
+"og/privacy-ar.png": [
+1200,
+630
+],
+"og/privacy-en.png": [
+1200,
+630
+],
+"og/support-ar.png": [
+1200,
+630
+],
+"og/support-en.png": [
+1200,
+630
+],
+"og/terms-ar.png": [
+1200,
+630
+],
+"og/terms-en.png": [
+1200,
+630
+],
+"icons/apple-touch-icon.png": [
+180,
+180
+],
+"icons/favicon-16.png": [
+16,
+16
+],
+"icons/favicon-32.png": [
+32,
+32
+],
+"icons/icon-192.png": [
+192,
+192
+],
+"icons/icon-512.png": [
+512,
+512
+]
+}
