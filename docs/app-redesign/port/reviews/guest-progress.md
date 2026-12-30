@@ -7,3 +7,6 @@ Next: turn screen (236, 243, 201).
 Done: guest turn screen via body portal with prototype `.vw.trn` markup, up to three order cutouts, standard abstract look, busy sending state (236, 243, 201).
 Numbers: 236 100%, 243 100%, 201 100% at 34bc472; 226 and 237 rechecked 100%.
 Next: guest leaving (235, 207).
+Done: guest leaving (cancel sheet card/buttons) and pass menu title-only rows through a body portal above both shells (235, 207).
+Numbers: 235 100%, 207 100% at item4 commit; 209 and 226 rechecked 100%.
+Next: guest QR scanner (217-219).
