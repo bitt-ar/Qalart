@@ -18,6 +18,7 @@ import {
   type Store,
   type StoreRepository,
   type StoreUpdateInput,
+  type SuggestedCostUpdate,
   type TeamRepository,
   type ThemeMode,
   type ThemePalette,
@@ -85,6 +86,13 @@ export interface QalartAppProps {
   initialStageIndex?: number;
   todayStatsOverride?: { servedCount: number; salesTotalMinor: number };
   initialHubPeriod?: 'day' | '7d' | '30d' | 'month';
+  initialTvAnnouncement?: {
+    ticketCode: string;
+    calledByIdentity?: string | null;
+    subQueueName?: string | null;
+  } | null;
+  initialSuggestedCost?: SuggestedCostUpdate | null;
+  allowDemoOpenFile?: boolean;
   skipPreferencesLoad?: boolean;
 }
 
@@ -118,6 +126,9 @@ export function QalartApp({
   initialStageIndex,
   todayStatsOverride,
   initialHubPeriod,
+  initialTvAnnouncement,
+  initialSuggestedCost,
+  allowDemoOpenFile,
   skipPreferencesLoad = false,
 }: QalartAppProps) {
   const [ready, setReady] = useState(skipPreferencesLoad);
@@ -682,6 +693,9 @@ export function QalartApp({
           initialStageIndex={initialStageIndex}
           todayStatsOverride={todayStatsOverride}
           initialHubPeriod={initialHubPeriod}
+          initialTvAnnouncement={initialTvAnnouncement}
+          initialSuggestedCost={initialSuggestedCost}
+          allowDemoOpenFile={allowDemoOpenFile}
           notificationsEnabled={notificationsEnabled}
           notifSound={notifSound}
           notifVib={notifVib}

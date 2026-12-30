@@ -53,6 +53,8 @@ export interface HubViewProps {
   standardMode?: boolean;
   hapticsEnabled?: boolean;
   initialPeriod?: PeriodKey;
+  initialSuggestedCost?: SuggestedCostUpdate | null;
+  allowDemoOpenFile?: boolean;
   ledgerRepository: LedgerRepository;
   catalogRepository?: CatalogRepository;
   catalogItems?: CatalogItem[];
@@ -167,6 +169,8 @@ export function HubView({
   standardMode = false,
   hapticsEnabled = true,
   initialPeriod = 'month',
+  initialSuggestedCost = null,
+  allowDemoOpenFile = false,
   ledgerRepository,
   catalogRepository,
   catalogItems = [],
@@ -219,7 +223,7 @@ export function HubView({
   const [loading, setLoading] = useState(!initialCacheEntry);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [suggestedCost, setSuggestedCost] = useState<SuggestedCostUpdate | null>(null);
+  const [suggestedCost, setSuggestedCost] = useState<SuggestedCostUpdate | null>(initialSuggestedCost);
   const [sheet, setSheet] = useState<HubSheet>(null);
   const [busy, setBusy] = useState(false);
 
@@ -1074,6 +1078,7 @@ export function HubView({
           }}
           onBackToPicker={() => setSheet({ kind: 'export' })}
           onClose={() => setSheet(null)}
+          allowDemoOpenFile={allowDemoOpenFile}
         />
       )}
 

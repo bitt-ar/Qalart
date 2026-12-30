@@ -602,6 +602,7 @@ export function V3ExportSheet({
   onOpenFile,
   onBackToPicker,
   onClose,
+  allowDemoOpenFile = false,
 }: {
   locale: LocaleCode;
   period: PeriodKey;
@@ -623,6 +624,7 @@ export function V3ExportSheet({
   onOpenFile: () => void;
   onBackToPicker: () => void;
   onClose: () => void;
+  allowDemoOpenFile?: boolean;
 }) {
   const pickedCount = EXPORT_SHEET_IDS.filter((id) => pickedSheets[id]).length;
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
@@ -671,7 +673,7 @@ export function V3ExportSheet({
                 <p className="hint l">{t(locale, 'export.truncated')}</p>
               )}
               <div className="b2">
-                {progressState.savedNative && Capacitor.isNativePlatform() && (
+                {((progressState.savedNative && Capacitor.isNativePlatform()) || allowDemoOpenFile) && (
                   <Button variant="s" onClick={onOpenFile}>
                     {t(locale, 'export.openFile')}
                   </Button>

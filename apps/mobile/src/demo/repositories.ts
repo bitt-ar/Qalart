@@ -85,6 +85,7 @@ export interface DemoHarness {
     emitDeepLink(payload: ParsedJoinPayload): void;
   };
   alertsBridge: QalartAlertsBridge;
+  buildHubSummarySnapshot(fromMs: number, toMs: number, tzOffsetMinutes?: number): HubSummaryResponse;
 }
 
 function monthKey(ms: number): string {
@@ -1751,5 +1752,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
     authBridge,
     qrScannerBridge,
     alertsBridge,
+    buildHubSummarySnapshot: (fromMs, toMs, tzOffsetMinutes = 0) =>
+      buildHubSummary(fromMs, toMs, tzOffsetMinutes),
   };
 }

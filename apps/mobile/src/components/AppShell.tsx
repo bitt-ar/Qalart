@@ -22,6 +22,7 @@ import {
   type StoreRepository,
   type StoreUpdateInput,
   type SubQueue,
+  type SuggestedCostUpdate,
   type TeamDetailResponse,
   type TeamRepository,
   type TeamsListResponse,
@@ -171,6 +172,13 @@ interface AppShellProps {
   initialStageIndex?: number;
   todayStatsOverride?: { servedCount: number; salesTotalMinor: number };
   initialHubPeriod?: 'day' | '7d' | '30d' | 'month';
+  initialTvAnnouncement?: {
+    ticketCode: string;
+    calledByIdentity?: string | null;
+    subQueueName?: string | null;
+  } | null;
+  initialSuggestedCost?: SuggestedCostUpdate | null;
+  allowDemoOpenFile?: boolean;
   notificationsEnabled: boolean;
   notifSound?: boolean;
   notifVib?: boolean;
@@ -307,6 +315,9 @@ export function AppShell({
   initialStageIndex,
   todayStatsOverride,
   initialHubPeriod,
+  initialTvAnnouncement = null,
+  initialSuggestedCost = null,
+  allowDemoOpenFile = false,
   notificationsEnabled,
   notifSound = true,
   notifVib = true,
@@ -912,7 +923,7 @@ export function AppShell({
     ticketCode: string;
     calledByIdentity?: string | null;
     subQueueName?: string | null;
-  } | null>(null);
+  } | null>(initialTvAnnouncement);
   const [printToast, setPrintToast] = useState<string | null>(null);
   const sseRef = useRef<SseClientHandle | null>(null);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -3446,6 +3457,8 @@ export function AppShell({
                 standardMode={standardMode}
                 hapticsEnabled={notifVib}
                 initialPeriod={initialHubPeriod}
+                initialSuggestedCost={initialSuggestedCost}
+                allowDemoOpenFile={allowDemoOpenFile}
                 ledgerRepository={ledgerRepository}
                 catalogRepository={catalogRepository}
                 catalogItems={operatorCatalog.items}
