@@ -28,7 +28,7 @@
 .v3.v3-guest-overlay {
   position: fixed;
   inset: 0;
-  z-index: 45;
+  z-index: 600;
   width: 100%;
   max-width: none;
   height: 100dvh;
@@ -37,8 +37,12 @@
   pointer-events: none;
 }
 
-.v3.v3-guest-overlay > * {
-  pointer-events: auto;
+.v3.v3-guest-overlay > .v3-guest-col {
+  pointer-events: none;
+}
+
+.v3.v3-guest-overlay .ov {
+  pointer-events: none;
 }
 
 .v3 .v3-guest-col {
@@ -343,9 +347,14 @@
   line-height: 1.3;
 }
 
+/* Prototype ticket card in cancel sheet uses the heavy digit weight. */
+.v3 .tkh .dg {
+  font-weight: 900;
+}
+
 /* Turn alert portal sits above both app shells. */
 .v3.v3-guest-fixed.v3-turn-overlay {
-  z-index: 600;
+  z-index: 700;
 }
 
 .v3 .trn .bt.p:disabled {

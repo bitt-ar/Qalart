@@ -857,4 +857,51 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Back' }));
     expect(await screen.findByText('No active passes')).toBeInTheDocument();
   });
+
+  it('renders active pass menu title-only rows and leave confirm card above both shells', async () => {
+    const state = makeTicketResponse('cafe_bakery', 'Roast Lab');
+    const cancelled: GuestTicketStateResponse = {
+      ...state,
+      ticket: { ...state.ticket, status: 'cancelled', cancelledAtMs: 1_766_000_050_000 },
+    };
+    const cancelGuestTicket = vi.fn().mockResolvedValue(cancelled);
+    const { GuestQueueView } = await import('@/components/GuestQueueView');
+    render(
+      <GuestQueueView
+        locale="en"
+        notificationsEnabled
+        queueRepository={makeQueueRepo({ cancelGuestTicket })}
+        initialTicketState={state}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Queue Options' }));
+    const passMenu = await screen.findByTestId('guest-pass-menu-sheet');
+    expect(passMenu.querySelectorAll('.rt small')).toHaveLength(0);
+    const menuDialog = passMenu.closest('[role="dialog"]');
+    expect(menuDialog?.closest('.v3-guest-overlay')?.parentElement).toBe(document.body);
+    fireEvent.click(within(passMenu).getByRole('button', { name: /Leave Queue/i }));
+
+    const confirm = await screen.findByRole('dialog', { name: 'Cancel your ticket?' });
+    expect(confirm.querySelector('.tkh .dg')?.textContent).toBe('007');
+    expect(within(confirm).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Keep Ticket',
+      'Leave queue',
+    ]);
+    expect(confirm.querySelector('.b2')).toBeNull();
+    expect(confirm.querySelector('.bt.p')).toBeTruthy();
+    expect(confirm.querySelector('.bt.d')).toBeTruthy();
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Keep Ticket' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Cancel your ticket?' })).toBeNull(),
+    );
+    expect(cancelGuestTicket).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Leave queue' }));
+    const confirmAgain = await screen.findByRole('dialog', { name: 'Cancel your ticket?' });
+    fireEvent.click(within(confirmAgain).getByRole('button', { name: 'Leave queue' }));
+    await waitFor(() =>
+      expect(cancelGuestTicket).toHaveBeenCalledWith('tk_s21', 'tok_dl_1'),
+    );
+  });
 });

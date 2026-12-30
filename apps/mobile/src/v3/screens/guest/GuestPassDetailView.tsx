@@ -6,6 +6,7 @@ import { Sheet, type SurfaceKey } from '@/v3/motion';
 import { Button, Cut, Icon, IconButton, Row, Toggle } from '@/v3/ui';
 import { formatMoneyParts } from '../operator/helpers';
 import { useV3RootProps } from '../entry/v3Scope';
+import { GuestSheetPortal } from './GuestSheetPortal';
 import './guest.css';
 
 export interface GuestPassOrderLine {
@@ -482,22 +483,32 @@ export function GuestPassDetailView({
             )}
           </div>
 
-          <Sheet
-            open={confirmLeaveOpen}
-            onClose={onCloseLeaveConfirm}
-            ariaLabel={cancelConfirmTitle}
-            title={cancelConfirmTitle}
-          >
-            <p className="lead">{cancelConfirmBody}</p>
-            <div className="b2">
-              <Button variant="s" disabled={busy} onClick={onCloseLeaveConfirm}>
+          <GuestSheetPortal locale={locale}>
+            <Sheet
+              open={confirmLeaveOpen}
+              onClose={onCloseLeaveConfirm}
+              ariaLabel={cancelConfirmTitle}
+              header={
+                <div className={`tkh k-${colorKey}`}>
+                  <b
+                    className="num dg"
+                    style={{ backgroundImage: textureUrl ? `url(${textureUrl})` : undefined }}
+                  >
+                    {displayCode}
+                  </b>
+                  <h2>{cancelConfirmTitle}</h2>
+                </div>
+              }
+            >
+              <p className="lead">{cancelConfirmBody}</p>
+              <Button variant="p" disabled={busy} onClick={onCloseLeaveConfirm}>
                 {keepTicketLabel}
               </Button>
               <Button variant="d" disabled={busy} onClick={onConfirmLeave}>
                 {leaveLabel}
               </Button>
-            </div>
-          </Sheet>
+            </Sheet>
+          </GuestSheetPortal>
 
           {children}
         </div>

@@ -3,7 +3,7 @@
 import type { LocaleCode } from '@qalart/shared';
 import { Sheet, type SurfaceKey } from '@/v3/motion';
 import { Button, Field, Row } from '@/v3/ui';
-import { useV3RootProps } from '../entry/v3Scope';
+import { GuestSheetPortal } from './GuestSheetPortal';
 import './guest.css';
 
 export interface SubQueueOptionItem {
@@ -29,11 +29,10 @@ export function GuestSubQueuePickerSheet({
   items,
   onClose,
 }: GuestSubQueuePickerSheetProps) {
-  const { className, dir, lang } = useV3RootProps(locale, 'v3-guest-overlay');
   if (!open) return null;
 
   return (
-    <div className={className} dir={dir} lang={lang}>
+    <GuestSheetPortal locale={locale}>
       <Sheet open={open} onClose={onClose} ariaLabel={title} title={title}>
         <div className="sbs" data-testid="subqueue-picker-list">
           {items.map((item) => (
@@ -49,7 +48,7 @@ export function GuestSubQueuePickerSheet({
           ))}
         </div>
       </Sheet>
-    </div>
+    </GuestSheetPortal>
   );
 }
 
@@ -84,11 +83,10 @@ export function GuestSwitchSubQueueSheet({
   onSubmitCode,
   onClose,
 }: GuestSwitchSubQueueSheetProps) {
-  const { className, dir, lang } = useV3RootProps(locale, 'v3-guest-overlay');
   if (!open) return null;
 
   return (
-    <div className={className} dir={dir} lang={lang}>
+    <GuestSheetPortal locale={locale}>
       <Sheet open={open} onClose={onClose} ariaLabel={title} title={title}>
         {pickerEnabled && items.length > 0 && (
           <div className="rws" data-testid="switch-subqueue-list" style={{ marginBottom: 14 }}>
@@ -125,7 +123,7 @@ export function GuestSwitchSubQueueSheet({
           </Button>
         </form>
       </Sheet>
-    </div>
+    </GuestSheetPortal>
   );
 }
 
@@ -152,11 +150,10 @@ export function GuestConfirmSwitchSheet({
   onCancel,
   onConfirm,
 }: GuestConfirmSwitchSheetProps) {
-  const { className, dir, lang } = useV3RootProps(locale, 'v3-guest-overlay');
   if (!open) return null;
 
   return (
-    <div className={className} dir={dir} lang={lang}>
+    <GuestSheetPortal locale={locale}>
       <Sheet open={open} onClose={onCancel} ariaLabel={title} title={title}>
         <p className="lead">{body}</p>
         <div className="b2">
@@ -168,7 +165,7 @@ export function GuestConfirmSwitchSheet({
           </Button>
         </div>
       </Sheet>
-    </div>
+    </GuestSheetPortal>
   );
 }
 
@@ -176,8 +173,6 @@ export interface GuestPassMenuSheetProps {
   open: boolean;
   locale: LocaleCode;
   title: string;
-  queueName: string;
-  ticketCode: string;
   openLabel: string;
   archiveLabel: string;
   leaveLabel?: string;
@@ -192,8 +187,6 @@ export function GuestPassMenuSheet({
   open,
   locale,
   title,
-  queueName,
-  ticketCode,
   openLabel,
   archiveLabel,
   leaveLabel,
@@ -203,20 +196,19 @@ export function GuestPassMenuSheet({
   onLeave,
   onClose,
 }: GuestPassMenuSheetProps) {
-  const { className, dir, lang } = useV3RootProps(locale, 'v3-guest-overlay');
   if (!open) return null;
 
   return (
-    <div className={className} dir={dir} lang={lang}>
+    <GuestSheetPortal locale={locale}>
       <Sheet open={open} onClose={onClose} ariaLabel={title} title={title}>
         <div className="rws" data-testid="guest-pass-menu-sheet">
-          <Row icon="ticket" title={openLabel} subtitle={queueName} onClick={onOpen} />
-          <Row icon="box" title={archiveLabel} subtitle={ticketCode} onClick={onArchive} />
+          <Row icon="ticket" title={openLabel} onClick={onOpen} />
+          <Row icon="box" title={archiveLabel} onClick={onArchive} />
           {showLeave && leaveLabel && (
-            <Row icon="out" title={leaveLabel} subtitle={queueName} danger onClick={onLeave} />
+            <Row icon="out" title={leaveLabel} danger onClick={onLeave} />
           )}
         </div>
       </Sheet>
-    </div>
+    </GuestSheetPortal>
   );
 }

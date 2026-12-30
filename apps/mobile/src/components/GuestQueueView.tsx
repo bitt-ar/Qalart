@@ -1703,8 +1703,6 @@ export function GuestQueueView({
       open={Boolean(passMenuOpen && ticketState && activeTicket && activeQueue)}
       locale={locale}
       title={activeTicket ? PASS_MENU_LABELS[locale].title(activeTicket.code) : ''}
-      queueName={activeQueue?.name ?? ''}
-      ticketCode={activeTicket?.code ?? ''}
       openLabel={PASS_MENU_LABELS[locale].open}
       archiveLabel={PASS_MENU_LABELS[locale].archive}
       leaveLabel={PASS_MENU_LABELS[locale].leave}

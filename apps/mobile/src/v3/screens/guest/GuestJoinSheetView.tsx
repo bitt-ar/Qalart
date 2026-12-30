@@ -4,7 +4,7 @@ import type { LocaleCode } from '@qalart/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Sheet, triggerHaptic } from '@/v3/motion';
 import { Button, Field } from '@/v3/ui';
-import { useV3RootProps } from '../entry/v3Scope';
+import { GuestSheetPortal } from './GuestSheetPortal';
 import './guest.css';
 
 export interface GuestJoinSheetViewProps {
@@ -56,7 +56,6 @@ export function GuestJoinSheetView({
   onSubmit,
   onClose,
 }: GuestJoinSheetViewProps) {
-  const { className, dir, lang } = useV3RootProps(locale, 'v3-guest-overlay');
   const [shakeKey, setShakeKey] = useState(0);
   const prevErrorRef = useRef<string | null>(null);
 
@@ -71,7 +70,7 @@ export function GuestJoinSheetView({
   if (!open) return null;
 
   return (
-    <div className={className} dir={dir} lang={lang}>
+    <GuestSheetPortal locale={locale}>
       <Sheet open={open} onClose={onClose} ariaLabel={title} title={title}>
         <form onSubmit={onSubmit}>
           <p className="lead">{body}</p>
@@ -151,6 +150,6 @@ export function GuestJoinSheetView({
           </Button>
         </form>
       </Sheet>
-    </div>
+    </GuestSheetPortal>
   );
 }
