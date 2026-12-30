@@ -1,0 +1,624 @@
+import { normalizeStoreSpecialty, type CanonicalSpecialty, type LocaleCode } from '@qalart/shared';
+import { resolveSafeImageUrl } from '@/lib/images';
+
+export type LibraryColorKey = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g';
+
+export type LibraryBusiness = 'cafe' | 'restaurant' | 'clinic' | 'salon' | 'office' | 'retail';
+
+export interface LibraryColorPair {
+  bg: string;
+  ink: string;
+}
+
+export const LIBRARY_COLORS: Record<LibraryColorKey, LibraryColorPair> = {
+  a: { bg: '#F6E4C8', ink: '#2A1608' },
+  b: { bg: '#F9C6D0', ink: '#3A0E1B' },
+  c: { bg: '#45132C', ink: '#FFE9CF' },
+  d: { bg: '#FF6A3A', ink: '#2A0C02' },
+  e: { bg: '#BDE4C6', ink: '#0F2E19' },
+  f: { bg: '#2340E8', ink: '#FFFFFF' },
+  g: { bg: '#FFC73A', ink: '#40140A' },
+};
+
+export interface LibraryEntry {
+  id: string;
+  business: LibraryBusiness;
+  colorKey: LibraryColorKey;
+  cutout: string;
+  texture: string;
+  keywords: Record<LocaleCode, readonly string[]>;
+}
+
+export interface AbstractTextureEntry {
+  index: number;
+  colorKey: LibraryColorKey;
+  id: string;
+  texture: string;
+}
+
+export interface ResolvedLook {
+  kind: 'uploaded' | 'library' | 'abstract';
+  id: string;
+  business: LibraryBusiness | null;
+  colorKey: LibraryColorKey;
+  colors: LibraryColorPair;
+  cutout: string | null;
+  texture: string;
+  matchedBy: 'uploaded' | 'keyword' | 'fallback' | 'abstract';
+}
+
+export interface LookItemInput {
+  id?: string | null;
+  name?: string | null;
+  imagePath?: string | null;
+  foodArt?: string | null;
+}
+
+export interface LookTicketOrderLineInput {
+  itemId?: string | null;
+  name?: string | null;
+  imagePath?: string | null;
+  foodArt?: string | null;
+}
+
+export interface LookTicketInput {
+  id?: string | null;
+  ticketSeq?: number | null;
+  subQueueId?: string | null;
+  orderItems?: readonly LookTicketOrderLineInput[] | null;
+}
+
+const LIB_BASE = '/assets/library';
+
+function makeEntry(
+  id: string,
+  business: LibraryBusiness,
+  colorKey: LibraryColorKey,
+  keywords: Record<LocaleCode, readonly string[]>,
+): LibraryEntry {
+  return {
+    id,
+    business,
+    colorKey,
+    cutout: `${LIB_BASE}/c_${id}.webp`,
+    texture: `${LIB_BASE}/m_${id}.webp`,
+    keywords,
+  };
+}
+
+export const LIBRARY_ENTRIES: readonly LibraryEntry[] = [
+  // cafe (0..5)
+  makeEntry('cafe0', 'cafe', 'a', {
+    ar: ['قهوة', 'لاتيه', 'كابتشينو', 'فلات وايت', 'إسبريسو', 'اسبريسو', 'امريكانو', 'موكا'],
+    en: ['coffee', 'latte', 'cappuccino', 'flat white', 'espresso', 'americano', 'mocha'],
+    fr: ['café', 'cafe', 'latte', 'cappuccino', 'espresso', 'expresso', 'moka'],
+    es: ['café', 'cafe', 'latte', 'capuchino', 'espresso', 'americano', 'moka'],
+    de: ['kaffee', 'latte', 'cappuccino', 'espresso', 'americano', 'mokka'],
+    tr: ['kahve', 'latte', 'kapuçino', 'espresso', 'americano', 'türk kahvesi'],
+  }),
+  makeEntry('cafe1', 'cafe', 'b', {
+    ar: ['ماتشا', 'شاي', 'شاي أخضر', 'اخضر', 'مثلجة'],
+    en: ['matcha', 'tea', 'green tea', 'iced matcha'],
+    fr: ['matcha', 'thé', 'the', 'thé vert'],
+    es: ['matcha', 'té', 'te', 'té verde'],
+    de: ['matcha', 'tee', 'grüntee', 'grüner tee'],
+    tr: ['matcha', 'çay', 'yeşil çay'],
+  }),
+  makeEntry('cafe2', 'cafe', 'c', {
+    ar: ['كرواسون', 'مخبوزات', 'معجنات', 'فطيرة', 'خبز', 'باتيه'],
+    en: ['croissant', 'bakery', 'pastry', 'bread', 'butter croissant'],
+    fr: ['croissant', 'boulangerie', 'viennoiserie', 'pain', 'pâtisserie'],
+    es: ['cruasán', 'croissant', 'panadería', 'bollería', 'pan'],
+    de: ['croissant', 'bäckerei', 'gebäck', 'brot'],
+    tr: ['kruvasan', 'fırın', 'hamur işi', 'ekmek', 'poğaça'],
+  }),
+  makeEntry('cafe3', 'cafe', 'd', {
+    ar: ['توست', 'أفوكادو', 'افوكادو', 'فطور', 'ساندويتش', 'شطيرة'],
+    en: ['toast', 'avocado', 'breakfast', 'sandwich'],
+    fr: ['toast', 'avocat', 'petit déjeuner', 'tartine'],
+    es: ['tostada', 'aguacate', 'desayuno', 'toast'],
+    de: ['toast', 'avocado', 'frühstück', 'stulle'],
+    tr: ['tost', 'avokado', 'kahvaltı', 'sandviç'],
+  }),
+  makeEntry('cafe4', 'cafe', 'e', {
+    ar: ['كيك', 'كيكة', 'كعك', 'كعكة', 'حلى', 'حلوى', 'أوبرا', 'تورتة', 'شوكولاتة', 'تشيزكيك', 'براوني'],
+    en: ['cake', 'dessert', 'opera', 'pastry', 'sweet', 'chocolate cake', 'cheesecake', 'brownie'],
+    fr: ['gâteau', 'gateau', 'dessert', 'opéra', 'pâtisserie', 'tarte', 'chocolat'],
+    es: ['pastel', 'tarta', 'postre', 'dulce', 'chocolate', 'bizcocho'],
+    de: ['kuchen', 'torte', 'dessert', 'nachtisch', 'schokolade'],
+    tr: ['pasta', 'kek', 'tatlı', 'çikolata', 'cheesecake'],
+  }),
+  makeEntry('cafe5', 'cafe', 'f', {
+    ar: ['عصير', 'مانجو', 'سموذي', 'كوكتيل', 'مشروب بارد'],
+    en: ['juice', 'mango', 'smoothie', 'drink', 'shake'],
+    fr: ['jus', 'mangue', 'smoothie', 'boisson'],
+    es: ['zumo', 'jugo', 'mango', 'batido', 'smoothie'],
+    de: ['saft', 'mango', 'smoothie', 'getränk'],
+    tr: ['meyve suyu', 'mango', 'smoothie', 'içecek'],
+  }),
+
+  // restaurant (0..5)
+  makeEntry('restaurant0', 'restaurant', 'e', {
+    ar: ['برجر', 'همبرغر', 'برغر', 'ساندويتش لحم', 'تشيزبرجر'],
+    en: ['burger', 'hamburger', 'cheeseburger', 'patty'],
+    fr: ['burger', 'hamburger', 'cheeseburger'],
+    es: ['hamburguesa', 'burger'],
+    de: ['burger', 'hamburger', 'cheeseburger'],
+    tr: ['burger', 'hamburger'],
+  }),
+  makeEntry('restaurant1', 'restaurant', 'f', {
+    ar: ['بيتزا', 'مارغريتا', 'فطيرة إيطالية', 'بيبروني'],
+    en: ['pizza', 'margherita', 'pepperoni'],
+    fr: ['pizza', 'margherita'],
+    es: ['pizza', 'margarita'],
+    de: ['pizza', 'margherita'],
+    tr: ['pizza', 'margarita'],
+  }),
+  makeEntry('restaurant2', 'restaurant', 'a', {
+    ar: ['ستيك', 'لحم', 'مشوي', 'مشويات', 'كباب', 'شواء'],
+    en: ['steak', 'meat', 'grill', 'grilled', 'beef', 'kebab', 'bbq'],
+    fr: ['steak', 'viande', 'grill', 'grillé', 'bœuf'],
+    es: ['filete', 'steak', 'carne', 'parrilla', 'asado'],
+    de: ['steak', 'fleisch', 'grill', 'gegrillt', 'rind'],
+    tr: ['biftek', 'steak', 'et', 'ızgara', 'kebap'],
+  }),
+  makeEntry('restaurant3', 'restaurant', 'c', {
+    ar: ['مندي', 'رز', 'أرز', 'ارز', 'كبسة', 'دجاج', 'برياني'],
+    en: ['mandi', 'rice', 'kabsa', 'chicken', 'biryani'],
+    fr: ['riz', 'poulet', 'mandi', 'biryani'],
+    es: ['arroz', 'pollo', 'mandi', 'biryani'],
+    de: ['reis', 'hähnchen', 'huhn', 'mandi'],
+    tr: ['pilav', 'tavuk', 'mandi', 'pirinç'],
+  }),
+  makeEntry('restaurant4', 'restaurant', 'b', {
+    ar: ['سلطة', 'فتوش', 'تبولة', 'خضار', 'سيزر'],
+    en: ['salad', 'fattoush', 'tabbouleh', 'greens', 'caesar'],
+    fr: ['salade', 'fattoush', 'taboulé'],
+    es: ['ensalada', 'fattoush', 'tabule'],
+    de: ['salat', 'fattoush', 'gemüse'],
+    tr: ['salata', 'fattuş', 'yeşillik'],
+  }),
+  makeEntry('restaurant5', 'restaurant', 'd', {
+    ar: ['ليمون', 'نعناع', 'ليموناضة', 'موهيتو', 'عصير ليمون'],
+    en: ['lemon', 'mint', 'lemonade', 'mojito'],
+    fr: ['citron', 'menthe', 'limonade', 'mojito'],
+    es: ['limón', 'menta', 'limonada', 'mojito'],
+    de: ['zitrone', 'minze', 'limonade', 'mojito'],
+    tr: ['limon', 'nane', 'limonata', 'mojito'],
+  }),
+
+  // clinic (0..5)
+  makeEntry('clinic0', 'clinic', 'b', {
+    ar: ['كشف', 'طبيب', 'فحص', 'دكتور', 'استشارة', 'عيادة', 'عام'],
+    en: ['checkup', 'doctor', 'exam', 'consultation', 'clinic', 'general'],
+    fr: ['consultation', 'médecin', 'medecin', 'examen', 'bilan'],
+    es: ['consulta', 'médico', 'medico', 'examen', 'revisión'],
+    de: ['untersuchung', 'arzt', 'sprechstunde', 'beratung', 'checkup'],
+    tr: ['muayene', 'doktor', 'kontrol', 'hekim', 'klinik'],
+  }),
+  makeEntry('clinic1', 'clinic', 'f', {
+    ar: ['أسنان', 'اسنان', 'ضرس', 'سن', 'تقويم', 'تنظيف أسنان', 'تبييض'],
+    en: ['dental', 'tooth', 'teeth', 'dentist', 'cleaning', 'whitening'],
+    fr: ['dentaire', 'dent', 'dents', 'dentiste', 'détartrage'],
+    es: ['dental', 'diente', 'dientes', 'dentista', 'limpieza'],
+    de: ['zahn', 'zähne', 'zahnarzt', 'zahnreinigung', 'reinigung', 'dental'],
+    tr: ['diş', 'dişçi', 'diş temizliği', 'ortodonti'],
+  }),
+  makeEntry('clinic2', 'clinic', 'a', {
+    ar: ['تحليل', 'دم', 'مختبر', 'فحص دم', 'مخبري', 'أشعة'],
+    en: ['blood', 'test', 'lab', 'laboratory', 'analysis'],
+    fr: ['analyse', 'sang', 'laboratoire', 'prise de sang'],
+    es: ['análisis', 'sangre', 'laboratorio', 'prueba'],
+    de: ['blut', 'bluttest', 'labor', 'analyse'],
+    tr: ['tahlil', 'kan', 'laboratuvar', 'test'],
+  }),
+  makeEntry('clinic3', 'clinic', 'e', {
+    ar: ['دواء', 'وصفة', 'حبوب', 'صيدلية', 'علاج', 'دوائي', 'مسكن'],
+    en: ['medicine', 'prescription', 'pills', 'pharmacy', 'medication', 'rx'],
+    fr: ['médicament', 'ordonnance', 'pharmacie', 'comprimés'],
+    es: ['medicina', 'receta', 'pastillas', 'farmacia'],
+    de: ['medikament', 'rezept', 'apotheke', 'tabletten'],
+    tr: ['ilaç', 'reçete', 'eczane', 'hap'],
+  }),
+  makeEntry('clinic4', 'clinic', 'd', {
+    ar: ['نظر', 'عيون', 'عين', 'نظارة', 'عدسات', 'بصريات'],
+    en: ['eye', 'eyes', 'vision', 'glasses', 'optical', 'optometry'],
+    fr: ['œil', 'yeux', 'vue', 'lunettes', 'optique'],
+    es: ['ojo', 'ojos', 'vista', 'gafas', 'óptica'],
+    de: ['auge', 'augen', 'sehtest', 'brille', 'optik'],
+    tr: ['göz', 'gözlük', 'optik', 'görme'],
+  }),
+  makeEntry('clinic5', 'clinic', 'g', {
+    ar: ['ضغط', 'قياس', 'نبض', 'حرارة', 'قلب', 'سكر'],
+    en: ['pressure', 'blood pressure', 'pulse', 'heart', 'vitals', 'bp'],
+    fr: ['tension', 'pression', 'pouls', 'cœur', 'constantes'],
+    es: ['presión', 'tensión', 'pulso', 'corazón'],
+    de: ['blutdruck', 'druck', 'puls', 'herz'],
+    tr: ['tansiyon', 'basınç', 'nabız', 'kalp'],
+  }),
+
+  // salon (0..5)
+  makeEntry('salon0', 'salon', 'c', {
+    ar: ['قص', 'شعر', 'قص شعر', 'حلاقة', 'حلاق', 'قصة'],
+    en: ['haircut', 'hair', 'cut', 'trim', 'barber', 'styling'],
+    fr: ['coupe', 'cheveux', 'coiffeur', 'barbier'],
+    es: ['corte', 'pelo', 'cabello', 'peluquería', 'barbero'],
+    de: ['haarschnitt', 'haar', 'haare', 'friseur', 'schneiden'],
+    tr: ['saç kesimi', 'saç', 'kesim', 'berber', 'kuaför'],
+  }),
+  makeEntry('salon1', 'salon', 'e', {
+    ar: ['ذقن', 'لحية', 'حلاقة ذقن', 'شنب', 'تحديد'],
+    en: ['shave', 'beard', 'mustache', 'razor', 'trim'],
+    fr: ['barbe', 'rasage', 'raser'],
+    es: ['barba', 'afeitado', 'rasurado'],
+    de: ['bart', 'rasur', 'rasieren'],
+    tr: ['sakal', 'tıraş', 'traş', 'bıyık'],
+  }),
+  makeEntry('salon2', 'salon', 'b', {
+    ar: ['سشوار', 'تصفيف', 'استشوار', 'تسريحة', 'ويفي', 'فرد'],
+    en: ['blow-dry', 'blowdry', 'dry', 'style', 'hairstyle'],
+    fr: ['brushing', 'coiffage', 'séchage'],
+    es: ['secado', 'peinado', 'brushing'],
+    de: ['föhnen', 'styling', 'frisur'],
+    tr: ['fön', 'şekillendirme', 'saç şekli'],
+  }),
+  makeEntry('salon3', 'salon', 'a', {
+    ar: ['كرسي', 'عناية كاملة', 'كاملة', 'باقة', 'جلسة', 'سبا', 'مساج'],
+    en: ['full service', 'chair', 'package', 'spa', 'massage', 'session'],
+    fr: ['forfait', 'complet', 'spa', 'massage', 'fauteuil'],
+    es: ['servicio completo', 'paquete', 'spa', 'masaje', 'silla'],
+    de: ['komplett', 'paket', 'spa', 'massage', 'stuhl'],
+    tr: ['tam bakım', 'paket', 'spa', 'masaj', 'koltuk'],
+  }),
+  makeEntry('salon4', 'salon', 'f', {
+    ar: ['ماسك', 'كريم', 'وجه', 'بشرة', 'تنظيف بشرة', 'قناع'],
+    en: ['mask', 'cream', 'face', 'facial', 'skin', 'skincare'],
+    fr: ['masque', 'crème', 'visage', 'soin', 'peau'],
+    es: ['mascarilla', 'crema', 'facial', 'rostro', 'piel'],
+    de: ['maske', 'creme', 'gesicht', 'haut', 'pflege'],
+    tr: ['maske', 'krem', 'yüz', 'cilt', 'bakım'],
+  }),
+  makeEntry('salon5', 'salon', 'g', {
+    ar: ['أظافر', 'اظافر', 'مناكير', 'طلاء', 'باديكير', 'مانيكير'],
+    en: ['nail', 'nails', 'polish', 'manicure', 'pedicure'],
+    fr: ['ongle', 'ongles', 'vernis', 'manucure', 'pédicure'],
+    es: ['uña', 'uñas', 'esmalte', 'manicura', 'pedicura'],
+    de: ['nagel', 'nägel', 'nagellack', 'maniküre', 'pediküre'],
+    tr: ['tırnak', 'oje', 'manikür', 'pedikür'],
+  }),
+
+  // office (0..5)
+  makeEntry('office0', 'office', 'd', {
+    ar: ['ختم', 'تصديق', 'معاملة', 'توثيق', 'إقرار', 'موافقة'],
+    en: ['stamp', 'attestation', 'notary', 'approval', 'transaction'],
+    fr: ['tampon', 'cachet', 'légalisation', 'certification'],
+    es: ['sello', 'certificación', 'legalización', 'trámite'],
+    de: ['stempel', 'beglaubigung', 'bestätigung', 'antrag'],
+    tr: ['mühür', 'onay', 'tasdik', 'işlem'],
+  }),
+  makeEntry('office1', 'office', 'a', {
+    ar: ['جواز', 'سفر', 'تجديد', 'هوية', 'إقامة', 'تأشيرة', 'فيزا'],
+    en: ['passport', 'renewal', 'id', 'visa', 'travel'],
+    fr: ['passeport', 'renouvellement', 'identité', 'visa'],
+    es: ['pasaporte', 'renovación', 'identidad', 'visa'],
+    de: ['reisepass', 'pass', 'verlängerung', 'ausweis', 'visum'],
+    tr: ['pasaport', 'yenileme', 'kimlik', 'vize'],
+  }),
+  makeEntry('office2', 'office', 'e', {
+    ar: ['بطاقة', 'بنك', 'صراف', 'حساب', 'تمويل', 'بطاقات', 'ائتمان'],
+    en: ['card', 'bank', 'banking', 'atm', 'account', 'credit'],
+    fr: ['carte', 'banque', 'bancaire', 'compte'],
+    es: ['tarjeta', 'banco', 'bancaria', 'cuenta'],
+    de: ['karte', 'bank', 'konto', 'kreditkarte'],
+    tr: ['kart', 'banka', 'hesap', 'kredi'],
+  }),
+  makeEntry('office3', 'office', 'f', {
+    ar: ['ملف', 'أوراق', 'اوراق', 'مستند', 'وثيقة', 'طلب', 'سجل'],
+    en: ['file', 'folder', 'papers', 'document', 'record', 'application'],
+    fr: ['dossier', 'fichier', 'papiers', 'document'],
+    es: ['archivo', 'carpeta', 'documentos', 'expediente'],
+    de: ['akte', 'ordner', 'dokument', 'unterlagen'],
+    tr: ['dosya', 'evrak', 'belge', 'klasör'],
+  }),
+  makeEntry('office4', 'office', 'b', {
+    ar: ['عقد', 'توقيع', 'قلم', 'اتفاقية', 'ميثاق', 'محامي'],
+    en: ['contract', 'signing', 'sign', 'pen', 'agreement', 'legal'],
+    fr: ['contrat', 'signature', 'stylo', 'accord'],
+    es: ['contrato', 'firma', 'bolígrafo', 'acuerdo'],
+    de: ['vertrag', 'unterschrift', 'stift', 'vereinbarung'],
+    tr: ['sözleşme', 'imza', 'kalem', 'anlaşma'],
+  }),
+  makeEntry('office5', 'office', 'c', {
+    ar: ['مفتاح', 'مفاتيح', 'تسليم', 'استلام', 'وحدة', 'عقار'],
+    en: ['key', 'keys', 'handover', 'unit', 'property'],
+    fr: ['clé', 'clés', 'remise', 'immobilier'],
+    es: ['llave', 'llaves', 'entrega', 'propiedad'],
+    de: ['schlüssel', 'übergabe', 'immobilie'],
+    tr: ['anahtar', 'teslim', 'daire', 'tapu'],
+  }),
+
+  // retail (0..5)
+  makeEntry('retail0', 'retail', 'a', {
+    ar: ['حذاء', 'جزمة', 'رياضي', 'شوز', 'أحذية', 'سنيكرز'],
+    en: ['shoe', 'shoes', 'sneaker', 'sneakers', 'running', 'boot'],
+    fr: ['chaussure', 'chaussures', 'basket', 'baskets'],
+    es: ['zapato', 'zapatos', 'zapatilla', 'deportiva'],
+    de: ['schuh', 'schuhe', 'sneaker', 'laufschuh'],
+    tr: ['ayakkabı', 'spor ayakkabı', 'bot'],
+  }),
+  makeEntry('retail1', 'retail', 'c', {
+    ar: ['سماعة', 'سماعات', 'صوت', 'بلوتوث', 'إلكترونيات'],
+    en: ['headphones', 'headset', 'earbuds', 'audio', 'electronics'],
+    fr: ['casque', 'écouteurs', 'audio', 'électronique'],
+    es: ['auriculares', 'audífonos', 'audio', 'electrónica'],
+    de: ['kopfhörer', 'audio', 'elektronik'],
+    tr: ['kulaklık', 'ses', 'elektronik'],
+  }),
+  makeEntry('retail2', 'retail', 'b', {
+    ar: ['ساعة', 'يد', 'جلد', 'إكسسوارات', 'مجوهرات'],
+    en: ['watch', 'leather watch', 'wrist', 'accessories', 'jewelry'],
+    fr: ['montre', 'cuir', 'accessoires', 'bijoux'],
+    es: ['reloj', 'cuero', 'accesorios', 'joyería'],
+    de: ['uhr', 'armbanduhr', 'leder', 'accessoires'],
+    tr: ['saat', 'kol saati', 'deri', 'aksesuar'],
+  }),
+  makeEntry('retail3', 'retail', 'e', {
+    ar: ['حقيبة', 'شنطة', 'ظهر', 'حقائب', 'محفظة'],
+    en: ['bag', 'backpack', 'purse', 'tote', 'wallet'],
+    fr: ['sac', 'sac à dos', 'valise', 'portefeuille'],
+    es: ['bolso', 'mochila', 'bolsa', 'cartera'],
+    de: ['tasche', 'rucksack', 'geldbörse'],
+    tr: ['çanta', 'sırt çantası', 'cüzdan'],
+  }),
+  makeEntry('retail4', 'retail', 'f', {
+    ar: ['عطر', 'بخور', 'عود', 'رائحة', 'عنبر', 'مسك'],
+    en: ['perfume', 'fragrance', 'scent', 'amber', 'oud', 'cologne'],
+    fr: ['parfum', 'fragrance', 'ambre', 'oud'],
+    es: ['perfume', 'fragancia', 'ámbar', 'colonia'],
+    de: ['parfüm', 'duft', 'amber', 'oud'],
+    tr: ['parfüm', 'koku', 'amber', 'ud'],
+  }),
+  makeEntry('retail5', 'retail', 'd', {
+    ar: ['هاتف', 'جوال', 'موبايل', 'شاشة', 'صيانة', 'تلفون', 'آيفون'],
+    en: ['phone', 'mobile', 'smartphone', 'screen', 'repair', 'iphone'],
+    fr: ['téléphone', 'telephone', 'mobile', 'écran', 'réparation'],
+    es: ['teléfono', 'móvil', 'pantalla', 'reparación'],
+    de: ['handy', 'telefon', 'smartphone', 'bildschirm', 'reparatur'],
+    tr: ['telefon', 'cep telefonu', 'ekran', 'tamir'],
+  }),
+];
+
+/** Six abstract textures for "no store" mode, identical to ABS in docs/app-redesign/full-source/core.js. */
+export const ABSTRACT_TEXTURES: readonly AbstractTextureEntry[] = [
+  { index: 0, colorKey: 'b', id: 'office4', texture: `${LIB_BASE}/m_office4.webp` },
+  { index: 1, colorKey: 'e', id: 'retail2', texture: `${LIB_BASE}/m_retail2.webp` },
+  { index: 2, colorKey: 'a', id: 'clinic2', texture: `${LIB_BASE}/m_clinic2.webp` },
+  { index: 3, colorKey: 'd', id: 'clinic5', texture: `${LIB_BASE}/m_clinic5.webp` },
+  { index: 4, colorKey: 'c', id: 'salon0', texture: `${LIB_BASE}/m_salon0.webp` },
+  { index: 5, colorKey: 'f', id: 'salon4', texture: `${LIB_BASE}/m_salon4.webp` },
+];
+
+export function specialtyToLibraryBusiness(specialty: string | null | undefined): LibraryBusiness {
+  const canonical: CanonicalSpecialty = normalizeStoreSpecialty(specialty);
+  switch (canonical) {
+    case 'cafe_bakery':
+      return 'cafe';
+    case 'restaurant_dining':
+      return 'restaurant';
+    case 'clinic_pharmacy':
+      return 'clinic';
+    case 'barber_salon':
+      return 'salon';
+    case 'bank_service':
+      return 'office';
+    case 'retail_general':
+      return 'retail';
+  }
+}
+
+export function getLibraryEntriesByBusiness(specialty: string | null | undefined): LibraryEntry[] {
+  const business = specialtyToLibraryBusiness(specialty);
+  return LIBRARY_ENTRIES.filter((entry) => entry.business === business);
+}
+
+/**
+ * Normalizes Arabic & Latin text for forgiving keyword matching:
+ * - Strips Arabic diacritics/harakat and tatweel
+ * - Folds alef forms (أ إ آ ٱ -> ا), taa marbuta (ة -> ه), alef maqsura (ى -> ي)
+ * - Strips Latin combining marks and lowercases
+ * - Removes leading "ال" definite article on Arabic tokens
+ */
+export function normalizeLookText(input: string): string {
+  const stripped = input
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/\u0640/g, '')
+    .replace(/[\u0622\u0623\u0625\u0671]/g, '\u0627')
+    .replace(/\u0629/g, '\u0647')
+    .replace(/\u0649/g, '\u064A')
+    .replace(/\u0624/g, '\u0648')
+    .replace(/\u0626/g, '\u064A');
+
+  const tokens = stripped
+    .split(/[^a-z0-9\u0600-\u06FF]+/i)
+    .map((tok) => tok.trim())
+    .filter(Boolean)
+    .map((tok) => (tok.length > 3 && tok.startsWith('\u0627\u0644') ? tok.slice(2) : tok));
+
+  return tokens.join(' ');
+}
+
+function stableHash(value: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < value.length; i += 1) {
+    h ^= value.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function entryToResolved(
+  entry: LibraryEntry,
+  matchedBy: 'keyword' | 'fallback',
+): ResolvedLook {
+  return {
+    kind: 'library',
+    id: entry.id,
+    business: entry.business,
+    colorKey: entry.colorKey,
+    colors: LIBRARY_COLORS[entry.colorKey],
+    cutout: entry.cutout,
+    texture: entry.texture,
+    matchedBy,
+  };
+}
+
+function getAllNormalizedKeywords(entry: LibraryEntry): string[] {
+  const result: string[] = [];
+  for (const list of Object.values(entry.keywords)) {
+    for (const raw of list) {
+      const norm = normalizeLookText(raw);
+      if (norm) result.push(norm);
+    }
+  }
+  return result;
+}
+
+export function matchLibraryByName(
+  name: string | null | undefined,
+  preferredBusiness?: LibraryBusiness,
+): LibraryEntry | null {
+  if (!name) return null;
+  const normName = normalizeLookText(name);
+  if (!normName) return null;
+  const nameTokens = normName.split(' ');
+
+  let bestEntry: LibraryEntry | null = null;
+  let bestScore = 0;
+
+  for (const entry of LIBRARY_ENTRIES) {
+    const keywords = getAllNormalizedKeywords(entry);
+    let score = 0;
+    for (const kw of keywords) {
+      const kwTokens = kw.split(' ');
+      if (normName === kw) {
+        score = Math.max(score, 100 + kw.length);
+      } else if (kwTokens.length > 1 && normName.includes(kw)) {
+        score = Math.max(score, 85 + kw.length);
+      } else if (kwTokens.length === 1 && nameTokens.includes(kw)) {
+        score = Math.max(score, 70 + kw.length);
+      } else if (kw.length >= 3 && nameTokens.some((tok) => tok.includes(kw))) {
+        score = Math.max(score, 45 + kw.length);
+      } else if (kw.length >= 3 && nameTokens.some((tok) => tok.length >= 3 && kw.includes(tok))) {
+        score = Math.max(score, 25 + kw.length);
+      }
+    }
+
+    if (score > 0 && preferredBusiness && entry.business === preferredBusiness) {
+      score += 5;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestEntry = entry;
+    }
+  }
+
+  return bestEntry;
+}
+
+export function getAbstractLook(ticketSeq?: number | null): ResolvedLook {
+  const index =
+    typeof ticketSeq === 'number' && Number.isFinite(ticketSeq)
+      ? Math.abs(Math.trunc(ticketSeq)) % ABSTRACT_TEXTURES.length
+      : 4;
+  const abs = ABSTRACT_TEXTURES[index] ?? ABSTRACT_TEXTURES[4]!;
+  return {
+    kind: 'abstract',
+    id: abs.id,
+    business: null,
+    colorKey: abs.colorKey,
+    colors: LIBRARY_COLORS[abs.colorKey],
+    cutout: null,
+    texture: abs.texture,
+    matchedBy: 'abstract',
+  };
+}
+
+export function lookForItem(
+  item: LookItemInput | null | undefined,
+  specialty: string | null | undefined,
+): ResolvedLook {
+  const business = specialtyToLibraryBusiness(specialty);
+  const businessEntries = LIBRARY_ENTRIES.filter((entry) => entry.business === business);
+  const fallbackSeed = item?.id || item?.name || business;
+  const fallbackEntry = businessEntries[stableHash(fallbackSeed) % businessEntries.length] ?? LIBRARY_ENTRIES[0]!;
+
+  const safeUrl = resolveSafeImageUrl(item?.imagePath);
+  if (safeUrl) {
+    return {
+      kind: 'uploaded',
+      id: item?.id || safeUrl,
+      business,
+      colorKey: fallbackEntry.colorKey,
+      colors: LIBRARY_COLORS[fallbackEntry.colorKey],
+      cutout: safeUrl,
+      texture: fallbackEntry.texture,
+      matchedBy: 'uploaded',
+    };
+  }
+
+  const matched = matchLibraryByName(item?.name, business);
+  if (matched) {
+    return entryToResolved(matched, 'keyword');
+  }
+
+  return entryToResolved(fallbackEntry, 'fallback');
+}
+
+export function lookForTicket(
+  ticket: LookTicketInput | null | undefined,
+  items: readonly LookItemInput[],
+  specialty: string | null | undefined,
+  options?: { standard?: boolean },
+): ResolvedLook {
+  if (options?.standard) {
+    return getAbstractLook(ticket?.ticketSeq);
+  }
+
+  const business = specialtyToLibraryBusiness(specialty);
+  const businessEntries = LIBRARY_ENTRIES.filter((entry) => entry.business === business);
+
+  const firstLine = ticket?.orderItems?.[0];
+  if (firstLine) {
+    const matchedItem = firstLine.itemId
+      ? items.find((item) => item.id === firstLine.itemId)
+      : undefined;
+    return lookForItem(matchedItem ?? {
+      id: firstLine.itemId ?? ticket?.id,
+      name: firstLine.name,
+      imagePath: firstLine.imagePath,
+      foodArt: firstLine.foodArt,
+    }, specialty);
+  }
+
+  if (ticket?.subQueueId) {
+    const digit = ticket.subQueueId.match(/(\d+)$/)?.[1];
+    if (digit !== undefined) {
+      const idx = (Number.parseInt(digit, 10) + 3) % businessEntries.length;
+      const entry = businessEntries[idx];
+      if (entry) return entryToResolved(entry, 'fallback');
+    }
+  }
+
+  if (typeof ticket?.ticketSeq === 'number' && Number.isFinite(ticket.ticketSeq)) {
+    const idx = Math.abs(Math.trunc(ticket.ticketSeq)) % businessEntries.length;
+    const entry = businessEntries[idx];
+    if (entry) return entryToResolved(entry, 'fallback');
+  }
+
+  const fallback = businessEntries[0] ?? LIBRARY_ENTRIES[0]!;
+  return entryToResolved(fallback, 'fallback');
+}
