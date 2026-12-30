@@ -216,8 +216,8 @@ function headerHtml(lang, key, { is404 = false } = {}) {
   <div class="top-right">
     <nav class="mainnav" aria-label="Qalart">
       <a href="${linkFor('features')}"${cur('features')}>${esc(c.nav.how)}</a>
-      <a href="${linkFor('guests')}"${cur('guests')}>${esc(c.nav.guests)}</a>
       <a href="${linkFor('businesses')}"${cur('businesses')}>${esc(c.nav.businesses)}</a>
+      <a href="${linkFor('guests')}"${cur('guests')}>${esc(c.nav.guests)}</a>
       <a href="${linkFor('faq')}"${cur('faq')}>${esc(c.nav.faq)}</a>
       <a href="${home}#get">${esc(c.nav.get)}</a>
     </nav>
@@ -369,7 +369,7 @@ function shell({ lang, key = null, slug = '', title, desc, mainHtml, is404 = fal
     `<meta name="twitter:image:alt" content="${esc(title)}">`,
     ldTag(jsonLd),
     '</head>',
-    '<body>',
+    `<body class="p-${key || 'none'}">`,
     headerHtml(lang, key, { is404 }),
     mainHtml,
     footerHtml(lang),
@@ -510,13 +510,30 @@ ${revSections}
   return shell({ lang, key: 'home', slug: '', title: META.home[lang].title, desc: META.home[lang].desc, mainHtml: main });
 }
 
-/* ---------- content pages (features / guests / businesses / faq) ---------- */
-function headBand({ lang, surface, num, tex, shot, h1, lead, eager = true }) {
-  return `<section class="head ${surface}">
-  <div class="head-copy"><h1>${esc(h1)}</h1><p class="lead">${esc(lead)}</p></div>
-  <div class="head-art"><b class="dg ${tex}" aria-hidden="true">${num}</b>${shotMedia(lang, shot, { eager, sizesPhone: '(max-width:1100px) 66vw, 360px' })}</div>
-</section>`;
-}
+/* ---------- content pages: scroll scenes (features / guests / businesses) and FAQ ---------- */
+const SC = {
+  en: { hint: 'Scroll and the next row opens', walk: 'Scroll to walk along the street', trip: 'Scroll to follow ticket 044',
+    subs: ['Tables', 'Doctors', 'Windows'], names: ['Layan', 'Sami', 'Reem'], counter: 'Counter', you: 'You',
+    search: 'Search the questions', none: 'No question matches. Write to us and we will answer.',
+    cats: { all: 'All', guest: 'Guests', shop: 'Shops', gear: 'TV and printing', acc: 'Account and languages' }, list: 'Questions and answers', filter: 'Filter questions' },
+  ar: { hint: 'انزل ليفتح الصف التالي', walk: 'انزل لتمشي في الشارع', trip: 'انزل لتتبع التذكرة 044',
+    subs: ['طاولات', 'أطباء', 'شبابيك'], names: ['ليان', 'سامي', 'ريم'], counter: 'شباك', you: 'أنت',
+    search: 'ابحث في الأسئلة', none: 'لا يوجد سؤال مطابق. راسلنا وسنجيبك.',
+    cats: { all: 'الكل', guest: 'للزبون', shop: 'للمحل', gear: 'التلفاز والطباعة', acc: 'الحساب واللغات' }, list: 'الأسئلة والأجوبة', filter: 'تصفية الأسئلة' }
+};
+const cutPic = (name, cls = '', eager = false) => imgTag(`pics/cut-${name}.webp`, {
+  cls: `cut ${cls}`.trim(), srcset: srcsetOf([[`pics/cut-${name}-180.webp`, 180], [`pics/cut-${name}.webp`, 440]]),
+  sizes: '(max-width:760px) 130px, 300px', alt: '', loading: eager ? 'eager' : 'lazy', decoding: 'async'
+});
+const shotPic = (lang, shot, cls = '', eager = false) => imgTag(`shots/${shot}-${lang}.webp`, {
+  cls, srcset: srcsetOf([[`shots/${shot}-${lang}-390.webp`, 390], [`shots/${shot}-${lang}.webp`, 640]]),
+  sizes: '(max-width:760px) 60vw, 360px', alt: COPY[lang].alt[shot] || '', loading: eager ? 'eager' : 'lazy', decoding: 'async',
+  fetchpriority: eager ? 'high' : undefined
+});
+const phoneOf = (inner, cls = '') => `<figure class="ph ${cls}">${inner}</figure>`;
+const digitsOf = (num, tex, cls = '') => `<b class="dg ${tex} ${cls}" aria-hidden="true">${num}</b>`;
+const factsOf = (f) => `<ul class="facts">${f.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+
 function endBand(lang, endLead) {
   const c = COPY[lang];
   return `<section class="end k-d" id="get">
@@ -526,64 +543,119 @@ function endBand(lang, endLead) {
   <p class="android">${esc(c.android)}</p>
 </section>`;
 }
-function bandsHtml(lang, bands, { withLine = false, altKeyFallback = true } = {}) {
-  return bands.map((b, idx) => {
-    const rev = idx % 2 === 1 ? ' rev' : '';
-    const media = shotMedia(lang, b.shot);
-    const facts = b.facts && b.facts.length ? `<ul class="facts">${b.facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : '';
-    const line = withLine && b.line ? `<p>${esc(b.line)}</p>` : '';
-    return `<section class="rv${rev} ${b.surface}" id="${b.id}">
-  <div class="rv-copy"><h2>${esc(b.title)}</h2><p>${esc(b.direct)}</p>${line}${facts}</div>
-  <div class="rv-art"><b class="dg ${b.tex}" aria-hidden="true">${b.num}</b>${media}</div>
-</section>`;
-  }).join('\n');
+
+/* one small scene per feature; everything moves through --q (opening) and --h (while open) */
+function featureScene(lang, id) {
+  const x = SC[lang], c = COPY[lang];
+  switch (id) {
+    case 'shop-phone': return phoneOf(shotPic(lang, 'stage') + shotPic(lang, 'stage-next', 'nx'), 'swipe');
+    case 'guest-alerts': return `<i class="ring"></i><i class="ring"></i><i class="ring"></i>${phoneOf(shotPic(lang, 'turn') + '<span class="lock" aria-hidden="true"><b class="num">9:41</b></span>', 'buzz')}`;
+    case 'orders': return `${phoneOf(shotPic(lang, 'menu') + shotPic(lang, 'order', 'up'), 'lift')}<div class="drops" aria-hidden="true">${['cafe0', 'cafe4', 'cafe5', 'cafe2'].map((n) => cutPic(n)).join('')}</div>`;
+    case 'tv': return `${shotMedia(lang, 'tv')}<span class="voice" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><b class="num">042</b></span>`;
+    case 'printing': return `<span class="slot" aria-hidden="true"></span><div class="paper">${imgTag(`shots/poster-${lang}.webp`, { srcset: srcsetOf([[`shots/poster-${lang}-390.webp`, 390], [`shots/poster-${lang}-640.webp`, 640]]), sizes: '(max-width:760px) 60vw, 380px', alt: c.alt.poster, loading: 'lazy', decoding: 'async' })}</div>`;
+    case 'subqueues': return `<div class="fan" aria-hidden="true">${[['k-d', 'tex-cafe1', '044', 'TB4K7Q'], ['k-c', 'tex-clinic1', '012', 'DR8M2X'], ['k-f', 'tex-cafe0', '073', 'WN5H9C']].map((t, i) => `<div class="tick ${t[0]}"><span>${esc(x.subs[i])}</span>${digitsOf(t[2], t[1])}<em class="num">${t[3]}</em></div>`).join('')}</div>`;
+    case 'team': return `<div class="desk" aria-hidden="true">${[['k-e', 'tex-cafe2', '042'], ['k-f', 'tex-cafe0', '043'], ['k-d', 'tex-cafe1', '044']].map((t, i) => `<div class="cnt ${t[0]}"><u>${esc([...x.names[i]][0])}</u><span><strong>${esc(x.names[i])}</strong>${esc(x.counter)} <b class="num">${i + 1}</b></span>${digitsOf(t[2], t[1])}</div>`).join('')}</div>`;
+    case 'reports': return `<div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>${phoneOf(shotPic(lang, 'reports'))}`;
+    default: return `${phoneOf(shotPic(lang, 'list'), 'late')}<div class="leave" aria-hidden="true">${['retail0', 'retail1', 'retail3', 'retail4', 'cafe0', 'restaurant0'].map((n) => cutPic(n)).join('')}</div>`;
+  }
 }
 function featuresPage(lang) {
-  const d = FEATURES[lang];
+  const d = FEATURES[lang], x = SC[lang];
+  const panels = d.bands.map((b) => `<section class="fp ${b.surface} s-${b.id}" id="${b.id}">
+  <a class="fp-bar" href="#${b.id}" tabindex="-1" aria-hidden="true"><span>${esc(b.title)}</span></a>
+  <div class="fp-copy"><h2>${esc(b.title)}</h2><p>${esc(b.direct)}</p>${factsOf(b.facts)}</div>
+  <div class="fp-art">${digitsOf(b.num, b.tex, 'trav')}${featureScene(lang, b.id)}</div>
+</section>`).join('\n');
   const main = `<main id="maincontent">
-${headBand({ lang, surface: 'k-a', num: '042', tex: 'tex-cafe0', shot: 'stage', h1: d.h1, lead: d.lead })}
-${bandsHtml(lang, d.bands)}
+<div class="fx" data-scene="fx"><div class="pin">
+<section class="fp fp0 k-a">
+  <div class="fp-copy"><h1>${esc(d.h1)}</h1><p class="lead">${esc(d.lead)}</p><p class="hint" aria-hidden="true">${esc(x.hint)}</p></div>
+  <div class="fp-art">${digitsOf('042', 'tex-cafe0')}${cutPic('cafe0', 'cup', true)}</div>
+</section>
+${panels}
+</div></div>
 ${endBand(lang, d.endLead)}
 </main>`;
   return shell({ lang, key: 'features', slug: 'features', title: META.features[lang].title, desc: META.features[lang].desc, mainHtml: main });
 }
+
 function guestsPage(lang) {
-  const d = GUESTS[lang];
+  const d = GUESTS[lang], x = SC[lang], c = COPY[lang];
+  const shots = d.bands.map((b) => shotPic(lang, b.shot));
+  const steps = d.bands.map((b, i) => `<section class="jp ${b.surface}" id="${b.id}">${b.id === 'called' ? '<i class="ring"></i><i class="ring"></i><i class="ring"></i>' : ''}
+  <div class="jp-copy"><h2>${esc(b.title)}</h2><p>${esc(b.direct)}</p>${factsOf(b.facts)}</div>
+  ${digitsOf(String(i + 1), b.tex, 'jp-n')}
+  <div class="jp-still">${phoneOf(shots[i])}</div>
+</section>`).join('\n');
+  const line = ['041', '042', '043', '044', '045', '046', '047'].map((n, i) => `<li class="tk${n === '044' ? ' me' : ''}">${digitsOf(n, ['tex-cafe0', 'tex-cafe2', 'tex-cafe5', 'tex-cafe1', 'tex-restaurant1', 'tex-salon0', 'tex-clinic1'][i])}${n === '044' ? `<span>${esc(x.you)}</span>` : ''}</li>`).join('');
   const main = `<main id="maincontent">
-${headBand({ lang, surface: 'k-c', num: '044', tex: 'tex-cafe1', shot: 'pass', h1: d.h1, lead: d.lead })}
-${bandsHtml(lang, d.bands)}
+<div class="jr" data-scene="jr"><div class="pin">
+<section class="jp jp0 k-c">
+  <div class="jp-copy"><h1>${esc(d.h1)}</h1><p class="lead">${esc(d.lead)}</p><p class="hint" aria-hidden="true">${esc(x.trip)}</p></div>
+  ${digitsOf('044', 'tex-cafe1', 'jp-n')}
+  <div class="jp-still">${phoneOf(shotPic(lang, 'pass', '', true))}</div>
+</section>
+${steps}
+<div class="jr-phone" aria-hidden="true">${phoneOf([shotPic(lang, 'pass', '', true), ...shots].join(''))}<div class="pops">${['cafe0', 'cafe5', 'cafe2', 'cafe3'].map((n) => cutPic(n)).join('')}</div></div>
+<div class="jr-line k-n" aria-hidden="true"><span class="now">${esc(c.serving)}</span><ul>${line}</ul></div>
+</div></div>
 ${endBand(lang, d.endLead)}
-</main>`;
+</main>`.replace(/(<div class="jr-phone"[\s\S]*?<div class="jr-line)/, (m) => m.replace(/ alt="[^"]*"/g, ' alt=""'));
   return shell({ lang, key: 'guests', slug: 'guests', title: META.guests[lang].title, desc: META.guests[lang].desc, mainHtml: main });
 }
+
+const STREET = {
+  cafes: ['cafe', ['cafe0', 'cafe2', 'cafe1', 'cafe4']], restaurants: ['restaurant', ['restaurant0', 'restaurant1', 'restaurant5', 'restaurant4']],
+  clinics: ['clinic', ['clinic0', 'clinic1', 'clinic3', 'clinic2']], salons: ['salon', ['salon0', 'salon3', 'salon5', 'salon4']],
+  'service-centres': ['office', ['office0', 'office5', 'office1', 'office3']], shops: ['retail', ['retail0', 'retail1', 'retail3', 'retail2']]
+};
 function businessesPage(lang) {
-  const d = BUSINESSES[lang];
+  const d = BUSINESSES[lang], x = SC[lang], c = COPY[lang];
+  const shops = d.sections.map((b) => {
+    const [, cuts] = STREET[b.id];
+    return `<section class="sp ${b.surface}" id="${b.id}">
+  <div class="sp-copy"><h2>${esc(b.title)}</h2><p class="say">${esc(b.line)}</p><p>${esc(b.direct)}</p>${factsOf(b.facts)}</div>
+  <div class="sp-art">${digitsOf(b.num, b.tex)}${phoneOf(shotPic(lang, b.shot))}<div class="goods" aria-hidden="true">${cuts.map((n) => cutPic(n)).join('')}</div></div>
+</section>`;
+  }).join('\n');
+  const map = d.sections.map((b) => `<a class="${b.surface}" href="#${b.id}">${imgTag(`pics/cut-${STREET[b.id][1][0]}-180.webp`, { cls: 'cut', alt: '', loading: 'lazy', decoding: 'async' })}<span>${esc(b.title)}</span></a>`).join('');
   const main = `<main id="maincontent">
-${headBand({ lang, surface: 'k-d', num: '045', tex: 'tex-restaurant1', shot: 'stage-restaurant', h1: d.h1, lead: d.lead })}
-${bandsHtml(lang, d.sections, { withLine: true })}
+<div class="st" data-scene="st"><div class="pin"><div class="track">
+<section class="sp sp0 k-d">
+  <div class="sp-copy"><h1>${esc(d.h1)}</h1><p class="lead">${esc(d.lead)}</p><p class="hint" aria-hidden="true">${esc(x.walk)}</p></div>
+  <div class="sp-art">${digitsOf('6', 'tex-restaurant1')}<div class="goods" aria-hidden="true">${['restaurant0', 'cafe0', 'clinic0', 'salon0', 'office0', 'retail0'].map((n) => cutPic(n, '', true)).join('')}</div></div>
+</section>
+${shops}
+</div>
+<nav class="map k-n" aria-label="${esc(c.nav.businesses)}">${map}</nav>
+</div></div>
 ${endBand(lang, d.endLead)}
 </main>`;
   return shell({ lang, key: 'businesses', slug: 'businesses', title: META.businesses[lang].title, desc: META.businesses[lang].desc, mainHtml: main });
 }
+
+const FAQ_CAT = ['acc', 'acc', 'guest', 'guest', 'guest', 'guest', 'guest', 'shop', 'gear', 'gear', 'shop', 'shop', 'shop', 'shop', 'acc', 'shop', 'acc', 'acc'];
+const FAQ_CUT = ['cafe0', 'cafe5', 'retail5', 'retail1', 'office2', 'retail2', 'cafe3', 'office0', 'cafe2', 'office4', 'retail0', 'office5', 'salon3', 'cafe4', 'office1', 'restaurant0', 'office3', 'clinic5'];
 function faqPage(lang) {
-  const d = FAQ[lang];
+  const d = FAQ[lang], x = SC[lang];
   const surfaces = ['k-a', 'k-f', 'k-c', 'k-d', 'k-e', 'k-g', 'k-b', 'k-n'];
   const texs = ['tex-cafe0', 'tex-cafe1', 'tex-cafe2', 'tex-cafe5', 'tex-restaurant1', 'tex-salon0', 'tex-clinic1', 'tex-retail0', 'tex-office0'];
-  const rows = d.items.map((it, i) => {
-    const num = String(42 + i).padStart(3, '0');
-    const surface = surfaces[i % surfaces.length];
-    const tex = texs[i % texs.length];
-    return `<details class="faq-row ${surface}">
-  <summary><span class="faq-q">${esc(it.q)}</span><b class="dg faq-num ${tex}" aria-hidden="true">${num}</b><span class="faq-mark" aria-hidden="true"></span></summary>
-  <div class="faq-a"><p>${esc(it.a)}</p></div>
-</details>`;
-  }).join('\n');
+  const rows = d.items.map((it, i) => `<details class="faq-row ${surfaces[i % surfaces.length]}" data-cat="${FAQ_CAT[i]}">
+  <summary><b class="dg faq-num ${texs[i % texs.length]}" aria-hidden="true">${String(42 + i).padStart(3, '0')}</b><span class="faq-q">${esc(it.q)}</span><span class="faq-mark" aria-hidden="true"></span></summary>
+  <div class="faq-a"><p>${esc(it.a)}</p>${cutPic(FAQ_CUT[i])}</div>
+</details>`).join('\n');
+  const chips = Object.entries(x.cats).map(([k, v]) => `<button type="button" data-cat="${k}" aria-pressed="${k === 'all'}">${esc(v)}</button>`).join('');
   const main = `<main id="maincontent">
-${headBand({ lang, surface: 'k-e', num: '046', tex: 'tex-cafe2', shot: 'list', h1: d.h1, lead: d.lead })}
-<section class="faq-list" aria-label="${lang === 'ar' ? 'الأسئلة والأجوبة' : 'Questions and answers'}">
-${rows}
+<section class="faq-head k-e">
+  <div class="faq-top"><h1>${esc(d.h1)}</h1><p class="lead">${esc(d.lead)}</p></div>
+  <b class="dg tex-cafe2 qm" aria-hidden="true">?</b>
+  <form class="faq-tools" role="search" data-scene="faq"><input type="search" aria-label="${esc(x.search)}" placeholder="${esc(x.search)}" autocomplete="off"><div class="chips" role="group" aria-label="${esc(x.filter)}">${chips}</div></form>
 </section>
-${endBand(lang, COPY[lang].android)}
+<section class="faq-list" aria-label="${esc(x.list)}">
+${rows}
+<p class="faq-none" role="status" hidden>${esc(x.none)} <a href="${pagePath(lang, 'support')}">${esc(COPY[lang].fSupport)}</a></p>
+</section>
+${endBand(lang, COPY[lang].endB)}
 </main>`;
   return shell({ lang, key: 'faq', slug: 'faq', title: META.faq[lang].title, desc: META.faq[lang].desc, mainHtml: main });
 }

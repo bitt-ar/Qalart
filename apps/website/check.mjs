@@ -332,7 +332,7 @@ for (const p of pages) {
   for (const need of ['How it works', 'For guests', 'For businesses', 'Questions', 'Get the app']) {
     if (p.lang === 'en' && !is404 && !h.includes(`>${need}<`)) fail(`${p.url}: header missing "${need}"`);
   }
-  for (const need of ['كيف يعمل', 'للزبائن', 'للأعمال', 'الأسئلة', 'حمّل التطبيق']) {
+  for (const need of ['كيف يعمل', 'للزبون', 'للمحل', 'الأسئلة', 'حمّل التطبيق']) {
     if (p.lang === 'ar' && !h.includes(`>${need}<`)) fail(`${p.url}: header missing "${need}"`);
   }
   if (!/id="mobile-menu"/.test(h) || !/aria-expanded="false"/.test(h) || !/aria-controls="menu-panel"/.test(h)) fail(`${p.url}: mobile menu structure missing`);

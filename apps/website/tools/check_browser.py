@@ -18,7 +18,13 @@ JS = r'''() => {
     return false;
   };
   if (document.documentElement.scrollWidth > W + 1) out.push('sideways scroll ' + document.documentElement.scrollWidth + '>' + W);
-  const deco = (e) => e.closest('[aria-hidden="true"],.dg,.menu-panel');
+  // rows waiting below the fold and filters in a sideways strip are allowed outside the screen
+  const parked = (e) => e.closest('.wait,.chips');
+  // scene pages stack their parts: only what a visitor can really see counts
+  const pts = (e) => { const r = e.getBoundingClientRect(); return [0.08, 0.5, 0.92].map((f) => [r.left + r.width * f, r.top + r.height / 2]); };
+  const hit = (e, [x, y]) => { const t = document.elementFromPoint(x, y); return !!t && (e.contains(t) || t.contains(e)); };
+  const covered = (e) => e.closest('.pin') && !pts(e).some((q) => hit(e, q));
+  const deco = (e) => e.closest('[aria-hidden="true"],.dg,.menu-panel') || covered(e);
   const closedFaqChild = (e) => e.closest('details:not([open]) > :not(summary)');
   const textSel = 'h1,h2,h3,p,a,li,summary,button';
   document.querySelectorAll(textSel).forEach((e) => {
@@ -26,14 +32,14 @@ JS = r'''() => {
     const r = e.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) return;
     const t = (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 48);
-    if (t && (r.left < -1 || r.right > W + 1)) out.push('text outside screen: ' + t);
+    if (t && !parked(e) && (r.left < -1 || r.right > W + 1)) out.push('text outside screen: ' + t);
     if (t && e.matches('h1,h2,h3,p,summary,button') && e.scrollWidth > e.clientWidth + 2) {
       const ox = getComputedStyle(e).overflowX;
       if (ox === 'hidden' || ox === 'clip') out.push('text cut: ' + t);
     }
   });
   const ovSel = 'h1,h2,h3,p,.bt,summary,button,.top .brand,.top .mainnav a,.top .lang,.foot p,.foot a,.toc a,li,.faq-q';
-  const els = [...document.querySelectorAll(ovSel)].filter((e) => !deco(e) && !closedFaqChild(e) && !isHidden(e));
+  const els = [...document.querySelectorAll(ovSel)].filter((e) => !deco(e) && !e.closest('.wait') && !closedFaqChild(e) && !isHidden(e));
   for (let i = 0; i < els.length; i++) {
     const a = els[i].getBoundingClientRect();
     if (a.width < 1 || a.height < 1) continue;
@@ -69,6 +75,28 @@ JS = r'''() => {
   return [...new Set(out)];
 }'''
 
+# scroll a scene page to the point where part k is fully open
+STEP = r'''(k) => {
+  const r = document.querySelector('[data-scene=fx],[data-scene=jr],[data-scene=st]');
+  if (!r) return 0;
+  const n = r.querySelectorAll('.fp,.jp,.sp').length - 1, h = r.querySelector('.pin').clientHeight;
+  scrollTo({ top: r.offsetTop + Math.max(0, k - 0.02) / n * (r.offsetHeight - h), behavior: 'instant' });
+  return n;
+}'''
+# every line of the open part must be on screen and not covered by a picture
+OPEN = r'''(k) => {
+  const p = document.querySelectorAll('.fp,.jp,.sp')[k], out = [];
+  p.querySelectorAll('h1,h2,p,.facts li').forEach((e) => {
+    const r = e.getBoundingClientRect(), t = (e.textContent || '').trim().slice(0, 40);
+    if (r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth) return out.push('part ' + k + ' text off screen: ' + t);
+    for (let y = r.top + 8; y < r.bottom - 4; y += 14) for (const f of [0.1, 0.5, 0.9]) {
+      const h = document.elementFromPoint(r.left + r.width * f, y);
+      if (h && !h.closest('.fp-copy,.jp-copy,.sp-copy') && !h.contains(e)) return out.push('part ' + k + ' text covered: ' + t + ' by ' + (h.className || h.tagName));
+    }
+  });
+  return out;
+}'''
+
 def attach(page, store):
     page.on('pageerror', lambda e: store.append('js error ' + str(e)[:160]))
     page.on('console', lambda m: store.append('console ' + m.text[:160]) if m.type == 'error' else None)
@@ -91,7 +119,7 @@ def run():
         return 1
     try:
         # 1) all pages, 4 widths, JS on
-        for w, h in [(360, 800), (390, 844), (820, 1180), (1440, 900)]:
+        for w, h in [(360, 640), (390, 844), (820, 1180), (1280, 680), (1440, 900)]:
             ctx = browser.new_context(viewport={'width': w, 'height': h}, locale='en-US')
             page = ctx.new_page()
             store = []
@@ -100,7 +128,12 @@ def run():
                 url = item['url']
                 errs = load(page, store, url)
                 local = page.evaluate(JS)
-                for e in local:
+                parts = page.evaluate(STEP, 0)
+                for k in range(parts + 1 if parts else 0):
+                    page.evaluate(STEP, k)
+                    page.wait_for_timeout(650)
+                    local += page.evaluate(JS) + page.evaluate(OPEN, k)
+                for e in dict.fromkeys(local):
                     ERRORS.append(f'{w} {url}: {e}')
                 for e in errs:
                     # ignore favicon? no, local server has it
@@ -140,12 +173,12 @@ def run():
             load(page, store, url)
             page.locator('.faq-row summary').first.focus()
             page.keyboard.press('Enter')
-            page.wait_for_timeout(100)
+            page.wait_for_timeout(700)
             opened = page.evaluate("() => { const d = document.querySelector('.faq-row'); const p = d.querySelector('.faq-a p'); const r = p.getBoundingClientRect(); return { open: d.open, visible: r.height > 1 && getComputedStyle(p).visibility !== 'hidden' } }")
             if not opened['open'] or not opened['visible']:
                 kb.append(f'{url}: FAQ did not open with keyboard {opened}')
             page.keyboard.press('Enter')
-            page.wait_for_timeout(100)
+            page.wait_for_timeout(700)
             closed = page.evaluate("() => document.querySelector('.faq-row').open")
             if closed:
                 kb.append(f'{url}: FAQ did not close with keyboard')

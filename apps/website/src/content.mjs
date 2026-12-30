@@ -80,7 +80,7 @@ const T = {
   },
   ar: {
     title: 'Qalart | دورك يصلك وأنت مرتاح',
-    nav: { how: 'كيف يعمل', guests: 'للزبائن', businesses: 'للأعمال', faq: 'الأسئلة', get: 'حمّل التطبيق' },
+    nav: { how: 'كيف يعمل', guests: 'للزبون', businesses: 'للمحل', faq: 'الأسئلة', get: 'حمّل التطبيق' },
     langLabel: 'English',
     langShort: 'EN',
     menu: 'القائمة',
@@ -172,7 +172,7 @@ export const META = {
     },
     ar: {
       title: 'الأعمال | إدارة الطوابير لستة أماكن | Qalart',
-      desc: 'تعرّف كيف يناسب Qalart المقاهي والمخابز والمطاعم والعيادات والصيدليات والصالونات ومراكز الخدمات والمتاجر وعدادات الإصلاح.'
+      desc: 'تعرّف كيف يناسب Qalart المقاهي والمخابز والمطاعم والعيادات والصيدليات والصالونات ومراكز الخدمات والمتاجر ومحلات الصيانة.'
     }
   },
   faq: {
@@ -268,7 +268,7 @@ export const FEATURES = {
       { id: 'team', surface: 'k-w', num: '049', tex: 'tex-salon0', shot: 'teams', title: 'A counter for everyone',
         direct: 'Qalart lets a shop invite staff by email, and each staff member calls guests under their own name or counter.',
         facts: ['Invite staff by email', 'Each calls under their own name or counter'] },
-      { id: 'reports', surface: 'k-g', num: '050', tex: 'tex-cafe5', shot: 'reports', title: 'Know what you made today',
+      { id: 'reports', surface: 'k-g', num: '050', tex: 'tex-cafe1', shot: 'reports', title: 'Know what you made today',
         direct: 'Qalart reports show sales, costs, stock, profit, peak hours and best sellers, and you can export to Excel.',
         facts: ['Sales, costs, stock and profit', 'Peak hours and best sellers', 'Export to Excel', 'Menu import from CSV'] },
       { id: 'numbers-only', surface: 'k-n', num: '051', tex: 'tex-retail0', shot: 'list', title: 'Numbers only, no store needed',
@@ -302,7 +302,7 @@ export const FEATURES = {
       { id: 'team', surface: 'k-w', num: '049', tex: 'tex-salon0', shot: 'teams', title: 'لكل موظف شباكه',
         direct: 'يتيح Qalart للمحل دعوة الموظفين بالبريد الإلكتروني، وينادي كل موظف الزبائن باسمه أو باسم شباكه.',
         facts: ['ادعُ الموظفين بالبريد الإلكتروني', 'كل موظف ينادي باسمه أو باسم شباكه'] },
-      { id: 'reports', surface: 'k-g', num: '050', tex: 'tex-cafe5', shot: 'reports', title: 'تعرف ربحك آخر اليوم',
+      { id: 'reports', surface: 'k-g', num: '050', tex: 'tex-cafe1', shot: 'reports', title: 'تعرف ربحك آخر اليوم',
         direct: 'تعرض تقارير Qalart المبيعات والتكاليف والمخزون والربح وساعات الذروة والأصناف الأكثر بيعًا، ويمكنك تصديرها إلى Excel.',
         facts: ['المبيعات والتكاليف والمخزون والربح', 'ساعات الذروة والأصناف الأكثر بيعًا', 'تصدير إلى Excel', 'استيراد القائمة من CSV'] },
       { id: 'numbers-only', surface: 'k-n', num: '051', tex: 'tex-retail0', shot: 'list', title: 'أرقام فقط بلا متجر',
@@ -400,7 +400,7 @@ export const BUSINESSES = {
   },
   ar: {
     h1: 'ستة أنواع من الأعمال، وتطبيق طوابير واحد',
-    lead: 'Qalart تطبيق لإدارة الطوابير لستة أنواع من الأعمال: المقاهي والمخابز، والمطاعم، والعيادات والصيدليات، والصالونات، ومراكز الخدمات، والمتاجر وعدادات الإصلاح.',
+    lead: 'Qalart تطبيق لإدارة الطوابير لستة أنواع من الأعمال: المقاهي والمخابز، والمطاعم، والعيادات والصيدليات، والصالونات، ومراكز الخدمات، والمتاجر ومحلات الصيانة.',
     sections: [
       { id: 'cafes', surface: 'k-f', num: '043', tex: 'tex-cafe0', shot: 'stage', title: 'المقاهي والمخابز',
         direct: 'Qalart تطبيق لإدارة الطوابير للمقاهي والمخابز: يأخذ الزبائن رقمًا برمز QR، وينتظرون حيث يشاؤون، ويُنادَون عندما يجهز طلبهم.',
@@ -422,12 +422,12 @@ export const BUSINESSES = {
         direct: 'Qalart تطبيق لإدارة الطوابير لمراكز الخدمات: كل معاملة في طابورها، والشاشة تنادي الرقم التالي.',
         line: 'كل معاملة في طابورها، والشاشة تنادي.',
         facts: ['طوابير فرعية للشبابيك', 'شاشة تلفاز على أي جهاز فيه متصفح على شبكة Wi-Fi نفسها', 'رمز QR بصيغة PDF بمقاس A4 أو A5 أو بطاقة طاولة'] },
-      { id: 'shops', surface: 'k-c', num: '048', tex: 'tex-retail0', shot: 'stage-retail', title: 'المتاجر وعدادات الإصلاح',
-        direct: 'Qalart تطبيق لإدارة الطوابير للمتاجر وعدادات الإصلاح: يأخذ الزبائن رقمًا للخدمة أو الإصلاح أو الاستلام ويُنادَون عندما يحين دورهم.',
+      { id: 'shops', surface: 'k-c', num: '048', tex: 'tex-retail0', shot: 'stage-retail', title: 'المتاجر ومحلات الصيانة',
+        direct: 'Qalart تطبيق لإدارة الطوابير للمتاجر ومحلات الصيانة: يأخذ الزبائن رقمًا للخدمة أو الإصلاح أو الاستلام ويُنادَون عندما يحين دورهم.',
         line: 'خدمة وصيانة واستلام بلا زحمة عند الكاشير.',
         facts: ['أرقام فقط إذا كان المحل لا يبيع شيئًا', 'قائمة اختيارية بالصور والأحجام والمخزون', 'لا يستلم Qalart الدفع بالبطاقة'] }
     ],
-    endLead: 'Qalart مجاني على Google Play للمقاهي والمخابز والمطاعم والعيادات والصيدليات والصالونات ومراكز الخدمات والمتاجر وعدادات الإصلاح.'
+    endLead: 'Qalart مجاني على Google Play للمقاهي والمخابز والمطاعم والعيادات والصيدليات والصالونات ومراكز الخدمات والمتاجر ومحلات الصيانة.'
   }
 };
 
@@ -475,7 +475,7 @@ export const FAQ = {
       { q: 'هل يمكن للمحل أن يملك عدة شبابيك أو طوابير فرعية؟', a: 'نعم. طوابير Qalart الفرعية للطاولات أو الأطباء أو الشبابيك لكل منها رمزها وسعتها وحالتها، ويمكن للفريق دعوة الموظفين بالبريد الإلكتروني لينادي كل منهم باسمه أو باسم شباكه.' },
       { q: 'ماذا تعرض تقارير Qalart؟', a: 'تعرض تقارير Qalart المبيعات والتكاليف والمخزون والربح وساعات الذروة والأصناف الأكثر بيعًا، ويمكنك تصديرها إلى Excel. ويمكن استيراد القائمة من CSV.' },
       { q: 'ما اللغات التي يعمل بها Qalart؟', a: 'يعمل Qalart بست لغات: الإنجليزية والعربية والفرنسية والإسبانية والألمانية والتركية.' },
-      { q: 'أي الأعمال يمكنها استخدام Qalart؟', a: 'يناسب Qalart المقاهي والمخابز، والمطاعم، والعيادات والصيدليات، والصالونات، ومراكز الخدمات، والمتاجر وعدادات الإصلاح.' },
+      { q: 'أي الأعمال يمكنها استخدام Qalart؟', a: 'يناسب Qalart المقاهي والمخابز، والمطاعم، والعيادات والصيدليات، والصالونات، ومراكز الخدمات، والمتاجر ومحلات الصيانة.' },
       { q: 'كيف أحذف حسابي وبياناتي في Qalart؟', a: 'احذف حسابك في Qalart من التطبيق عبر الإعدادات → الحساب → حذف الحساب، أو راسل support@quantomatter.uk لطلب الحذف. تُحذف بيانات الحساب فورًا ونهائيًا عند التأكيد، وتُنجز طلبات البريد خلال 7 أيام.' },
       { q: 'كيف أتواصل مع دعم Qalart؟', a: 'راسل support@quantomatter.uk لأسئلة دعم Qalart والخصوصية، أو زر quantomatter.uk.' }
     ]
