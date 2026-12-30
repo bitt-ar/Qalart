@@ -16,6 +16,10 @@
   from { opacity: 0; transform: translate3d(-70px, 0, 0); }
 }
 
+/* Keyboard open: the page ends above it, so its save bar and last field stay reachable. */
+.kb-open .v3 .vw:has(> .scroll) { padding-bottom: var(--kb); }
+.kb-open .v3 .vw:has(> .scroll) .scroll { scroll-padding-block: 24px; }
+
 @media (prefers-reduced-motion: reduce) {
   .q-stage-forward,
   .q-stage-back { animation: none; }

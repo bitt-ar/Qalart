@@ -1980,6 +1980,10 @@
   will-change: transform;
 }
 
+/* Around a list the wrapper grows with it, or the list could not scroll. */
+.v3 .scroll > .v3-pr-wrap { height: auto; min-height: 100%; }
+.v3 .scroll > .v3-pr-wrap > .v3-pr-body { height: auto; will-change: auto; }
+
 .v3 .v3-pr-mark.is-spin {
   animation: v3-pr-spin 900ms linear infinite;
 }

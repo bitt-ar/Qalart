@@ -458,6 +458,11 @@ export function PlusMenu({
 
 /* ---------------- PullRefresh ---------------- */
 
+/** The list being pulled can sit inside the wrapper or around it. */
+function pullScroller(wrap: HTMLElement | null): HTMLElement | null {
+  return wrap?.querySelector<HTMLElement>('.scroll') ?? wrap?.closest<HTMLElement>('.scroll') ?? null;
+}
+
 /**
  * Exact 8-arm geometry from `docs/app-redesign/logos/13-final/motion.svg`.
  * Arm 8 is the brand-orange tail that shoots out on refresh success.
@@ -575,9 +580,7 @@ export function PullRefresh({
     slop: 8,
     enabled: state === 'idle' || state === 'pulling',
     shouldStart: () => {
-      const scroller = wrapRef.current?.querySelector<HTMLElement>('.scroll');
-      const atTop = scroller ? scroller.scrollTop <= 1 : true;
-      return atTop;
+      return (pullScroller(wrapRef.current)?.scrollTop ?? 0) <= 1;
     },
     onMove: (s) => {
       if (s.dy <= 0) {
@@ -620,8 +623,7 @@ export function PullRefresh({
     let start: { x: number; y: number } | null = null;
     const onTouchStart = (e: TouchEvent) => {
       const touch = e.touches.length === 1 ? e.touches[0] : undefined;
-      const scroller = wrap.querySelector<HTMLElement>('.scroll');
-      start = touch && (scroller?.scrollTop ?? 0) <= 1 ? { x: touch.clientX, y: touch.clientY } : null;
+      start = touch && (pullScroller(wrap)?.scrollTop ?? 0) <= 1 ? { x: touch.clientX, y: touch.clientY } : null;
     };
     const onTouchMove = (e: TouchEvent) => {
       const touch = e.touches[0];

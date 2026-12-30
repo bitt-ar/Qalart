@@ -56,3 +56,4 @@ export { Sheet, type SheetProps } from './Sheet';
 export { Drawer, DrawerEdgeTrigger, type DrawerEdgeTriggerProps, type DrawerProps } from './Drawer';
 export { PageStack, type PageStackProps, type StackPageEntry } from './PageStack';
 export { OverlayRootContext, useOverlayRoot } from './overlayRoot';
+export { useKeyboardInset } from './keyboardInset';

@@ -1,5 +1,6 @@
 'use client';
 
+import { useKeyboardInset } from '@/v3/motion';
 import {
   getLocaleDirection,
   parseJoinPayload,
@@ -166,6 +167,7 @@ export function QalartApp({
   const [theme, setTheme] = useState<ThemePalette>(
     initialTheme ?? DEFAULT_PREFERENCES.theme,
   );
+  useKeyboardInset();
   const [bg, setBg] = useState<BgPattern>(
     initialBg ?? DEFAULT_PREFERENCES.bg,
   );
