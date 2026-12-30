@@ -36,7 +36,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" dir="ltr">
       <head>
-        <meta httpEquiv="Content-Security-Policy" content={STATIC_CSP} />
+        {process.env.NODE_ENV === 'production' && (
+          <meta httpEquiv="Content-Security-Policy" content={STATIC_CSP} />
+        )}
       </head>
       <body>{children}</body>
     </html>

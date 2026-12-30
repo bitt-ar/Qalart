@@ -1,8 +1,11 @@
-import LabClient from './LabClient';
+import LabGate from './LabGate';
 
 export default function LabPage() {
-  if (process.env.NODE_ENV === 'production') {
+  if (
+    process.env.NODE_ENV === 'production' &&
+    process.env.NEXT_PUBLIC_ENABLE_V3_LAB !== '1'
+  ) {
     return null;
   }
-  return <LabClient />;
+  return <LabGate />;
 }

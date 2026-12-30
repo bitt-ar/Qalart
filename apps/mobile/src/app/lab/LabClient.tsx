@@ -13,6 +13,7 @@ import {
   useFlip,
   useStageController,
   type StackPageEntry,
+  type StageExitReason,
   type SurfaceKey,
 } from '@/v3/motion';
 import {
@@ -59,14 +60,6 @@ interface GuestItem {
   picSrc: string;
 }
 
-function makeTexture(a: string, b: string, c: string): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${a}"/><stop offset="55%" stop-color="${b}"/><stop offset="100%" stop-color="${c}"/></linearGradient></defs><rect width="320" height="320" fill="url(#g)"/><circle cx="90" cy="110" r="88" fill="${c}" opacity="0.55"/><circle cx="240" cy="210" r="102" fill="${a}" opacity="0.5"/><circle cx="195" cy="95" r="56" fill="#fff" opacity="0.18"/></svg>`;
-  if (typeof btoa === 'function') {
-    return `data:image/svg+xml;base64,${btoa(svg)}`;
-  }
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
-}
-
 const LAB_GUESTS: GuestItem[] = [
   {
     n: 42,
@@ -78,8 +71,8 @@ const LAB_GUESTS: GuestItem[] = [
     ago: 4,
     total: 46,
     status: 'called',
-    textureUrl: makeTexture('#6e3a16', '#c9823c', '#2a1608'),
-    picSrc: '/assets/onboarding/onboarding_1.png',
+    textureUrl: '/lab-pics/tex-cafe0.webp',
+    picSrc: '/lab-pics/cut-cafe0.webp',
   },
   {
     n: 43,
@@ -91,8 +84,8 @@ const LAB_GUESTS: GuestItem[] = [
     ago: 7,
     total: 29,
     status: 'way',
-    textureUrl: makeTexture('#7e1637', '#d83c6c', '#3a0e1b'),
-    picSrc: '/assets/onboarding/onboarding_2.png',
+    textureUrl: '/lab-pics/tex-cafe1.webp',
+    picSrc: '/lab-pics/cut-cafe1.webp',
   },
   {
     n: 44,
@@ -104,8 +97,8 @@ const LAB_GUESTS: GuestItem[] = [
     ago: 11,
     total: 52,
     status: 'wait',
-    textureUrl: makeTexture('#f6b47e', '#ffe9cf', '#d16b47'),
-    picSrc: '/assets/onboarding/onboarding_3.png',
+    textureUrl: '/lab-pics/tex-cafe2.webp',
+    picSrc: '/lab-pics/cut-cafe2.webp',
   },
   {
     n: 45,
@@ -117,8 +110,8 @@ const LAB_GUESTS: GuestItem[] = [
     ago: 13,
     total: 34,
     status: 'wait',
-    textureUrl: makeTexture('#3a1004', '#9e2e10', '#1c0802'),
-    picSrc: '/assets/onboarding/onboarding_4.png',
+    textureUrl: '/lab-pics/tex-cafe3.webp',
+    picSrc: '/lab-pics/cut-cafe3.webp',
   },
   {
     n: 46,
@@ -130,8 +123,8 @@ const LAB_GUESTS: GuestItem[] = [
     ago: 15,
     total: 32,
     status: 'wait',
-    textureUrl: makeTexture('#0f2e19', '#257042', '#091f10'),
-    picSrc: '/assets/onboarding/onboarding_1.png',
+    textureUrl: '/lab-pics/tex-cafe4.webp',
+    picSrc: '/lab-pics/cut-cafe4.webp',
   },
   {
     n: 47,
@@ -143,8 +136,8 @@ const LAB_GUESTS: GuestItem[] = [
     ago: 18,
     total: 61,
     status: 'wait',
-    textureUrl: makeTexture('#ffde82', '#ffffff', '#8fa8ff'),
-    picSrc: '/assets/onboarding/onboarding_2.png',
+    textureUrl: '/lab-pics/tex-cafe5.webp',
+    picSrc: '/lab-pics/cut-cafe5.webp',
   },
   {
     n: 48,
@@ -156,8 +149,8 @@ const LAB_GUESTS: GuestItem[] = [
     ago: 21,
     total: 41,
     status: 'wait',
-    textureUrl: makeTexture('#6e2508', '#a34700', '#2e0d02'),
-    picSrc: '/assets/onboarding/onboarding_3.png',
+    textureUrl: '/lab-pics/tex-cafe0.webp',
+    picSrc: '/lab-pics/cut-cafe0.webp',
   },
 ];
 
@@ -184,6 +177,7 @@ export default function LabClient() {
   const [money, setMoney] = useState(1264);
   const [showSkel, setShowSkel] = useState(false);
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
+  const [exitHint, setExitHint] = useState<{ key: number; reason: StageExitReason } | null>(null);
 
   const stageSurfaceRef = useRef<HTMLDivElement | null>(null);
   const listWrapRef = useRef<HTMLDivElement | null>(null);
@@ -224,15 +218,17 @@ export default function LabClient() {
     setToast({ id: `${Date.now()}-${Math.random()}`, ...item });
   };
 
-  const removeGuest = (n: number) => {
+  const removeGuest = (n: number, reason: StageExitReason = 'removed') => {
     const found = guests.find((g) => g.n === n);
     if (!found) return;
+    setExitHint({ key: n, reason });
     setRemovedStack((prev) => [found, ...prev]);
     setGuests((prev) => prev.filter((g) => g.n !== n));
     pushToast({
       message: isAr ? `تم حذف ${pad(n)}` : `Removed ${pad(n)}`,
       undoLabel: isAr ? 'تراجع' : 'Undo',
       onUndo: () => {
+        setExitHint(null);
         setGuests((prev) => {
           if (prev.some((g) => g.n === found.n)) return prev;
           return [...prev, found].sort((a, b) => a.n - b.n);
@@ -309,6 +305,8 @@ export default function LabClient() {
                       endSlot={<CountUp value={g.total} currency={cur} />}
                       onConfirm={() => {
                         setMoney((m) => m + g.total);
+                        setExitHint({ key: g.n, reason: 'done' });
+                        setGuests((prev) => prev.filter((item) => item.n !== g.n));
                         pushToast({
                           message: isAr ? `تم تسليم ${pad(g.n)}` : `Delivered ${pad(g.n)}`,
                         });
@@ -431,7 +429,6 @@ export default function LabClient() {
           ref={stageSurfaceRef}
           className={`vw st0 v3-stage-surface k-${current?.colorKey ?? 'a'}`}
         >
-          <div className="stg" />
           <Header
             left={
               <IconButton
@@ -482,6 +479,7 @@ export default function LabClient() {
                 slides={slides}
                 controller={stageController}
                 surfaceRef={stageSurfaceRef}
+                exitHint={exitHint}
                 ariaLabel={isAr ? 'الضيوف في الطابور' : 'Guests in queue'}
               />
               <ThumbStrip

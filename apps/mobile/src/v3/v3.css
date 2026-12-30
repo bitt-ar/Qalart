@@ -1313,7 +1313,7 @@
 
 /* Safe-area replacements for fake 44px status bar and fixed bottom padding */
 .v3 .hd {
-  top: calc(var(--sa-top) + 6px);
+  top: calc(var(--sa-top) + 10px);
   inset-inline: calc(var(--sa-left) + 16px) calc(var(--sa-right) + 16px);
 }
 
@@ -1381,10 +1381,34 @@
   to { transform: scaleX(0); }
 }
 
-/* Fluid Stage layout anchored with --u so 360x640, 390x844, 430x932 all breathe */
+/* Fluid Stage layout anchored with --u — matches prototype 390x844 within 4px */
 .v3 .qch {
-  top: calc(var(--sa-top) + 56px);
+  top: calc(var(--sa-top) + 60px);
   inset-inline: 16px;
+}
+
+.v3 .v3-stg-layers {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.v3 .v3-stg-layer {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(80% 36% at 50% 40%, color-mix(in srgb, var(--b) 62%, #fff), #0000),
+    linear-gradient(#0000 57%, color-mix(in srgb, var(--b) 86%, var(--fl)) 57.1%),
+    var(--b);
+  will-change: opacity;
+}
+
+.v3.dk .v3-stg-layer {
+  background:
+    radial-gradient(80% 36% at 50% 40%, color-mix(in srgb, var(--b) 82%, #fff), #0000),
+    linear-gradient(#0000 57%, color-mix(in srgb, var(--b) 76%, #000) 57.1%),
+    var(--b);
 }
 
 .v3 .lsv > .scroll,
@@ -1394,7 +1418,7 @@
 .v3 .gmn > .scroll,
 .v3 .gls > .scroll,
 .v3 .pst > .scroll {
-  top: calc(var(--sa-top) + 58px);
+  top: calc(var(--sa-top) + 62px);
 }
 
 .v3 .car,
@@ -1417,52 +1441,59 @@
   inset: 0;
   width: 100%;
   height: 100%;
+  z-index: 1;
   will-change: transform;
-  color: inherit;
+  color: var(--k);
 }
 
 .v3 .st0 .car .gh,
 .v3 .st0 .v3-stage .gh {
-  top: calc(var(--sa-top) + 58px + 24 * var(--u));
-  font-size: clamp(148px, calc(236 * var(--u)), 260px);
-  line-height: clamp(136px, calc(218 * var(--u)), 240px);
+  top: calc(var(--sa-top) + 58px + 26 * var(--u));
+  font-size: clamp(160px, calc(236 * var(--u)), 260px);
+  line-height: clamp(148px, calc(218 * var(--u)), 240px);
   letter-spacing: -4px;
+  z-index: 1;
 }
 
 .v3 .st0.ns .car .gh,
 .v3 .st0.ns .v3-stage .gh {
   top: calc(var(--sa-top) + 58px + 96 * var(--u));
-  font-size: clamp(148px, calc(234 * var(--u)), 258px);
-  line-height: clamp(136px, calc(218 * var(--u)), 240px);
+  font-size: clamp(156px, calc(234 * var(--u)), 258px);
+  line-height: clamp(144px, calc(218 * var(--u)), 240px);
 }
 
+/* Picture stands IN FRONT of the lower half of the monumental digits (prototype parity) */
 .v3 .st0 .car .pr,
 .v3 .st0 .v3-stage .pr {
-  top: auto;
-  bottom: calc(max(12px, var(--sa-bottom) + 10px) + 64px + 10 * var(--u) + max(48px, 58 * var(--u)) + 10 * var(--u) + 176 * var(--u) + 32px);
-  height: clamp(132px, calc(226 * var(--u)), 256px);
+  top: calc(var(--sa-top) + 58px + 140 * var(--u));
+  bottom: auto;
+  height: clamp(168px, calc(236 * var(--u)), 260px);
+  z-index: 2;
   will-change: transform;
 }
 
 .v3 .st0 .car .pr .cut,
 .v3 .st0 .v3-stage .pr .cut {
-  height: clamp(128px, calc(222 * var(--u)), 252px);
-  width: clamp(146px, calc(250 * var(--u)), 284px);
+  height: clamp(164px, calc(232 * var(--u)), 256px);
+  width: clamp(186px, calc(262 * var(--u)), 288px);
+  object-position: 50% 100%;
 }
 
 .v3 .st0 .car .lbt,
 .v3 .st0 .v3-stage .lbt {
-  top: auto;
-  bottom: calc(max(12px, var(--sa-bottom) + 10px) + 64px + 10 * var(--u) + max(48px, 58 * var(--u)) + 10 * var(--u) + 176 * var(--u) + 8px);
+  top: calc(var(--sa-top) + 58px + 380 * var(--u));
+  bottom: auto;
+  z-index: 3;
 }
 
 .v3 .st0 .dots,
 .v3 .st0 .v3-thumbs {
   top: auto;
-  bottom: calc(max(12px, var(--sa-bottom) + 10px) + 64px + 10 * var(--u));
+  bottom: calc(max(14px, var(--sa-bottom) + 10px) + 64px + 14 * var(--u));
   padding-inline: 18px;
   gap: 8px;
   touch-action: pan-x;
+  z-index: 6;
 }
 
 .v3 .st0 .dots button,
@@ -1486,9 +1517,47 @@
 
 .v3 .st0 .sl .tx,
 .v3 .st0 .v3-stage .tx {
-  top: auto;
-  bottom: calc(max(12px, var(--sa-bottom) + 10px) + 64px + 10 * var(--u) + max(48px, 58 * var(--u)) + 10 * var(--u));
+  top: calc(var(--sa-top) + 58px + 398 * var(--u));
+  bottom: auto;
   inset-inline: 18px;
+  z-index: 3;
+}
+
+/* Keep compact 360x640 overlapping digits cleanly with zero bottom collision */
+@media (max-height: 700px) {
+  .v3 .st0 .car .gh,
+  .v3 .st0 .v3-stage .gh {
+    top: calc(var(--sa-top) + 74px);
+    font-size: calc(214 * var(--u));
+    line-height: calc(196 * var(--u));
+  }
+
+  .v3 .st0 .car .pr,
+  .v3 .st0 .v3-stage .pr {
+    top: calc(var(--sa-top) + 154px);
+    height: calc(220 * var(--u));
+  }
+
+  .v3 .st0 .car .pr .cut,
+  .v3 .st0 .v3-stage .pr .cut {
+    height: calc(216 * var(--u));
+    width: calc(242 * var(--u));
+  }
+
+  .v3 .st0 .car .lbt,
+  .v3 .st0 .v3-stage .lbt {
+    top: calc(var(--sa-top) + 332px);
+  }
+
+  .v3 .st0 .sl .tx,
+  .v3 .st0 .v3-stage .tx {
+    top: calc(var(--sa-top) + 350px);
+  }
+
+  .v3 .st0 .dots,
+  .v3 .st0 .v3-thumbs {
+    bottom: calc(max(10px, var(--sa-bottom) + 8px) + 64px + 8px);
+  }
 }
 
 .v3 .st0 .tx h2 {
@@ -1763,12 +1832,14 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
+  touch-action: pan-y;
 }
 
 .v3 .v3-stack-under,
 .v3 .v3-stack-top {
   position: absolute;
   inset: 0;
+  touch-action: pan-y;
   will-change: transform;
 }
 
@@ -1779,6 +1850,26 @@
 
 .v3[dir="rtl"] .v3-stack-top {
   box-shadow: 8px 0 32px rgba(0, 0, 0, 0.16);
+}
+
+.v3 .v3-shared-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.v3 .v3-shared-wrap {
+  position: absolute;
+  transform-origin: 0 0;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.v3 .v3-hold.is-failed {
+  background: var(--rd);
+  color: #fff;
 }
 
 /* SwipeRow icon pop transition */
