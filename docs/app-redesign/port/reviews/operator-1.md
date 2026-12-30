@@ -15,6 +15,8 @@ Your first delivery was up to 36 px off and I passed it by eye. For EVERY screen
 - 412x915, 430x932, 360x800, 360x640 (`--sa-top:24px`): nothing overlaps, nothing is cut, no unexplained gap.
 Paste the table into your report. A screen without its table is not reviewed. When a prototype rule for a class exists, use it; do not write a second look for it.
 
+Use `apps/mobile/scripts/measure-parity.py` for this (`--repo . --app_url http://127.0.0.1:PORT/demo/ --lines 26..50 --out DIR`, production demo build). It finds every text, button and number of the prototype in the app and prints missing, moved and extra ones, with side by side pictures. Baseline: `operator-measured.txt` (59% close). Target per line: at least 95% close, nothing missing except the clock and wording the app's own i18n decides. Small known ones: quantity "2×" is bold in the item line; "انضمام" is the tab label. Wrong ticket on the stage: 30, 31 (the asked guest is centred, waiting, not called). No-store header (38) has only menu and scan. Search (40): band, heading and row geometry. 41 loses the shop. 43 opens by holding the thumb of 043, menu on the round button (…) for a waiting guest. 48 shows the closed queue, not the next one.
+
 Still open: 2, 6, 7, 8, 14, 16, 17 and "Then".
 
 ## Critical
