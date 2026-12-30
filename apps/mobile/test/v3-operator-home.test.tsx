@@ -21,7 +21,7 @@ import {
   isServingTicketLate,
   stageDigitScaleClass,
 } from '@/v3/screens/operator';
-import { V3OperatorNav, V3_THEME_CLASS_MAP } from '@/v3/screens/shell';
+import { V3Drawer, V3OperatorNav, V3_THEME_CLASS_MAP } from '@/v3/screens/shell';
 
 function makeQueue(overrides: Partial<MainQueue> = {}): MainQueue {
   return {
@@ -332,6 +332,84 @@ describe('OperatorStageHome states', () => {
     expect(screen.getByText(t('de', 'v3.finish'))).toBeInTheDocument();
     expect(screen.getByTestId('operator-noshow-row')).toHaveTextContent('Ans Ende setzen');
   });
+
+  it('jumps the stage to the requested ticket index on mount', async () => {
+    const queue = makeQueue({ nowServingSeq: 42, nextTicketSeq: 44 });
+    const serving = makeTicket(42, { status: 'called', guestName: 'Layan' });
+    const next = makeTicket(43, { status: 'waiting', guestName: 'Sami' });
+    const onActiveTicketChange = vi.fn();
+    render(
+      <div className="v3 th-clay">
+        <OperatorStageHome
+          locale="en"
+          storeName="Corner Coffee"
+          queues={[queue]}
+          activeQueue={queue}
+          queueState={{ queue, tickets: [serving, next], subQueues: [], waitingCount: 1, servingCount: 1 }}
+          catalogItems={SAMPLE_ITEMS}
+          currency="USD"
+          standardMode={false}
+          offline={false}
+          errorMessage={null}
+          busy={false}
+          subFilterId="all"
+          searchOpen={false}
+          searchQuery=""
+          initialStageIndex={1}
+          onActiveTicketChange={onActiveTicketChange}
+          {...baseHandlers}
+        />
+      </div>,
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /^043 / })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+    });
+    expect(screen.getByRole('button', { name: /^042 / })).toHaveAttribute(
+      'aria-selected',
+      'false',
+    );
+    expect(onActiveTicketChange).toHaveBeenLastCalledWith(next);
+  });
+
+  it('renders an inert no-queue title button and a single QR action', () => {
+    const onOpenDirectory = vi.fn();
+    const onOpenSearch = vi.fn();
+    render(
+      <div className="v3 th-clay">
+        <OperatorStageHome
+          locale="en"
+          storeName="Corner Coffee"
+          queues={[]}
+          activeQueue={null}
+          queueState={null}
+          catalogItems={SAMPLE_ITEMS}
+          currency="USD"
+          standardMode={false}
+          offline={false}
+          errorMessage={null}
+          busy={false}
+          subFilterId="all"
+          searchOpen={false}
+          searchQuery=""
+          {...baseHandlers}
+          onOpenDirectory={onOpenDirectory}
+          onOpenSearch={onOpenSearch}
+        />
+      </div>,
+    );
+    const header = screen.getByRole('banner');
+    expect(header.querySelectorAll('button')).toHaveLength(3);
+    const title = screen.getByRole('button', { name: 'Corner Coffee Operator' });
+    expect(title).toHaveAttribute('tabindex', '-1');
+    fireEvent.click(title);
+    expect(onOpenDirectory).not.toHaveBeenCalled();
+    expect(onOpenSearch).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: t('en', 'queue.allQueues') })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('en', 'common.search') })).not.toBeInTheDocument();
+  });
 });
 
 describe('OperatorListHome row discipline', () => {
@@ -510,5 +588,42 @@ describe('V3TicketOptionsSheet, V3ConfirmBanSheet, V3BlockedDevicesPage', () => 
       'aria-selected',
       'false',
     );
+  });
+
+  it('renders the drawer contact action as a button opening the site', () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const noop = vi.fn();
+    render(
+      <V3Drawer
+        open
+        onClose={noop}
+        role="operator"
+        locale="en"
+        storeName="Corner Coffee"
+        specialty="cafe"
+        hasStore
+        ownerDisplayName="Yusuf Ali"
+        queuesCount={1}
+        teamsCount={2}
+        invitationsCount={0}
+        colorKey="a"
+        onOpenQueues={noop}
+        onOpenArchive={noop}
+        onOpenTeams={noop}
+        onOpenTvBoard={noop}
+        onOpenSettings={noop}
+        onAuthAction={noop}
+        onOpenLegal={noop}
+      />,
+    );
+    expect(screen.getByTestId('app-drawer')).toHaveTextContent('Hello, Yusuf Ali');
+    const contact = screen.getByRole('button', { name: 'Contact Us' });
+    fireEvent.click(contact);
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://www.quantomatter.uk/',
+      '_blank',
+      'noopener,noreferrer',
+    );
+    openSpy.mockRestore();
   });
 });

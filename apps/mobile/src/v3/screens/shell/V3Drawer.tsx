@@ -224,13 +224,14 @@ export function V3Drawer({
           >
             {t(locale, "auth.privacy")}
           </button>
-          <a
-            href="https://www.quantomatter.uk/"
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            onClick={() =>
+              window.open("https://www.quantomatter.uk/", "_blank", "noopener,noreferrer")
+            }
           >
             {t(locale, "drawer.contactUs")}
-          </a>
+          </button>
         </div>
       </div>
     </Drawer>

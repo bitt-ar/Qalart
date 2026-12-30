@@ -165,6 +165,7 @@ interface AppShellProps {
   theme?: ThemePalette;
   bg?: BgPattern;
   queueListView?: boolean;
+  initialStageIndex?: number;
   todayStatsOverride?: { servedCount: number; salesTotalMinor: number };
   notificationsEnabled: boolean;
   notifSound?: boolean;
@@ -299,6 +300,7 @@ export function AppShell({
   theme = 'forest',
   bg = 'cafe',
   queueListView = false,
+  initialStageIndex,
   todayStatsOverride,
   notificationsEnabled,
   notifSound = true,
@@ -2258,9 +2260,11 @@ export function AppShell({
       </div>
     ) : null;
   const showHomeSearch = !isGuest && tab === 'home' && (homeSearchOpen || searchQuery.length > 0);
-  const ownerDisplayName = store?.displayName
-    ? store.displayName.split(/\s+/)[0] || store.displayName
-    : t(locale, 'operator.badge');
+  const ownerDisplayName =
+    teamsData.teams.find((tm) => tm.role === 'owner')?.ownerName ||
+    (store?.displayName
+      ? store.displayName.split(/\s+/)[0] || store.displayName
+      : t(locale, 'operator.badge'));
 
   const navigateOperatorTab = (next: ActiveTab) => {
     setNavDirection('tab');
@@ -3551,6 +3555,7 @@ export function AppShell({
                   searchQuery={searchQuery}
                   hapticsEnabled={notifVib}
                   exitHint={homeExitHint}
+                  initialStageIndex={initialStageIndex}
                   onOpenDrawer={() => setDrawerOpen(true)}
                   onOpenDirectory={() => pushSubScreen('queues')}
                   onOpenSearch={() => setHomeSearchOpen(true)}

@@ -77,6 +77,7 @@ export interface OperatorStageHomeProps {
   searchQuery: string;
   hapticsEnabled?: boolean;
   exitHint?: { key: string | number; reason: StageExitReason } | null;
+  initialStageIndex?: number;
   onOpenDrawer: () => void;
   onOpenDirectory: () => void;
   onOpenSearch: () => void;
@@ -200,6 +201,7 @@ export function OperatorStageHome({
   searchQuery,
   hapticsEnabled = true,
   exitHint = null,
+  initialStageIndex = 0,
   onOpenDrawer,
   onOpenDirectory,
   onOpenSearch,
@@ -307,6 +309,14 @@ export function OperatorStageHome({
     },
   });
 
+  const initialStageJumpedRef = useRef(false);
+  useEffect(() => {
+    if (initialStageJumpedRef.current || stageTickets.length === 0) return;
+    initialStageJumpedRef.current = true;
+    const target = Math.min(Math.max(initialStageIndex, 0), stageTickets.length - 1);
+    if (target > 0) controller.setProgress(target);
+  }, [controller, initialStageIndex, stageTickets.length]);
+
   // Notify parent of active guest look for drawer colour/cutout sync
   const activeTicket = stageTickets[activeSlideIdx] ?? stageTickets[0] ?? null;
   const activeLook = useMemo(
@@ -410,22 +420,14 @@ export function OperatorStageHome({
           }
           title={storeName || t(locale, 'app.name')}
           subtitle={t(locale, 'operator.badge')}
-          onTitleClick={onOpenDirectory}
-          titleAriaLabel={t(locale, 'queue.allQueues')}
+          titleAsButton
           right={
-            <>
-              <IconButton
-                icon="search"
-                ariaLabel={t(locale, 'common.search')}
-                onClick={onOpenSearch}
-              />
-              <IconButton
-                icon="qr"
-                ariaLabel={t(locale, 'queue.qrCode')}
-                disabled
-                onClick={onOpenQr}
-              />
-            </>
+            <IconButton
+              icon="qr"
+              ariaLabel={t(locale, 'queue.qrCode')}
+              disabled
+              onClick={onOpenQr}
+            />
           }
         />
       );

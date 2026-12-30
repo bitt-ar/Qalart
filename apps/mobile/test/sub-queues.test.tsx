@@ -397,7 +397,8 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
     // Home stays 1:1 clean (no Sub-Queues list on Home); Sub-Queues live inside Queues directory
     await screen.findByTestId('operator-hero-card');
     expect(screen.queryByTestId('subq-row-TBL111')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'All queues' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(within(screen.getByTestId('app-drawer')).getByRole('button', { name: /^Queues/ }));
 
     const row = await screen.findByTestId('subq-row-TBL111');
     fireEvent.contextMenu(row);

@@ -38,6 +38,7 @@ export interface DemoScenario {
   onboardingDone: boolean;
   standard?: boolean;
   listView?: boolean;
+  stageIndex?: number;
   offline?: boolean;
   fail?: boolean;
   apply?: (world: DemoWorld) => void;
@@ -233,8 +234,8 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   { index: 27, id: "home-en-route", section: "الطابور والنداء", parityTitle: "الضيف في طريقه", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, apply: APPLIERS["servingEnRoute"] },
   { index: 28, id: "home-late", section: "الطابور والنداء", parityTitle: "لم يحضر: نقل للنهاية", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, apply: APPLIERS["servingLate"] },
   { index: 29, id: "home-no-serving", section: "الطابور والنداء", parityTitle: "لا أحد على الشباك: نادِ التالي", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, apply: APPLIERS["noServing"] },
-  { index: 30, id: "home-next", section: "الطابور والنداء", parityTitle: "الضيف التالي على المسرح", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true },
-  { index: 31, id: "home-big-order", section: "الطابور والنداء", parityTitle: "طلب كبير على المسرح", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, apply: APPLIERS["bigOrderFirst"] },
+  { index: 30, id: "home-next", section: "الطابور والنداء", parityTitle: "الضيف التالي على المسرح", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, stageIndex: 1 },
+  { index: 31, id: "home-big-order", section: "الطابور والنداء", parityTitle: "طلب كبير على المسرح", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, stageIndex: 5 },
   { index: 32, id: "home-list", section: "الطابور والنداء", parityTitle: "عرض القائمة: اسحب للنداء أو الإزالة", component: "SwipeQueueRow", role: "operator", mode: "direct", onboardingDone: true, listView: true },
   { index: 33, id: "p033", section: "الطابور والنداء", parityTitle: "المسرح: طابور فرعي واحد", component: "ActiveQueueLivePanel", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "طابور الصباح", "role": "tab", "literal": true}, {"do": "tap", "name": "السيارة", "role": "button", "literal": true}] },
   { index: 34, id: "home-no-name", section: "الطابور والنداء", parityTitle: "ضيف بلا اسم", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, apply: APPLIERS["servingNameless"] },
