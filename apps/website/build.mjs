@@ -688,6 +688,7 @@ fs.writeFileSync(path.join(distDir, '_headers'), `/*
   Cache-Control: public, max-age=300
 
 /assets/*
+  ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 `);
 
