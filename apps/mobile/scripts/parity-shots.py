@@ -423,6 +423,10 @@ def main() -> int:
 
             app_page.set_viewport_size({"width": vw, "height": vh})
             app_page.goto(target_url, wait_until="networkidle")
+            try:
+                app_page.wait_for_function("() => Boolean(window.__QALART_DEMO__)", timeout=8000)
+            except Exception:
+                pass
             app_page.wait_for_timeout(args.wait_ms)
 
             meta = app_page.evaluate(

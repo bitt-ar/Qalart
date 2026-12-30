@@ -587,6 +587,7 @@ export function DemoClient() {
       initialOnboardingDone={parsed.onboardingDone}
       initialNotificationsEnabled={parsed.scenario?.notificationsEnabled}
       initialRole={parsed.role}
+      initialGuestPassOpen={harness.world.forceGuestPassOpen}
       initialLocale={parsed.locale}
       initialThemeMode={parsed.themeMode}
       initialTheme={parsed.theme}

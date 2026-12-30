@@ -201,6 +201,7 @@ interface AppShellProps {
   printerBridge?: QalartPrinterBridge;
   tvBoardBridge?: QalartTvBoardBridge;
   guestTicketSeed?: GuestTicketStateResponse | null;
+  initialGuestPassOpen?: boolean;
   pendingDeepLinkJoin?: {
     details: PublicQueueLookupResponse;
     inviteToken?: string;
@@ -340,6 +341,7 @@ export function AppShell({
   printerBridge = capacitorPrinterBridge,
   tvBoardBridge = capacitorTvBoardBridge,
   guestTicketSeed,
+  initialGuestPassOpen = false,
   pendingDeepLinkJoin = null,
   onConsumeDeepLinkJoin,
   onChangeLocale,
@@ -384,7 +386,7 @@ export function AppShell({
   useGlobalRipple(shellRef);
   useGlobalSheetInteractions();
   const [guestView, setGuestView] = useState<'home' | 'menu' | 'pass'>(
-    guestTicketSeed ? 'pass' : 'home',
+    guestTicketSeed || initialGuestPassOpen ? 'pass' : 'home',
   );
   const [csvImportOpen, setCsvImportOpen] = useState(false);
   const [catalogEditorOpen, setCatalogEditorOpen] = useState(false);
@@ -682,7 +684,7 @@ export function AppShell({
   const [searchQuery, setSearchQuery] = useState('');
   const [guestJoinSeq, setGuestJoinSeq] = useState(0);
   const [guestMenuSeq, setGuestMenuSeq] = useState(0);
-  const [guestPassSeq, setGuestPassSeq] = useState(0);
+  const [guestPassSeq, setGuestPassSeq] = useState(initialGuestPassOpen ? 1 : 0);
   const [guestScanSeq, setGuestScanSeq] = useState(0);
   const [catalogAddItemSeq, setCatalogAddItemSeq] = useState(0);
   const [catalogAddCategorySeq, setCatalogAddCategorySeq] = useState(0);
@@ -2162,7 +2164,7 @@ export function AppShell({
   const isRoot =
     subScreen === null &&
     (isGuest
-      ? guestView === 'home'
+      ? guestView === 'home' || guestView === 'pass'
       : !mobileOrderOpen &&
         !(tab === 'store' && (csvImportOpen || catalogEditorOpen)) &&
         !(tab === 'account' && hubOverlayOpen) &&
@@ -2415,7 +2417,7 @@ export function AppShell({
   const standardMode = store?.queueMode === 'standard';
   const [overlayRoot, setOverlayRoot] = useState<HTMLDivElement | null>(null);
   const showV3Home = !isGuest && tab === 'home' && !subScreen && !mobileOrderOpen;
-  const showLegacyTopBar = isRoot && (isGuest || tab !== 'home');
+  const showLegacyTopBar = isRoot && (isGuest ? guestView === 'home' : tab !== 'home');
 
   const activeToast: ActiveShellToast | null = banToast
     ? {
@@ -4259,6 +4261,11 @@ export function AppShell({
           queueName={globalTurnAlertState.queue.name}
           storeName={globalTurnAlertState.store?.displayName ?? null}
           busy={globalTurnEnRouteBusy}
+          specialty={globalTurnAlertState.store?.specialty ?? null}
+          standard={globalTurnAlertState.store?.queueMode === 'standard'}
+          ticketId={globalTurnAlertState.ticket.id}
+          ticketSeq={globalTurnAlertState.ticket.ticketSeq}
+          orderItems={globalTurnAlertState.ticket.orderItems ?? null}
           onOnMyWay={async () => {
             alertsBridge.stopAlertFeedback();
             setGlobalTurnEnRouteBusy(true);

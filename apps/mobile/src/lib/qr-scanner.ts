@@ -19,11 +19,17 @@ export type QrScanResult =
     }
   | {
       cancelled: false;
+      fallbackToManual: false;
+      pending: true;
+    }
+  | {
+      cancelled: false;
       fallbackToManual: true;
     }
   | {
       cancelled: true;
       fallbackToManual: false;
+      invalid?: true;
     }
   | {
       cancelled: false;
@@ -50,6 +56,8 @@ const NativeQrScanner = registerPlugin<QalartQrScannerNativePlugin>('QalartQrSca
 
 export interface QrScannerBridge {
   scanJoinCode(options?: QrScanOptions): Promise<QrScanResult>;
+  /** Optional demo camera: resolve the current frame when the scanner frame is tapped. */
+  captureFrame?(): QrScanResult | null;
   getPendingDeepLink(): Promise<ParsedJoinPayload | null>;
   onPendingExternalJoin(listener: (payload: ParsedJoinPayload) => void): () => void;
 }
@@ -75,9 +83,12 @@ export const capacitorQrScannerBridge: QrScannerBridge = {
       if (result.cancelled || result.fallbackToManual) {
         return result;
       }
+      if (!('rawPayload' in result)) {
+        return { cancelled: true, fallbackToManual: false };
+      }
       const parsed = parseJoinPayload(result.rawPayload);
       if (!parsed) {
-        return { cancelled: true, fallbackToManual: false };
+        return { cancelled: true, fallbackToManual: false, invalid: true };
       }
       return {
         cancelled: false,

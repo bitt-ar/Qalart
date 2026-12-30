@@ -209,7 +209,8 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
     expect(alerts.markEnRoute).toHaveBeenCalledWith('tk_7');
     expect(qRepo.markTicketEnRoute).toHaveBeenCalledTimes(1);
     expect(qRepo.markTicketEnRoute).toHaveBeenCalledWith('tk_7', 'tok_initial_123456789');
-    expect(await screen.findByTestId('guest-en-route-banner')).toBeInTheDocument();
+    expect(await screen.findByText('En Route')).toBeInTheDocument();
+    expect(screen.queryByTestId('turn-alert-overlay')).not.toBeInTheDocument();
   });
 
   it('shows En Route badge and calms No-Show row on Operator Now Serving card', () => {

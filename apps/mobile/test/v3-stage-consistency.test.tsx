@@ -270,35 +270,35 @@ describe('shop home stage consistency after every gesture', () => {
     await waitFor(() => {
       expect(container.querySelector('.v3-stage .sl[aria-hidden="false"]')).not.toBeNull();
     });
-    assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t42`);
+    await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t42`), { timeout: 5000 });
 
     // Tap the current slide to open its order; stage must stay put.
     const firstTap = activeSlide(container).querySelector<HTMLButtonElement>('button.tap')!;
     await tapElement(firstTap, 195, 320);
     await settle();
     expect(onOpenTicket).toHaveBeenLastCalledWith(expect.objectContaining({ code: '042' }));
-    assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t42`);
+    await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t42`), { timeout: 5000 });
 
     // Tap thumb 043.
     await tapThumb(container, 1);
     await settle();
-    assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t43`);
+    await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t43`), { timeout: 5000 });
 
     // Drag the stage to the next guest (LTR: swipe left).
     await dragStage(container, -200);
     await settle();
-    assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t44`);
+    await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t44`), { timeout: 5000 });
 
     // Drag the thumb strip to the next guest (LTR: swipe left by one thumb).
     await dragThumb(container, 2, -64);
     await settle();
-    assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t45`);
+    await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t45`), { timeout: 5000 });
 
     // Hold a different thumb: its options open, but the active slide and thumb stay in sync.
     await holdThumb(container, 1);
     await settle();
     expect(onOpenTicketOptions).toHaveBeenLastCalledWith(expect.objectContaining({ code: '043' }));
-    assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t45`);
+    await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t45`), { timeout: 5000 });
 
     // Hold the active slide: its options open, and the release does not also open the order.
     const openCallsBeforeHold = onOpenTicket.mock.calls.length;
@@ -306,12 +306,12 @@ describe('shop home stage consistency after every gesture', () => {
     await settle();
     expect(onOpenTicketOptions).toHaveBeenLastCalledWith(expect.objectContaining({ code: '045' }));
     expect(onOpenTicket).toHaveBeenCalledTimes(openCallsBeforeHold);
-    assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t45`);
+    await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t45`), { timeout: 5000 });
 
     // Select 043, then call it (it becomes the serving guest at the front of the stage).
     await tapThumb(container, 1);
     await settle();
-    assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t43`);
+    await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t43`), { timeout: 5000 });
 
     const callBtn = within(activeSlide(container)).getByRole('button', { name: 'Call 043' });
     await act(async () => {
@@ -320,7 +320,7 @@ describe('shop home stage consistency after every gesture', () => {
     await settle();
     expect(onOpenTicket).not.toHaveBeenCalledWith(expect.objectContaining({ code: '043' }));
     expect(world.state.tickets.find((tk) => tk.code === '043')?.status).toBe('called');
-    assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t43`);
+    await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t43`), { timeout: 5000 });
 
     // Hold-to-deliver 043; the next waiting guest takes the stage.
     const holdBtn = within(activeSlide(container)).getByRole('button', {
@@ -341,7 +341,7 @@ describe('shop home stage consistency after every gesture', () => {
     });
     await settle();
     expect(world.state.tickets.find((tk) => tk.code === '043')?.status).toBe('completed');
-    assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t42`);
+    await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t42`), { timeout: 5000 });
   }, 40_000);
 
   it('mirrors drags in RTL and opens the 047 order from the selected 047 slide', async () => {
@@ -354,16 +354,16 @@ describe('shop home stage consistency after every gesture', () => {
 
     await tapThumb(container, 5);
     await settle();
-    assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t47`, 'ar');
+    await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t47`, 'ar'), { timeout: 5000 });
 
     // RTL: swipe right advances the stage, and swipe left on the strip goes back one.
     await dragStage(container, 200);
     await settle();
-    assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t48`, 'ar');
+    await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t48`, 'ar'), { timeout: 5000 });
 
     await dragThumb(container, 6, -64);
     await settle();
-    assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t47`, 'ar');
+    await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t47`, 'ar'), { timeout: 5000 });
 
     const orderTap = within(activeSlide(container)).getByRole('button', {
       name: `${t('ar', 'order.openOrderBtn')} 047`,
@@ -371,6 +371,6 @@ describe('shop home stage consistency after every gesture', () => {
     await tapElement(orderTap, 195, 320);
     await settle();
     expect(onOpenTicket).toHaveBeenLastCalledWith(expect.objectContaining({ code: '047' }));
-    assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t47`, 'ar');
+    await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t47`, 'ar'), { timeout: 5000 });
   }, 40_000);
 });

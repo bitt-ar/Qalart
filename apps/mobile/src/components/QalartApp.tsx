@@ -94,6 +94,7 @@ export interface QalartAppProps {
   } | null;
   initialSuggestedCost?: SuggestedCostUpdate | null;
   allowDemoOpenFile?: boolean;
+  initialGuestPassOpen?: boolean;
   skipPreferencesLoad?: boolean;
 }
 
@@ -131,6 +132,7 @@ export function QalartApp({
   initialTvAnnouncement,
   initialSuggestedCost,
   allowDemoOpenFile,
+  initialGuestPassOpen = false,
   skipPreferencesLoad = false,
 }: QalartAppProps) {
   const [ready, setReady] = useState(skipPreferencesLoad);
@@ -728,6 +730,7 @@ export function QalartApp({
           alertsBridge={alertsBridge}
           tvBoardBridge={tvBoardBridge}
           guestTicketSeed={guestTicketSeed}
+          initialGuestPassOpen={initialGuestPassOpen}
           pendingDeepLinkJoin={pendingDeepLinkJoin}
           onConsumeDeepLinkJoin={handleConsumeDeepLinkJoin}
           activeLifecyclePrompt={activeLifecyclePrompt}
