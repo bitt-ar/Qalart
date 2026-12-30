@@ -215,7 +215,9 @@ describe('Catalog v2 & CSV import UI seam (Ticket #22)', () => {
         addItemRequestSeq={1}
       />,
     );
-    expect(await screen.findByTestId('catalog-item-editor')).toHaveClass('full');
+    const editorDialog = await screen.findByTestId('catalog-item-editor');
+    expect(editorDialog).toHaveAttribute('role', 'dialog');
+    expect(editorDialog.querySelector('.edv')).not.toBeNull();
     await user.click(screen.getByRole('button', { name: 'New' }));
     await user.type(screen.getByLabelText('New category'), 'Tea Bar');
     const addButtons = screen.getAllByRole('button', { name: 'Add item' });
@@ -226,8 +228,7 @@ describe('Catalog v2 & CSV import UI seam (Ticket #22)', () => {
     await user.type(screen.getByLabelText('Item name'), 'Matcha');
     await user.type(screen.getByLabelText('Price'), '4.80');
 
-    // Expand collapsible variants accordion & verify new variant price starts empty with localized "Default" placeholder
-    await user.click(screen.getByRole('button', { name: /Item variants/i }));
+    // Add a variant and verify new variant price starts empty with localized "Default" placeholder
     await user.click(screen.getByRole('button', { name: /Add variant/i }));
     const variantPriceInput = screen.getByPlaceholderText('Default') as HTMLInputElement;
     expect(variantPriceInput.value).toBe('');
@@ -248,7 +249,7 @@ describe('Catalog v2 & CSV import UI seam (Ticket #22)', () => {
     expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
     // Clicking another card toggles it into selection; unchecking all exits selection mode cleanly
     await user.click(screen.getByTestId('catalog-card-item_2'));
-    expect(screen.getByText(/2 selected/i)).toBeInTheDocument();
+    expect(screen.getByTestId('catalog-bulk-bar')).toHaveTextContent(/2 selected/i);
     await user.click(screen.getByRole('button', { name: 'Select all' }));
     await user.click(screen.getByRole('button', { name: 'Toggle Live' }));
     await waitFor(() => expect(repo.items.every((i) => i.isAvailable === false)).toBe(true));
