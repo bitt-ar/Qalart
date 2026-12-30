@@ -191,7 +191,7 @@ function mapGuestError(locale: LocaleCode, err: unknown): string {
       if (msg.includes('called or closed')) return t(locale, 'subq.switchLocked');
       if (msg.includes('paused')) return t(locale, 'guest.errorPaused');
       if (msg.includes('closed')) return t(locale, 'guest.errorClosed');
-      if (msg.includes('capacity')) return t(locale, 'guest.errorFull');
+      if (msg.includes('capacity') || msg.includes('full')) return t(locale, 'guest.errorFull');
       return err.message;
     }
     if (err.status === 400) return t(locale, 'guest.errorInvalidCode');
@@ -852,6 +852,15 @@ export function GuestQueueView({
         typeof queueRepository.lookupPublicQueueDetails === 'function'
           ? await queueRepository.lookupPublicQueueDetails(normalized)
           : null;
+
+      if (details?.queue.status === 'paused') {
+        setError(t(locale, 'guest.errorPaused'));
+        return;
+      }
+      if (details?.queue.status === 'closed') {
+        setError(t(locale, 'guest.errorClosed'));
+        return;
+      }
 
       // If waiting Guest enters another Sub-Queue code of the same Main Queue,
       // route through the fair move-to-back switch confirmation instead of reopening silently.

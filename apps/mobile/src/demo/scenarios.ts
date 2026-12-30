@@ -88,6 +88,8 @@ const APPLIERS: Record<string, (world: DemoWorld) => void> = {
   queueFull: (w) => {
     const q = w.state.queues.find((x) => x.id === DEMO_MAIN_QUEUE_ID);
     if (q) q.capacity = 5;
+    w.state.store.queueMode = 'standard';
+    w.state.store.subQueuePickerEnabled = false;
   },
   emptySub2: (w) => {
     const t = w.state.tickets.find((x) => x.queueId === DEMO_MAIN_QUEUE_ID && x.ticketSeq === 47);
@@ -197,6 +199,8 @@ const APPLIERS: Record<string, (world: DemoWorld) => void> = {
     w.state.bans.unshift({ queueId: DEMO_MAIN_QUEUE_ID, guestDeviceId: DEMO_GUEST_DEVICE_ID, deviceTag: 'self', guestName: '', ticketCode: '044', reason: 'Demo ban', bannedByUid: w.state.store.ownerUid, bannedAtMs: Date.now() });
     const q2 = w.state.queues.find((x) => x.id === DEMO_SECOND_QUEUE_ID);
     if (q2) q2.version += 1;
+    w.state.store.queueMode = 'standard';
+    w.state.store.subQueuePickerEnabled = false;
   },
   guestMenuReady: (w) => { w.state.store.queueMode = 'product_menu'; w.state.store.allowGuestOrders = true; w.state.standard = false; },
 };
@@ -418,7 +422,7 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   { index: 213, id: "p213", section: "الضيف", parityTitle: "الطابور مغلق", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["queueClosed"], steps: [{"do": "tap", "name": "guest.joinBtn", "role": "button"}, {"do": "type", "name": "guest.codePlaceholder", "role": "textbox", "text": "RB7K42"}, {"do": "tap", "name": "guest.joinBtn", "role": "button"}] },
   { index: 214, id: "p214", section: "الضيف", parityTitle: "الطابور ممتلئ", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["queueFull"], steps: [{"do": "tap", "name": "guest.joinBtn", "role": "button"}, {"do": "type", "name": "guest.codePlaceholder", "role": "textbox", "text": "RB7K42"}, {"do": "tap", "name": "guest.joinBtn", "role": "button"}] },
   { index: 215, id: "p215", section: "الضيف", parityTitle: "الجهاز محظور", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestBanned"], steps: [{"do": "tap", "name": "guest.joinBtn", "role": "button"}, {"do": "type", "name": "guest.codePlaceholder", "role": "textbox", "text": "RB7K42"}, {"do": "tap", "name": "guest.joinBtn", "role": "button"}] },
-  { index: 216, id: "p216", section: "الضيف", parityTitle: "جارٍ الانضمام", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["authSlow"], steps: [{"do": "tap", "name": "guest.joinBtn", "role": "button"}, {"do": "type", "name": "guest.codePlaceholder", "role": "textbox", "text": "RB7K42"}, {"do": "tap", "name": "guest.joinBtn", "role": "button"}] },
+  { index: 216, id: "p216", section: "الضيف", parityTitle: "جارٍ الانضمام", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["authSlow"], steps: [{"do": "tap", "name": "guest.joinBtn", "role": "button"}, {"do": "type", "name": "guest.codePlaceholder", "role": "textbox", "text": "RB7K42"}, {"do": "tap", "name": "guest.joinBtn", "role": "button", "nth": 2}] },
   { index: 217, id: "guest-scan", section: "الضيف", parityTitle: "ماسح QR", component: "qr-scanner", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["scannerValid"], steps: [{"do": "tap", "name": "guest.joinBtn", "role": "button"}, {"do": "tap", "name": "guest.scanQrBtn", "role": "button"}] },
   { index: 218, id: "guest-scan-invalid", section: "الضيف", parityTitle: "رمز ليس لـQalart", component: "qr-scanner", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["scannerInvalid"], steps: [{"do": "tap", "name": "guest.joinBtn", "role": "button"}, {"do": "tap", "name": "guest.scanQrBtn", "role": "button"}] },
   { index: 219, id: "guest-scan-unavailable", section: "الضيف", parityTitle: "الكاميرا غير متاحة", component: "qr-scanner", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["scannerUnavailable"], steps: [{"do": "tap", "name": "guest.joinBtn", "role": "button"}, {"do": "tap", "name": "guest.scanQrBtn", "role": "button"}, {"do": "wait", "name": "scanner.unavailable", "timeoutMs": 3000}] },

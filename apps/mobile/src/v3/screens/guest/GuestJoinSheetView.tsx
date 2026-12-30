@@ -85,47 +85,47 @@ export function GuestJoinSheetView({
             </div>
           )}
 
-          <div className="v3-join-code-wrap" style={{ marginTop: 14 }}>
-            <label className="vh" htmlFor="guestQueueCode">
-              {codeLabel}
-            </label>
-            <input
-              ref={codeInputRef}
-              id="guestQueueCode"
-              className="v3-join-code-input"
-              autoCapitalize="characters"
-              autoComplete="off"
-              maxLength={6}
-              placeholder={codePlaceholder}
-              value={code}
-              onChange={(e) =>
-                onCodeChange(
-                  e.target.value
-                    .toUpperCase()
-                    .replace(/[^A-Z0-9]/g, '')
-                    .slice(0, 6),
-                )
-              }
-            />
-            <div
-              key={shakeKey}
-              className={`v3-join-boxes${error && shakeKey > 0 ? ' is-shake' : ''}`}
-              aria-hidden="true"
-            >
-              {Array.from({ length: 6 }).map((_, idx) => {
-                const ch = code[idx] ?? '';
-                const isNext = idx === code.length && code.length < 6;
-                return (
-                  <span
-                    key={`${idx}-${ch}`}
-                    className={`v3-join-box num${ch ? ' on' : ''}${isNext ? ' next' : ''}${idx === 3 ? ' split' : ''}`}
-                  >
-                    {ch}
-                  </span>
-                );
-              })}
+          <label className="fd v3-join-code-wrap">
+            <span>{codeLabel}</span>
+            <div className="v3-join-code-field">
+              <input
+                ref={codeInputRef}
+                id="guestQueueCode"
+                className="v3-join-code-input"
+                autoCapitalize="characters"
+                autoComplete="off"
+                maxLength={6}
+                placeholder={codePlaceholder}
+                aria-label={codeLabel}
+                value={code}
+                onChange={(e) =>
+                  onCodeChange(
+                    e.target.value
+                      .toUpperCase()
+                      .replace(/[^A-Z0-9]/g, '')
+                      .slice(0, 6),
+                  )
+                }
+              />
+              <div
+                key={shakeKey}
+                className={`v3-join-boxes${error && shakeKey > 0 ? ' is-shake' : ''}`}
+                aria-hidden="true"
+              >
+                {Array.from({ length: 6 }).map((_, idx) => {
+                  const ch = code[idx] ?? '';
+                  const isNext = idx === code.length && code.length < 6;
+                  return (
+                    <span
+                      key={`${idx}-${ch}`}
+                      data-ch={ch}
+                      className={`v3-join-box num${ch ? ' on' : ''}${isNext ? ' next' : ''}${idx === 3 ? ' split' : ''}`}
+                    />
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          </label>
 
           <Field
             id="guestNameInput"
@@ -145,7 +145,7 @@ export function GuestJoinSheetView({
           <Button
             type="submit"
             variant="p"
-            disabled={busy || code.length !== 6}
+            disabled={busy}
           >
             {busy ? joiningLabel : joinLabel}
           </Button>

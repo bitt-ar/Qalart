@@ -230,19 +230,36 @@
 
 /* ---- Join code boxes ---- */
 .v3 .v3-join-code-wrap {
-  position: relative;
-  margin: 6px 0 14px;
+  margin: 0 0 12px;
 }
 
-.v3 .v3-join-code-input {
+.v3 .v3-join-code-field {
+  position: relative;
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+}
+
+.v3 .v3-join-code-wrap .v3-join-code-input {
   position: absolute;
   inset: 0;
   width: 100%;
-  height: 100%;
-  opacity: 0;
+  height: 72px;
   z-index: 2;
   cursor: text;
   direction: ltr;
+  color: transparent;
+  caret-color: transparent;
+  background: transparent;
+  font: 900 40px/1 'Barlow Condensed';
+  letter-spacing: 8px;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.v3 .v3-join-code-wrap .v3-join-code-input::placeholder {
+  color: transparent;
+  opacity: 0;
 }
 
 .v3 .v3-join-boxes {
@@ -276,6 +293,10 @@
   font-weight: 900;
   box-shadow: inset 0 0 0 2px transparent;
   transition: box-shadow 0.16s var(--e-out), background-color 0.16s var(--e-out);
+}
+
+.v3 .v3-join-box::before {
+  content: attr(data-ch);
 }
 
 .v3 .v3-join-box.on {
