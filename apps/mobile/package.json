@@ -15,6 +15,8 @@
     "@capacitor/android": "^7.6.11",
     "@capacitor/core": "^7.6.11",
     "@capacitor/preferences": "^7.0.4",
+    "@fontsource-variable/cairo": "^6.0.0",
+    "@fontsource/barlow-condensed": "^6.0.1",
     "@fontsource/cairo": "^6.0.0",
     "@fontsource/nunito": "^6.0.1",
     "@fontsource/plus-jakarta-sans": "^6.0.1",

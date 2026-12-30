@@ -10,6 +10,11 @@ import '@fontsource/cairo/500.css';
 import '@fontsource/cairo/600.css';
 import '@fontsource/cairo/700.css';
 import '@fontsource/cairo/800.css';
+import '@fontsource-variable/cairo';
+import '@fontsource/barlow-condensed/600.css';
+import '@fontsource/barlow-condensed/700.css';
+import '@fontsource/barlow-condensed/800.css';
+import '@fontsource/barlow-condensed/900.css';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { STATIC_CSP } from '@/lib/config';
@@ -31,7 +36,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" dir="ltr">
       <head>
-        <meta httpEquiv="Content-Security-Policy" content={STATIC_CSP} />
+        {process.env.NODE_ENV === 'production' && (
+          <meta httpEquiv="Content-Security-Policy" content={STATIC_CSP} />
+        )}
       </head>
       <body>{children}</body>
     </html>
