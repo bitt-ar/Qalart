@@ -125,11 +125,13 @@ export interface SettingsViewProps {
   isDark: boolean;
   theme: ThemePalette;
   bg: BgPattern;
+  queueListView?: boolean;
   onBack: () => void;
   onChangeLocale: (locale: LocaleCode) => void;
   onChangeTheme: (theme: ThemePalette) => void;
   onChangeBg: (bg: BgPattern) => void;
   onToggleDarkMode: (dark: boolean) => void;
+  onToggleQueueListView?: (next: boolean) => void;
   onOpenNotifications: () => void;
   onOpenStoreIdentity: () => void;
   onReplayWalkthrough: () => void;
@@ -149,11 +151,13 @@ export function SettingsView({
   isDark,
   theme,
   bg,
+  queueListView = false,
   onBack,
   onChangeLocale,
   onChangeTheme,
   onChangeBg,
   onToggleDarkMode,
+  onToggleQueueListView,
   onOpenNotifications,
   onOpenStoreIdentity,
   onReplayWalkthrough,
@@ -333,6 +337,29 @@ export function SettingsView({
               <span />
             </label>
           </div>
+
+          {role === 'operator' && onToggleQueueListView && (
+            <div className="set-row" data-testid="settings-queue-list-row">
+              <span className="row-sq bg-sky">
+                <QIcon name="filter" size={19} />
+              </span>
+              <span className="row-txt">
+                <span className="row-title">{t(locale, 'v3.qlist')}</span>
+                <span className="row-sub">{t(locale, 'v3.qlistS')}</span>
+              </span>
+              <label className="q-sw">
+                <input
+                  type="checkbox"
+                  id="setQueueListView"
+                  data-testid="settings-queue-list-toggle"
+                  checked={queueListView}
+                  aria-label={t(locale, 'v3.qlist')}
+                  onChange={(e) => onToggleQueueListView(e.target.checked)}
+                />
+                <span />
+              </label>
+            </div>
+          )}
 
           <button
             type="button"

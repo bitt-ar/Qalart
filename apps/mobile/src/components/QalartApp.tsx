@@ -78,6 +78,7 @@ export interface QalartAppProps {
   initialThemeMode?: ThemeMode;
   initialTheme?: ThemePalette;
   initialBg?: BgPattern;
+  initialQueueListView?: boolean;
   skipPreferencesLoad?: boolean;
 }
 
@@ -106,6 +107,7 @@ export function QalartApp({
   initialThemeMode,
   initialTheme,
   initialBg,
+  initialQueueListView,
   skipPreferencesLoad = false,
 }: QalartAppProps) {
   const [ready, setReady] = useState(skipPreferencesLoad);
@@ -135,6 +137,9 @@ export function QalartApp({
   );
   const [bg, setBg] = useState<BgPattern>(
     initialBg ?? DEFAULT_PREFERENCES.bg,
+  );
+  const [queueListView, setQueueListView] = useState<boolean>(
+    initialQueueListView ?? DEFAULT_PREFERENCES.queueListView,
   );
   const [role, setRole] = useState<'signed_out' | 'operator' | 'guest'>(
     initialRole ?? DEFAULT_PREFERENCES.role,
@@ -452,6 +457,7 @@ export function QalartApp({
       setThemeMode(prefs.themeMode);
       setTheme(prefs.theme);
       setBg(prefs.bg);
+      setQueueListView(prefs.queueListView);
       setRole(prefs.role);
       setReady(true);
     });
@@ -562,6 +568,11 @@ export function QalartApp({
     void savePreference('bg', nextBg);
   };
 
+  const handleToggleQueueListView = (next: boolean) => {
+    setQueueListView(next);
+    void savePreference('queueListView', next);
+  };
+
   const handleGoogleSignIn = async () => {
     setAuthError(null);
     setSigningIn(true);
@@ -653,6 +664,7 @@ export function QalartApp({
           themeMode={themeMode}
           theme={theme}
           bg={bg}
+          queueListView={queueListView}
           notificationsEnabled={notificationsEnabled}
           notifSound={notifSound}
           notifVib={notifVib}
@@ -681,6 +693,7 @@ export function QalartApp({
           onChangeTheme={handleChangeTheme}
           onChangePalette={handleChangePalette}
           onChangeBg={handleChangeBg}
+          onToggleQueueListView={handleToggleQueueListView}
           onToggleNotifications={handleToggleNotifications}
           onToggleNotifSound={handleToggleNotifSound}
           onToggleNotifVib={handleToggleNotifVib}

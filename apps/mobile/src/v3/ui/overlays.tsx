@@ -8,8 +8,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
+import { getOverlayRoot } from '../motion/overlayRoot';
 import { triggerHaptic } from '../motion/haptics';
 import { detectRtl, usePointerDrag } from '../motion/pointer';
+import { belongsToOpeningPress, pressClock } from '../motion/pressGuard';
 import { prefersReducedMotion } from '../motion/reducedMotion';
 import {
   SPRING_PIXELS,
@@ -30,6 +33,9 @@ export interface ToastItem {
   undoLabel?: string;
   onUndo?: () => void;
   durationMs?: number;
+  testId?: string;
+  undoTestId?: string;
+  dismissTestId?: string;
 }
 
 export interface ToastHostProps {
@@ -127,6 +133,7 @@ export function ToastHost({ toast, onDismiss, className = '' }: ToastHostProps) 
       className={`toast v3-toast${toast.error ? ' er' : ''}${className ? ` ${className}` : ''}`}
       role="status"
       aria-live="polite"
+      data-testid={toast.testId}
       onPointerDown={drag.onPointerDown}
       onClickCapture={drag.onClickCapture}
     >
@@ -137,12 +144,23 @@ export function ToastHost({ toast, onDismiss, className = '' }: ToastHostProps) 
       {toast.undoLabel && toast.onUndo ? (
         <button
           type="button"
+          data-testid={toast.undoTestId}
           onClick={() => {
             toast.onUndo?.();
             onDismiss(toast.id);
           }}
         >
           {toast.undoLabel}
+        </button>
+      ) : null}
+      {toast.dismissTestId ? (
+        <button
+          type="button"
+          data-testid={toast.dismissTestId}
+          aria-label="Close"
+          onClick={() => onDismiss(toast.id)}
+        >
+          <Icon name="x" />
         </button>
       ) : null}
       {toast.undoLabel ? (
@@ -161,6 +179,7 @@ export function ToastHost({ toast, onDismiss, className = '' }: ToastHostProps) 
 export interface TabBarItem {
   id: string;
   label: string;
+  ariaLabel?: string;
   icon: IconName;
 }
 
@@ -240,6 +259,7 @@ export function TabBar({
               type="button"
               className="t"
               aria-current={active ? 'page' : undefined}
+              aria-label={item.ariaLabel}
               onClick={() => {
                 if (active) onActiveTap?.(item.id);
                 else onSelect(item.id);
@@ -274,6 +294,7 @@ export interface PlusMenuProps {
   menuAriaLabel: string;
   closeAriaLabel: string;
   buttonIcon?: IconName;
+  dataTour?: string;
   hapticsEnabled?: boolean;
 }
 
@@ -289,12 +310,14 @@ export function PlusMenu({
   menuAriaLabel,
   closeAriaLabel,
   buttonIcon = 'plus',
+  dataTour,
   hapticsEnabled = true,
 }: PlusMenuProps) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const slidingRef = useRef(false);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const hoverIdxRef = useRef<number | null>(null);
+  const openedAtRef = useRef(0);
 
   useEffect(() => {
     if (!open) {
@@ -324,17 +347,67 @@ export function PlusMenu({
     return null;
   };
 
+  const menuLayer = open ? (
+    <div
+      className="ov v3-ov v3-arc-ov is-shown"
+      onClickCapture={(e) => {
+        if (openedAtRef.current > 0 && belongsToOpeningPress(openedAtRef.current, e.detail)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onOpenChange(false);
+      }}
+    >
+      <div className="arc v3-arc" role="menu" aria-label={menuAriaLabel}>
+        {actions.map((action, j) => (
+          <button
+            key={action.id}
+            ref={(node) => {
+              itemRefs.current[j] = node;
+            }}
+            type="button"
+            role="menuitem"
+            className={`k-${action.colorKey}${hoverIdx === j ? ' is-hot' : ''}`}
+            style={{ '--j': j } as React.CSSProperties}
+            onClick={() => {
+              triggerHaptic('commit', hapticsEnabled);
+              onOpenChange(false);
+              action.onSelect();
+            }}
+          >
+            <Icon name={action.icon} />
+            <b>{action.label}</b>
+          </button>
+        ))}
+        <button
+          type="button"
+          className="ax"
+          role="presentation"
+          aria-label={closeAriaLabel}
+          onClick={() => onOpenChange(false)}
+        >
+          <Icon name="x" />
+        </button>
+      </div>
+    </div>
+  ) : null;
+  const menuRoot = open ? getOverlayRoot() : null;
+
   return (
     <>
       <button
         type="button"
         className={`add v3-add${open ? ' is-open' : ''}`}
+        data-tour={dataTour}
         aria-label={open ? closeAriaLabel : buttonAriaLabel}
         aria-expanded={open}
         onPointerDown={(e) => {
           if (e.pointerType === 'mouse' && e.button !== 0) return;
           if (!open) {
             slidingRef.current = true;
+            openedAtRef.current = pressClock();
             onOpenChange(true);
             const onMove = (mv: PointerEvent) => {
               if (!slidingRef.current) return;
@@ -364,57 +437,20 @@ export function PlusMenu({
             window.addEventListener('pointercancel', onUp, { passive: true });
           }
         }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onOpenChange(true);
+        }}
         onClick={(e) => {
-          // If pointerDown already opened it on this tap, ignore duplicate open
-          if (open && e.detail > 0) {
-            onOpenChange(false);
-          } else if (!open) {
-            onOpenChange(true);
-          }
+          // The press that opened the menu also ends in a click: it must not close it again.
+          if (openedAtRef.current > 0 && belongsToOpeningPress(openedAtRef.current, e.detail)) return;
+          onOpenChange(!open);
         }}
       >
         <Icon name={buttonIcon} />
       </button>
 
-      {open && (
-        <div
-          className="ov v3-ov v3-arc-ov is-shown"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) onOpenChange(false);
-          }}
-        >
-          <div className="arc v3-arc" role="menu" aria-label={menuAriaLabel}>
-            {actions.map((action, j) => (
-              <button
-                key={action.id}
-                ref={(node) => {
-                  itemRefs.current[j] = node;
-                }}
-                type="button"
-                role="menuitem"
-                className={`k-${action.colorKey}${hoverIdx === j ? ' is-hot' : ''}`}
-                style={{ '--j': j } as React.CSSProperties}
-                onClick={() => {
-                  triggerHaptic('commit', hapticsEnabled);
-                  onOpenChange(false);
-                  action.onSelect();
-                }}
-              >
-                <Icon name={action.icon} />
-                <b>{action.label}</b>
-              </button>
-            ))}
-            <button
-              type="button"
-              className="ax"
-              aria-label={closeAriaLabel}
-              onClick={() => onOpenChange(false)}
-            >
-              <Icon name="x" />
-            </button>
-          </div>
-        </div>
-      )}
+      {menuLayer && (menuRoot ? createPortal(menuLayer, menuRoot) : menuLayer)}
     </>
   );
 }
@@ -492,7 +528,7 @@ export function PullRefreshMark({
 }
 
 export interface PullRefreshProps {
-  onRefresh: () => Promise<void> | void;
+  onRefresh: () => void | Promise<unknown>;
   ariaLabel: string;
   thresholdPx?: number;
   hapticsEnabled?: boolean;

@@ -174,6 +174,7 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
 
     // Create Main Queue via single tap on + FAB (long-press / right-click opens full menu).
     fireEvent.click(screen.getByRole('button', { name: 'Quick actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Main Queue/i }));
     const createDialog = await screen.findByRole('dialog', { name: 'New Main Queue' });
     fireEvent.change(within(createDialog).getByLabelText('Queue Name'), {
       target: { value: 'Morning Counter' },
@@ -367,6 +368,7 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     render(
       <QalartApp
         skipPreferencesLoad
+        initialQueueListView
         initialOnboardingDone
         initialRole="operator"
         authBridge={makeAuthBridge()}
@@ -376,37 +378,37 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     );
 
     await screen.findByTestId('ticket-row-#005');
-    fireEvent.click(screen.getByTestId('ticket-actions-#005'));
+    fireEvent.contextMenu(screen.getByTestId('ticket-row-#005').querySelector('.str')!);
     fireEvent.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: 'Call' }));
     await waitFor(() => {
       expect(queueRepo.callTicket).toHaveBeenCalledWith('q_main_1', 'tk_5');
     });
 
     // Complete #005 directly while #001 & #002 remain waiting in order.
-    fireEvent.click(screen.getByTestId('ticket-actions-#005'));
+    fireEvent.contextMenu(screen.getByTestId('operator-hero-card').querySelector('.hrt')!);
     fireEvent.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: 'Complete' }));
     await waitFor(() => {
       expect(queueRepo.completeTicket).toHaveBeenCalledWith('q_main_1', 'tk_5');
       expect(screen.queryByTestId('ticket-row-#005')).not.toBeInTheDocument();
     });
-    expect(screen.getByTestId('ticket-row-#001')).toBeInTheDocument();
+    expect(screen.getByTestId('operator-hero-card')).toHaveTextContent('001');
     expect(screen.getByTestId('ticket-row-#002')).toBeInTheDocument();
 
     // Move #001 to back.
-    fireEvent.click(screen.getByTestId('ticket-actions-#001'));
+    fireEvent.contextMenu(screen.getByTestId('operator-hero-card').querySelector('.hrt')!);
     fireEvent.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: 'Move to Back' }));
     await waitFor(() => {
       expect(queueRepo.moveTicketToBack).toHaveBeenCalledWith('q_main_1', 'tk_1');
     });
 
-    // Ban #002 with confirmation.
-    fireEvent.click(screen.getByTestId('ticket-actions-#002'));
+    // Ban #002 (now top hero after #001 moved to back) with confirmation.
+    fireEvent.contextMenu(screen.getByTestId('operator-hero-card').querySelector('.hrt')!);
     fireEvent.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: 'Ban Device' }));
     const banDialog = await screen.findByRole('dialog', { name: 'Remove and ban device?' });
     fireEvent.click(within(banDialog).getByRole('button', { name: 'Ban Device' }));
     await waitFor(() => {
       expect(queueRepo.banTicketDevice).toHaveBeenCalledWith('q_main_1', 'tk_2');
-      expect(screen.queryByTestId('ticket-row-#002')).not.toBeInTheDocument();
+      expect(screen.getByTestId('operator-hero-card')).not.toHaveTextContent('002');
     });
   });
 

@@ -43,8 +43,6 @@ import {
   closeSubScreen,
   dispatchBackHandler,
   triggerThemeWave,
-  useDelayedPresence,
-  useDrawerSwipeDismiss,
   useGlobalRipple,
   useGlobalSheetInteractions,
 } from '@/lib/motion';
@@ -101,14 +99,10 @@ import { CounterSignView } from './CounterSignView';
 import { GuestQueueView } from './GuestQueueView';
 import { HubView, computeHubRangeForPeriod } from './HubView';
 import { LegalModal, type LegalKind } from './LegalModal';
-import { LifecyclePromptCard } from './LifecyclePromptCard';
 import type { LifecyclePromptKind } from '@/lib/lifecycle-prompts';
 import { NotificationSettingsSheet } from './NotificationSettingsSheet';
 import {
-  ActiveQueueLivePanel,
-  BlockedDevicesScreen,
   ConfirmActionSheet,
-  ConfirmBanSheet,
   CreateQueueSheet,
   QueueOptionsSheet,
   QueueQrSheet,
@@ -116,8 +110,32 @@ import {
   QueueTvSheet,
   QueuesDirectory,
 } from './OperatorQueuesView';
+import {
+  DrawerEdgeTrigger,
+  type StageExitReason,
+  type SurfaceKey,
+} from '@/v3/motion';
+import type { PlusMenuAction } from '@/v3/ui';
+import {
+  OperatorListHome,
+  OperatorStageHome,
+  V3BlockedDevicesPage,
+  V3ConfirmBanSheet,
+  V3RatingSheet,
+  V3TicketOptionsSheet,
+} from '@/v3/screens/operator';
+import {
+  V3Drawer,
+  V3GuestNav,
+  V3OperatorNav,
+  V3ToastHost,
+  buildV3RootClass,
+  type ActiveShellToast,
+  type GuestNavId,
+  type OperatorTabId,
+} from '@/v3/screens/shell';
 import { getSpecialtyMeta } from '@/lib/specialty';
-import { QBizArt, QIcon, QScene, QToastArt, type QalartIconName } from './QalartArt';
+import { QBizArt, QIcon } from './QalartArt';
 import { SettingsView } from './SettingsView';
 import {
   SpotlightTour,
@@ -145,6 +163,7 @@ interface AppShellProps {
   themeMode: ThemeMode;
   theme?: ThemePalette;
   bg?: BgPattern;
+  queueListView?: boolean;
   notificationsEnabled: boolean;
   notifSound?: boolean;
   notifVib?: boolean;
@@ -176,6 +195,7 @@ interface AppShellProps {
   onChangeTheme: (mode: ThemeMode) => void;
   onChangePalette?: (theme: ThemePalette) => void;
   onChangeBg?: (bg: BgPattern) => void;
+  onToggleQueueListView?: (next: boolean) => void;
   onToggleNotifications: (enabled: boolean) => void;
   onToggleNotifSound?: (enabled: boolean) => void;
   onToggleNotifVib?: (enabled: boolean) => void;
@@ -276,6 +296,7 @@ export function AppShell({
   themeMode,
   theme = 'forest',
   bg = 'cafe',
+  queueListView = false,
   notificationsEnabled,
   notifSound = true,
   notifVib = true,
@@ -304,6 +325,7 @@ export function AppShell({
   onChangeTheme,
   onChangePalette = () => undefined,
   onChangeBg = () => undefined,
+  onToggleQueueListView,
   onToggleNotifications,
   onToggleNotifSound = () => undefined,
   onToggleNotifVib = () => undefined,
@@ -347,6 +369,23 @@ export function AppShell({
   const [catalogEditorOpen, setCatalogEditorOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [homeSearchOpen, setHomeSearchOpen] = useState(false);
+  const [subFilterId, setSubFilterId] = useState<string>('all');
+  const [ticketOptionsTicket, setTicketOptionsTicket] = useState<Ticket | null>(null);
+  const [homeExitHint, setHomeExitHint] = useState<{
+    key: string | number;
+    reason: StageExitReason;
+  } | null>(null);
+  const [stageSurfaceColor, setStageSurfaceColor] = useState<SurfaceKey>('a');
+  const [stageCutoutSrc, setStageCutoutSrc] = useState<string | null>(null);
+  const [visitedTabs, setVisitedTabs] = useState<Record<ActiveTab, boolean>>(() => ({
+    home: tab === 'home',
+    join: tab === 'join',
+    store: tab === 'store',
+    account: tab === 'account',
+  }));
+  useEffect(() => {
+    setVisitedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+  }, [tab]);
   const [guestActivity, setGuestActivity] = useState({
     isScanning: false,
     isJoining: false,
@@ -1958,7 +1997,8 @@ export function AppShell({
   const runTicketMutation = async <T extends { ticket: Ticket; queue: MainQueue }>(
     fn: () => Promise<T>,
     after?: (res: T) => void,
-  ) => {
+    rethrow = false,
+  ): Promise<T | undefined> => {
     setQueueBusy(true);
     setQueueError(null);
     try {
@@ -1966,32 +2006,15 @@ export function AppShell({
       applyQueueUpdate(res.queue);
       await refreshQueueState(res.queue.id);
       after?.(res);
-    } catch {
+      return res;
+    } catch (err) {
       setQueueError(t(locale, 'queue.errorGeneric'));
+      if (rethrow) throw err;
+      return undefined;
     } finally {
       setQueueBusy(false);
     }
   };
-
-  const arcRadius = 118;
-  const arcItems: ReadonlyArray<{
-    id: string;
-    label: string;
-    deg: number;
-    icon: QalartIconName;
-  }> =
-    role === 'operator' && tab === 'store'
-      ? [
-          { id: 'cat_item', label: t(locale, 'catalog.addItem'), deg: -52, icon: 'bag' },
-          { id: 'cat_category', label: t(locale, 'catalog.addCategory'), deg: 0, icon: 'store' },
-          { id: 'cat_import', label: t(locale, 'catalog.importCsv'), deg: 52, icon: 'upload' },
-        ]
-      : [
-          { id: 'queue', label: t(locale, 'arc.newQueue'), deg: -72, icon: 'store' },
-          { id: 'subq', label: t(locale, 'arc.newSubQueue'), deg: -24, icon: 'users' },
-          { id: 'burden', label: t(locale, 'arc.recordBurden'), deg: 24, icon: 'receipt' },
-          { id: 'join', label: t(locale, 'arc.joinTicket'), deg: 72, icon: 'qr' },
-        ];
 
   const openStoreEditor = () => {
     setSheet('store');
@@ -2024,6 +2047,8 @@ export function AppShell({
         setLegalKind(null);
       } else if (subQueueSheet) {
         setSubQueueSheet(null);
+      } else if (ticketOptionsTicket) {
+        setTicketOptionsTicket(null);
       } else if (queueSheet) {
         setQueueSheet(null);
       } else if (sheet) {
@@ -2032,11 +2057,14 @@ export function AppShell({
         setDrawerOpen(false);
       } else if (arcOpen) {
         setArcOpen(false);
+      } else if (homeSearchOpen || searchQuery.length > 0) {
+        setHomeSearchOpen(false);
+        setSearchQuery('');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [arcOpen, drawerOpen, legalKind, queueSheet, sheet, subQueueSheet]);
+  }, [arcOpen, drawerOpen, homeSearchOpen, legalKind, queueSheet, searchQuery, sheet, subQueueSheet, ticketOptionsTicket]);
 
   const guestBackRef = useRef<(() => boolean) | null>(null);
   const catalogBackRef = useRef<(() => boolean) | null>(null);
@@ -2064,12 +2092,16 @@ export function AppShell({
         );
         return true;
       }
+      if (arcOpen) {
+        setArcOpen(false);
+        return true;
+      }
       if (drawerOpen) {
         setDrawerOpen(false);
         return true;
       }
-      if (arcOpen) {
-        setArcOpen(false);
+      if (ticketOptionsTicket) {
+        setTicketOptionsTicket(null);
         return true;
       }
       if (activeLifecyclePrompt && isIdleHome) {
@@ -2094,6 +2126,11 @@ export function AppShell({
         } else {
           setSheet(null);
         }
+        return true;
+      }
+      if (!isGuest && tab === 'home' && (homeSearchOpen || searchQuery.length > 0)) {
+        setHomeSearchOpen(false);
+        setSearchQuery('');
         return true;
       }
       if (guestBackRef.current?.()) {
@@ -2156,6 +2193,7 @@ export function AppShell({
     drawerOpen ||
     Boolean(legalKind) ||
     arcOpen ||
+    Boolean(ticketOptionsTicket) ||
     Boolean(sheet) ||
     Boolean(queueSheet) ||
     Boolean(subQueueSheet);
@@ -2182,36 +2220,40 @@ export function AppShell({
     onLifecycleIdleChange,
   ]);
 
-  const lifecycleCard =
-    activeLifecyclePrompt && isIdleHome && !hasShellOverlay ? (
-      <LifecyclePromptCard
-        kind={activeLifecyclePrompt}
-        locale={locale}
-        onAccept={() => {
-          setLifecycleToast(
-            activeLifecyclePrompt === 'rating'
-              ? t(locale, 'lifecycle.rateThanks')
-              : t(locale, 'lifecycle.supportThanks'),
-          );
-          if (lifecycleToastTimerRef.current !== null) {
-            clearTimeout(lifecycleToastTimerRef.current);
-          }
-          lifecycleToastTimerRef.current = setTimeout(() => {
-            lifecycleToastTimerRef.current = null;
-            setLifecycleToast(null);
-          }, 3500);
-          onAcceptLifecyclePrompt?.(activeLifecyclePrompt);
-        }}
-        onDismiss={() => onDismissLifecyclePrompt?.(activeLifecyclePrompt)}
-      />
-    ) : null;
-  const showHomeSearch = !isGuest && tab === 'home' && (homeSearchOpen || searchQuery.length > 0);
+  const dir = getLocaleDirection(locale);
   const isDarkTheme =
     themeMode === 'dark' ||
     (themeMode === 'system' &&
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const lifecycleCard =
+    activeLifecyclePrompt && isIdleHome && !hasShellOverlay ? (
+      <div
+        className={buildV3RootClass({ theme, isDark: isDarkTheme })}
+        dir={dir}
+        lang={locale}
+        style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 45 }}
+      >
+        <V3RatingSheet
+          open={activeLifecyclePrompt === 'rating'}
+          locale={locale}
+          onAccept={() => {
+            setLifecycleToast(t(locale, 'lifecycle.rateThanks'));
+            if (lifecycleToastTimerRef.current !== null) {
+              clearTimeout(lifecycleToastTimerRef.current);
+            }
+            lifecycleToastTimerRef.current = setTimeout(() => {
+              lifecycleToastTimerRef.current = null;
+              setLifecycleToast(null);
+            }, 3500);
+            onAcceptLifecyclePrompt?.(activeLifecyclePrompt);
+          }}
+          onDismiss={() => onDismissLifecyclePrompt?.(activeLifecyclePrompt)}
+        />
+      </div>
+    ) : null;
+  const showHomeSearch = !isGuest && tab === 'home' && (homeSearchOpen || searchQuery.length > 0);
   const ownerDisplayName = store?.displayName
     ? store.displayName.split(/\s+/)[0] || store.displayName
     : t(locale, 'operator.badge');
@@ -2242,10 +2284,6 @@ export function AppShell({
     setNavDirection('back');
     setSubScreen(fallback);
   };
-
-  const drawerPresence = useDelayedPresence(drawerOpen, 340);
-  const arcPresence = useDelayedPresence(arcOpen, 440);
-  const drawerSwipe = useDrawerSwipeDismiss(isRtl, drawerOpen, () => setDrawerOpen(false));
 
   const lowStockCount = operatorCatalog.items.filter(
     (it) =>
@@ -2284,10 +2322,263 @@ export function AppShell({
         ? 'op:order'
         : `op:${tab}`;
 
+  const standardMode = store?.queueMode === 'standard';
+  const showV3Home = !isGuest && tab === 'home' && !subScreen && !mobileOrderOpen;
+  const showLegacyTopBar = isRoot && (isGuest || tab !== 'home');
+
+  const activeToast: ActiveShellToast | null = banToast
+    ? {
+        id: `ban-${banToast.guestDeviceId}`,
+        testId: 'ban-undo-toast',
+        message: banToast.message,
+        error: true,
+        undoLabel:
+          typeof queueRepository.unbanQueueDevice === 'function'
+            ? t(locale, 'queue.banUndo')
+            : undefined,
+        undoTestId: 'ban-undo-btn',
+        dismissTestId: 'ban-toast-dismiss',
+        onUndo: () => void handleUnbanDevice(banToast.queueId, banToast.guestDeviceId),
+        onDismiss: () => setBanToast(null),
+      }
+    : undoToast
+      ? {
+          id: `undo-${undoToast.subQueueId}`,
+          testId: 'undo-toast',
+          message: undoToast.message,
+          undoLabel: t(locale, 'subq.undo'),
+          dismissTestId: 'undo-toast-dismiss',
+          durationMs: 6000,
+          onUndo: () => void handleUndoDeleteSubQueue(),
+          onDismiss: () => setUndoToast(null),
+        }
+      : removeNoticeToast
+        ? {
+            id: `rem-${removeNoticeToast}`,
+            testId: 'remove-notice-toast',
+            message: removeNoticeToast,
+            onDismiss: () => setRemoveNoticeToast(null),
+          }
+        : banNoticeToast
+          ? {
+              id: `bann-${banNoticeToast}`,
+              testId: 'ban-notice-toast',
+              message: banNoticeToast,
+              onDismiss: () => setBanNoticeToast(null),
+            }
+          : printToast
+            ? {
+                id: `prt-${printToast}`,
+                testId: 'print-toast',
+                message: printToast,
+                onDismiss: () => setPrintToast(null),
+              }
+            : lifecycleToast
+              ? {
+                  id: `lc-${lifecycleToast}`,
+                  testId: 'lifecycle-toast',
+                  message: lifecycleToast,
+                  onDismiss: () => setLifecycleToast(null),
+                }
+              : null;
+
+  const v3ArcActions: PlusMenuAction[] =
+    role === 'operator' && tab === 'store'
+      ? [
+          {
+            id: 'cat_item',
+            label: t(locale, 'catalog.addItem'),
+            icon: 'bag',
+            colorKey: 'b',
+            onSelect: () => setCatalogAddItemSeq((n) => n + 1),
+          },
+          {
+            id: 'cat_category',
+            label: t(locale, 'catalog.addCategory'),
+            icon: 'tag',
+            colorKey: 'e',
+            onSelect: () => setCatalogAddCategorySeq((n) => n + 1),
+          },
+          {
+            id: 'cat_import',
+            label: t(locale, 'catalog.importCsv'),
+            icon: 'up',
+            colorKey: 'f',
+            onSelect: () => setCatalogImportCsvSeq((n) => n + 1),
+          },
+        ]
+      : [
+          {
+            id: 'queue',
+            label: t(locale, 'arc.newQueue'),
+            icon: 'store',
+            colorKey: 'a',
+            onSelect: () => {
+              if (role === 'operator') setSheet('create_queue');
+              else setGuestJoinSeq((n) => n + 1);
+            },
+          },
+          {
+            id: 'subq',
+            label: t(locale, 'arc.newSubQueue'),
+            icon: 'door',
+            colorKey: 'e',
+            onSelect: () => {
+              if (role === 'operator' && activeQueue) {
+                setSubQueueSheet({ kind: 'create', queueId: activeQueue.id });
+              } else if (role === 'operator') {
+                setSheet('create_queue');
+              } else {
+                setGuestJoinSeq((n) => n + 1);
+              }
+            },
+          },
+          {
+            id: 'burden',
+            label: t(locale, 'arc.recordBurden'),
+            icon: 'coin',
+            colorKey: 'b',
+            onSelect: () => {
+              if (role === 'operator') {
+                navigateOperatorTab('account');
+                setHubAddCostSeq((n) => n + 1);
+              } else {
+                setGuestJoinSeq((n) => n + 1);
+              }
+            },
+          },
+          {
+            id: 'join',
+            label: t(locale, 'arc.joinTicket'),
+            icon: 'scan',
+            colorKey: 'f',
+            onSelect: () => {
+              if (role === 'guest') {
+                setGuestJoinSeq((n) => n + 1);
+              } else {
+                navigateOperatorTab('join');
+                setGuestJoinSeq((n) => n + 1);
+              }
+            },
+          },
+        ];
+
+  const v3GuestActiveId: GuestNavId =
+    subScreen === 'guest_hub'
+      ? 'ghub'
+      : subScreen === 'archive'
+        ? 'arch'
+        : guestView === 'pass'
+          ? 'gpass'
+          : guestView === 'menu'
+            ? 'gmenu'
+            : 'ghome';
+
+  const handleOperatorTicketCall = async (tk: Ticket) => {
+    if (!activeQueue) return;
+    await runTicketMutation(
+      () => queueRepository.callTicket(activeQueue.id, tk.id),
+      (res) => {
+        if (!tvSession.broadcasting) return;
+        const sqName = res.ticket.subQueueId
+          ? (queueState?.subQueues?.find((sq) => sq.id === res.ticket.subQueueId)?.name ?? null)
+          : null;
+        const ann = {
+          ticketCode: res.ticket.code,
+          subQueueName: sqName,
+          calledByIdentity: res.ticket.calledByIdentity,
+          counterName: activeQueue.name,
+          durationMs: 10_000,
+        };
+        setLastTvAnnouncement(ann);
+        void tvBoardBridge.announceCall(ann);
+      },
+      true,
+    );
+  };
+
+  const handleOperatorTicketComplete = async (tk: Ticket) => {
+    if (!activeQueue) return;
+    setHomeExitHint({ key: tk.id, reason: 'done' });
+    try {
+      await runTicketMutation(
+        () => queueRepository.completeTicket(activeQueue.id, tk.id),
+        () => {
+          hubCacheRef.current.clear();
+          clearCachedHub(cacheOwnerKeyRef.current);
+          onTicketCompleted?.();
+        },
+        true,
+      );
+    } catch (err) {
+      setHomeExitHint(null);
+      throw err;
+    }
+  };
+
+  const handleOperatorTicketMoveBack = async (tk: Ticket) => {
+    if (!activeQueue) return;
+    setHomeExitHint({ key: tk.id, reason: 'moved' });
+    try {
+      await runTicketMutation(
+        () => queueRepository.moveTicketToBack(activeQueue.id, tk.id),
+        () => {
+          hubCacheRef.current.clear();
+          clearCachedHub(cacheOwnerKeyRef.current);
+        },
+        true,
+      );
+    } catch (err) {
+      setHomeExitHint(null);
+      throw err;
+    }
+  };
+
+  const handleOperatorTicketRemove = async (tk: Ticket) => {
+    if (!activeQueue || typeof queueRepository.cancelTicket !== 'function') return;
+    setHomeExitHint({ key: tk.id, reason: 'removed' });
+    try {
+      await runTicketMutation(
+        () => queueRepository.cancelTicket!(activeQueue.id, tk.id),
+        () => {
+          hubCacheRef.current.clear();
+          clearCachedHub(cacheOwnerKeyRef.current);
+          setBanNoticeToast(null);
+          setRemoveNoticeToast(`${t(locale, 'queue.removedToast')} · ${tk.code}`);
+        },
+        true,
+      );
+    } catch (err) {
+      setHomeExitHint(null);
+      throw err;
+    }
+  };
+
+  const handleSelectQueueSafe = (q: MainQueue) => {
+    setActiveQueueId(q.id);
+    setSubFilterId('all');
+    writeCachedActiveQueueId(cacheOwnerKeyRef.current, q.id);
+    const cached = queueStateCacheRef.current.get(q.id);
+    const persistedState = !cached
+      ? readCachedQueueState(cacheOwnerKeyRef.current, q.id)
+      : null;
+    if (cached) {
+      setQueueState(cached.state);
+      if (Date.now() - cached.fetchedAt > 30_000) {
+        void silentRefreshQueueState(q.id);
+      }
+    } else if (persistedState) {
+      setQueueState(persistedState);
+      void silentRefreshQueueState(q.id);
+    } else {
+      void refreshQueueState(q.id);
+    }
+  };
+
   return (
-    <div ref={shellRef} className={`q-app-shell ${isRoot ? 'has-nav' : 'no-nav'}`}>
-      {/* Exact 1:1 .top-bar — rendered strictly on ROOT screens (hidden on sub-screens!) */}
-      {isRoot && (
+    <div ref={shellRef} className={`q-app-shell ${isRoot ? 'has-nav' : 'no-nav'}${showV3Home ? ' is-v3-home' : ''}`}>
+      {/* Legacy .top-bar — rendered strictly on unported ROOT screens (home owns its v3 Header) */}
+      {showLegacyTopBar && (
         <header className="top-bar">
           <button
             type="button"
@@ -2545,6 +2836,7 @@ export function AppShell({
             isDark={isDarkTheme}
             theme={theme}
             bg={bg}
+            queueListView={queueListView}
             onBack={() => popSubScreen(isGuest ? null : null)}
             onChangeLocale={onChangeLocale}
             onChangeTheme={(nextPalette) => {
@@ -2552,6 +2844,7 @@ export function AppShell({
               onChangePalette(nextPalette);
             }}
             onChangeBg={onChangeBg}
+            onToggleQueueListView={onToggleQueueListView}
             onToggleDarkMode={(dark) => {
               triggerThemeWave(dark ? '#121814' : '#FAF7F0');
               onChangeTheme(dark ? 'dark' : 'light');
@@ -2901,27 +3194,41 @@ export function AppShell({
               onOpenQueueMenu={(q) => setQueueSheet({ kind: 'options', queue: q })}
             />
           ) : subScreen === 'blocked_devices' && blockedQueue ? (
-            <BlockedDevicesScreen
-              locale={locale}
-              queueName={blockedQueue.queue.name}
-              subQueues={
-                queueState?.queue.id === blockedQueue.queue.id
-                  ? (queueState.subQueues ?? blockedQueue.subQueues)
-                  : blockedQueue.subQueues
-              }
-              initialSubQueueId={blockedQueue.initialSubQueueId ?? null}
-              bans={blockedBans}
-              loading={blockedLoading}
-              error={blockedError}
-              truncated={blockedTruncated}
-              busyDeviceId={unbanningDeviceId}
-              onBack={() => {
-                const backTarget = blockedQueue.returnTo ?? null;
-                setBlockedQueue(null);
-                popSubScreen(backTarget);
+            <div
+              className={buildV3RootClass({ theme, isDark: isDarkTheme })}
+              dir={dir}
+              lang={locale}
+              style={{
+                position: 'fixed',
+                inset: 0,
+                width: 'min(100vw, 480px)',
+                height: '100dvh',
+                marginInline: 'auto',
+                zIndex: 30,
               }}
-              onUnban={(ban) => void handleUnbanDevice(blockedQueue.queue.id, ban.guestDeviceId)}
-            />
+            >
+              <V3BlockedDevicesPage
+                locale={locale}
+                queueName={blockedQueue.queue.name}
+                subQueues={
+                  queueState?.queue.id === blockedQueue.queue.id
+                    ? (queueState.subQueues ?? blockedQueue.subQueues)
+                    : blockedQueue.subQueues
+                }
+                initialSubQueueId={blockedQueue.initialSubQueueId ?? null}
+                bans={blockedBans}
+                loading={blockedLoading}
+                error={blockedError}
+                truncated={blockedTruncated}
+                busyDeviceId={unbanningDeviceId}
+                onBack={() => {
+                  const backTarget = blockedQueue.returnTo ?? null;
+                  setBlockedQueue(null);
+                  popSubScreen(backTarget);
+                }}
+                onUnban={(ban) => void handleUnbanDevice(blockedQueue.queue.id, ban.guestDeviceId)}
+              />
+            </div>
           ) : subScreen === 'queues' ? (
             <QueuesDirectory
               locale={locale}
@@ -3137,216 +3444,205 @@ export function AppShell({
               </div>
             )
           ) : (
-            <div className="screen">
-              {storeStatus === 'offline' && (
-                <div className="q-sync-pill warn">
-                  {t(locale, 'operator.storeOffline')}
-                </div>
+            <div className="proto-split-wrap" data-testid="operator-split-pane">
+              <div className="proto-pane-left">
+                <div
+                  className={buildV3RootClass({ theme, isDark: isDarkTheme })}
+                  dir={dir}
+                  lang={locale}
+                  style={{
+                    position: 'fixed',
+                    inset: 0,
+                    width: 'min(100vw, 480px)',
+                    height: '100dvh',
+                    marginInline: 'auto',
+                    zIndex: 10,
+                  }}
+                >
+              {queueListView || showHomeSearch ? (
+                <OperatorListHome
+                  locale={locale}
+                  storeName={store?.displayName ?? t(locale, 'app.name')}
+                  queues={queues}
+                  activeQueue={activeQueue}
+                  queueState={queueState}
+                  catalogItems={operatorCatalog.items}
+                  specialty={store?.specialty ?? 'cafe_bakery'}
+                  currency={store?.currency ?? 'USD'}
+                  standardMode={standardMode}
+                  offline={storeStatus === 'offline' || sseOffline}
+                  errorMessage={queueError}
+                  busy={queueBusy}
+                  servedCount={todayServedCount}
+                  salesTotalMinor={todaySalesMinor}
+                  lowStockCount={lowStockCount}
+                  subFilterId={subFilterId}
+                  searchOpen={showHomeSearch}
+                  searchQuery={searchQuery}
+                  hapticsEnabled={notifVib}
+                  onSubFilterChange={setSubFilterId}
+                  onAddSubQueue={() => {
+                    if (activeQueue) setSubQueueSheet({ kind: 'create', queueId: activeQueue.id });
+                  }}
+                  onOpenDrawer={() => setDrawerOpen(true)}
+                  onOpenDirectory={() => pushSubScreen('queues')}
+                  onOpenSearch={() => setHomeSearchOpen(true)}
+                  onCloseSearch={() => {
+                    setHomeSearchOpen(false);
+                    setSearchQuery('');
+                  }}
+                  onSearchChange={setSearchQuery}
+                  onOpenQr={() => {
+                    if (activeQueue) {
+                      setQueueSheet({ kind: 'qr', queue: activeQueue, rotatedNotice: false });
+                    }
+                  }}
+                  onSelectQueue={handleSelectQueueSafe}
+                  onOpenQueueMenu={(q) => setQueueSheet({ kind: 'options', queue: q })}
+                  onResumeQueue={(q) => {
+                    if (q.status === 'paused') void handleTogglePause(q);
+                  }}
+                  onOpenReports={() => navigateOperatorTab('account')}
+                  onOpenStore={() => navigateOperatorTab('store')}
+                  onRefresh={() => {
+                    if (activeQueue) return refreshQueueState(activeQueue.id);
+                    return loadOperatorQueues();
+                  }}
+                  onCallTicket={handleOperatorTicketCall}
+                  onRingTicket={handleOperatorTicketCall}
+                  onCompleteTicket={handleOperatorTicketComplete}
+                  onMoveBackTicket={handleOperatorTicketMoveBack}
+                  onRemoveTicket={handleOperatorTicketRemove}
+                  onOpenTicket={(tk) => {
+                    if (standardMode) {
+                      setTicketOptionsTicket(tk);
+                      return;
+                    }
+                    setSelectedOrderTicketId(tk.id);
+                    if (typeof window !== 'undefined' && window.innerWidth < 1100) {
+                      setMobileOrderOpen(true);
+                    }
+                  }}
+                  onOpenTicketOptions={(tk) => setTicketOptionsTicket(tk)}
+                />
+              ) : (
+                <OperatorStageHome
+                  locale={locale}
+                  storeName={store?.displayName ?? t(locale, 'app.name')}
+                  queues={queues}
+                  activeQueue={activeQueue}
+                  queueState={queueState}
+                  catalogItems={operatorCatalog.items}
+                  specialty={store?.specialty ?? 'cafe_bakery'}
+                  currency={store?.currency ?? 'USD'}
+                  standardMode={standardMode}
+                  offline={storeStatus === 'offline' || sseOffline}
+                  errorMessage={queueError}
+                  busy={queueBusy}
+                  subFilterId={subFilterId}
+                  searchOpen={showHomeSearch}
+                  searchQuery={searchQuery}
+                  hapticsEnabled={notifVib}
+                  exitHint={homeExitHint}
+                  onOpenDrawer={() => setDrawerOpen(true)}
+                  onOpenDirectory={() => pushSubScreen('queues')}
+                  onOpenSearch={() => setHomeSearchOpen(true)}
+                  onCloseSearch={() => {
+                    setHomeSearchOpen(false);
+                    setSearchQuery('');
+                  }}
+                  onSearchChange={setSearchQuery}
+                  onOpenQr={() => {
+                    if (activeQueue) {
+                      setQueueSheet({ kind: 'qr', queue: activeQueue, rotatedNotice: false });
+                    }
+                  }}
+                  onSelectQueue={handleSelectQueueSafe}
+                  onOpenQueueMenu={(q) => setQueueSheet({ kind: 'options', queue: q })}
+                  onResumeQueue={(q) => {
+                    if (q.status === 'paused') void handleTogglePause(q);
+                  }}
+                  onOpenCreateQueue={() => setSheet('create_queue')}
+                  onRefresh={() => {
+                    if (activeQueue) return refreshQueueState(activeQueue.id);
+                    return loadOperatorQueues();
+                  }}
+                  onCallTicket={handleOperatorTicketCall}
+                  onRingTicket={handleOperatorTicketCall}
+                  onCompleteTicket={handleOperatorTicketComplete}
+                  onMoveBackTicket={handleOperatorTicketMoveBack}
+                  onOpenTicket={(tk) => {
+                    if (standardMode) {
+                      setTicketOptionsTicket(tk);
+                      return;
+                    }
+                    setSelectedOrderTicketId(tk.id);
+                    if (typeof window !== 'undefined' && window.innerWidth < 1100) {
+                      setMobileOrderOpen(true);
+                    }
+                  }}
+                  onOpenTicketOptions={(tk) => setTicketOptionsTicket(tk)}
+                  onSurfaceChange={(k, cut) => {
+                    setStageSurfaceColor(k);
+                    setStageCutoutSrc(cut);
+                  }}
+                />
               )}
-
-              <div className="proto-split-wrap" data-testid="operator-split-pane">
-                <div className="proto-pane-left">
-                  <ActiveQueueLivePanel
-                    locale={locale}
-                    queues={queues}
-                    activeQueue={activeQueue}
-                    queueState={queueState}
-                    specialty={store?.specialty ?? 'cafe_bakery'}
-                    currency={store?.currency ?? 'USD'}
-                    busy={queueBusy}
-                    errorMessage={queueError}
-                    searchQuery={searchQuery}
-                    lowStockCount={lowStockCount}
-                    servedCount={todayServedCount}
-                    salesTotalMinor={todaySalesMinor}
-                    selectedOrderTicketId={selectedOrderTicketId}
-                    onOpenReports={() => navigateOperatorTab('account')}
-                    onOpenStore={() => navigateOperatorTab('store')}
-                    onSelectQueue={(q) => {
-                      setActiveQueueId(q.id);
-                      writeCachedActiveQueueId(cacheOwnerKeyRef.current, q.id);
-                      const cached = queueStateCacheRef.current.get(q.id);
-                      const persistedState = !cached
-                        ? readCachedQueueState(cacheOwnerKeyRef.current, q.id)
-                        : null;
-                      if (cached) {
-                        setQueueState(cached.state);
-                        if (Date.now() - cached.fetchedAt > 30_000) {
-                          void silentRefreshQueueState(q.id);
-                        }
-                      } else if (persistedState) {
-                        setQueueState(persistedState);
-                        void silentRefreshQueueState(q.id);
-                      } else {
-                        void refreshQueueState(q.id);
-                      }
-                    }}
-                    onOpenQueueMenu={(q) => setQueueSheet({ kind: 'options', queue: q })}
-                    onResumeQueue={(q) => {
-                      if (q.status === 'paused') void handleTogglePause(q);
-                    }}
-                    onOpenCreate={() => setSheet('create_queue')}
-                    onRefresh={() => {
-                      if (activeQueue) void refreshQueueState(activeQueue.id);
-                      else void loadOperatorQueues();
-                    }}
-                    onCallTicket={(tk) => {
-                      if (!activeQueue) return;
-                      void runTicketMutation(
-                        () => queueRepository.callTicket(activeQueue.id, tk.id),
-                        (res) => {
-                          if (!tvSession.broadcasting) return;
-                          const sqName = res.ticket.subQueueId
-                            ? (queueState?.subQueues?.find((sq) => sq.id === res.ticket.subQueueId)?.name ?? null)
-                            : null;
-                          const ann = {
-                            ticketCode: res.ticket.code,
-                            subQueueName: sqName,
-                            calledByIdentity: res.ticket.calledByIdentity,
-                            counterName: activeQueue.name,
-                            durationMs: 10_000,
-                          };
-                          setLastTvAnnouncement(ann);
-                          void tvBoardBridge.announceCall(ann);
-                        },
-                      );
-                    }}
-                    onCompleteTicket={(tk) => {
-                      if (!activeQueue) return;
-                      void runTicketMutation(
-                        () => queueRepository.completeTicket(activeQueue.id, tk.id),
-                        () => {
-                          hubCacheRef.current.clear();
-                          clearCachedHub(cacheOwnerKeyRef.current);
-                          onTicketCompleted?.();
-                        },
-                      );
-                    }}
-                    onMoveBackTicket={(tk) => {
-                      if (!activeQueue) return;
-                      void runTicketMutation(
-                        () => queueRepository.moveTicketToBack(activeQueue.id, tk.id),
-                        () => {
-                          hubCacheRef.current.clear();
-                          clearCachedHub(cacheOwnerKeyRef.current);
-                        },
-                      );
-                    }}
-                    onRemoveTicket={(tk) => {
-                      if (!activeQueue || typeof queueRepository.cancelTicket !== 'function') return;
-                      void runTicketMutation(
-                        () => queueRepository.cancelTicket!(activeQueue.id, tk.id),
-                        () => {
-                          hubCacheRef.current.clear();
-                          clearCachedHub(cacheOwnerKeyRef.current);
-                          setBanNoticeToast(null);
-                          setRemoveNoticeToast(`${t(locale, 'queue.removedToast')} · ${tk.code}`);
-                        },
-                      );
-                    }}
-                    onRequestBanTicket={(tk) => {
-                      if (!activeQueue) return;
-                      setQueueSheet({ kind: 'confirm_ban', queue: activeQueue, ticket: tk });
-                    }}
-                    onOpenBlockedDevices={(tk) => {
-                      if (!activeQueue) return;
-                      void openBlockedDevicesScreen(activeQueue, tk.subQueueId ?? null);
-                    }}
-                    onOpenTicketOrder={(tk) => {
-                      setSelectedOrderTicketId(tk.id);
-                      if (typeof window !== 'undefined' && window.innerWidth < 1100) {
-                        setMobileOrderOpen(true);
-                      }
-                    }}
-                    onPrintReceipt={(tk) => void handlePrintTicketReceipt(tk)}
-                    onApproveChange={(tk) => {
-                      if (
-                        !activeQueue ||
-                        typeof queueRepository.approveTicketChangeRequest !== 'function'
-                      ) {
-                        return;
-                      }
-                      void runTicketMutation(() =>
-                        queueRepository.approveTicketChangeRequest!(activeQueue.id, tk.id),
-                      );
-                    }}
-                    onDeclineChange={(tk) => {
-                      if (
-                        !activeQueue ||
-                        typeof queueRepository.declineTicketChangeRequest !== 'function'
-                      ) {
-                        return;
-                      }
-                      void runTicketMutation(() =>
-                        queueRepository.declineTicketChangeRequest!(activeQueue.id, tk.id),
-                      );
-                    }}
-                    onAddSubQueue={() => {
-                      if (!activeQueue) return;
-                      setSubQueueSheet({ kind: 'create', queueId: activeQueue.id });
-                    }}
-                    onOpenSubQueueOptions={(sq) => {
-                      if (!activeQueue) return;
-                      setSubQueueSheet({ kind: 'options', queueId: activeQueue.id, subQueue: sq });
-                    }}
-                    onOpenSubQueueQr={(sq) => setSubQueueSheet({ kind: 'qr', subQueue: sq })}
-                  />
-
-                  {lifecycleCard}
+              {lifecycleCard}
                 </div>
+              </div>
 
-                {/* 1100px Landscape Tablet Split-Pane POS Order Tray */}
-                <div className="proto-pane-right" data-testid="operator-split-pane-right">
-                  <div className="proto-pane-head">
-                    <span className="proto-pane-title">{t(locale, 'order.splitPaneTitle')}</span>
-                    <span className="chip mint">{t(locale, 'order.splitPaneBadge')}</span>
-                  </div>
-                  <TicketOrderTray
-                    embedded
-                    locale={locale}
-                    currency={store?.currency ?? 'USD'}
-                    ticket={selectedOrderTicket}
-                    queueName={activeQueue?.name ?? ''}
-                    subQueueName={selectedOrderSubQueueName}
-                    categories={operatorCatalog.categories}
-                    catalogItems={operatorCatalog.items}
-                    busy={queueBusy}
-                    onSaveOrder={async (ticketId, items: OrderItemInput[]) => {
-                      if (
-                        !activeQueue ||
-                        typeof queueRepository.updateTicketOrder !== 'function'
-                      ) {
-                        return;
-                      }
-                      await runTicketMutation(() =>
-                        queueRepository.updateTicketOrder!(activeQueue.id, ticketId, items),
-                      );
-                    }}
-                    onApproveChange={(tk) => {
-                      if (
-                        !activeQueue ||
-                        typeof queueRepository.approveTicketChangeRequest !== 'function'
-                      ) {
-                        return;
-                      }
-                      void runTicketMutation(() =>
-                        queueRepository.approveTicketChangeRequest!(activeQueue.id, tk.id),
-                      );
-                    }}
-                    onDeclineChange={(tk) => {
-                      if (
-                        !activeQueue ||
-                        typeof queueRepository.declineTicketChangeRequest !== 'function'
-                      ) {
-                        return;
-                      }
-                      void runTicketMutation(() =>
-                        queueRepository.declineTicketChangeRequest!(activeQueue.id, tk.id),
-                      );
-                    }}
-                    onPrintReceipt={(tk) => void handlePrintTicketReceipt(tk)}
-                  />
+              {/* 1100px Landscape Tablet Split-Pane POS Order Tray (hidden below 1100px) */}
+              <div className="proto-pane-right" data-testid="operator-split-pane-right">
+                <div className="proto-pane-head">
+                  <span className="proto-pane-title">{t(locale, 'order.splitPaneTitle')}</span>
+                  <span className="chip mint">{t(locale, 'order.splitPaneBadge')}</span>
                 </div>
+                <TicketOrderTray
+                  embedded
+                  locale={locale}
+                  currency={store?.currency ?? 'USD'}
+                  ticket={selectedOrderTicket}
+                  queueName={activeQueue?.name ?? ''}
+                  subQueueName={selectedOrderSubQueueName}
+                  categories={operatorCatalog.categories}
+                  catalogItems={operatorCatalog.items}
+                  busy={queueBusy}
+                  onSaveOrder={async (ticketId, items: OrderItemInput[]) => {
+                    if (
+                      !activeQueue ||
+                      typeof queueRepository.updateTicketOrder !== 'function'
+                    ) {
+                      return;
+                    }
+                    await runTicketMutation(() =>
+                      queueRepository.updateTicketOrder!(activeQueue.id, ticketId, items),
+                    );
+                  }}
+                  onApproveChange={(tk) => {
+                    if (
+                      !activeQueue ||
+                      typeof queueRepository.approveTicketChangeRequest !== 'function'
+                    ) {
+                      return;
+                    }
+                    void runTicketMutation(() =>
+                      queueRepository.approveTicketChangeRequest!(activeQueue.id, tk.id),
+                    );
+                  }}
+                  onDeclineChange={(tk) => {
+                    if (
+                      !activeQueue ||
+                      typeof queueRepository.declineTicketChangeRequest !== 'function'
+                    ) {
+                      return;
+                    }
+                    void runTicketMutation(() =>
+                      queueRepository.declineTicketChangeRequest!(activeQueue.id, tk.id),
+                    );
+                  }}
+                  onPrintReceipt={(tk) => void handlePrintTicketReceipt(tk)}
+                />
               </div>
             </div>
           )
@@ -3389,524 +3685,175 @@ export function AppShell({
         </ScreenStage>
       </main>
 
-      {/* Curved Radial + Arc Menu (1:1 arc-fab with smooth mount/exit transition) */}
-      {arcPresence.mounted && (
-        <>
-          <div
-            className={`arc-scrim${arcPresence.shown ? ' open' : ''}`}
-            onClick={() => setArcOpen(false)}
-          />
-          <div
-            className={`arc-menu${arcPresence.shown ? ' open' : ''}`}
-            role="menu"
-            aria-label={t(locale, 'nav.quickActions')}
-          >
-            {arcItems.map((item) => {
-              const deg = isRtl ? -item.deg : item.deg;
-              const rad = (deg * Math.PI) / 180;
-              const ax = Math.round(Math.sin(rad) * arcRadius);
-              const ay = Math.round(-Math.cos(rad) * arcRadius) - 10;
-              const style = {
-                '--ax': `${ax}px`,
-                '--ay': `${ay}px`,
-              } as CSSProperties;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="menuitem"
-                  className="arc-item"
-                  style={style}
-                  onClick={() => {
-                    setArcOpen(false);
-                    if (item.id === 'cat_item') {
-                      setCatalogAddItemSeq((n) => n + 1);
-                    } else if (item.id === 'cat_category') {
-                      setCatalogAddCategorySeq((n) => n + 1);
-                    } else if (item.id === 'cat_import') {
-                      setCatalogImportCsvSeq((n) => n + 1);
-                    } else if (item.id === 'queue') {
-                      if (role === 'operator') setSheet('create_queue');
-                      else setGuestJoinSeq((n) => n + 1);
-                    } else if (item.id === 'subq') {
-                      if (role === 'operator' && activeQueue) {
-                        setSubQueueSheet({ kind: 'create', queueId: activeQueue.id });
-                      } else if (role === 'operator') {
-                        setSheet('create_queue');
-                      } else {
-                        setGuestJoinSeq((n) => n + 1);
-                      }
-                    } else if (item.id === 'burden') {
-                      if (role === 'operator') {
-                        navigateOperatorTab('account');
-                        setHubAddCostSeq((n) => n + 1);
-                      } else {
-                        setGuestJoinSeq((n) => n + 1);
-                      }
-                    } else if (item.id === 'join') {
-                      if (role === 'guest') {
-                        setGuestJoinSeq((n) => n + 1);
-                      } else {
-                        navigateOperatorTab('join');
-                        setGuestJoinSeq((n) => n + 1);
-                      }
-                    } else {
-                      pushSubScreen('settings');
-                    }
-                  }}
-                >
-                  <span className="arc-bubble">
-                    <QIcon name={item.icon} size={20} />
-                  </span>
-                  <span className="arc-lbl">{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </>
-      )}
-
-      {/* Floating Bottom Navigation with Raised Center + FAB (zero duplicate tabs!) */}
-      {isRoot && (
-        <nav
-          className={`bottom-nav${isGuest && !guestActivity.hasActivePass ? ' guest-compact' : ''}`}
-          aria-label={PRIMARY_NAV_LABEL[locale]}
-        >
-          {isGuest ? (
-            <>
-              <button
-                key="guest-home"
-                type="button"
-                className={`bn-item${guestView === 'home' ? ' on' : ''}`}
-                onClick={() => {
-                  setGuestView('home');
-                }}
-              >
-                <QIcon name="home" size={21} />
-                <span>{t(locale, 'nav.home')}</span>
-              </button>
-              {guestActivity.hasActivePass && (
-                <button
-                  key="guest-pass"
-                  type="button"
-                  className={`bn-item${guestView === 'pass' ? ' on' : ''}`}
-                  onClick={() => setGuestPassSeq((n) => n + 1)}
-                >
-                  <QIcon name="ticket" size={21} />
-                  <span>{t(locale, 'nav.pass')}</span>
-                </button>
-              )}
-              <div key="guest-fab" className="bn-center">
-                <div className="fab-wrap">
-                  <button
-                    type="button"
-                    className="bn-fab aui-ripple"
-                    aria-label={t(locale, 'nav.joinQueue')}
-                    onClick={() => setGuestJoinSeq((n) => n + 1)}
-                  >
-                    <QIcon name="plus" size={24} />
-                  </button>
-                </div>
-              </div>
-              {guestActivity.hasActivePass &&
-                (guestActivity.canOrderMenu ? (
-                  <button
-                    key="guest-order"
-                    type="button"
-                    className={`bn-item${guestView === 'menu' ? ' on' : ''}`}
-                    onClick={() => setGuestMenuSeq((n) => n + 1)}
-                  >
-                    <QIcon name="bag" size={21} />
-                    <span>{t(locale, 'nav.order')}</span>
-                  </button>
-                ) : (
-                  <button
-                    key="guest-archive"
-                    type="button"
-                    className="bn-item"
-                    onClick={() => pushSubScreen('archive')}
-                  >
-                    <QIcon name="archive" size={21} />
-                    <span>{t(locale, 'drawer.archive')}</span>
-                  </button>
-                ))}
-              <button
-                key="guest-hub"
-                type="button"
-                className="bn-item"
-                onClick={() => pushSubScreen('guest_hub')}
-              >
-                <QIcon name="user" size={21} />
-                <span>{t(locale, 'nav.hub')}</span>
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                className={`bn-item${tab === 'home' && !mobileOrderOpen && subScreen === null ? ' on' : ''}`}
-                onClick={() => navigateOperatorTab('home')}
-              >
-                <QIcon name="home" size={21} />
-                <span>{t(locale, 'nav.home')}</span>
-              </button>
-              <button
-                type="button"
-                className={`bn-item${tab === 'join' && !mobileOrderOpen && subScreen === null ? ' on' : ''}`}
-                aria-label={t(locale, 'nav.joinQueue')}
-                onClick={() => navigateOperatorTab('join')}
-              >
-                <QIcon name="qr" size={21} />
-                <span>{FOOTER_JOIN_LABEL[locale]}</span>
-              </button>
-              <div className="bn-center">
-                <div className="fab-wrap">
-                  {tab === 'join' ? (
-                    <button
-                      type="button"
-                      className="bn-fab aui-ripple"
-                      aria-label={t(locale, 'guest.joinCodeBtn')}
-                      onClick={() => setGuestJoinSeq((n) => n + 1)}
-                    >
-                      <QIcon name="plus" size={24} />
-                    </button>
-                  ) : tab === 'store' ? (
-                    <button
-                      type="button"
-                      className={`bn-fab aui-ripple${arcOpen ? ' arc-open' : ''}`}
-                      aria-label={t(locale, 'catalog.addItem')}
-                      aria-expanded={arcOpen}
-                      style={{ WebkitUserSelect: 'none', userSelect: 'none' }}
-                      onPointerDown={() => {
-                        fabLongPressedRef.current = false;
-                        clearFabPressTimer();
-                        fabPressTimerRef.current = setTimeout(() => {
-                          fabLongPressedRef.current = true;
-                          setArcOpen(true);
-                        }, 450);
-                      }}
-                      onPointerUp={clearFabPressTimer}
-                      onPointerCancel={clearFabPressTimer}
-                      onPointerLeave={clearFabPressTimer}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        clearFabPressTimer();
-                        fabLongPressedRef.current = false;
-                        setArcOpen(true);
-                      }}
-                      onClick={() => {
-                        if (fabLongPressedRef.current) {
-                          fabLongPressedRef.current = false;
-                          return;
-                        }
-                        if (arcOpen) {
-                          setArcOpen(false);
-                          return;
-                        }
-                        setCatalogAddItemSeq((n) => n + 1);
-                      }}
-                    >
-                      <QIcon name="plus" size={24} />
-                    </button>
-                  ) : tab === 'account' ? (
-                    <button
-                      type="button"
-                      className="bn-fab aui-ripple"
-                      aria-label={t(locale, 'hub.logCost')}
-                      onClick={() => setHubAddCostSeq((n) => n + 1)}
-                    >
-                      <QIcon name="plus" size={24} />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className={`bn-fab aui-ripple${arcOpen ? ' arc-open' : ''}`}
-                      data-tour="fab-add"
-                      aria-label={t(locale, 'nav.quickActions')}
-                      aria-expanded={arcOpen}
-                      style={{ WebkitUserSelect: 'none', userSelect: 'none' }}
-                      onPointerDown={() => {
-                        fabLongPressedRef.current = false;
-                        clearFabPressTimer();
-                        fabPressTimerRef.current = setTimeout(() => {
-                          fabLongPressedRef.current = true;
-                          setArcOpen(true);
-                        }, 450);
-                      }}
-                      onPointerUp={clearFabPressTimer}
-                      onPointerCancel={clearFabPressTimer}
-                      onPointerLeave={clearFabPressTimer}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        clearFabPressTimer();
-                        fabLongPressedRef.current = false;
-                        setArcOpen(true);
-                      }}
-                      onClick={() => {
-                        if (fabLongPressedRef.current) {
-                          fabLongPressedRef.current = false;
-                          return;
-                        }
-                        if (arcOpen) {
-                          setArcOpen(false);
-                          return;
-                        }
-                        setSheet('create_queue');
-                      }}
-                    >
-                      <QIcon name="plus" size={24} />
-                    </button>
-                  )}
-                </div>
-              </div>
-              <button
-                type="button"
-                className={`bn-item${tab === 'store' ? ' on' : ''}`}
-                data-tour="nav-store"
-                onClick={() => navigateOperatorTab('store')}
-              >
-                <QIcon name="store" size={21} />
-                <span>{t(locale, 'nav.store')}</span>
-              </button>
-              <button
-                type="button"
-                className={`bn-item${tab === 'account' ? ' on' : ''}`}
-                data-tour="nav-reports"
-                onClick={() => navigateOperatorTab('account')}
-              >
-                <QIcon name="chart" size={21} />
-                <span>{t(locale, 'nav.reports')}</span>
-              </button>
-            </>
-          )}
-        </nav>
-      )}
-
-      {/* Exact 1:1 Slide-In .q-drawer Navigation with smooth enter/exit & swipe-to-dismiss */}
-      {drawerPresence.mounted && (
-        <div
-          className={`q-drawer-scrim${drawerPresence.shown && !drawerSwipe.swipedClosed ? ' open' : ''}`}
-          style={{
-            pointerEvents: drawerPresence.shown && !drawerSwipe.swipedClosed ? 'auto' : 'none',
-          }}
-          role="dialog"
-          aria-modal="true"
-          aria-label={t(locale, 'nav.menu')}
-          data-testid="app-drawer"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && drawerOpen) setDrawerOpen(false);
-          }}
-        >
-          <aside
-            className={`q-drawer${drawerPresence.shown && !drawerSwipe.swipedClosed ? ' open' : ''}${drawerSwipe.dragging ? ' dragging' : ''}`}
-            style={drawerSwipe.style}
-            {...drawerSwipe.handlers}
-          >
-            <div className="q-drawer-head">
-              <div className="q-drawer-greet">
-                <div className="q-drawer-hello">
-                  {t(locale, 'drawer.hello')} {isGuest ? t(locale, 'drawer.guest') : ownerDisplayName}
-                </div>
-                <div className="q-drawer-sub">
-                  {isGuest
-                    ? t(locale, 'drawer.guestMode')
-                    : (store?.displayName ?? t(locale, 'app.name'))}
-                </div>
-              </div>
-            </div>
-
-            <div className="q-drawer-sep" />
-
-            <div className="q-drawer-list">
-              {isGuest && Boolean(store) && (
-                <button
-                  type="button"
-                  className="q-drawer-item"
-                  onClick={() => {
-                    setDrawerOpen(false);
-                    onSwitchRole('operator');
-                  }}
-                >
-                  <span className="qd-ico">
-                    <QIcon name="store" size={20} />
-                  </span>
-                  <span className="qd-lbl">{BACK_TO_STORE_LABEL[locale]}</span>
-                  <span className="qd-chev">
-                    <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
-                  </span>
-                </button>
-              )}
-              <button
-                type="button"
-                className="q-drawer-item"
-                onClick={() => {
-                  setDrawerOpen(false);
-                  pushSubScreen('archive');
-                }}
-              >
-                <span className="qd-ico">
-                  <QIcon name="archive" size={20} />
-                </span>
-                <span className="qd-lbl">{t(locale, 'drawer.archive')}</span>
-                <span className="qd-chev">
-                  <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
-                </span>
-              </button>
-
-              {!isGuest && (
-                <>
-                  <button
-                    type="button"
-                    className="q-drawer-item"
-                    data-testid="drawer-teams-item"
-                    aria-label={
-                      teamsData.invitations.length > 0
-                        ? `${t(locale, 'drawer.teams')} — ${teamsData.invitations.length} ${t(locale, 'teams.pendingInvites')}`
-                        : undefined
-                    }
-                    onClick={() => {
-                      setDrawerOpen(false);
-                      setTeamsNotice(null);
-                      pushSubScreen('teams');
-                      void loadTeams(true);
-                    }}
-                  >
-                    <span className="qd-ico">
-                      <QIcon name="users" size={20} />
-                    </span>
-                    <span className="qd-lbl">{t(locale, 'drawer.teams')}</span>
-                    {teamsData.invitations.length > 0 && (
-                      <span
-                        className="qd-badge num"
-                        aria-hidden="true"
-                        data-testid="drawer-teams-invite-badge"
-                      >
-                        {teamsData.invitations.length > 9 ? '9+' : teamsData.invitations.length}
-                      </span>
-                    )}
-                    <span className="qd-chev">
-                      <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="q-drawer-item"
-                    data-testid="drawer-tv-board-item"
-                    onClick={() => {
-                      setDrawerOpen(false);
-                      pushSubScreen('tv_board');
-                    }}
-                  >
-                    <span className="qd-ico">
-                      <QIcon name="tv" size={20} />
-                    </span>
-                    <span className="qd-lbl">{t(locale, 'drawer.fullscreenDisplay')}</span>
-                    <span className="qd-chev">
-                      <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="q-drawer-item"
-                    onClick={() => {
-                      setDrawerOpen(false);
-                      navigateOperatorTab('account');
-                    }}
-                  >
-                    <span className="qd-ico">
-                      <QIcon name="chart" size={20} />
-                    </span>
-                    <span className="qd-lbl">{t(locale, 'nav.reports')}</span>
-                    <span className="qd-chev">
-                      <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
-                    </span>
-                  </button>
-                </>
-              )}
-
-              <button
-                type="button"
-                className="q-drawer-item"
-                onClick={() => {
-                  setDrawerOpen(false);
-                  pushSubScreen('settings');
-                }}
-              >
-                <span className="qd-ico">
-                  <QIcon name="settings" size={20} />
-                </span>
-                <span className="qd-lbl">{t(locale, 'settings.title')}</span>
-                <span className="qd-chev">
-                  <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
-                </span>
-              </button>
-            </div>
-
-            <div className="q-drawer-sep" />
-
-            <button
-              type="button"
-              className="q-drawer-item"
-              onClick={() => {
-                setDrawerOpen(false);
-                handleSignOut();
-              }}
-            >
-              <span className="qd-ico">
-                <QIcon name={isGuest ? 'login' : 'logout'} size={20} />
-              </span>
-              <span className="qd-lbl">
-                {isGuest ? t(locale, 'drawer.logIn') : t(locale, 'drawer.logOut')}
-              </span>
-              <span className="qd-chev">
-                <QIcon name="chevron_right" size={17} className="q-flip-rtl" />
-              </span>
-            </button>
-
-            <div className="q-drawer-foot">
-              <button
-                type="button"
-                className="q-drawer-link"
-                onClick={() => {
-                  setDrawerOpen(false);
-                  setLegalKind('faq');
-                }}
-              >
-                {t(locale, 'drawer.faq')}
-              </button>
-              <button
-                type="button"
-                className="q-drawer-link"
-                onClick={() => {
-                  setDrawerOpen(false);
-                  setLegalKind('terms');
-                }}
-              >
-                {t(locale, 'auth.terms')}
-              </button>
-              <button
-                type="button"
-                className="q-drawer-link"
-                onClick={() => {
-                  setDrawerOpen(false);
-                  setLegalKind('privacy');
-                }}
-              >
-                {t(locale, 'auth.privacy')}
-              </button>
-              <a
-                className="q-drawer-link"
-                href="https://www.quantomatter.uk/"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {t(locale, 'drawer.contactUs')}
-              </a>
-            </div>
-          </aside>
+      {/* v3 Shell Chrome Overlay: isolated from legacy .q-root styles */}
+      <div
+        data-v3-overlay-root=""
+        className={buildV3RootClass({ theme, isDark: isDarkTheme })}
+        dir={dir}
+        lang={locale}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          width: 'min(100vw, 480px)',
+          height: '100dvh',
+          marginInline: 'auto',
+          background: 'transparent',
+          pointerEvents: 'none',
+          zIndex: 60,
+        }}
+      >
+        <div style={{ pointerEvents: 'auto' }}>
+          <DrawerEdgeTrigger enabled={isRoot && !drawerOpen} onOpen={() => setDrawerOpen(true)} />
         </div>
-      )}
+
+        {isRoot && (
+          <div style={{ pointerEvents: 'auto' }}>
+            {isGuest ? (
+              <V3GuestNav
+                locale={locale}
+                activeId={v3GuestActiveId}
+                hasActivePass={guestActivity.hasActivePass}
+                canOrderMenu={guestActivity.canOrderMenu}
+                onSelect={(id) => {
+                  if (id === 'ghome') setGuestView('home');
+                  else if (id === 'gpass') setGuestPassSeq((n) => n + 1);
+                  else if (id === 'gmenu') setGuestMenuSeq((n) => n + 1);
+                  else if (id === 'arch') pushSubScreen('archive');
+                  else if (id === 'ghub') pushSubScreen('guest_hub');
+                }}
+                onJoinTap={() => setGuestJoinSeq((n) => n + 1)}
+              />
+            ) : (
+              <V3OperatorNav
+                locale={locale}
+                activeTab={tab as OperatorTabId}
+                standardMode={standardMode}
+                arcOpen={arcOpen}
+                onArcOpenChange={setArcOpen}
+                onSelectTab={(next) => navigateOperatorTab(next)}
+                onActiveTabTap={() => {
+                  shellRef.current?.querySelector('.scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                onPrimaryAdd={() => {
+                  if (tab === 'join') setGuestJoinSeq((n) => n + 1);
+                  else if (tab === 'account') setHubAddCostSeq((n) => n + 1);
+                  else if (tab === 'store') setCatalogAddItemSeq((n) => n + 1);
+                  else setSheet('create_queue');
+                }}
+                arcActions={v3ArcActions}
+                hapticsEnabled={notifVib}
+              />
+            )}
+          </div>
+        )}
+
+        <div style={{ pointerEvents: drawerOpen ? 'auto' : 'none' }}>
+          <V3Drawer
+            open={drawerOpen}
+            onClose={() => setDrawerOpen(false)}
+            role={role}
+            locale={locale}
+            storeName={store?.displayName}
+            specialty={store?.specialty}
+            hasStore={Boolean(store)}
+            ownerDisplayName={ownerDisplayName}
+            queuesCount={queues.length}
+            teamsCount={teamsData.teams.length}
+            invitationsCount={teamsData.invitations.length}
+            colorKey={stageSurfaceColor}
+            cutoutSrc={standardMode ? null : stageCutoutSrc}
+            onBackToStore={() => onSwitchRole('operator')}
+            onOpenQueues={() => pushSubScreen('queues')}
+            onOpenArchive={() => pushSubScreen('archive')}
+            onOpenTeams={() => {
+              setTeamsNotice(null);
+              pushSubScreen('teams');
+              void loadTeams(true);
+            }}
+            onOpenTvBoard={() => pushSubScreen('tv_board')}
+            onOpenSettings={() => pushSubScreen('settings')}
+            onAuthAction={handleSignOut}
+            onOpenLegal={(kind) => setLegalKind(kind)}
+          />
+        </div>
+
+        <div style={{ pointerEvents: ticketOptionsTicket ? 'auto' : 'none' }}>
+          <V3TicketOptionsSheet
+            open={Boolean(ticketOptionsTicket)}
+            onClose={() => setTicketOptionsTicket(null)}
+            locale={locale}
+            ticket={ticketOptionsTicket}
+            catalogItems={operatorCatalog.items}
+            specialty={store?.specialty}
+            currency={store?.currency ?? 'USD'}
+            standardMode={standardMode}
+            busy={queueBusy}
+            onCall={(tk) => void handleOperatorTicketCall(tk)}
+            onComplete={(tk) => void handleOperatorTicketComplete(tk)}
+            onOpenOrder={(tk) => {
+              setSelectedOrderTicketId(tk.id);
+              if (typeof window !== 'undefined' && window.innerWidth < 1100) {
+                setMobileOrderOpen(true);
+              }
+            }}
+            onPrintOrder={(tk) => void handlePrintTicketReceipt(tk)}
+            onPrintReceipt={(tk) => void handlePrintTicketReceipt(tk)}
+            onMoveBack={(tk) => void handleOperatorTicketMoveBack(tk)}
+            onRemove={
+              typeof queueRepository.cancelTicket === 'function'
+                ? (tk) => void handleOperatorTicketRemove(tk)
+                : undefined
+            }
+            onBan={(tk) => {
+              if (!activeQueue) return;
+              setQueueSheet({ kind: 'confirm_ban', queue: activeQueue, ticket: tk });
+            }}
+            onOpenBlockedDevices={(tk) => {
+              if (!activeQueue) return;
+              void openBlockedDevicesScreen(activeQueue, tk.subQueueId ?? null);
+            }}
+          />
+        </div>
+
+        <div style={{ pointerEvents: queueSheet?.kind === 'confirm_ban' ? 'auto' : 'none' }}>
+          <V3ConfirmBanSheet
+            open={queueSheet?.kind === 'confirm_ban'}
+            onClose={() => setQueueSheet(null)}
+            locale={locale}
+            ticket={queueSheet?.kind === 'confirm_ban' ? queueSheet.ticket : null}
+            busy={queueBusy}
+            onConfirm={(reason) => {
+              if (queueSheet?.kind !== 'confirm_ban') return;
+              const { queue, ticket } = queueSheet;
+              void runTicketMutation(
+                () =>
+                  reason
+                    ? queueRepository.banTicketDevice(queue.id, ticket.id, { reason })
+                    : queueRepository.banTicketDevice(queue.id, ticket.id),
+                (res) => {
+                  hubCacheRef.current.clear();
+                  clearCachedHub(cacheOwnerKeyRef.current);
+                  setQueueSheet(null);
+                  const bannedId = res?.bannedDevice?.guestDeviceId ?? ticket.guestDeviceId;
+                  const guestLabel =
+                    ticket.guestName?.trim() || t(locale, 'queue.banAnonymousGuest');
+                  if (bannedId) {
+                    setBanToast({
+                      message: `${t(locale, 'queue.bannedToast')} · ${guestLabel} (${ticket.code})`,
+                      queueId: queue.id,
+                      guestDeviceId: bannedId,
+                    });
+                  }
+                },
+              );
+            }}
+          />
+        </div>
+
+        <div style={{ pointerEvents: activeToast ? 'auto' : 'none' }}>
+          <V3ToastHost toast={activeToast} />
+        </div>
+      </div>
 
       {legalKind && (
         <LegalModal kind={legalKind} locale={locale} onClose={() => setLegalKind(null)} />
@@ -4005,38 +3952,7 @@ export function AppShell({
         />
       )}
 
-      {queueSheet?.kind === 'confirm_ban' && (
-        <ConfirmBanSheet
-          locale={locale}
-          ticket={queueSheet.ticket}
-          busy={queueBusy}
-          onClose={() => setQueueSheet(null)}
-          onConfirm={(reason) => {
-            const { queue, ticket } = queueSheet;
-            void runTicketMutation(
-              () =>
-                reason
-                  ? queueRepository.banTicketDevice(queue.id, ticket.id, { reason })
-                  : queueRepository.banTicketDevice(queue.id, ticket.id),
-              (res) => {
-                hubCacheRef.current.clear();
-                clearCachedHub(cacheOwnerKeyRef.current);
-                setQueueSheet(null);
-                const bannedId = res?.bannedDevice?.guestDeviceId ?? ticket.guestDeviceId;
-                const guestLabel =
-                  ticket.guestName?.trim() || t(locale, 'queue.banAnonymousGuest');
-                if (bannedId) {
-                  setBanToast({
-                    message: `${t(locale, 'queue.bannedToast')} · ${guestLabel} (${ticket.code})`,
-                    queueId: queue.id,
-                    guestDeviceId: bannedId,
-                  });
-                }
-              },
-            );
-          }}
-        />
-      )}
+      {/* V3ConfirmBanSheet rendered inside v3 chrome overlay above */}
 
       {/* Notification Settings Sheet (Loud Alarm Mode, 10-Sound Alert Picker & Silent OEM Diagnostics) */}
       {sheet === 'bell' && (
@@ -4154,32 +4070,6 @@ export function AppShell({
         />
       )}
 
-      {lifecycleToast && (
-        <div className="toast-host" role="status" aria-live="polite" data-testid="lifecycle-toast">
-          <div className="cozy-toast">
-            <span className="toast-badge tone-butter" aria-hidden="true">
-              <QToastArt kind="spark" size={22} />
-            </span>
-            <span className="toast-txt">
-              <span className="toast-title">{lifecycleToast}</span>
-            </span>
-          </div>
-        </div>
-      )}
-
-      {printToast && (
-        <div className="toast-host" role="status" aria-live="polite" data-testid="print-toast">
-          <div className="cozy-toast">
-            <span className="toast-badge tone-sky" aria-hidden="true">
-              <QToastArt kind="print" size={22} />
-            </span>
-            <span className="toast-txt">
-              <span className="toast-title">{printToast}</span>
-            </span>
-          </div>
-        </div>
-      )}
-
       {globalTurnAlertState && globalTurnAlertState.ticket.status === 'called' && tab !== 'join' && (
         <TurnAlertOverlay
           locale={locale}
@@ -4222,96 +4112,7 @@ export function AppShell({
         />
       )}
 
-      {banToast && (
-        <div className="toast-host" role="status" aria-live="polite" data-testid="ban-undo-toast">
-          <div className="cozy-toast">
-            <span className="toast-badge tone-coral" aria-hidden="true">
-              <QToastArt kind="ban" size={22} />
-            </span>
-            <span className="toast-txt">
-              <span className="toast-title">{banToast.message}</span>
-            </span>
-            {typeof queueRepository.unbanQueueDevice === 'function' && (
-              <button
-                type="button"
-                className="toast-act aui-ripple"
-                data-testid="ban-undo-btn"
-                disabled={unbanningDeviceId === banToast.guestDeviceId}
-                onClick={() => void handleUnbanDevice(banToast.queueId, banToast.guestDeviceId)}
-              >
-                {t(locale, 'queue.banUndo')}
-              </button>
-            )}
-            <button
-              type="button"
-              className="icon-btn flat"
-              style={{ width: 28, height: 28, flex: '0 0 28px' }}
-              aria-label={t(locale, 'common.close')}
-              data-testid="ban-toast-dismiss"
-              onClick={() => setBanToast(null)}
-            >
-              <QIcon name="close" size={15} />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {banNoticeToast && !banToast && !removeNoticeToast && (
-        <div className="toast-host" role="status" aria-live="polite" data-testid="ban-notice-toast">
-          <div className="cozy-toast">
-            <span className="toast-badge tone-mint" aria-hidden="true">
-              <QToastArt kind="unban" size={22} />
-            </span>
-            <span className="toast-txt">
-              <span className="toast-title">{banNoticeToast}</span>
-            </span>
-          </div>
-        </div>
-      )}
-
-      {removeNoticeToast && !banToast && !undoToast && (
-        <div className="toast-host" role="status" aria-live="polite" data-testid="remove-notice-toast">
-          <div className="cozy-toast">
-            <span className="toast-badge tone-coral" aria-hidden="true">
-              <QToastArt kind="delete" size={20} />
-            </span>
-            <span className="toast-txt">
-              <span className="toast-title">{removeNoticeToast}</span>
-            </span>
-          </div>
-        </div>
-      )}
-
-      {undoToast && (
-        <div className="toast-host" role="status" aria-live="polite" data-testid="undo-toast">
-          <div className="cozy-toast">
-            <span className="toast-badge tone-coral" aria-hidden="true">
-              <QToastArt kind="delete" size={22} />
-            </span>
-            <span className="toast-txt">
-              <span className="toast-title">{undoToast.message}</span>
-            </span>
-            <button
-              type="button"
-              className="toast-act aui-ripple"
-              disabled={queueBusy}
-              onClick={() => void handleUndoDeleteSubQueue()}
-            >
-              {t(locale, 'subq.undo')}
-            </button>
-            <button
-              type="button"
-              className="icon-btn flat"
-              style={{ width: 28, height: 28, flex: '0 0 28px' }}
-              aria-label={t(locale, 'common.close')}
-              data-testid="undo-toast-dismiss"
-              onClick={() => setUndoToast(null)}
-            >
-              <QIcon name="close" size={15} />
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Toasts rendered inside V3ToastHost overlay above */}
       {tourLauncherOpen && (
         <SpotlightTourLauncher
           locale={locale}
