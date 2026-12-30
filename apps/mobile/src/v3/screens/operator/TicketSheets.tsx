@@ -72,11 +72,17 @@ export function V3TicketOptionsSheet({
       ? ticket.orderTotalMinor
       : (ticket.orderItems ?? []).reduce((sum, l) => sum + l.lineTotalMinor, 0)
     : 0;
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const confirmingRemove = Boolean(ticket && confirmRemoveId === ticket.id);
+  const closeSheet = () => {
+    setConfirmRemoveId(null);
+    onClose();
+  };
 
   return (
     <Sheet
       open={open && Boolean(ticket)}
-      onClose={onClose}
+      onClose={closeSheet}
       ariaLabel={digits || t(locale, 'queue.menuTitle')}
       header={
         ticket && look ? (
@@ -93,7 +99,37 @@ export function V3TicketOptionsSheet({
       }
       className="mnl"
     >
-      {ticket ? (
+      {ticket && confirmingRemove ? (
+        <div data-testid="ticket-remove-confirm">
+          <h3 className="lead" style={{ fontSize: 19, fontWeight: 900 }}>
+            {t(locale, 'queue.removeConfirmTitle')}
+          </h3>
+          <p className="lead">{t(locale, 'queue.removeConfirmBody')}</p>
+          <div className="b2" style={{ marginTop: 12 }}>
+            <Button
+              variant="s"
+              disabled={busy}
+              data-testid="confirm-remove-cancel"
+              onClick={() => setConfirmRemoveId(null)}
+            >
+              {t(locale, 'common.cancel')}
+            </Button>
+            <Button
+              variant="d"
+              icon="trash"
+              data-testid="confirm-remove-submit"
+              disabled={busy}
+              onClick={() => {
+                if (busy) return;
+                closeSheet();
+                onRemove?.(ticket);
+              }}
+            >
+              {t(locale, 'queue.removeBtn')}
+            </Button>
+          </div>
+        </div>
+      ) : ticket ? (
         <div className="rws" data-testid="ticket-actions-sheet">
           <Row
             icon="bell"
@@ -176,8 +212,7 @@ export function V3TicketOptionsSheet({
               showChevron={false}
               onClick={() => {
                 if (busy) return;
-                onClose();
-                onRemove(ticket);
+                setConfirmRemoveId(ticket.id);
               }}
             />
           ) : null}

@@ -487,11 +487,7 @@ export function OperatorStageHome({
           <span ref={qChipPillRef} className="v3-qchip-pill" aria-hidden="true" />
           {chipQueues.map((q) => {
             const isActive = q.id === activeQueue.id;
-            const chipCount = isActive
-              ? activeSubFilter
-                ? waitingTickets.length
-                : waitingCount
-              : (q.waitingCount ?? 0);
+            const chipCount = isActive ? waitingTickets.length : (q.waitingCount ?? 0);
             return (
               <button
                 key={q.id}

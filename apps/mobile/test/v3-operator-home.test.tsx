@@ -20,6 +20,7 @@ import {
   formatStageDigits,
   isServingTicketLate,
   stageDigitScaleClass,
+  waitMinutesLabel,
 } from '@/v3/screens/operator';
 import { V3Drawer, V3OperatorNav, V3_THEME_CLASS_MAP } from '@/v3/screens/shell';
 
@@ -116,6 +117,18 @@ describe('v3 operator home helpers & theme mapping', () => {
     expect(NO_SHOW_LATE_MS).toBe(120_000);
     expect(isServingTicketLate(notLate, now)).toBe(false);
     expect(isServingTicketLate(late, now)).toBe(true);
+  });
+
+  it('formats wait minutes as long plural units in all six locales', () => {
+    const now = Date.now();
+    expect(waitMinutesLabel(now - 16 * 60_000, 'en')).toBe('16 minutes');
+    expect(waitMinutesLabel(now - 16 * 60_000, 'ar')).toBe('16 دقيقة');
+    expect(waitMinutesLabel(now - 16 * 60_000, 'fr')).toBe('16 minutes');
+    expect(waitMinutesLabel(now - 16 * 60_000, 'es')).toBe('16 minutos');
+    expect(waitMinutesLabel(now - 16 * 60_000, 'de')).toBe('16 Minuten');
+    expect(waitMinutesLabel(now - 16 * 60_000, 'tr')).toBe('16 dakika');
+    expect(waitMinutesLabel(now - 3 * 60_000, 'ar')).toBe('3 دقائق');
+    expect(waitMinutesLabel(now - 1 * 60_000, 'en')).toBe('1 minute');
   });
 });
 
@@ -374,6 +387,35 @@ describe('OperatorStageHome states', () => {
     expect(onActiveTicketChange).toHaveBeenLastCalledWith(next);
   });
 
+
+  it('counts the active queue chip from waiting tickets instead of the stale count', () => {
+    const queue = makeQueue({ nowServingSeq: 42, nextTicketSeq: 45, waitingCount: 99 });
+    const serving = makeTicket(42, { status: 'called', guestName: 'Layan' });
+    const wait1 = makeTicket(43, { status: 'waiting', guestName: 'Sami' });
+    const wait2 = makeTicket(44, { status: 'waiting', guestName: 'Noura' });
+    render(
+      <div className="v3 th-clay">
+        <OperatorStageHome
+          locale="en"
+          storeName="Corner Coffee"
+          queues={[queue]}
+          activeQueue={queue}
+          queueState={{ queue, tickets: [serving, wait1, wait2], subQueues: [], waitingCount: 99, servingCount: 1 }}
+          catalogItems={SAMPLE_ITEMS}
+          currency="USD"
+          standardMode={false}
+          offline={false}
+          errorMessage={null}
+          busy={false}
+          subFilterId="all"
+          searchOpen={false}
+          searchQuery=""
+          {...baseHandlers}
+        />
+      </div>,
+    );
+    expect(screen.getByTestId('active-queue-chip')).toHaveTextContent('2');
+  });
   it('renders an inert no-queue title button and a single QR action', () => {
     const onOpenDirectory = vi.fn();
     const onOpenSearch = vi.fn();
@@ -493,6 +535,49 @@ describe('V3TicketOptionsSheet, V3ConfirmBanSheet, V3BlockedDevicesPage', () => 
     expect(within(sheet).queryByText(t('en', 'order.openOrderBtn'))).not.toBeInTheDocument();
     expect(within(sheet).queryByText(t('en', 'v3.kprint'))).not.toBeInTheDocument();
     expect(within(sheet).getByText(t('en', 'queue.banBtn'))).toBeInTheDocument();
+  });
+
+  it('requires a second step before removing a ticket from the options sheet', () => {
+    const tk = makeTicket(43);
+    const onRemove = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <div className="v3 th-clay">
+        <V3TicketOptionsSheet
+          open
+          onClose={onClose}
+          locale="en"
+          ticket={tk}
+          catalogItems={SAMPLE_ITEMS}
+          currency="USD"
+          standardMode={false}
+          onCall={vi.fn()}
+          onComplete={vi.fn()}
+          onMoveBack={vi.fn()}
+          onRemove={onRemove}
+          onBan={vi.fn()}
+        />
+      </div>,
+    );
+    const sheet = screen.getByTestId('ticket-actions-sheet');
+    fireEvent.click(within(sheet).getByRole('button', { name: t('en', 'queue.removeBtn') }));
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('ticket-remove-confirm')).toHaveTextContent(
+      t('en', 'queue.removeConfirmTitle'),
+    );
+    fireEvent.click(screen.getByTestId('confirm-remove-cancel'));
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(screen.getByTestId('ticket-actions-sheet')).toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByTestId('ticket-actions-sheet')).getByRole('button', {
+        name: t('en', 'queue.removeBtn'),
+      }),
+    );
+    fireEvent.click(screen.getByTestId('confirm-remove-submit'));
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    expect(onRemove).toHaveBeenCalledWith(tk);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('shows v3.banNote input and anonymous label in V3ConfirmBanSheet', () => {
