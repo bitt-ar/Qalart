@@ -1,5 +1,6 @@
 import type {
   AlertDiagnosticsResult,
+  GuestTicketStateResponse,
   LocaleCode,
   MainQueue,
   PublicQueue,
@@ -13,7 +14,7 @@ import type {
 } from '@qalart/shared';
 import { D1AdapterError } from '@/lib/d1-adapter';
 import { NO_SHOW_LATE_MS } from '@/lib/motion';
-import { createDemoSeed, type DemoSpec, type DemoWorldSnapshot } from './seed';
+import { createDemoSeed, createExtraGuestPassStates, type DemoSpec, type DemoWorldSnapshot } from './seed';
 
 const CHANNEL_NAME = 'qalart-demo-world-v1';
 
@@ -92,12 +93,20 @@ export class DemoWorld {
   reopenedGuestTicketId: string | null = null;
   forceGuestPassOpen = false;
   holdEnRoute = false;
+  extraGuestStates: GuestTicketStateResponse[] = [];
+  guestSignedInOperator = false;
 
   private readonly listeners = new Set<(event: QueueDeltaEvent) => void>();
   private channel: BroadcastChannel | null = null;
 
   constructor(options: DemoWorldOptions = {}) {
     this.state = createDemoSeed(
+      options.spec ?? 'cafe',
+      options.locale ?? 'en',
+      Boolean(options.standard),
+      options.nowMs ?? Date.now(),
+    );
+    this.extraGuestStates = createExtraGuestPassStates(
       options.spec ?? 'cafe',
       options.locale ?? 'en',
       Boolean(options.standard),

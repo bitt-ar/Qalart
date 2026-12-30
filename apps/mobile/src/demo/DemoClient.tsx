@@ -263,13 +263,20 @@ export function DemoClient() {
       });
     }
     const activeTicketId = harness.world.state.activeGuestTicketId;
-    if (parsed.role === 'guest' && activeTicketId) {
-      const token = `demo-tok-${activeTicketId}`;
-      seed['qalart.v2.guestTicketSessions'] = JSON.stringify([
-        { ticketId: activeTicketId, ticketToken: token },
-      ]);
-      seed['qalart.v2.activeTicketId'] = activeTicketId;
-      seed['qalart.v2.activeTicketToken'] = token;
+    if (parsed.role === 'guest') {
+      const sessions: { ticketId: string; ticketToken: string }[] = [];
+      if (activeTicketId) {
+        const token = `demo-tok-${activeTicketId}`;
+        sessions.push({ ticketId: activeTicketId, ticketToken: token });
+        seed['qalart.v2.activeTicketId'] = activeTicketId;
+        seed['qalart.v2.activeTicketToken'] = token;
+      }
+      for (const extra of harness.world.extraGuestStates) {
+        sessions.push({ ticketId: extra.ticket.id, ticketToken: extra.ticketToken });
+      }
+      if (sessions.length > 0) {
+        seed['qalart.v2.guestTicketSessions'] = JSON.stringify(sessions);
+      }
     }
     if (parsed.role === 'guest' && !harness.world.emptyGuestArchive) {
       const passes = harness.world.state.archivedTickets
@@ -295,6 +302,7 @@ export function DemoClient() {
     return seed;
   }, [
     harness.world.emptyGuestArchive,
+    harness.world.extraGuestStates,
     harness.world.showRatingPrompt,
     harness.world.state.activeGuestTicketId,
     harness.world.state.archivedTickets,
@@ -310,6 +318,9 @@ export function DemoClient() {
     const restore = installInMemoryStorage(storageSeed);
     if (parsed.scenario?.id === 'home-offline') {
       seedOfflineScreenCache(harness.world);
+    }
+    if (harness.world.guestSignedInOperator && parsed.role === 'guest') {
+      writeCachedStore(cloneForCache(harness.world.state.store));
     }
     if (parsed.scenario?.index === 119) {
       const now = new Date();
@@ -331,7 +342,7 @@ export function DemoClient() {
       });
     }
     return restore;
-  }, [harness, mounted, parsed.scenario?.id, parsed.scenario?.index, storageSeed]);
+  }, [harness, mounted, parsed.role, parsed.scenario?.id, parsed.scenario?.index, storageSeed]);
 
   useEffect(() => {
     if (!mounted) return undefined;

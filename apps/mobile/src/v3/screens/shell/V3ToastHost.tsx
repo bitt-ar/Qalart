@@ -10,6 +10,7 @@ export interface ActiveShellToast {
   undoLabel?: string;
   undoTestId?: string;
   dismissTestId?: string;
+  dismissLabel?: string;
   onUndo?: () => void;
   onDismiss: () => void;
   durationMs?: number;
@@ -36,6 +37,7 @@ export function V3ToastHost({ toast }: V3ToastHostProps) {
     testId: toast.testId,
     undoTestId: toast.undoTestId,
     dismissTestId: toast.dismissTestId,
+    dismissLabel: toast.dismissLabel,
   };
 
   return <ToastHost toast={item} onDismiss={toast.onDismiss} />;
