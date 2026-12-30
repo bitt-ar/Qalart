@@ -1523,6 +1523,10 @@ export function QueueOptionsSheet({
   locale,
   queue,
   busy: _busy,
+  waitingCount,
+  subQueues,
+  activeSubFilterId,
+  onSelectSubFilter,
   showAllQueuesAction = true,
   onClose,
   onQr,
@@ -1536,6 +1540,10 @@ export function QueueOptionsSheet({
   locale: LocaleCode;
   queue: MainQueue;
   busy?: boolean;
+  waitingCount?: number;
+  subQueues?: SubQueue[];
+  activeSubFilterId?: string;
+  onSelectSubFilter?: (subId: string) => void;
   showAllQueuesAction?: boolean;
   onClose: () => void;
   onQr: () => void;
@@ -1550,6 +1558,10 @@ export function QueueOptionsSheet({
     <V3QueueOptionsSheet
       locale={locale}
       queue={queue}
+      waitingCount={waitingCount}
+      subQueues={subQueues}
+      activeSubFilterId={activeSubFilterId}
+      onSelectSubFilter={onSelectSubFilter}
       showAllQueuesAction={showAllQueuesAction}
       onClose={onClose}
       onQr={onQr}

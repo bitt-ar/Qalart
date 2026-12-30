@@ -279,6 +279,8 @@ export function DemoClient() {
       initialThemeMode={parsed.themeMode}
       initialTheme={parsed.theme}
       initialBg={parsed.bg}
+      initialQueueListView={Boolean(parsed.scenario?.listView)}
+      todayStatsOverride={{ servedCount: 38, salesTotalMinor: 126400 }}
       authBridge={harness.authBridge}
       storeRepository={harness.storeRepository}
       queueRepository={harness.queueRepository}

@@ -57,6 +57,7 @@ import {
   summarizeOrderItems,
   waitMinutesLabel,
 } from './helpers';
+import { OrderSummary } from './OrderSummary';
 
 export interface OperatorStageHomeProps {
   locale: LocaleCode;
@@ -802,7 +803,13 @@ export function OperatorStageHome({
 
           <div className="tx">
             <h2 title={guestLabel}>{guestLabel}</h2>
-            <p title={summaryText}>{summaryText}</p>
+            <p title={summaryText}>
+              {!standardMode && orderLines.length > 0 ? (
+                <OrderSummary items={orderLines} maxLines={2} locale={locale} />
+              ) : (
+                summaryText
+              )}
+            </p>
 
             <div className="mt">
               {changeCount > 0 ? (

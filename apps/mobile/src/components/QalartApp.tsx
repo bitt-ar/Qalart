@@ -79,6 +79,7 @@ export interface QalartAppProps {
   initialTheme?: ThemePalette;
   initialBg?: BgPattern;
   initialQueueListView?: boolean;
+  todayStatsOverride?: { servedCount: number; salesTotalMinor: number };
   skipPreferencesLoad?: boolean;
 }
 
@@ -108,6 +109,7 @@ export function QalartApp({
   initialTheme,
   initialBg,
   initialQueueListView,
+  todayStatsOverride,
   skipPreferencesLoad = false,
 }: QalartAppProps) {
   const [ready, setReady] = useState(skipPreferencesLoad);
@@ -665,6 +667,7 @@ export function QalartApp({
           theme={theme}
           bg={bg}
           queueListView={queueListView}
+          todayStatsOverride={todayStatsOverride}
           notificationsEnabled={notificationsEnabled}
           notifSound={notifSound}
           notifVib={notifVib}

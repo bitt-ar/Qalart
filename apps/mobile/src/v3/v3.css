@@ -195,7 +195,7 @@
 .v3 .hint { font-size:13px;color:var(--mu);text-align:center;padding:14px 18px }
 .v3 .hint.l { text-align:start;padding:0 2px 10px }
 .v3 .tdy { padding:4px 16px 110px }
-.v3 .tdy h2 { font-size:21px;font-weight:900;margin-bottom:8px }
+.v3 .tdy h2 { font-size:21px;font-weight:900;margin-bottom:8px;line-height:1.5 }
 .v3 .tdy>div { display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:8px }
 .v3 .tdy button { border-radius:22px;padding:12px 8px 10px;text-align:center;background:#BDE4C6;color:#0F2E19 }
 .v3 .tdy .w { background:#2340E8;color:#fff }
@@ -1920,7 +1920,7 @@
 .v3 .v3-pr-wrap {
   position: relative;
   height: 100%;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .v3 .v3-pr-head {

@@ -165,6 +165,7 @@ interface AppShellProps {
   theme?: ThemePalette;
   bg?: BgPattern;
   queueListView?: boolean;
+  todayStatsOverride?: { servedCount: number; salesTotalMinor: number };
   notificationsEnabled: boolean;
   notifSound?: boolean;
   notifVib?: boolean;
@@ -298,6 +299,7 @@ export function AppShell({
   theme = 'forest',
   bg = 'cafe',
   queueListView = false,
+  todayStatsOverride,
   notificationsEnabled,
   notifSound = true,
   notifVib = true,
@@ -2309,11 +2311,10 @@ export function AppShell({
     const completedMs = tk.completedAtMs ?? tk.createdAtMs;
     return completedMs >= startOfTodayMs && completedMs < endOfTodayMs;
   });
-  const todayServedCount = completedTodayTickets.length;
-  const todaySalesMinor = completedTodayTickets.reduce(
-    (sum, tk) => sum + (Number(tk.orderTotalMinor) || 0),
-    0,
-  );
+  const todayServedCount = todayStatsOverride?.servedCount ?? completedTodayTickets.length;
+  const todaySalesMinor =
+    todayStatsOverride?.salesTotalMinor ??
+    completedTodayTickets.reduce((sum, tk) => sum + (Number(tk.orderTotalMinor) || 0), 0);
 
   const stageKey = subScreen
     ? `sub:${subScreen}`
@@ -3883,6 +3884,19 @@ export function AppShell({
         <QueueOptionsSheet
           locale={locale}
           queue={queueSheet.queue}
+          waitingCount={
+            queueSheet.queue.id === activeQueue?.id
+              ? (queueState?.waitingCount ?? queueSheet.queue.waitingCount)
+              : queueSheet.queue.waitingCount
+          }
+          subQueues={
+            queueSheet.queue.id === activeQueue?.id ? (queueState?.subQueues ?? []) : []
+          }
+          activeSubFilterId={subFilterId === 'all' ? '' : subFilterId}
+          onSelectSubFilter={(sub) => {
+            setSubFilterId(sub || 'all');
+            setQueueSheet(null);
+          }}
           showAllQueuesAction={subScreen !== 'queues'}
           onClose={() => setQueueSheet(null)}
           onQr={() =>

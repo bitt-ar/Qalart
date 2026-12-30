@@ -37,6 +37,7 @@ export interface DemoScenario {
   mode: DemoScenarioMode;
   onboardingDone: boolean;
   standard?: boolean;
+  listView?: boolean;
   offline?: boolean;
   fail?: boolean;
   apply?: (world: DemoWorld) => void;
@@ -234,11 +235,11 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   { index: 29, id: "home-no-serving", section: "الطابور والنداء", parityTitle: "لا أحد على الشباك: نادِ التالي", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, apply: APPLIERS["noServing"] },
   { index: 30, id: "home-next", section: "الطابور والنداء", parityTitle: "الضيف التالي على المسرح", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true },
   { index: 31, id: "home-big-order", section: "الطابور والنداء", parityTitle: "طلب كبير على المسرح", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, apply: APPLIERS["bigOrderFirst"] },
-  { index: 32, id: "home-list", section: "الطابور والنداء", parityTitle: "عرض القائمة: اسحب للنداء أو الإزالة", component: "SwipeQueueRow", role: "operator", mode: "direct", onboardingDone: true },
-  { index: 33, id: "p033", section: "الطابور والنداء", parityTitle: "المسرح: طابور فرعي واحد", component: "ActiveQueueLivePanel", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "catalog.all", "role": "button"}, {"do": "tap", "name": "الجلسات", "role": "button", "literal": true}] },
+  { index: 32, id: "home-list", section: "الطابور والنداء", parityTitle: "عرض القائمة: اسحب للنداء أو الإزالة", component: "SwipeQueueRow", role: "operator", mode: "direct", onboardingDone: true, listView: true },
+  { index: 33, id: "p033", section: "الطابور والنداء", parityTitle: "المسرح: طابور فرعي واحد", component: "ActiveQueueLivePanel", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "طابور الصباح", "role": "tab", "literal": true}, {"do": "tap", "name": "السيارة", "role": "button", "literal": true}] },
   { index: 34, id: "home-no-name", section: "الطابور والنداء", parityTitle: "ضيف بلا اسم", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, apply: APPLIERS["servingNameless"] },
-  { index: 35, id: "p035", section: "الطابور والنداء", parityTitle: "تصفية بالطابور الفرعي", component: "QDropdownMenu", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "catalog.all", "role": "button"}] },
-  { index: 36, id: "p036", section: "الطابور والنداء", parityTitle: "فرعي بلا ضيوف", component: "ActiveQueueLivePanel", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["emptySub2"], steps: [{"do": "tap", "name": "catalog.all", "role": "button"}, {"do": "tap", "name": "التراس", "role": "button", "literal": true}] },
+  { index: 35, id: "p035", section: "الطابور والنداء", parityTitle: "تصفية بالطابور الفرعي", component: "QDropdownMenu", role: "operator", mode: "taps", onboardingDone: true, listView: true, steps: [{"do": "tap", "name": "الكل", "role": "button", "literal": true}] },
+  { index: 36, id: "p036", section: "الطابور والنداء", parityTitle: "فرعي بلا ضيوف", component: "ActiveQueueLivePanel", role: "operator", mode: "taps", onboardingDone: true, listView: true, apply: APPLIERS["emptySub2"], steps: [{"do": "tap", "name": "الكل", "role": "button", "literal": true}, {"do": "tap", "name": "التراس", "role": "button", "literal": true}] },
   { index: 37, id: "home-empty", section: "الطابور والنداء", parityTitle: "لا منتظرين", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, apply: APPLIERS["emptyQueue"] },
   { index: 38, id: "home-no-queue", section: "الطابور والنداء", parityTitle: "لا يوجد طابور", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, apply: APPLIERS["noQueues"] },
   { index: 39, id: "home-paused", section: "الطابور والنداء", parityTitle: "الطابور متوقف", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, apply: APPLIERS["queuePaused"] },
