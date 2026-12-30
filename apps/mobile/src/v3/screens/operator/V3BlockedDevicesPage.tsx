@@ -53,17 +53,11 @@ function safeText(
   return value && value !== key ? value : fallback[locale];
 }
 
-function formatBanDate(ms: number, locale: LocaleCode): string {
+function formatBanDate(ms: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return '';
-  const lang = locale === 'ar' ? 'ar-u-nu-latn' : locale;
   const d = new Date(ms);
-  const day = new Intl.DateTimeFormat(lang, { month: 'numeric', day: 'numeric' }).format(d);
-  const time = new Intl.DateTimeFormat(lang, {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(d);
-  return `${day} · ${time}`;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getMonth() + 1}/${d.getDate()} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export interface V3BlockedDevicesPageProps {
@@ -213,7 +207,7 @@ export function V3BlockedDevicesPage({
               const name = ban.guestName?.trim() || t(locale, 'queue.banAnonymousGuest');
               const digits = ban.ticketCode ? formatStageDigits(ban.ticketCode) : '—';
               const tag = formatShortDeviceTag(ban.guestDeviceId, ban.deviceTag);
-              const dateLabel = formatBanDate(ban.bannedAtMs, locale);
+              const dateLabel = formatBanDate(ban.bannedAtMs);
               const subName =
                 ban.subQueueName?.trim() ||
                 (ban.subQueueId ? (subNameById.get(ban.subQueueId) ?? '') : '');
@@ -241,7 +235,7 @@ export function V3BlockedDevicesPage({
                     </b>
                     {ban.reason?.trim() ? <small>{ban.reason.trim()}</small> : null}
                     <small>
-                      <bdi className="num">
+                      <bdi className="num" dir="ltr">
                         {tag}
                         {dateLabel ? ` · ${dateLabel}` : ''}
                       </bdi>

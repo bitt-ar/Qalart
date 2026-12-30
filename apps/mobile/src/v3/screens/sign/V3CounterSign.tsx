@@ -184,6 +184,7 @@ export function V3CounterSign({
       >
         {!queue ? (
           <Empty
+            imageSrc={defaultLook.cutout ?? undefined}
             title={t(locale, 'printer.noCounterTitle')}
             body={t(locale, 'printer.noCounterBody')}
             action={
