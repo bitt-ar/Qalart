@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { parseCatalogCsv } from '@qalart/shared';
 import { V3CsvImport } from '@/v3/screens/store/V3CsvImport';
@@ -15,7 +15,7 @@ const csv = [
 ].join('\n');
 
 describe('V3CsvImport preview parity', () => {
-  it('shows the first four valid rows with the price-limit pill on the fourth and keeps error details accessible', () => {
+  it('shows four valid rows with their real prices, the rest on request, and the error rows apart', () => {
     const parsed = parseCatalogCsv(csv);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
@@ -46,7 +46,10 @@ describe('V3CsvImport preview parity', () => {
     expect(screen.getByTestId('csv-valid-list').children).toHaveLength(4);
     expect(screen.queryByText('Pistachio Opera')).not.toBeInTheDocument();
     expect(screen.getAllByText('Bakery').length).toBeGreaterThan(0);
-    expect(screen.getByText('Price exceeds the maximum supported value.')).toBeInTheDocument();
+    expect(screen.queryByText('Price exceeds the maximum supported value.')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /See all/i }));
+    expect(screen.getByText('Pistachio Opera')).toBeInTheDocument();
+    expect(screen.getByTestId('csv-valid-list').children).toHaveLength(5);
     expect(screen.getByRole('button', { name: /Error rows: 2/i })).toBeInTheDocument();
   });
 });

@@ -133,7 +133,7 @@
   font-size: 13.5px;
 }
 
-.v3 .bt.v3-csv-commit:disabled {
+.v3 .bt.v3-csv-commit.is-importing:disabled {
   opacity: 1;
 }
 

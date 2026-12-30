@@ -9,7 +9,7 @@ import {
   type CurrencyCode,
   type LocaleCode,
 } from '@qalart/shared';
-import type { ChangeEvent } from 'react';
+import { useState, type ChangeEvent } from 'react';
 import {
   Button,
   Icon,
@@ -59,6 +59,8 @@ function MoneyInline({ amountMajor, currency, locale }: { amountMajor: number; c
 /**
  * Exact prototype `SC.csv` layout (`.drop`, `.b2.stt`, `.rws`, `.seg`).
  */
+const PREVIEW_ROWS = 4;
+
 export function V3CsvImport({
   locale,
   currency,
@@ -82,6 +84,8 @@ export function V3CsvImport({
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
   const rootClass = useV3RootClass({ surfaceKey: 't' });
   const slide = useV3SlidePage({ onClose: onBack });
+  const [showAllRows, setShowAllRows] = useState(false);
+  const visibleRows = showAllRows ? validRows : validRows.slice(0, PREVIEW_ROWS);
 
   return (
     <div
@@ -127,7 +131,7 @@ export function V3CsvImport({
               </label>
               <Button
                 variant="p"
-                className="v3-csv-commit"
+                className={importing ? 'v3-csv-commit is-importing' : 'v3-csv-commit'}
                 data-testid="csv-import-commit"
                 disabled={
                   validRows.length === 0 ||
@@ -206,22 +210,23 @@ export function V3CsvImport({
             {validRows.length > 0 ? (
               <>
                 <div className="rws" data-testid="csv-valid-list">
-                  {validRows.slice(0, 4).map((row, idx) => (
+                  {visibleRows.map((row, idx) => (
                     <Row
                       key={`${row.category}-${row.name}-${idx}`}
                       title={row.name}
                       subtitle={row.category}
                       end={
-                        idx === 3 && errorRows.some((err) => err.column === 'Price') ? (
-                          <em className="av occupied">{t(locale, 'catalog.priceTooHigh')}</em>
-                        ) : (
-                          <MoneyInline amountMajor={row.price} currency={currency} locale={locale} />
-                        )
+                        <MoneyInline amountMajor={row.price} currency={currency} locale={locale} />
                       }
                       showChevron={false}
                     />
                   ))}
                 </div>
+                {visibleRows.length < validRows.length && (
+                  <button type="button" className="lk" onClick={() => setShowAllRows(true)}>
+                    {t(locale, 'hub.seeAll')} <b className="num">{validRows.length}</b>
+                  </button>
+                )}
 
                 <Section title={t(locale, 'catalog.csvDupPolicy')} />
                 <Segmented

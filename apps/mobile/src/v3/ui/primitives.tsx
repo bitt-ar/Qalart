@@ -293,16 +293,17 @@ export function Header({
   return (
     <header className={`hd${className ? ` ${className}` : ''}`}>
       {left}
-      <button
-        type="button"
-        className="tt"
-        tabIndex={onTitleClick ? undefined : -1}
-        onClick={onTitleClick}
-        aria-label={titleAriaLabel}
-      >
-        <b>{title}</b>
-        {subtitle ? <small>{subtitle}</small> : null}
-      </button>
+      {onTitleClick ? (
+        <button type="button" className="tt" onClick={onTitleClick} aria-label={titleAriaLabel}>
+          <b>{title}</b>
+          {subtitle ? <small>{subtitle}</small> : null}
+        </button>
+      ) : (
+        <div className="tt">
+          <b>{title}</b>
+          {subtitle ? <small>{subtitle}</small> : null}
+        </div>
+      )}
       {right ? <span className="hr">{right}</span> : null}
     </header>
   );

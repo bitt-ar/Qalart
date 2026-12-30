@@ -38,6 +38,7 @@ import {
   SELECT_ITEM_LABEL,
   buildV3FixedRootStyle,
   formatMoneyParts,
+  formatStoreItemCountLabel,
   formatVariantCountLabel,
   priceScaleClass,
   resolveStoreItemLook,
@@ -108,6 +109,18 @@ function isLowStockItem(item: CatalogItem): boolean {
  * Exact prototype `SC.store` layout (`.vw.stv`).
  * Uses `.hd` / `.hd.sr`, `.chs`, `.sg`, `.it.k-<colorKey>`, `.avb`, `.stk`, `.selb`.
  */
+/** "6 items" with the number in the digit face; languages that drop the number keep their own words. */
+function StoreItemCount({ count, locale }: { count: number; locale: LocaleCode }) {
+  const label = formatStoreItemCountLabel(count, locale, t(locale, 'catalog.itemsLabel'));
+  const split = label.match(/^(\d+) (.+)$/);
+  if (!split) return <>{label}</>;
+  return (
+    <>
+      <span className="num">{split[1]}</span> {split[2]}
+    </>
+  );
+}
+
 export function V3StoreScreen({
   locale,
   currency,
@@ -274,9 +287,7 @@ export function V3StoreScreen({
               }
               title={t(locale, 'nav.store')}
               subtitle={
-                <>
-                  <span className="num">{items.length}</span> {t(locale, 'catalog.itemsLabel')}
-                </>
+                <StoreItemCount count={items.length} locale={locale} />
               }
               right={
                 <IconButton

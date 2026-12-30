@@ -521,7 +521,8 @@ export function V3PicturePicker({
             ) : null}
 
             <div className="smp">
-              {PHOTO_SAMPLE_ORDER.map((id) => {
+              {/* Example photos show the effect in the demo only: a real shop must not pick a photo that is never saved. */}
+              {(process.env.NEXT_PUBLIC_QALART_DEMO === '1' ? PHOTO_SAMPLE_ORDER : []).map((id) => {
                 const preset = PHOTO_SAMPLES[id];
                 return (
                   <button

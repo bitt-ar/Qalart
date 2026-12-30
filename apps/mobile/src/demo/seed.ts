@@ -753,6 +753,11 @@ export function createDemoSeed(
     },
   ];
 
+  // Shortly after midnight "three hours ago" is yesterday: keep the demo ledger inside today.
+  const dayStartMs = new Date(nowMs).setHours(0, 0, 0, 0);
+  const earlierToday = (hours: number) =>
+    Math.max(dayStartMs + (24 - hours) * 1000, nowMs - hours * 3600_000);
+
   const burdens: BurdenEntry[] = [
     {
       id: 'b-rent',
@@ -765,10 +770,10 @@ export function createDemoSeed(
       unitPriceMinor: null,
       catalogItemId: null,
       isFixedMonthly: true,
-      incurredAtMs: nowMs - 2 * 3600_000,
+      incurredAtMs: earlierToday(2),
       note: '',
       presetId: 'pre-rent',
-      createdAtMs: nowMs - 2 * 3600_000,
+      createdAtMs: earlierToday(2),
     },
     {
       id: 'b-stock',
@@ -781,10 +786,10 @@ export function createDemoSeed(
       unitPriceMinor: 800,
       catalogItemId: items[0]?.id ?? null,
       isFixedMonthly: false,
-      incurredAtMs: nowMs - 3 * 3600_000,
+      incurredAtMs: earlierToday(3),
       note: '',
       presetId: null,
-      createdAtMs: nowMs - 3 * 3600_000,
+      createdAtMs: earlierToday(3),
     },
     {
       id: 'b-staff',
@@ -797,10 +802,10 @@ export function createDemoSeed(
       unitPriceMinor: null,
       catalogItemId: null,
       isFixedMonthly: false,
-      incurredAtMs: nowMs - 4 * 3600_000,
+      incurredAtMs: earlierToday(4),
       note: '',
       presetId: null,
-      createdAtMs: nowMs - 4 * 3600_000,
+      createdAtMs: earlierToday(4),
     },
     {
       id: 'b-util',
@@ -813,10 +818,10 @@ export function createDemoSeed(
       unitPriceMinor: null,
       catalogItemId: null,
       isFixedMonthly: false,
-      incurredAtMs: nowMs - 5 * 3600_000,
+      incurredAtMs: earlierToday(5),
       note: '',
       presetId: null,
-      createdAtMs: nowMs - 5 * 3600_000,
+      createdAtMs: earlierToday(5),
     },
     {
       id: 'b-sup',
@@ -829,10 +834,10 @@ export function createDemoSeed(
       unitPriceMinor: null,
       catalogItemId: null,
       isFixedMonthly: false,
-      incurredAtMs: nowMs - 6 * 3600_000,
+      incurredAtMs: earlierToday(6),
       note: '',
       presetId: 'pre-sup',
-      createdAtMs: nowMs - 6 * 3600_000,
+      createdAtMs: earlierToday(6),
     },
   ];
 

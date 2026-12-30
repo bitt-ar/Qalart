@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { V3PicturePicker } from '@/v3/screens/store/V3PicturePicker';
 
 const mockSegment = vi.fn();
@@ -66,7 +66,11 @@ describe('V3PicturePicker cutout persistence (C11)', () => {
     expect(mockSegment).toHaveBeenCalledTimes(1);
   });
 
-  it('shows a sample before/after and clears it with the remove button', () => {
+  it('shows a sample before/after in the demo and clears it with the remove button', () => {
+    vi.stubEnv('NEXT_PUBLIC_QALART_DEMO', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
     const onSelectColor = vi.fn();
     const onRemovePhoto = vi.fn();
     render(
