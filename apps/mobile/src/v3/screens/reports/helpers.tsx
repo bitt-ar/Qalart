@@ -258,21 +258,46 @@ export function PeakHoursScrubChart({
   const lastHourRef = useRef(selectedHour);
   lastHourRef.current = selectedHour;
 
-  const peakMax = Math.max(1, ...peakHours);
+  const activeIndices: number[] = [];
+  for (let i = 0; i < peakHours.length; i += 1) {
+    if ((peakHours[i] ?? 0) > 0) activeIndices.push(i);
+  }
+  let startHour = 8;
+  let endHour = 19;
+  if (activeIndices.length > 0 && peakHours.length > 0) {
+    startHour = activeIndices[0]!;
+    endHour = activeIndices[activeIndices.length - 1]!;
+    while (endHour - startHour + 1 < Math.min(8, peakHours.length)) {
+      if (startHour > 0) startHour -= 1;
+      if (endHour - startHour + 1 < Math.min(8, peakHours.length) && endHour < peakHours.length - 1) {
+        endHour += 1;
+      }
+      if (startHour === 0 && endHour === peakHours.length - 1) break;
+    }
+  } else if (peakHours.length < 20) {
+    startHour = 0;
+    endHour = Math.max(0, peakHours.length - 1);
+  }
+  const visibleHours: Array<{ hour: number; count: number }> = [];
+  for (let h = startHour; h <= endHour && h < peakHours.length; h += 1) {
+    visibleHours.push({ hour: h, count: peakHours[h] ?? 0 });
+  }
+  const peakMax = Math.max(1, ...visibleHours.map((v) => v.count));
   const [scrubbing, setScrubbing] = useState(false);
 
   const updateMarkerAndHour = useCallback(
     (clientX: number, commitHaptic: boolean) => {
       const wrapEl = wrapRef.current;
       const chartEl = chartRef.current;
-      if (!wrapEl || !chartEl) return;
+      if (!wrapEl || !chartEl || visibleHours.length === 0) return;
       const rect = chartEl.getBoundingClientRect();
       if (rect.width <= 0) return;
 
       const rawX = clientX - rect.left;
       const clampedX = Math.max(0, Math.min(rect.width, rawX));
       const ratio = clampedX / rect.width;
-      const hour = Math.max(0, Math.min(peakHours.length - 1, Math.floor(ratio * peakHours.length)));
+      const idx = Math.max(0, Math.min(visibleHours.length - 1, Math.floor(ratio * visibleHours.length)));
+      const hour = visibleHours[idx]!.hour;
 
       const markerEl = markerRef.current;
       if (markerEl) {
@@ -294,7 +319,7 @@ export function PeakHoursScrubChart({
         onSelectHour(hour);
       }
     },
-    [hapticsEnabled, onSelectHour, peakHours.length],
+    [hapticsEnabled, onSelectHour, visibleHours],
   );
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -359,8 +384,10 @@ export function PeakHoursScrubChart({
         onPointerUp={finishDrag}
         onPointerCancel={finishDrag}
       >
-        {peakHours.map((count, h) => {
+        {visibleHours.map(({ hour: h, count }, idx) => {
           const ratio = count > 0 ? Math.max(0.05, count / peakMax) : 0.02;
+          const labelStep = visibleHours.length <= 12 ? 2 : 3;
+          const showLabel = idx % labelStep === 0 || idx === visibleHours.length - 1;
           return (
             <button
               key={h}
@@ -380,13 +407,13 @@ export function PeakHoursScrubChart({
                   style={
                     {
                       ['--bar-scale' as string]: String(ratio),
-                      ['--bar-i' as string]: String(h % 12),
+                      ['--bar-i' as string]: String(idx),
                       opacity: count > 0 ? 1 : 0.35,
                     } as React.CSSProperties
                   }
                 />
               </span>
-              <small className="num">{h % 3 === 0 ? formatHourShort(h) : ''}</small>
+              <small className="num">{showLabel ? formatHourShort(h) : ''}</small>
             </button>
           );
         })}

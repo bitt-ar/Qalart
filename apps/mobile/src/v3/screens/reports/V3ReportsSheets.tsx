@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
   BURDEN_LIMITS,
@@ -216,6 +217,13 @@ export function V3CostSheet({
   const dueDayNum = Math.max(1, Math.min(28, parseLocalizedInt(dueDay) || 1));
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
   const rootClass = useV3RootClass({ surfaceKey: 't' });
+  const errRef = useRef<HTMLParagraphElement | null>(null);
+
+  useEffect(() => {
+    if (costErr && errRef.current) {
+      errRef.current.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }, [costErr]);
 
   return (
     <div className={rootClass} dir={dir} lang={locale} style={buildV3FixedRootStyle(48)} role="dialog" aria-modal="true" aria-label={t(locale, 'burden.sheetTitle')}>
@@ -255,7 +263,7 @@ export function V3CostSheet({
       />
 
       {costErr && (
-        <p className="errt" role="alert">
+        <p ref={errRef} className="errt" role="alert">
           <Icon name="warn" />
           <span>{costErr}</span>
         </p>
@@ -368,18 +376,23 @@ export function V3CostSheet({
               <div className="lbl">
                 {t(locale, 'burden.presetsLabel')} <small>{t(locale, 'burden.presetHint')}</small>
               </div>
-              <Chips
-                items={presets.map((p) => ({
-                  id: p.id,
-                  label: p.title,
-                }))}
-                activeId=""
-                ariaLabel={t(locale, 'burden.presetsLabel')}
-                onChange={(id) => {
-                  const found = presets.find((p) => p.id === id);
-                  if (found) onApplyPreset(found);
-                }}
-              />
+              <div className="v3-cost-chips" role="group" aria-label={t(locale, 'burden.presetsLabel')}>
+                {presets.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => onApplyPreset(p)}
+                  >
+                    <span>{p.title} ·</span>
+                    <FormattedMoney
+                      minor={p.amountMinor}
+                      currency={currency}
+                      locale={locale}
+                      animate={false}
+                    />
+                  </button>
+                ))}
+              </div>
             </>
           )}
 

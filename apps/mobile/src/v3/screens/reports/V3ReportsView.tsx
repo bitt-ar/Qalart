@@ -128,15 +128,13 @@ export function LedgerEntryRow({
       title={title}
       subtitle={<bdi>{subParts.join(' · ')}</bdi>}
       end={
-        <span className="v3-neg">
-          <FormattedMoney
-            minor={entry.amountMinor}
-            currency={currency}
-            locale={locale}
-            sign="−"
-            animate={false}
-          />
-        </span>
+        <FormattedMoney
+          minor={entry.amountMinor}
+          currency={currency}
+          locale={locale}
+          sign="−"
+          animate={false}
+        />
       }
       showChevron={false}
       onClick={onClick}
@@ -599,6 +597,11 @@ export function V3ReportsView({
               <Empty
                 title={t(locale, 'hub.noLedgerYet')}
                 body={t(locale, 'hub.noLedgerBody')}
+                imageSrc={
+                  standardMode
+                    ? undefined
+                    : (lookForItem(null, specialty).cutout ?? undefined)
+                }
               />
             )}
           </div>

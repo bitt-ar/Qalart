@@ -569,7 +569,8 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
 
     // Qty sort (default): trailing primary is "8 sold", subtitle has revenue & profit (no duplicate "8")
     const row = topPage.querySelector('.tpr')!;
-    expect(row.querySelector('.tpr-end')).toHaveTextContent('8 sold');
+    expect(row.querySelector('.tpr-end b')).toHaveTextContent('8');
+    expect(row.querySelector('.tpr-end .tpr-unit')).toHaveTextContent('sold');
     expect(row.querySelector('.tpr-end')).toHaveTextContent('67%');
     expect(row.querySelector('.tpr-sub')).toHaveTextContent('$120.00');
     expect(row.querySelector('.tpr-sub')).toHaveTextContent('$80.00');
@@ -670,16 +671,19 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
     const topPage = await screen.findByTestId('rep-page-top');
     const rows = Array.from(topPage.querySelectorAll('.tpr'));
     const lossRow = rows.find((r) => r.textContent?.includes('Espresso'))!;
-    expect(lossRow.querySelector('.tpr-end b')).toHaveTextContent('3 مبيعات');
+    expect(lossRow.querySelector('.tpr-end b')).toHaveTextContent('3');
+    expect(lossRow.querySelector('.tpr-end .tpr-unit')).toHaveTextContent('مبيعات');
     const lossPctSpan = lossRow.querySelector('.tpr-end small.v3-neg');
     expect(lossPctSpan).not.toBeNull();
     expect(lossPctSpan?.querySelector('bdi[dir="ltr"]')).toHaveTextContent('-1603%');
 
     const oneRow = rows.find((r) => r.textContent?.includes('Tea'))!;
-    expect(oneRow.querySelector('.tpr-end b')).toHaveTextContent('1 مبيعة');
+    expect(oneRow.querySelector('.tpr-end b')).toHaveTextContent('1');
+    expect(oneRow.querySelector('.tpr-end .tpr-unit')).toHaveTextContent('مبيعة');
 
     const manyRow = rows.find((r) => r.textContent?.includes('Croissant'))!;
-    expect(manyRow.querySelector('.tpr-end b')).toHaveTextContent('11 مبيعة');
+    expect(manyRow.querySelector('.tpr-end b')).toHaveTextContent('11');
+    expect(manyRow.querySelector('.tpr-end .tpr-unit')).toHaveTextContent('مبيعة');
   });
 
   it('uses server-provided productCostMinor directly in Profit Breakdown waterfall', async () => {

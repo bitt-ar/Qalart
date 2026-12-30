@@ -262,15 +262,13 @@ export function V3ReportsSubPage({
                   title={t(locale, 'hub.sales')}
                   subtitle={`${completedTotal} ${t(locale, 'hub.tickets')} · ${t(locale, 'hub.trueAov')}`}
                   end={
-                    <span className="v3-pos">
-                      <FormattedMoney
-                        minor={salesMinor}
-                        currency={currency}
-                        locale={locale}
-                        sign="+"
-                        animate={false}
-                      />
-                    </span>
+                    <FormattedMoney
+                      minor={salesMinor}
+                      currency={currency}
+                      locale={locale}
+                      sign="+"
+                      animate={false}
+                    />
                   }
                   showChevron={false}
                 />
@@ -294,6 +292,7 @@ export function V3ReportsSubPage({
               <Empty
                 title={t(locale, 'hub.noLedgerYet')}
                 body={t(locale, 'hub.noLedgerBody')}
+                imageSrc={lookForItem(null, specialty).cutout ?? undefined}
               />
             ) : null}
           </>
@@ -392,7 +391,10 @@ export function V3ReportsSubPage({
           <div data-testid="hub-profit-page">
             {renderPeriodChips(locale, period, onSelectPeriod, onOpenCustomRange)}
             {salesMinor === 0 ? (
-              <Empty title={t(locale, 'hub.noProfitData')} />
+              <Empty
+                title={t(locale, 'hub.noProfitData')}
+                imageSrc={lookForItem(null, specialty).cutout ?? undefined}
+              />
             ) : (
               <>
                 <div className="bigp" data-testid="hub-profit-donut">
@@ -566,7 +568,10 @@ export function V3ReportsSubPage({
               onChange={onChangeCatalogSort}
             />
             {sortedTopItems.length === 0 ? (
-              <Empty title={t(locale, 'hub.noLedgerYet')} />
+              <Empty
+                title={t(locale, 'hub.noLedgerYet')}
+                imageSrc={lookForItem(null, specialty).cutout ?? undefined}
+              />
             ) : (
               sortedTopItems.slice(0, 12).map((item, idx) => {
                 const maxVal = Math.max(
@@ -700,10 +705,18 @@ export function V3ReportsSubPage({
                           )}
                         </b>
                       ) : (
-                        <b className="num">{formatSoldCount(locale, item.unitsSold)}</b>
+                        <>
+                          <b className="num">{item.unitsSold}</b>
+                          <small className="tpr-unit">{formatSoldCount(locale, item.unitsSold).replace(/^\d+\s*/, '')}</small>
+                          {hasMargin ? (
+                            <small className={`num${marginPct < 0 ? ' v3-neg' : ''}`}>
+                              <bdi dir="ltr">{marginPct}%</bdi>
+                            </small>
+                          ) : null}
+                        </>
                       )}
-                      {hasMargin && (
-                        <small className={`num${marginPct < 0 ? ' v3-neg' : ''}`} style={{ display: 'block', textAlign: 'end' }}>
+                      {catalogSort !== 'qty' && hasMargin && (
+                        <small className={`num${marginPct < 0 ? ' v3-neg' : ''}`}>
                           <bdi dir="ltr">{marginPct}%</bdi>
                         </small>
                       )}
