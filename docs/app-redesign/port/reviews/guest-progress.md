@@ -4,3 +4,6 @@ Next: ticket-page states (227-231, 237-242).
 Done: guest ticket-page states: active waiting/called/en-route, pending change, completed, cancelled, no ticket, empty order (227-231, 237-242).
 Numbers: 226 100%, 227 100%, 228 100%, 229 100%, 230 100%, 231 100%, 237 100%, 238 100%, 239 100%, 240 100%, 241 100%, 242 100% at 0bb5293.
 Next: turn screen (236, 243, 201).
+Done: guest turn screen via body portal with prototype `.vw.trn` markup, up to three order cutouts, standard abstract look, busy sending state (236, 243, 201).
+Numbers: 236 100%, 243 100%, 201 100% at 34bc472; 226 and 237 rechecked 100%.
+Next: guest leaving (235, 207).
