@@ -171,13 +171,17 @@ def cdp_touch_swipe(cdp, x: float, y: float, direction: str, px: int) -> None:
 
 
 def find_target_with_wait(page: Page, name: str, role: str | None, nth: int, exact: bool, timeout_ms: int = 1800):
+    # A target that is still sliding must not be tapped at a stale place: a finger taps what it sees.
+    # Accept it once it has kept the same centre for two looks in a row.
     deadline = time.monotonic() + (timeout_ms / 1000.0)
+    last = None
     while time.monotonic() < deadline:
         hit = page.evaluate(FIND_TARGET_JS, {"name": name, "role": role, "nth": nth, "exact": exact})
-        if hit:
+        if hit and last and abs(hit["x"] - last["x"]) < 0.5 and abs(hit["y"] - last["y"]) < 0.5:
             return hit
+        last = hit
         time.sleep(0.08)
-    return None
+    return last
 
 
 def execute_steps(page: Page, cdp, steps: list[dict]) -> tuple[bool, str | None]:

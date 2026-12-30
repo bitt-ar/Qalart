@@ -120,6 +120,7 @@ import type { PlusMenuAction } from '@/v3/ui';
 import {
   OperatorListHome,
   OperatorStageHome,
+  renderStageBanners,
   V3BlockedDevicesPage,
   V3ConfirmBanSheet,
   V3RatingSheet,
@@ -3479,9 +3480,30 @@ export function AppShell({
                     zIndex: 10,
                   }}
                 >
-              {isTabletSplit && !standardMode && !queueListView && !showHomeSearch ? (
+              {isTabletSplit &&
+              !standardMode &&
+              !queueListView &&
+              !showHomeSearch &&
+              activeQueue?.status === 'open' &&
+              (queueState?.tickets ?? []).some((tk) =>
+                ['waiting', 'called', 'en_route'].includes(tk.status),
+              ) ? (
                 <V3TabletLeftPane
                   locale={locale}
+                  queues={queues}
+                  notice={renderStageBanners({
+                    locale,
+                    offline: storeStatus === 'offline' || sseOffline,
+                    errorMessage: queueError,
+                    onRefresh: () => void refreshQueueState(activeQueue.id),
+                  })}
+                  onOpenDrawer={() => setDrawerOpen(true)}
+                  onOpenSearch={() => setHomeSearchOpen(true)}
+                  onOpenQr={() =>
+                    setQueueSheet({ kind: 'qr', queue: activeQueue, rotatedNotice: false })
+                  }
+                  onSelectQueue={handleSelectQueueSafe}
+                  onOpenQueueMenu={(q) => setQueueSheet({ kind: 'options', queue: q })}
                   activeQueue={activeQueue}
                   queueState={queueState}
                   catalogItems={operatorCatalog.items}
@@ -3916,6 +3938,19 @@ export function AppShell({
           locale={locale}
           queue={queueSheet.queue}
           showAllQueuesAction={subScreen !== 'queues'}
+          waitingCount={
+            queueSheet.queue.id === activeQueue?.id ? activeQueueWaitingCount : undefined
+          }
+          subQueues={
+            subScreen !== 'queues' && queueSheet.queue.id === activeQueue?.id
+              ? (queueState?.subQueues ?? [])
+              : []
+          }
+          activeSubFilterId={subFilterId === 'all' ? '' : subFilterId}
+          onSelectSubFilter={(id) => {
+            setSubFilterId(id || 'all');
+            setQueueSheet(null);
+          }}
           onClose={() => setQueueSheet(null)}
           onQr={() =>
             setQueueSheet({ kind: 'qr', queue: queueSheet.queue, rotatedNotice: false })
@@ -3962,6 +3997,8 @@ export function AppShell({
               ? activeQueueWaitingCount
               : (queueSheet.queue.waitingCount ?? 0)
           }
+          tickets={queueSheet.queue.id === activeQueue?.id ? (queueState?.tickets ?? []) : []}
+          catalogItems={operatorCatalog.items}
           specialty={store?.specialty ?? 'cafe_bakery'}
           onOpenTvBoard={() => {
             setActiveQueueId(queueSheet.queue.id);

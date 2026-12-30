@@ -11,41 +11,28 @@
   overflow-wrap: anywhere;
 }
 
-.v3 .qcm {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+/* The name keeps clear of the pictures: 84px for the first, 50px for each further one. */
+.v3 .v3-qcm-txt {
+  display: block;
+  text-align: start;
 }
 
-.v3 .v3-qcm-txt {
-  flex: 1 1 auto;
-  min-width: 0;
-  text-align: start;
+.v3 .v3-qcm-txt:has(+ .fan) {
+  padding-inline-end: 88px;
+}
+
+.v3 .v3-qcm-txt:has(+ .fan > :nth-child(2)) {
+  padding-inline-end: 138px;
+}
+
+.v3 .v3-qcm-txt:has(+ .fan > :nth-child(3)) {
+  padding-inline-end: 164px;
 }
 
 .v3 .qcm h2 {
   overflow-wrap: anywhere;
   word-break: break-word;
   max-width: none;
-}
-
-.v3 .qcm .fan {
-  position: static;
-  flex: none;
-  display: flex;
-  align-items: center;
-  max-width: 148px;
-}
-
-.v3 .qcm .fan .cut {
-  width: 68px;
-  height: 74px;
-  margin-inline-start: -30px;
-}
-
-.v3 .qcm .fan .cut:first-child {
-  margin-inline-start: 0;
 }
 
 .v3 .qrs {

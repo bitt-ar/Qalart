@@ -17,7 +17,7 @@
 
 .v3 .pdp .pdi {
   height: 270px;
-  margin: -16px -16px 14px;
+  margin: -16px -16px 19px;
 }
 
 .v3 .pdp .foot .bt.p {
@@ -154,70 +154,80 @@
   background: var(--pg);
 }
 
-.v3 .tbl .tb1 {
+.v3 .tbl > * {
   flex: none;
+}
+
+.v3 .v3-tab-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(var(--sa-top) + 10px) 22px 0;
+  background: var(--b);
+  color: var(--k);
+}
+
+.v3 .v3-tab-queues {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.v3 .v3-tab-queues button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  border: 2px solid var(--k);
+  color: var(--k);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.v3 .v3-tab-queues button.on {
+  background: var(--k);
+  color: var(--b);
+}
+
+.v3 .tbl .tb1 {
+  height: 330px;
+  padding-top: 8px;
+}
+
+.v3 .tbl .tb1 .cut {
+  top: 22px;
+}
+
+.v3 .tbl .tb1 .cta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.v3 .tbl .tb1 .cta > :first-child {
+  flex: 1;
+  margin: 0;
 }
 
 .v3 .tbl .uph {
-  background: #1C130C;
-  color: #FFF9EF;
   padding: 10px 22px;
-  flex: none;
 }
 
-.v3 .tbl .uph h2 {
-  font-size: 19px;
-  font-weight: 900;
-}
-
-.v3 .v3-tab-strips {
+.v3 .tbl > .v3-tab-strips {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding-bottom: calc(96px + var(--sa-bottom, 0px));
 }
 
 .v3 .v3-tab-strips .str {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   background: var(--b);
   color: var(--k);
-  padding: 8px 18px;
-  min-height: 104px;
-}
-
-.v3 .v3-tab-strips .str .stx {
-  flex: 1;
-  min-width: 0;
-  text-align: start;
-}
-
-.v3 .v3-tab-strips .str .stx > b {
-  display: block;
-  font-size: 19px;
-  font-weight: 900;
-}
-
-.v3 .v3-tab-strips .str .stx > small {
-  display: block;
-  font-size: 13.5px;
-  opacity: 0.88;
-}
-
-.v3 .v3-tab-strips .str .smt {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 2px;
-  font-size: 13px;
-  font-weight: 800;
-}
-
-.v3 .v3-tab-strips .str > .dg {
-  font-size: 96px;
-  line-height: 82px;
-  flex: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

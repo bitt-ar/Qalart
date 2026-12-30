@@ -9,44 +9,22 @@ import {
   type SubQueue,
   type Ticket,
 } from '@qalart/shared';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { filterWaitingTicketsLowestFirst, pickNowServingTicket } from '@/lib/tv-board';
 import { HoldButton, SwipeRow } from '@/v3/motion';
 import {
+  OPERATOR_LABELS,
+  computePendingChangeDiffCount,
   formatStageDigits,
   resolveTicketLook,
+  summarizeOrderItems,
+  waitMinutesLabel,
 } from '@/v3/screens/operator/helpers';
-import { Cut, Digits, Empty } from '@/v3/ui';
-
-const UP_NEXT_LABEL: Record<LocaleCode, string> = {
-  en: 'Up next',
-  ar: 'التالي في الدور',
-  fr: 'Suivants',
-  es: 'Siguientes',
-  de: 'Als Nächstes',
-  tr: 'Sıradakiler',
-};
-
-const DELIVER_LABEL: Record<LocaleCode, string> = {
-  en: 'Hand over',
-  ar: 'سلّم الطلب',
-  fr: 'Remettre',
-  es: 'Entregar',
-  de: 'Übergeben',
-  tr: 'Teslim et',
-};
-
-const HOLD_HINT_LABEL: Record<LocaleCode, string> = {
-  en: 'Press and hold',
-  ar: 'اضغط باستمرار',
-  fr: 'Maintenir',
-  es: 'Mantener',
-  de: 'Gedrückt halten',
-  tr: 'Basılı tut',
-};
+import { Button, Cut, Digits, Icon, IconButton } from '@/v3/ui';
 
 export interface V3TabletLeftPaneProps {
   locale: LocaleCode;
+  queues: MainQueue[];
   activeQueue: MainQueue | null;
   queueState: QueueStateResponse | null;
   catalogItems?: readonly CatalogItem[];
@@ -54,6 +32,13 @@ export interface V3TabletLeftPaneProps {
   selectedTicketId: string | null;
   busy?: boolean;
   hapticsEnabled?: boolean;
+  /** Offline or refresh-error notice, drawn above the guest being served. */
+  notice?: ReactNode;
+  onOpenDrawer: () => void;
+  onOpenSearch: () => void;
+  onOpenQr: () => void;
+  onSelectQueue: (queue: MainQueue) => void;
+  onOpenQueueMenu: (queue: MainQueue) => void;
   onSelectTicket: (ticket: Ticket) => void;
   onCallTicket: (ticket: Ticket) => void;
   onCompleteTicket: (ticket: Ticket) => void;
@@ -62,10 +47,13 @@ export interface V3TabletLeftPaneProps {
 }
 
 /**
- * Exact `WD.tab` left pane for 1100px+ split-pane tablet layout.
+ * `WD.tab` left pane for the 1100px+ split layout: the guest at the counter on top,
+ * everyone else below as coloured rows. The slim bar on top is not in the drawing; it keeps
+ * the menu, the queue switch, search and the QR code within reach on a tablet.
  */
 export function V3TabletLeftPane({
   locale,
+  queues,
   activeQueue,
   queueState,
   catalogItems = [],
@@ -73,6 +61,12 @@ export function V3TabletLeftPane({
   selectedTicketId,
   busy = false,
   hapticsEnabled = true,
+  notice = null,
+  onOpenDrawer,
+  onOpenSearch,
+  onOpenQr,
+  onSelectQueue,
+  onOpenQueueMenu,
   onSelectTicket,
   onCallTicket,
   onCompleteTicket,
@@ -95,31 +89,49 @@ export function V3TabletLeftPane({
     waitingTickets[0] ??
     null;
   const strips = useMemo(
-    () => waitingTickets.filter((tk) => tk.id !== heroTicket?.id).slice(0, 4),
+    () => waitingTickets.filter((tk) => tk.id !== heroTicket?.id),
     [waitingTickets, heroTicket?.id],
   );
 
-  if (!activeQueue || !heroTicket) {
-    return (
-      <div className="tbl" data-testid="tablet-left-pane">
-        <Empty
-          imageSrc={resolveTicketLook(null, catalogItems, specialty, false).cutout ?? undefined}
-          title={t(locale, 'queue.noTicketsTitle')}
-          body={t(locale, 'queue.noTicketsBody')}
-        />
-      </div>
-    );
-  }
+  // An empty, paused or closed queue is drawn by OperatorStageHome; see AppShell.
+  if (!activeQueue || !heroTicket) return null;
 
   const heroLook = resolveTicketLook(heroTicket, catalogItems, specialty, false);
+  const heroIsServing = heroTicket.status === 'called' || heroTicket.status === 'en_route';
   const heroDigits = formatStageDigits(heroTicket.code || heroTicket.ticketSeq);
   const heroGuest = heroTicket.guestName || t(locale, 'drawer.guest');
 
   return (
     <div className="tbl" data-testid="tablet-left-pane">
+      <div className={`v3-tab-bar k-${heroLook.colorKey}`}>
+        <IconButton icon="menu" ariaLabel={t(locale, 'nav.menu')} onClick={onOpenDrawer} />
+        <div className="v3-tab-queues" role="tablist" data-hscroll="">
+          {queues.map((q) => {
+            const isActive = q.id === activeQueue.id;
+            return (
+              <button
+                key={q.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                className={isActive ? 'on' : undefined}
+                onClick={() => (isActive ? onOpenQueueMenu(q) : onSelectQueue(q))}
+              >
+                {q.name}{' '}
+                <b className="num">
+                  {isActive ? (queueState?.waitingCount ?? waitingTickets.length) : (q.waitingCount ?? 0)}
+                </b>
+              </button>
+            );
+          })}
+        </div>
+        <IconButton icon="search" ariaLabel={t(locale, 'common.search')} onClick={onOpenSearch} />
+        <IconButton icon="qr" ariaLabel={t(locale, 'queue.qrCode')} onClick={onOpenQr} />
+      </div>
+      {notice}
       <div className={`tb1 k-${heroLook.colorKey}`}>
         <small>
-          {heroTicket.status === 'called' || heroTicket.status === 'en_route'
+          {heroIsServing
             ? t(locale, 'operator.servingLabel')
             : t(locale, 'guest.statusWaiting')}
         </small>
@@ -127,19 +139,33 @@ export function V3TabletLeftPane({
         <h2>{heroGuest}</h2>
         {heroLook.cutout ? <Cut src={heroLook.cutout} alt="" /> : null}
         <div className="cta">
-          <HoldButton
-            label={DELIVER_LABEL[locale]}
-            hint={HOLD_HINT_LABEL[locale]}
-            disabled={busy}
-            hapticsEnabled={hapticsEnabled}
-            onConfirm={() => onCompleteTicket(heroTicket)}
-          />
+          {heroIsServing ? (
+            <HoldButton
+              label={t(locale, 'v3.deliver')}
+              hint={t(locale, 'v3.hold')}
+              disabled={busy}
+              hapticsEnabled={hapticsEnabled}
+              onConfirm={() => onCompleteTicket(heroTicket)}
+            />
+          ) : (
+            <Button variant="p" icon="bell" disabled={busy} onClick={() => onCallTicket(heroTicket)}>
+              {t(locale, 'queue.callBtn')} <b className="num">{heroDigits}</b>
+            </Button>
+          )}
+          <button
+            type="button"
+            className="rg"
+            aria-label={`${t(locale, 'queue.menuTitle')} ${heroDigits}`}
+            onClick={() => onOpenTicketOptions(heroTicket)}
+          >
+            <Icon name="more" />
+          </button>
         </div>
       </div>
 
       <div className="uph">
         <h2>
-          {UP_NEXT_LABEL[locale]} <b className="num">{waitingTickets.length}</b>
+          {OPERATOR_LABELS.upNext[locale]} <b className="num">{waitingTickets.length}</b>
         </h2>
       </div>
 
@@ -149,13 +175,8 @@ export function V3TabletLeftPane({
           const digits = formatStageDigits(tk.code || tk.ticketSeq);
           const guestName = tk.guestName || t(locale, 'drawer.guest');
           const sq = tk.subQueueId ? subById.get(tk.subQueueId) : undefined;
-          const items = tk.orderItems ?? [];
-          const summary =
-            items.length > 0
-              ? `${items.slice(0, 2).map((l) => l.name).join('، ')}${items.length > 2 ? ` +${items.length - 2}` : ''}`
-              : '';
-          const mins = Math.max(1, Math.floor((Date.now() - tk.createdAtMs) / 60000));
-          const pendingCount = tk.pendingChange?.items.length ?? 0;
+          const summary = summarizeOrderItems(tk.orderItems, 2, locale);
+          const pendingCount = computePendingChangeDiffCount(tk);
 
           return (
             <SwipeRow
@@ -175,17 +196,17 @@ export function V3TabletLeftPane({
                 className={`str k-${look.colorKey}`}
                 data-testid={`tablet-strip-${digits}`}
               >
-                <span className="stx">
-                  <b>{guestName}</b>
-                  {summary ? <small>{summary}</small> : null}
-                  <span className="smt">
+                <span className="sti">
+                  <h3>{guestName}</h3>
+                  {summary ? <p>{summary}</p> : null}
+                  <span className="stm">
                     {pendingCount > 0 ? (
-                      <em className="chb">
+                      <span className="chb">
                         {t(locale, 'order.changeRequestLabel')}{' '}
                         <b className="num">{pendingCount}</b>
-                      </em>
+                      </span>
                     ) : (
-                      <span>{mins}m</span>
+                      <b>{waitMinutesLabel(tk.createdAtMs, locale)}</b>
                     )}
                     {sq ? <span>{sq.name}</span> : null}
                   </span>
