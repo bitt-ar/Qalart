@@ -621,6 +621,25 @@
 .v3 .dts button { width:30px;height:44px;display:grid;place-items:center }
 .v3 .dts button::before { content:"";width:12px;height:12px;border-radius:6px;background:currentColor;opacity:.35;transition:.3s }
 .v3 .dts [aria-selected=true]::before { width:26px;opacity:1 }
+.v3 .onb { overflow:clip;touch-action:pan-y }
+.v3 .onb-track { position:absolute;inset:0;display:flex;width:100%;height:100%;pointer-events:none;touch-action:pan-y;will-change:transform }
+.v3 .onb-slide { position:relative;flex:0 0 100%;width:100%;height:100%;overflow:hidden }
+.v3 .onb-track .rw.tg { pointer-events:auto }
+.v3 .onb .onf { z-index:4 }
+.v3 .onb .dts { flex:none }
+.v3 .onb .onf .bt { flex:1;min-width:0 }
+@media (max-height: 759px) {
+  .v3 .onb .ph2r { top:min(46px,max(calc(var(--sa-top) + 8px),12px)) }
+  .v3 .onb .gh { top:10.5dvh;font-size:min(236px,30dvh);line-height:min(218px,28dvh) }
+  .v3 .onb .pr { top:26.5dvh;height:31dvh }
+  .v3 .onb .pr .cut { height:29.8dvh;width:260px }
+  .v3 .onb .tx { top:59dvh }
+  .v3 .onb .onb-slide.k-e .tx { top:56.5dvh }
+  .v3 .onb .tx h2 { font-size:clamp(25px,3.8dvh,33px);line-height:1.2 }
+  .v3 .onb .tx p { font-size:14px;line-height:1.45 }
+  .v3 .onb .rw { margin-top:4px;min-height:54px;padding-block:5px }
+  .v3 .onb .onf { bottom:max(18px,calc(var(--sa-bottom) + 10px)) }
+}
 .v3 .wall { position:absolute;top:0;inset-inline:0;height:470px;display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr }
 .v3 .wall span { background:var(--b);display:grid;place-items:center }
 .v3 .wall img { width:104px;height:120px;object-fit:contain;filter:drop-shadow(0 12px 9px #0005) }
@@ -1355,7 +1374,7 @@
 }
 
 .v3 .onf {
-  bottom: max(20px, calc(var(--sa-bottom) + 14px));
+  bottom: max(26px, calc(var(--sa-bottom) + 14px));
 }
 
 .v3 .sgx {
@@ -2514,4 +2533,73 @@
   .v3 .v3-qchip-pill {
     transition-duration: 120ms !important;
   }
+}
+
+
+/* ==================== Entry: sign-in single screen ==================== */
+.v3 .sgn.st0 .stg,
+.v3.dk .sgn.st0 .stg {
+  background: radial-gradient(90% 40% at 50% 34%, color-mix(in srgb, var(--b) 66%, #fff), #0000);
+}
+.v3 .sgn.st0 .pr .cut { height: 270px; width: 310px; object-position: 50% 100%; }
+
+@media (max-height: 759px) {
+  .v3 .sgn .ph2r { top: min(46px, max(calc(var(--sa-top) + 8px), 12px)); }
+  .v3 .sgn .gh { top: 9dvh; font-size: min(236px, 28dvh); line-height: min(218px, 26dvh); }
+  .v3 .sgn .pr { top: 24dvh; height: 28dvh; }
+  .v3 .sgn.st0 .pr .cut { height: 27dvh; width: 200px; }
+  .v3 .sgx { bottom: max(14px, calc(var(--sa-bottom) + 10px)); }
+  .v3 .sgx h1 { font-size: clamp(24px, 4.1dvh, 31px); line-height: 1.25; }
+  .v3 .sgn.er .sgx h1 { font-size: clamp(21px, 3.5dvh, 25px); }
+  .v3 .sgx p { font-size: clamp(13px, 2.1dvh, 15.5px); line-height: 1.45; margin: 2px auto 10px; }
+  .v3 .sgx .bt { height: 50px; border-radius: 25px; }
+  .v3 .sgx .bt + .bt { margin-top: 8px; }
+  .v3 .sgx small { margin-top: 8px; font-size: 12.5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3 .sgn { transition: none; }
+  .v3 .sgv.go .gh,
+  .v3 .sgv.go .pr { transition: none; }
+  .v3 .sgv.cm .gh,
+  .v3 .sgv.cm .pr,
+  .v3 .ld .bt.gg .i { animation: none; }
+}
+
+/* ==================== Entry: deep-link confirm sheet ==================== */
+.v3.v3-dlk {
+  background: transparent;
+}
+.v3-dlk .sheet {
+  touch-action: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3-dlk .ov.in,
+  .v3-dlk .ov.in .sheet,
+  .v3-dlk .prg i { animation: none; }
+}
+
+/* ---------- Group D: spotlight tour launcher & overlay ---------- */
+.v3.v3-tlr { background: var(--pg); transition: opacity .2s var(--e-out); }
+.v3.v3-tlr.is-closing { opacity: 0; }
+.v3.v3-tlr .ph2 { padding-top: calc(var(--sa-top) + 10px); }
+.v3.v3-tour { background: transparent; }
+.v3.v3-tour .spt { touch-action: none; background: transparent; overflow: clip; }
+@media (max-height: 759px) {
+  .v3.v3-tlr .ph2 { padding-top: calc(var(--sa-top) + 8px); padding-bottom: 10px; }
+  .v3.v3-tlr .ph2 h1 { font-size: 29px; line-height: 1.2; }
+  .v3.v3-tlr .ph2 p { font-size: 13.5px; }
+  .v3.v3-tlr .scroll.pb { padding: 12px 14px 24px; }
+  .v3.v3-tlr .tmc { padding: 13px 16px; border-radius: 24px; margin-bottom: 10px; }
+  .v3.v3-tlr .tmc h2 { font-size: 22px; line-height: 1.25; }
+  .v3.v3-tlr .tmc p { font-size: 14px; line-height: 1.4; }
+  .v3.v3-tour .spc { padding: 10px 14px; border-radius: 24px; }
+  .v3.v3-tour .spc h2 { font-size: 21px; line-height: 1.25; }
+  .v3.v3-tour .spc p { font-size: 14px; line-height: 1.4; }
+  .v3.v3-tour .spc > div { margin-top: 6px; gap: 4px; }
+  .v3.v3-tour .spc button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v3.v3-tlr { transition: none; }
 }

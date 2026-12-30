@@ -503,6 +503,6 @@ describe('Respectful non-stacking lifecycle prompts state machine', () => {
       />,
     );
     const confirmBtn = screen.getByRole('button', { name: 'Confirm & Join' });
-    expect(confirmBtn.className).toBe('btn forest sheet-full aui-ripple');
+    expect(confirmBtn.className).toBe('bt p');
   });
 });

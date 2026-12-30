@@ -64,10 +64,10 @@ describe('Qalart v2.0 mobile client seams', () => {
     // No goofy "Step 1/4" pill in top bar — matches qalart-app.html 1:1.
     expect(screen.queryByText('Step 1/4')).not.toBeInTheDocument();
 
-    // Open and close Help & Legal full-screen page.
+    // Open and close the Help guide sheet.
     fireEvent.click(screen.getByRole('button', { name: 'Help' }));
-    expect(screen.getByRole('dialog', { name: 'Help' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('dialog', { name: 'Guide' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 
     // Swipe horizontally from Slide 1 -> Slide 2 -> Slide 3 -> Slide 4.
     const viewport = screen.getByTestId('onboarding-viewport');
@@ -83,11 +83,12 @@ describe('Qalart v2.0 mobile client seams', () => {
       expect(screen.getByText(expectedTitle)).toBeInTheDocument();
     }
 
-    // Toggle Turn Alerts setup pill on Slide 4 (enables notifications + alarm mode) and tap Get Started.
-    const notifPill = screen.getByRole('button', { name: 'Enable notifications & alarm' });
-    fireEvent.click(notifPill);
-    expect(screen.getByRole('button', { name: 'Notifications & alarm on' })).toHaveAttribute(
-      'aria-pressed',
+    // Toggle Turn Alerts switch on Slide 4 (enables notifications + alarm mode) and tap Get Started.
+    const notifSwitch = screen.getByRole('switch', { name: /Enable notifications & alarm/ });
+    expect(notifSwitch).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(notifSwitch);
+    expect(screen.getByRole('switch', { name: /Notifications & alarm on/ })).toHaveAttribute(
+      'aria-checked',
       'true',
     );
 
@@ -167,7 +168,7 @@ describe('Qalart v2.0 mobile client seams', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
     expect((await screen.findAllByText('Garden Bistro')).length).toBeGreaterThanOrEqual(1);
 
     // No-queue top bar matches the approved prototype: Menu + queues title + QR only.
@@ -405,7 +406,7 @@ describe('Qalart v2.0 mobile client seams', () => {
       />,
     );
 
-    expect(await screen.findByText('Welcome to Qalart')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Session expired' })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Your session expired. Please sign in again to continue.',
     );

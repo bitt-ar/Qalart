@@ -361,6 +361,7 @@ export function DemoClient() {
       key={`${parsed.role}-${parsed.spec}-${parsed.locale}-${parsed.themeMode}-${parsed.theme}-${parsed.standard ? 1 : 0}-${parsed.scenario?.id ?? 'default'}`}
       skipPreferencesLoad
       initialOnboardingDone={parsed.onboardingDone}
+      initialNotificationsEnabled={parsed.scenario?.notificationsEnabled}
       initialRole={parsed.role}
       initialLocale={parsed.locale}
       initialThemeMode={parsed.themeMode}

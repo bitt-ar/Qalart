@@ -74,6 +74,7 @@ export interface QalartAppProps {
   qrScannerBridge?: QrScannerBridge;
   alertsBridge?: QalartAlertsBridge;
   initialOnboardingDone?: boolean;
+  initialNotificationsEnabled?: boolean;
   initialRole?: 'signed_out' | 'operator' | 'guest';
   initialLocale?: LocaleCode;
   initialThemeMode?: ThemeMode;
@@ -105,6 +106,7 @@ export function QalartApp({
   qrScannerBridge = capacitorQrScannerBridge,
   alertsBridge = capacitorAlertsBridge,
   initialOnboardingDone,
+  initialNotificationsEnabled,
   initialRole,
   initialLocale,
   initialThemeMode,
@@ -125,7 +127,7 @@ export function QalartApp({
     initialOnboardingDone ?? DEFAULT_PREFERENCES.onboardingDone,
   );
   const [notificationsEnabled, setNotificationsEnabled] = useState(
-    DEFAULT_PREFERENCES.notificationsEnabled,
+    initialNotificationsEnabled ?? DEFAULT_PREFERENCES.notificationsEnabled,
   );
   const [notifSound, setNotifSound] = useState(DEFAULT_PREFERENCES.notifSound);
   const [notifVib, setNotifVib] = useState(DEFAULT_PREFERENCES.notifVib);
@@ -150,6 +152,7 @@ export function QalartApp({
     initialRole ?? DEFAULT_PREFERENCES.role,
   );
   const [signingIn, setSigningIn] = useState(false);
+  const [signInPushed, setSignInPushed] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [store, setStore] = useState<Store | null>(() => readCachedStore());
   const [storeStatus, setStoreStatus] = useState<'idle' | 'syncing' | 'synced' | 'offline'>(
@@ -503,6 +506,7 @@ export function QalartApp({
         setStore(null);
         setStoreStatus('idle');
         setRole('signed_out');
+        setSignInPushed(false);
         void savePreference('role', 'signed_out');
         setAuthError(t(locale, 'auth.sessionExpired'));
         return;
@@ -521,6 +525,7 @@ export function QalartApp({
   const handleCompleteOnboarding = (allowNotif: boolean) => {
     setNotificationsEnabled(allowNotif);
     setOnboardingDone(true);
+    setSignInPushed(false);
     void savePreference('notificationsEnabled', allowNotif);
     void savePreference('onboardingDone', true);
     if (allowNotif) {
@@ -599,6 +604,7 @@ export function QalartApp({
     }
 
     setRole('operator');
+    setSignInPushed(false);
     void savePreference('role', 'operator');
     void syncMyStore();
   };
@@ -606,6 +612,7 @@ export function QalartApp({
   const handleContinueAsGuest = () => {
     setAuthError(null);
     setRole('guest');
+    setSignInPushed(false);
     void savePreference('role', 'guest');
   };
 
@@ -621,6 +628,9 @@ export function QalartApp({
       clearCachedStore();
       setStore(null);
       setStoreStatus('idle');
+      setSignInPushed(role !== 'signed_out');
+    } else {
+      setSignInPushed(false);
     }
     setRole(nextRole);
     void savePreference('role', nextRole);
@@ -656,6 +666,8 @@ export function QalartApp({
           onToggleNotifications={handleToggleNotifications}
           onToggleAlarmMode={handleToggleAlarmMode}
           onComplete={handleCompleteOnboarding}
+          theme={theme}
+          isDark={isDark}
         />
       ) : role === 'signed_out' ? (
         <SignInScreen
@@ -664,7 +676,9 @@ export function QalartApp({
           errorMessage={authError}
           onGoogleSignIn={() => void handleGoogleSignIn()}
           onContinueAsGuest={handleContinueAsGuest}
-          onBack={() => setOnboardingDone(false)}
+          onBack={signInPushed ? () => setOnboardingDone(false) : undefined}
+          theme={theme}
+          isDark={isDark}
         />
       ) : (
         <AppShell
@@ -730,6 +744,8 @@ export function QalartApp({
           store={deepLinkStore}
           onConfirm={() => void handleConfirmDeepLink()}
           onCancel={handleCancelDeepLink}
+          theme={theme}
+          isDark={isDark}
         />
       )}
     </div>

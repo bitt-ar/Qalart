@@ -4228,6 +4228,12 @@ export function AppShell({
             setActiveTourPart(part);
           }}
           onClose={() => setTourLauncherOpen(false)}
+          onReplayOnboarding={() => {
+            setTourLauncherOpen(false);
+            onReplayOnboarding();
+          }}
+          theme={theme}
+          isDark={isDarkTheme}
         />
       )}
 
@@ -4236,6 +4242,8 @@ export function AppShell({
           part={activeTourPart}
           locale={locale}
           role={isGuest ? 'guest' : 'operator'}
+          theme={theme}
+          isDark={isDarkTheme}
           onPrepareStep={(step: TourStepDef) => {
             setDrawerOpen(false);
             setSubScreen(null);
