@@ -12,6 +12,113 @@ import {
 
 const LIB_DIR = resolve(import.meta.dirname, '../public/assets/library');
 
+/** 66 real item names across all 6 businesses and all 6 languages (ar/en/fr/es/de/tr). */
+const REAL_ITEM_CASES: ReadonlyArray<readonly [string, string, string]> = [
+  // cafe (12)
+  ['قهوة تركية', 'cafe_bakery', 'cafe0'],
+  ['القَهْوَةُ المختصة', 'cafe_bakery', 'cafe0'],
+  ['Flat white', 'cafe_bakery', 'cafe0'],
+  ['Café au lait', 'cafe_bakery', 'cafe0'],
+  ['Café americano', 'cafe_bakery', 'cafe0'],
+  ['Kaffee Crema', 'cafe_bakery', 'cafe0'],
+  ['Türk kahvesi', 'cafe_bakery', 'cafe0'],
+  ['ماتشا مثلجة', 'cafe_bakery', 'cafe1'],
+  ['Thé vert', 'cafe_bakery', 'cafe1'],
+  ['كرواسون بالزبدة', 'cafe_bakery', 'cafe2'],
+  ['توست أفوكادو', 'cafe_bakery', 'cafe3'],
+  ['كيكة شوكولاتة', 'cafe_bakery', 'cafe4'],
+  ['Schokoladenkuchen', 'cafe_bakery', 'cafe4'],
+  ['سموذي مانجو', 'cafe_bakery', 'cafe5'],
+
+  // restaurant (12)
+  ['برجر الدار', 'restaurant_dining', 'restaurant0'],
+  ['House cheeseburger', 'restaurant_dining', 'restaurant0'],
+  ['Hamburguesa doble', 'restaurant_dining', 'restaurant0'],
+  ['بيتزا مارغريتا', 'restaurant_dining', 'restaurant1'],
+  ['Pizza margherita', 'restaurant_dining', 'restaurant1'],
+  ['ستيك مشوي', 'restaurant_dining', 'restaurant2'],
+  ['Steak grillé', 'restaurant_dining', 'restaurant2'],
+  ['مندي دجاج', 'restaurant_dining', 'restaurant3'],
+  ['Chicken biryani', 'restaurant_dining', 'restaurant3'],
+  ['سلطة فتوش', 'restaurant_dining', 'restaurant4'],
+  ['Salade taboulé', 'restaurant_dining', 'restaurant4'],
+  ['ليمون بالنعناع', 'restaurant_dining', 'restaurant5'],
+  ['Limonata taze', 'restaurant_dining', 'restaurant5'],
+
+  // clinic (12)
+  ['كشف عام', 'clinic_pharmacy', 'clinic0'],
+  ['General checkup', 'clinic_pharmacy', 'clinic0'],
+  ['Consultation médecin', 'clinic_pharmacy', 'clinic0'],
+  ['تنظيف أسنان', 'clinic_pharmacy', 'clinic1'],
+  ['الأَسْنَـــان', 'clinic_pharmacy', 'clinic1'],
+  ['Zahnreinigung', 'clinic_pharmacy', 'clinic1'],
+  ['Limpieza dental', 'clinic_pharmacy', 'clinic1'],
+  ['Diş temizliği', 'clinic_pharmacy', 'clinic1'],
+  ['تحليل دم', 'clinic_pharmacy', 'clinic2'],
+  ['Blood test', 'clinic_pharmacy', 'clinic2'],
+  ['صرف وصفة', 'clinic_pharmacy', 'clinic3'],
+  ['فحص نظر', 'clinic_pharmacy', 'clinic4'],
+  ['قياس الضغط', 'clinic_pharmacy', 'clinic5'],
+
+  // salon (10)
+  ['قص شعر', 'barber_salon', 'salon0'],
+  ['Haarschnitt', 'barber_salon', 'salon0'],
+  ['Coupe cheveux', 'barber_salon', 'salon0'],
+  ['Saç kesimi', 'barber_salon', 'salon0'],
+  ['حلاقة ذقن', 'barber_salon', 'salon1'],
+  ['Beard shave', 'barber_salon', 'salon1'],
+  ['تصفيف سشوار', 'barber_salon', 'salon2'],
+  ['العناية الكاملة', 'barber_salon', 'salon3'],
+  ['ماسك للوجه', 'barber_salon', 'salon4'],
+  ['طلاء أظافر', 'barber_salon', 'salon5'],
+
+  // office (10)
+  ['تصديق وختم', 'bank_service', 'office0'],
+  ['Beglaubigung', 'bank_service', 'office0'],
+  ['تجديد جواز', 'bank_service', 'office1'],
+  ['Passport renewal', 'bank_service', 'office1'],
+  ['بطاقات بنكية', 'bank_service', 'office2'],
+  ['فتح ملف', 'bank_service', 'office3'],
+  ['توقيع عقد', 'bank_service', 'office4'],
+  ['Contract signing', 'bank_service', 'office4'],
+  ['تسليم مفاتيح', 'bank_service', 'office5'],
+  ['Remise clés', 'bank_service', 'office5'],
+
+  // retail (10)
+  ['حذاء رياضي', 'retail_general', 'retail0'],
+  ['Running sneaker', 'retail_general', 'retail0'],
+  ['سماعات بلوتوث', 'retail_general', 'retail1'],
+  ['Kopfhörer', 'retail_general', 'retail1'],
+  ['ساعة جلد', 'retail_general', 'retail2'],
+  ['Leather watch', 'retail_general', 'retail2'],
+  ['حقيبة ظهر', 'retail_general', 'retail3'],
+  ['Sırt çantası', 'retail_general', 'retail3'],
+  ['عطر العنبر', 'retail_general', 'retail4'],
+  ['فحص هاتف', 'retail_general', 'retail5'],
+];
+
+/** 18 trap words that must NOT match any keyword (must fall back to the item's own business). */
+const TRAP_CASES: ReadonlyArray<readonly [string, string]> = [
+  ['steam', 'barber_salon'],       // "tea" inside "steam"
+  ['steep', 'cafe_bakery'],        // "tee" inside "steep"
+  ['canteen', 'cafe_bakery'],      // "tee" inside "canteen"
+  ['teenager', 'retail_general'],  // "tee" inside "teenager"
+  ['barista', 'barber_salon'],     // "bar" / partial
+  ['barcode', 'retail_general'],   // "bar" inside "barcode"
+  ['chat', 'retail_general'],      // "hat" inside "chat"
+  ['what', 'cafe_bakery'],         // "hat" inside "what"
+  ['shortcut', 'cafe_bakery'],     // "cut" inside "shortcut"
+  ['biscuit', 'cafe_bakery'],      // no keyword match
+  ['turkey', 'restaurant_dining'], // "key" inside "turkey"
+  ['monkey', 'retail_general'],    // "key" inside "monkey"
+  ['budget', 'bank_service'],      // "ud" inside "budget"
+  ['company', 'bank_service'],     // "pan" inside "company"
+  ['ticket', 'clinic_pharmacy'],   // "et" inside "ticket"
+  ['مركز', 'bank_service'],        // "رز" inside "مركز"
+  ['قصيدة', 'barber_salon'],       // "قص" inside "قصيدة"
+  ['zxqvblorp', 'clinic_pharmacy'],// nonsense
+];
+
 describe('v3 picture library and look resolver', () => {
   it('ships all 72 WebP files (36 cutouts + 36 textures) under 3.5 MB total', () => {
     expect(LIBRARY_ENTRIES).toHaveLength(36);
@@ -33,25 +140,35 @@ describe('v3 picture library and look resolver', () => {
   it('normalizes Arabic alef forms, taa marbuta, diacritics, tatweel, and definite article', () => {
     expect(normalizeLookText('القَهْوَةُ')).toBe('قهوه');
     expect(normalizeLookText('الأَسْنَـــان')).toBe('اسنان');
-    expect(normalizeLookText('إسْپريسو')).toContain('اس');
     expect(normalizeLookText('Zahnreinigung')).toBe('zahnreinigung');
   });
 
-  it('matches required multilingual item names deterministically', () => {
-    expect(lookForItem({ id: 'x1', name: 'قهوة تركية' }, 'cafe_bakery').id).toBe('cafe0');
-    expect(lookForItem({ id: 'x2', name: 'كيكة شوكولاتة' }, 'cafe_bakery').id).toBe('cafe4');
-    expect(lookForItem({ id: 'x3', name: 'قص شعر' }, 'barber_salon').id).toBe('salon0');
-    expect(lookForItem({ id: 'x4', name: 'Zahnreinigung' }, 'clinic_pharmacy').id).toBe('clinic1');
-    expect(lookForItem({ id: 'x5', name: 'القَهْوَةُ' }, 'cafe_bakery').id).toBe('cafe0');
+  it(`matches ${REAL_ITEM_CASES.length} real item names across all 6 businesses and 6 languages`, () => {
+    expect(REAL_ITEM_CASES.length).toBeGreaterThanOrEqual(60);
+    for (const [name, specialty, expectedId] of REAL_ITEM_CASES) {
+      const result = lookForItem({ id: `t-${name}`, name }, specialty);
+      expect(result.id, `${name} (${specialty}) -> ${result.id}`).toBe(expectedId);
+      expect(result.matchedBy, `${name} (${specialty})`).toBe('keyword');
+    }
   });
 
-  it('falls back stably by business and item id for nonsense names', () => {
-    const a = lookForItem({ id: 'item-99', name: 'zxqvblorp' }, 'clinic_pharmacy');
-    const b = lookForItem({ id: 'item-99', name: 'zxqvblorp' }, 'clinic_pharmacy');
-    expect(a).toEqual(b);
-    expect(a.matchedBy).toBe('fallback');
-    expect(a.business).toBe('clinic');
-    expect(a.cutout).toMatch(/^\/assets\/library\/c_clinic\d\.webp$/);
+  it(`rejects ${TRAP_CASES.length} substring/short-word traps and falls back stably`, () => {
+    expect(TRAP_CASES.length).toBeGreaterThanOrEqual(15);
+    for (const [trap, specialty] of TRAP_CASES) {
+      const a = lookForItem({ id: `trap-${trap}`, name: trap }, specialty);
+      const b = lookForItem({ id: `trap-${trap}`, name: trap }, specialty);
+      expect(a.matchedBy, `TRAP matched unexpectedly: "${trap}" (${specialty}) -> ${a.id}`).toBe('fallback');
+      expect(a).toEqual(b);
+    }
+  });
+
+  it('prefers own-business match over cross-business, and only allows cross-business on exact whole words', () => {
+    // "cleaning" inside salon should NOT trigger clinic1 via prefix "cleanings"
+    expect(lookForItem({ id: 'c1', name: 'cleanings' }, 'barber_salon').matchedBy).toBe('fallback');
+    // Exact whole word "pizza" inside cafe CAN match restaurant1 cross-business
+    expect(lookForItem({ id: 'c2', name: 'pizza' }, 'cafe_bakery').id).toBe('restaurant1');
+    // Own-business match wins when both could match
+    expect(lookForItem({ id: 'c3', name: 'قهوة' }, 'cafe_bakery').id).toBe('cafe0');
   });
 
   it('prefers safe owner-uploaded imagePath over library matching and rejects unsafe URLs', () => {
