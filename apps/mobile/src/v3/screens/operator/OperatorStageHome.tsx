@@ -45,6 +45,7 @@ import {
   NO_GUESTS_IN_SUB,
   OPERATOR_LABELS,
   computePendingChangeDiffCount,
+  formatMoneyParts,
   formatMoneyText,
   formatQueueStatusLabel,
   formatShortDigits,
@@ -614,7 +615,7 @@ export function OperatorStageHome({
 
   // Solo state 4: open queue with no tickets waiting (or none in selected sub-queue)
   if (stageTickets.length === 0) {
-    const emptyLook = resolveTicketLook(null, catalogItems, specialty, standardMode, activeQueue.nextTicketSeq);
+    const emptyLook = resolveTicketLook(null, catalogItems, specialty, standardMode, 0);
     const digits = formatStageDigits(activeQueue.nextTicketSeq);
     return (
       <div
@@ -805,13 +806,15 @@ export function OperatorStageHome({
                     disabled={busy}
                     hapticsEnabled={hapticsEnabled}
                     endSlot={
-                      !standardMode && totalMinor > 0 ? (
-                        <bdi className="mny">
-                          <span className="num">
-                            {formatMoneyText(totalMinor, currency, locale)}
-                          </span>
-                        </bdi>
-                      ) : undefined
+                      !standardMode && totalMinor > 0 ? (() => {
+                        const mp = formatMoneyParts(totalMinor, currency, locale);
+                        return (
+                          <bdi className="mny">
+                            <span className="num">{mp.num}</span>{' '}
+                            <small>{mp.cur}</small>
+                          </bdi>
+                        );
+                      })() : undefined
                     }
                     onConfirm={() => onCompleteTicket(tk)}
                   />
@@ -863,7 +866,7 @@ export function OperatorStageHome({
       key: tk.id,
       label: shortNum,
       ariaLabel: `${digits} ${guestLabel}`,
-      image: !standardMode ? (look.cutout ?? undefined) : undefined,
+      image: !standardMode && look.cutout ? <Cut src={look.cutout} /> : undefined,
       onHold: () => onOpenTicketOptions(tk),
     };
   });

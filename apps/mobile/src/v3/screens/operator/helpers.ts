@@ -313,6 +313,20 @@ export function formatMoneyText(
   return formatCatalogMoney(minor / 100, currency, locale);
 }
 
+export function formatMoneyParts(
+  minor: number,
+  currency: CurrencyCode,
+  locale: LocaleCode,
+): { num: string; cur: string } {
+  const major = minor / 100;
+  const isWhole = Math.abs(major - Math.round(major)) < 0.001;
+  const num = major.toLocaleString(locale === 'ar' ? 'en' : locale, {
+    minimumFractionDigits: isWhole ? 0 : 2,
+    maximumFractionDigits: isWhole ? 0 : 2,
+  });
+  return { num, cur: currency };
+}
+
 export function formatQueueStatusLabel(
   queue: MainQueue,
   translate: (key: 'queue.statusOpen' | 'queue.statusPaused' | 'queue.statusClosed') => string,
