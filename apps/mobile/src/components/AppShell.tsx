@@ -114,6 +114,7 @@ import {
   DrawerEdgeTrigger,
   type StageExitReason,
   type SurfaceKey,
+  OverlayRootContext,
 } from '@/v3/motion';
 import type { PlusMenuAction } from '@/v3/ui';
 import {
@@ -2323,6 +2324,7 @@ export function AppShell({
         : `op:${tab}`;
 
   const standardMode = store?.queueMode === 'standard';
+  const [overlayRoot, setOverlayRoot] = useState<HTMLDivElement | null>(null);
   const showV3Home = !isGuest && tab === 'home' && !subScreen && !mobileOrderOpen;
   const showLegacyTopBar = isRoot && (isGuest || tab !== 'home');
 
@@ -2576,6 +2578,7 @@ export function AppShell({
   };
 
   return (
+    <OverlayRootContext.Provider value={overlayRoot}>
     <div ref={shellRef} className={`q-app-shell ${isRoot ? 'has-nav' : 'no-nav'}${showV3Home ? ' is-v3-home' : ''}`}>
       {/* Legacy .top-bar — rendered strictly on unported ROOT screens (home owns its v3 Header) */}
       {showLegacyTopBar && (
@@ -3687,6 +3690,7 @@ export function AppShell({
 
       {/* v3 Shell Chrome Overlay: isolated from legacy .q-root styles */}
       <div
+        ref={setOverlayRoot}
         data-v3-overlay-root=""
         className={buildV3RootClass({ theme, isDark: isDarkTheme })}
         dir={dir}
@@ -4155,5 +4159,6 @@ export function AppShell({
         />
       )}
     </div>
+    </OverlayRootContext.Provider>
   );
 }
