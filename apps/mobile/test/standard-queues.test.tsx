@@ -266,14 +266,14 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     const card1 = await screen.findByTestId('queue-card-BAK123');
     const card2 = screen.getByTestId('queue-card-PCK456');
 
-    // Sub-screen MUST hide .top-bar and .bottom-nav (only .sub-top is visible!).
-    expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+    // Sub-screen MUST hide shell .top-bar and .bottom-nav (v3 Page renders its own header.ph2).
+    expect(container.querySelector('.top-bar')).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).not.toBeInTheDocument();
 
-    // Assert zero 3-dots buttons anywhere in Queues directory.
+    // v3 Queues Directory follows prototype SC.dir: clean card footer has QR + menu icon button (no literal ellipsis chars).
     expect(container.textContent).not.toContain('⋯');
     expect(container.textContent).not.toContain('⋮');
-    expect(screen.queryByRole('button', { name: /more|options/i })).not.toBeInTheDocument();
+    expect(screen.getByTestId('queue-dir-more-BAK123')).toBeInTheDocument();
 
     // Long-press opens options sheet on BAK123.
     vi.useFakeTimers();
