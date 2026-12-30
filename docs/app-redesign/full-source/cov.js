@@ -1,0 +1,3 @@
+const fs=require("fs"),j=require("./i18n2.json");const seen=new Set(fs.readdirSync(".").filter(f=>/^seen_/.test(f)).flatMap(f=>JSON.parse(fs.readFileSync(f))));const w={};for(const c in j.use)for(const k of j.use[c])(w[k]=w[k]||[]).push(c);
+const miss=Object.keys(w).filter(k=>!seen.has(k));console.log("used",Object.keys(w).length,"missing",miss.length);miss.forEach(k=>console.log(k,"|",(j.M.en[k]||"").slice(0,70),"|",w[k].join(",")));
+const ml=Object.keys(j.X).filter(k=>!seen.has("X:"+k));console.log("labels",Object.keys(j.X).length,"missing",ml.length);ml.forEach(k=>console.log(k,JSON.stringify(j.X[k].en).slice(0,90)))
