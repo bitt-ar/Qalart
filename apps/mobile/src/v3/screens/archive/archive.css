@@ -4,7 +4,9 @@
 
 .v3.v3-archive-host .ph2r .lk {
   text-decoration: none;
-  padding-inline: 10px;
+  padding-inline: 3px;
+  min-width: 44px;
+  justify-content: center;
 }
 
 .v3.v3-archive-host .als {

@@ -168,7 +168,6 @@ export interface V3MemberProfileSheetProps {
 export function V3MemberProfileSheet({
   open,
   locale,
-  teamName,
   member,
   canKick,
   busy = false,
@@ -194,7 +193,6 @@ export function V3MemberProfileSheet({
       ariaLabel={t(locale, 'teams.editMemberTitle')}
       title={t(locale, 'teams.editMemberTitle')}
     >
-      <p className="hint l v3-tm-member-note">{teamName}</p>
       <form onSubmit={(e) => void handleSubmit(e)}>
         <Field
           id="memDisplayNameInput"

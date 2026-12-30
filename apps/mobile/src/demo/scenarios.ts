@@ -132,7 +132,7 @@ const APPLIERS: Record<string, (world: DemoWorld) => void> = {
   emptyArchivedQueues: (w) => { w.state.archivedQueues = []; },
   emptyArchivedTickets: (w) => { w.state.archivedTickets = []; },
   emptyArchivedTicketItems: (w) => { if (w.state.archivedTickets[0]) { w.state.archivedTickets[0].orderItems = []; w.state.archivedTickets[0].orderTotalMinor = 0; } },
-  diagIssues: (w) => { w.diagnostics = { hasIssue: true, issues: ['channel_turn_alert_blocked', 'dnd_active'], settingsTarget: 'channel_turn_alert', notificationsEnabled: true, turnChannelBlocked: true, alarmChannelBlocked: false, dndActive: true, canUseFullScreenIntent: false }; },
+  diagIssues: (w) => { w.diagnostics = { hasIssue: true, issues: ['dnd_active', 'oem_background_limit'], settingsTarget: 'channel_turn_alert', notificationsEnabled: true, turnChannelBlocked: true, alarmChannelBlocked: false, dndActive: true, canUseFullScreenIntent: false }; },
   guestEmpty: (w) => { w.state.activeGuestTicketId = null; },
   guestHasPass: (w) => { w.state.activeGuestTicketId = `${DEMO_MAIN_QUEUE_ID}-t44`; },
   guestNext: (w) => {
