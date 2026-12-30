@@ -1,6 +1,11 @@
 package com.qalart.plugins
 
 import com.qalart.plugins.printer.EscPosRasterEncoder
+import com.qalart.plugins.printer.KitchenItemChange
+import com.qalart.plugins.printer.KitchenLineItem
+import com.qalart.plugins.printer.KitchenTicketDocument
+import com.qalart.plugins.printer.PosterColorPalette
+import com.qalart.plugins.printer.PosterMediaValidator
 import com.qalart.plugins.printer.PosterSize
 import com.qalart.plugins.printer.PrinterNetworkGuard
 import com.qalart.plugins.printer.QrCodeMatrix
@@ -8,9 +13,11 @@ import com.qalart.plugins.printer.ReceiptDocument
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetAddress
+import java.util.Base64
 
 class QalartPrinterTest {
 
@@ -174,5 +181,91 @@ class QalartPrinterTest {
         assertEquals(PosterSize.A4, PosterSize.fromWire("a4"))
         assertEquals(PosterSize.TABLE_TENT, PosterSize.fromWire("table_tent"))
         assertEquals(PosterSize.A5, PosterSize.fromWire(null))
+    }
+
+    @Test
+    fun kitchenTicketModelInfersChangesAndCountsActivePieces() {
+        assertEquals(KitchenItemChange.ADDED, KitchenItemChange.fromWire(null, qty = 2, previousQty = 0))
+        assertEquals(KitchenItemChange.REMOVED, KitchenItemChange.fromWire(null, qty = 0, previousQty = 2))
+        assertEquals(KitchenItemChange.CHANGED, KitchenItemChange.fromWire(null, qty = 3, previousQty = 1))
+        assertEquals(KitchenItemChange.NONE, KitchenItemChange.fromWire(null, qty = 2, previousQty = 2))
+        assertEquals(KitchenItemChange.NONE, KitchenItemChange.fromWire(null, qty = 2, previousQty = null))
+
+        val doc = KitchenTicketDocument(
+            storeName = "مقهى الياسمين",
+            queueName = "الطلبات",
+            subQueueName = "المشروبات",
+            ticketCode = "045",
+            guestName = "سارة",
+            timestampText = "2026-12-30 09:41",
+            locale = "ar",
+            items = listOf(
+                KitchenLineItem("لاتيه", 2, "كبير", previousQty = 1),
+                KitchenLineItem("كرواسون", 1, previousQty = 0),
+                KitchenLineItem("إسبريسو", 0, previousQty = 2),
+                KitchenLineItem("ماتشا", 3),
+            ),
+        )
+        assertTrue(doc.isRtl)
+        assertTrue(doc.hasChanges)
+        // 2 + 1 + 0 (removed) + 3 = 6
+        assertEquals(6, doc.totalPieces)
+    }
+
+    @Test
+    fun posterColorPaletteNormalizesHexAndMaintainsHighContrast() {
+        assertEquals("#F6E4C8", PosterColorPalette.normalizeHex("#f6e4c8"))
+        assertEquals("#FFAA00", PosterColorPalette.normalizeHex("#fa0"))
+        assertNull(PosterColorPalette.normalizeHex("red"))
+        assertNull(PosterColorPalette.normalizeHex("#12345"))
+        assertNull(PosterColorPalette.normalizeHex(""))
+
+        val themeColors = listOf(
+            "#F6E4C8", "#F9C6D0", "#45132C", "#FF6A3A",
+            "#BDE4C6", "#2340E8", "#FFC73A", "#1A120C",
+            "#000000", "#FFFFFF",
+        )
+        for (bg in themeColors) {
+            val ink = PosterColorPalette.bestInkFor(bg)
+            val ratio = PosterColorPalette.contrastRatio(bg, ink)
+            assertTrue("Expected contrast >= 4.5 for $bg with $ink, got $ratio", ratio >= 4.5)
+        }
+        assertEquals(PosterColorPalette.DARK_INK, PosterColorPalette.bestInkFor("#F6E4C8"))
+        assertEquals(PosterColorPalette.LIGHT_INK, PosterColorPalette.bestInkFor("#45132C"))
+        assertEquals(PosterColorPalette.LIGHT_INK, PosterColorPalette.bestInkFor("#2340E8"))
+        assertEquals(PosterColorPalette.LIGHT_INK, PosterColorPalette.bestInkFor("#1A120C"))
+    }
+
+    @Test
+    fun posterMediaValidatorEnforcesTypeSizeAndMagicBytes() {
+        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00)
+        val jpgBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0x00)
+        val webpBytes = "RIFF\u0010\u0000\u0000\u0000WEBP".toByteArray(Charsets.ISO_8859_1)
+
+        val pngB64 = "data:image/png;base64," + Base64.getEncoder().encodeToString(pngBytes)
+        val jpgB64 = Base64.getEncoder().encodeToString(jpgBytes)
+        val webpB64 = "data:image/webp;base64," + Base64.getEncoder().encodeToString(webpBytes)
+
+        assertTrue(PosterMediaValidator.validateBase64Image(pngB64) is PosterMediaValidator.Result.Valid)
+        assertTrue(PosterMediaValidator.validateBase64Image(jpgB64, "image/jpeg") is PosterMediaValidator.Result.Valid)
+        assertTrue(PosterMediaValidator.validateBase64Image(webpB64) is PosterMediaValidator.Result.Valid)
+
+        // Reject unsupported MIME (SVG, GIF, HTML)
+        val svgB64 = "data:image/svg+xml;base64," + Base64.getEncoder().encodeToString("<svg/>".toByteArray())
+        assertTrue(PosterMediaValidator.validateBase64Image(svgB64) is PosterMediaValidator.Result.Invalid)
+        assertTrue(PosterMediaValidator.validateBase64Image(jpgB64, "image/gif") is PosterMediaValidator.Result.Invalid)
+
+        // Reject MIME spoofing (JPEG bytes declared as PNG)
+        assertTrue(PosterMediaValidator.validateBase64Image(jpgB64, "image/png") is PosterMediaValidator.Result.Invalid)
+
+        // Reject garbage / corrupt base64 / empty
+        assertTrue(PosterMediaValidator.validateBase64Image("") is PosterMediaValidator.Result.Invalid)
+        assertTrue(PosterMediaValidator.validateBase64Image("not!valid!base64!!!") is PosterMediaValidator.Result.Invalid)
+        assertTrue(PosterMediaValidator.validateImageBytes("<html>fake</html>".toByteArray()) is PosterMediaValidator.Result.Invalid)
+
+        // Reject oversized payload (> 2 MB)
+        val oversized = ByteArray(PosterMediaValidator.MAX_IMAGE_BYTES + 1)
+        System.arraycopy(pngBytes, 0, oversized, 0, pngBytes.size)
+        assertTrue(PosterMediaValidator.validateImageBytes(oversized) is PosterMediaValidator.Result.Invalid)
     }
 }
