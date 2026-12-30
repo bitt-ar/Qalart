@@ -235,6 +235,48 @@ def execute_steps(page: Page, cdp, steps: list[dict]) -> tuple[bool, str | None]
         elif action == "back":
             page.keyboard.press("Escape")
             time.sleep(0.25)
+        elif action == "scroll":
+            target_text = step.get("to") or step.get("name") or ""
+            found = False
+            for _ in range(15):
+                found = page.evaluate(
+                    """(txt) => {
+                      const norm = (s) => (s || '').replace(/\\s+/g, ' ').trim();
+                      const want = norm(txt);
+                      if (!want) return false;
+                      const nodes = [...document.querySelectorAll('h1,h2,h3,h4,button,label,p,span')];
+                      const hit = nodes.find((el) => {
+                        if (el.children.length > 2) return false;
+                        const r = el.getBoundingClientRect();
+                        return r.width > 0 && r.height > 0 && norm(el.textContent).includes(want);
+                      });
+                      if (!hit) return false;
+                      let sc = hit.parentElement;
+                      while (sc) {
+                        const cs = getComputedStyle(sc);
+                        if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && sc.scrollHeight > sc.clientHeight + 4) {
+                          break;
+                        }
+                        sc = sc.parentElement;
+                      }
+                      if (sc) {
+                        const sr = sc.getBoundingClientRect();
+                        const hr = hit.getBoundingClientRect();
+                        sc.scrollTop += (hr.top - sr.top) - Math.max(0, (sr.height - hr.height) * 0.42);
+                      } else {
+                        hit.scrollIntoView({ block: 'center', behavior: 'instant' });
+                      }
+                      return true;
+                    }""",
+                    target_text,
+                )
+                if found:
+                    page.wait_for_timeout(160)
+                    break
+                page.wait_for_timeout(200)
+            if not found:
+                return False, f"step {i}: scroll could not find '{target_text}'"
+            time.sleep(0.25)
         elif action == "resize":
             page.set_viewport_size({"width": int(step["width"]), "height": int(step["height"])})
             time.sleep(0.2)

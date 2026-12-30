@@ -2,6 +2,7 @@
 
 import { t, type LocaleCode } from '@qalart/shared';
 import {
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -16,6 +17,10 @@ import {
   type LibraryEntry,
 } from '@/v3/look';
 import {
+  segmentSubjectCutout,
+  type SubjectCutoutReason,
+} from '@/lib/subject-cutout';
+import {
   Button,
   Cut,
   Page,
@@ -29,6 +34,93 @@ import {
   useV3RootClass,
 } from './v3Root';
 import './store.css';
+
+const CUTOUT_COPY: Record<
+  LocaleCode,
+  {
+    before: string;
+    after: string;
+    processing: string;
+    cutoutReady: string;
+    fallbackOffline: string;
+    fallbackDownloading: string;
+    fallbackUnavailable: string;
+    fallbackNoSubject: string;
+  }
+> = {
+  en: {
+    before: 'Before',
+    after: 'After',
+    processing: 'Cutting out background on this device…',
+    cutoutReady: 'Background removed on-device. Your photo never leaves this phone.',
+    fallbackOffline: 'Offline before first download — kept in a clean rounded crop.',
+    fallbackDownloading: 'Downloading on-device cutout tool — kept in a rounded crop for now.',
+    fallbackUnavailable: 'On-device cutout unavailable — kept in a clean rounded crop.',
+    fallbackNoSubject: 'No clear subject found — kept in a clean rounded crop.',
+  },
+  ar: {
+    before: 'قبل',
+    after: 'بعد',
+    processing: 'جارٍ فصل الخلفية على الجهاز…',
+    cutoutReady: 'فُصلت الخلفية على جهازك. صورتك لا تغادر الهاتف.',
+    fallbackOffline: 'دون اتصال قبل أول تنزيل — تُعرض الصورة بقصّ دائري نظيف.',
+    fallbackDownloading: 'جارٍ تنزيل أداة القصّ على الجهاز — تُعرض بقصّ دائري حالياً.',
+    fallbackUnavailable: 'القصّ على الجهاز غير متاح هنا — تُعرض بقصّ دائري نظيف.',
+    fallbackNoSubject: 'لم يُعثر على عنصر واضح — تُعرض بقصّ دائري نظيف.',
+  },
+  fr: {
+    before: 'Avant',
+    after: 'Après',
+    processing: 'Détourage sur l’appareil…',
+    cutoutReady: 'Fond retiré sur l’appareil. La photo ne quitte jamais ce téléphone.',
+    fallbackOffline: 'Hors ligne avant le premier téléchargement — cadrage arrondi conservé.',
+    fallbackDownloading: 'Téléchargement de l’outil local — cadrage arrondi pour le moment.',
+    fallbackUnavailable: 'Détourage local indisponible — cadrage arrondi conservé.',
+    fallbackNoSubject: 'Sujet peu clair — cadrage arrondi conservé.',
+  },
+  de: {
+    before: 'Vorher',
+    after: 'Nachher',
+    processing: 'Hintergrund wird auf dem Gerät entfernt…',
+    cutoutReady: 'Hintergrund lokal entfernt. Das Foto verlässt dieses Gerät nie.',
+    fallbackOffline: 'Offline vor dem ersten Download — runder Zuschnitt bleibt aktiv.',
+    fallbackDownloading: 'Lokales Freistell-Modul wird geladen — vorerst runder Zuschnitt.',
+    fallbackUnavailable: 'Lokales Freistellen nicht verfügbar — runder Zuschnitt bleibt aktiv.',
+    fallbackNoSubject: 'Kein klares Motiv erkannt — runder Zuschnitt bleibt aktiv.',
+  },
+  es: {
+    before: 'Antes',
+    after: 'Después',
+    processing: 'Recortando fondo en el dispositivo…',
+    cutoutReady: 'Fondo quitado en el dispositivo. Tu foto nunca sale del teléfono.',
+    fallbackOffline: 'Sin conexión antes de la primera descarga — recorte redondeado.',
+    fallbackDownloading: 'Descargando herramienta local — recorte redondeado por ahora.',
+    fallbackUnavailable: 'Recorte local no disponible — recorte redondeado limpio.',
+    fallbackNoSubject: 'No se detectó un sujeto claro — recorte redondeado limpio.',
+  },
+  tr: {
+    before: 'Önce',
+    after: 'Sonra',
+    processing: 'Arka plan cihazda kaldırılıyor…',
+    cutoutReady: 'Arka plan cihazda kaldırıldı. Fotoğraf telefonunuzdan çıkmaz.',
+    fallbackOffline: 'İlk indirme öncesi çevrimdışı — yuvarlatılmış kırpma kullanılıyor.',
+    fallbackDownloading: 'Cihaz içi kesme aracı indiriliyor — şimdilik yuvarlatılmış kırpma.',
+    fallbackUnavailable: 'Cihaz içi kesme kullanılamıyor — temiz yuvarlatılmış kırpma.',
+    fallbackNoSubject: 'Net bir nesne bulunamadı — temiz yuvarlatılmış kırpma.',
+  },
+};
+
+function fallbackNoteForReason(
+  locale: LocaleCode,
+  reason: SubjectCutoutReason | undefined,
+): string {
+  const copy = CUTOUT_COPY[locale];
+  if (reason === 'offline') return copy.fallbackOffline;
+  if (reason === 'downloading') return copy.fallbackDownloading;
+  if (reason === 'no_subject') return copy.fallbackNoSubject;
+  if (reason === 'web' || reason === 'no_play_services') return OWN_PHOTO_HONEST_HINT[locale];
+  return copy.fallbackUnavailable;
+}
 
 export interface V3PicturePickerProps {
   locale: LocaleCode;
@@ -54,8 +146,11 @@ function libraryEntryLabel(entry: LibraryEntry, locale: LocaleCode): string {
 
 /**
  * V3 Picture Picker page (`SH.photo` / `LONG` in `op2.js`).
- * Supports library search/matching and clean rounded crops for owner-uploaded photos
- * without any fake background-removal claim.
+ * Supports library search/matching and owner-uploaded photos:
+ * - On Android with ML Kit Subject Segmentation available on-device, shows the
+ *   prototype `.baf` before/after comparison and auto-picks a contrasting card color.
+ * - On web, offline before first module download, without Play Services, or on
+ *   failure, falls back cleanly to a rounded crop with an honest status note.
  */
 export function V3PicturePicker({
   locale,
@@ -80,9 +175,48 @@ export function V3PicturePicker({
     x: number;
     y: number;
   } | null>(null);
+  const [cutoutState, setCutoutState] = useState<{
+    status: 'idle' | 'processing' | 'cutout' | 'fallback';
+    sourceUrl: string | null;
+    cutoutDataUrl: string | null;
+    reason?: SubjectCutoutReason;
+  }>({ status: 'idle', sourceUrl: null, cutoutDataUrl: null });
   const previewRef = useRef<HTMLDivElement | null>(null);
+  const onSelectColorRef = useRef(onSelectColor);
+  onSelectColorRef.current = onSelectColor;
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
   const rootClass = useV3RootClass({ surfaceKey: 't' });
+  const copy = CUTOUT_COPY[locale];
+
+  useEffect(() => {
+    if (!uploadedPhotoUrl || !uploadedPhotoUrl.startsWith('data:image/')) {
+      setCutoutState({ status: 'idle', sourceUrl: uploadedPhotoUrl, cutoutDataUrl: null });
+      return;
+    }
+    let cancelled = false;
+    setCutoutState({ status: 'processing', sourceUrl: uploadedPhotoUrl, cutoutDataUrl: null });
+    void segmentSubjectCutout(uploadedPhotoUrl).then((result) => {
+      if (cancelled) return;
+      if (result.ok) {
+        setCutoutState({
+          status: 'cutout',
+          sourceUrl: uploadedPhotoUrl,
+          cutoutDataUrl: result.cutoutDataUrl,
+        });
+        onSelectColorRef.current(result.colorKey);
+      } else {
+        setCutoutState({
+          status: 'fallback',
+          sourceUrl: uploadedPhotoUrl,
+          cutoutDataUrl: null,
+          reason: result.reason,
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [uploadedPhotoUrl]);
 
   const matched = useMemo(() => {
     const primary = matchLibraryByName(itemName, getLibraryEntriesByBusiness(specialty)[0]?.business);
@@ -137,6 +271,20 @@ export function V3PicturePicker({
         '--flood-y': `${floodState.y}%`,
       } as CSSProperties)
     : undefined;
+
+  const showCutout =
+    Boolean(uploadedPhotoUrl) &&
+    cutoutState.status === 'cutout' &&
+    cutoutState.sourceUrl === uploadedPhotoUrl &&
+    Boolean(cutoutState.cutoutDataUrl);
+
+  const mineLeadText = !uploadedPhotoUrl
+    ? OWN_PHOTO_HONEST_HINT[locale]
+    : cutoutState.status === 'processing'
+      ? copy.processing
+      : showCutout
+        ? copy.cutoutReady
+        : fallbackNoteForReason(locale, cutoutState.reason);
 
   return (
     <div
@@ -204,29 +352,48 @@ export function V3PicturePicker({
           </>
         ) : (
           <>
-            <p className="lead">{OWN_PHOTO_HONEST_HINT[locale]}</p>
-            <div
-              ref={previewRef}
-              key={floodState?.id ?? 'preview'}
-              className={`v3-photo-preview-card v3-picker-flood k-${colorKey}${floodState ? ' is-flooding' : ''}`}
-              style={floodStyle}
-            >
-              {uploadedPhotoUrl ? (
-                <img
-                  src={uploadedPhotoUrl}
-                  alt={itemName || t(locale, 'v3.photo')}
-                  className="v3-own-crop"
-                  draggable={false}
-                />
-              ) : activePreviewLib ? (
-                <Cut src={activePreviewLib.cutout} alt="" />
-              ) : null}
-              {uploading && (
-                <span className="v3-store-upl-badge" role="status" aria-live="polite">
-                  {t(locale, 'catalog.uploadingPhoto')}
-                </span>
-              )}
-            </div>
+            <p className="lead" role="status" aria-live="polite">
+              {mineLeadText}
+            </p>
+            {showCutout && uploadedPhotoUrl && cutoutState.cutoutDataUrl ? (
+              <div className="baf" ref={previewRef} data-testid="v3-cutout-compare">
+                <figure>
+                  <img src={uploadedPhotoUrl} alt={copy.before} draggable={false} />
+                  <figcaption>{copy.before}</figcaption>
+                </figure>
+                <figure
+                  key={floodState?.id ?? 'cutout'}
+                  className={`k-${colorKey} v3-picker-flood${floodState ? ' is-flooding' : ''}`}
+                  style={floodStyle}
+                >
+                  <Cut src={cutoutState.cutoutDataUrl} alt={copy.after} />
+                  <figcaption>{copy.after}</figcaption>
+                </figure>
+              </div>
+            ) : (
+              <div
+                ref={previewRef}
+                key={floodState?.id ?? 'preview'}
+                className={`v3-photo-preview-card v3-picker-flood k-${colorKey}${floodState ? ' is-flooding' : ''}`}
+                style={floodStyle}
+              >
+                {uploadedPhotoUrl ? (
+                  <img
+                    src={uploadedPhotoUrl}
+                    alt={itemName || t(locale, 'v3.photo')}
+                    className="v3-own-crop"
+                    draggable={false}
+                  />
+                ) : activePreviewLib ? (
+                  <Cut src={activePreviewLib.cutout} alt="" />
+                ) : null}
+                {(uploading || cutoutState.status === 'processing') && (
+                  <span className="v3-store-upl-badge" role="status" aria-live="polite">
+                    {uploading ? t(locale, 'catalog.uploadingPhoto') : copy.processing}
+                  </span>
+                )}
+              </div>
+            )}
 
             <div className="smp">
               <label

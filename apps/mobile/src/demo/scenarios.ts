@@ -14,6 +14,7 @@ export type DemoStep =
   | { do: 'type'; name: MessageKey | string; text: string; role?: DemoStepRole; literal?: boolean }
   | { do: 'wait'; name: MessageKey | string; role?: DemoStepRole; timeoutMs?: number; literal?: boolean }
   | { do: 'back' }
+  | { do: 'scroll'; to: MessageKey | string; literal?: boolean }
   | { do: 'resize'; width: number; height: number };
 
 export type ResolvedDemoStep =
@@ -23,6 +24,7 @@ export type ResolvedDemoStep =
   | { do: 'type'; name: string; text: string; role?: DemoStepRole }
   | { do: 'wait'; name: string; role?: DemoStepRole; timeoutMs: number }
   | { do: 'back' }
+  | { do: 'scroll'; to: string }
   | { do: 'resize'; width: number; height: number };
 
 export interface DemoScenario {
@@ -104,7 +106,9 @@ const APPLIERS: Record<string, (world: DemoWorld) => void> = {
     w.recomputeCounts(DEMO_MAIN_QUEUE_ID);
   },
   emptyCategory: (w) => {
-    w.state.categories.push({ id: 'cat-empty', operatorId: w.state.store.ownerUid, name: w.state.locale === 'ar' ? 'جديد' : 'New', sortOrder: w.state.categories.length, createdAtMs: Date.now(), updatedAtMs: Date.now() });
+    const newCat = { id: 'cat-empty', operatorId: w.state.store.ownerUid, name: w.state.locale === 'ar' ? 'جديد' : 'New', sortOrder: 0, createdAtMs: Date.now(), updatedAtMs: Date.now() };
+    w.state.categories.splice(0, 0, newCat);
+    w.state.categories.forEach((c, i) => { c.sortOrder = i; });
   },
   soldOutItem: (w) => { if (w.state.items[3]) w.state.items[3].isAvailable = false; },
   noSubQueues: (w) => { w.state.subQueues = []; },
@@ -250,18 +254,18 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   { index: 49, id: "p049", section: "الطابور والنداء", parityTitle: "إجراءات سريعة (+)", component: "AppShell", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "hold", "name": "nav.quickActions", "role": "button", "ms": 650}] },
   { index: 50, id: "p050", section: "الطابور والنداء", parityTitle: "القائمة الجانبية", component: "AppShell", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.menu", "role": "button"}] },
   { index: 51, id: "order-42", section: "الطلب والتعديل", parityTitle: "★ الطلب: قائمة المشتريات", component: "TicketOrderTray", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "042", "role": "button", "literal": true}] },
-  { index: 52, id: "order-big", section: "الطلب والتعديل", parityTitle: "★ طلب كبير", component: "TicketOrderTray", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "047", "role": "button", "literal": true}, {"do": "tap", "name": "الطلب 047", "role": "button", "literal": true}] },
-  { index: 53, id: "order-diff", section: "الطلب والتعديل", parityTitle: "★ طلب تعديل: ما تغيّر عن الأصل", component: "ChangeRequestDiffCard", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "045", "role": "button", "literal": true}, {"do": "tap", "name": "الطلب 045", "role": "button", "literal": true}] },
+  { index: 52, id: "order-big", section: "الطلب والتعديل", parityTitle: "★ طلب كبير", component: "TicketOrderTray", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "047", "role": "button", "literal": true}, {"do": "wait", "name": "الطلب 047", "role": "button", "literal": true, "timeoutMs": 3000}, {"do": "tap", "name": "الطلب 047", "role": "button", "literal": true}] },
+  { index: 53, id: "order-diff", section: "الطلب والتعديل", parityTitle: "★ طلب تعديل: ما تغيّر عن الأصل", component: "ChangeRequestDiffCard", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "045", "role": "button", "literal": true}, {"do": "wait", "name": "الطلب 045", "role": "button", "literal": true, "timeoutMs": 3000}, {"do": "tap", "name": "الطلب 045", "role": "button", "literal": true}] },
   { index: 54, id: "queue-diff", section: "الطلب والتعديل", parityTitle: "طلب التعديل على شاشة الطابور", component: "ChangeRequestDiffCard", role: "operator", mode: "direct", onboardingDone: true, apply: APPLIERS["changeRequestFront"] },
   { index: 55, id: "p055", section: "الطلب والتعديل", parityTitle: "★ تذكرة المطبخ 80 مم", component: "lib/printer", role: "operator", mode: "unmapped", onboardingDone: true, unmappedReason: "Thermal/PDF print output; no standalone in-app screen." },
   { index: 56, id: "p056", section: "الطلب والتعديل", parityTitle: "تعديل الطلب (الصينية)", component: "TicketOrderTray", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "042", "role": "button", "literal": true}, {"do": "tap", "name": "v3.editOrd", "role": "button"}] },
-  { index: 57, id: "p057", section: "الطلب والتعديل", parityTitle: "طلب فارغ", component: "TicketOrderTray", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "048", "role": "button", "literal": true}, {"do": "tap", "name": "الطلب 048", "role": "button", "literal": true}] },
+  { index: 57, id: "p057", section: "الطلب والتعديل", parityTitle: "طلب فارغ", component: "TicketOrderTray", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "048", "role": "button", "literal": true}, {"do": "wait", "name": "الطلب 048", "role": "button", "literal": true, "timeoutMs": 3000}, {"do": "tap", "name": "الطلب 048", "role": "button", "literal": true}] },
   { index: 58, id: "p058", section: "الطلب والتعديل", parityTitle: "تفاصيل المنتج والخيارات", component: "TicketOrderTray", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "042", "role": "button", "literal": true}, {"do": "tap", "name": "v3.editOrd", "role": "button"}, {"do": "tap", "name": "فلات وايت", "role": "button", "literal": true}] },
   { index: 59, id: "p059", section: "الطلب والتعديل", parityTitle: "منتج غير مضاف بعد", component: "TicketOrderTray", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "042", "role": "button", "literal": true}, {"do": "tap", "name": "v3.editOrd", "role": "button"}, {"do": "hold", "name": "إضافة أوبرا بالفستق", "role": "button", "ms": 650, "literal": true}] },
   { index: 60, id: "p060", section: "الطلب والتعديل", parityTitle: "قسم بلا أصناف في الصينية", component: "TicketOrderTray", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["emptyCategory"], steps: [{"do": "tap", "name": "042", "role": "button", "literal": true}, {"do": "tap", "name": "v3.editOrd", "role": "button"}, {"do": "tap", "name": "جديد", "role": "button", "literal": true}] },
   { index: 61, id: "p061", section: "الطلب والتعديل", parityTitle: "صنف نفد في الصينية", component: "TicketOrderTray", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["soldOutItem"], steps: [{"do": "tap", "name": "042", "role": "button", "literal": true}, {"do": "tap", "name": "v3.editOrd", "role": "button"}] },
-  { index: 62, id: "p062", section: "الطلب والتعديل", parityTitle: "لم تُختر تذكرة", component: "TicketOrderTray", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["emptyQueue"], steps: [{"do": "tap", "name": "order.orderTrayTitle", "role": "button"}] },
-  { index: 63, id: "p063", section: "الطلب والتعديل", parityTitle: "شاشة لوحية بعرض مقسوم", component: "AppShell", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "resize", "width": 1100, "height": 800}, {"do": "tap", "name": "042", "role": "button", "literal": true}] },
+  { index: 62, id: "p062", section: "الطلب والتعديل", parityTitle: "لم تُختر تذكرة", component: "TicketOrderTray", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["emptyQueue"], steps: [{"do": "resize", "width": 1100, "height": 800}] },
+  { index: 63, id: "p063", section: "الطلب والتعديل", parityTitle: "شاشة لوحية بعرض مقسوم", component: "AppShell", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "resize", "width": 1100, "height": 800}] },
   { index: 64, id: "p064", section: "الطلب والتعديل", parityTitle: "إيصال 80 مم", component: "lib/printer", role: "operator", mode: "unmapped", onboardingDone: true, unmappedReason: "Thermal/PDF print output; no standalone in-app screen." },
   { index: 65, id: "p065", section: "الطوابير والفروع", parityTitle: "جميع الطوابير", component: "QueuesDirectory", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "queue.allQueues", "role": "button"}] },
   { index: 66, id: "p066", section: "الطوابير والفروع", parityTitle: "بلا طوابير فرعية", component: "QueuesDirectory", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["noSubQueues"], steps: [{"do": "tap", "name": "queue.allQueues", "role": "button"}] },
@@ -303,13 +307,13 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   { index: 102, id: "p102", section: "المتجر والصور", parityTitle: "إضافة (+) في المتجر", component: "AppShell", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.store", "role": "button"}, {"do": "hold", "name": "catalog.addItem", "role": "button", "ms": 650}] },
   { index: 103, id: "p103", section: "المتجر والصور", parityTitle: "قسم جديد", component: "CatalogView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.store", "role": "button"}, {"do": "hold", "name": "catalog.addItem", "role": "button", "ms": 650}, {"do": "tap", "name": "catalog.addCategory", "role": "menuitem"}] },
   { index: 104, id: "p104", section: "المتجر والصور", parityTitle: "تعديل عنصر", component: "CatalogView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.store", "role": "button"}, {"do": "tap", "name": "كرواسون بالزبدة", "role": "button", "literal": true}] },
-  { index: 105, id: "p105", section: "المتجر والصور", parityTitle: "خيارات العنصر (أحجام)", component: "CatalogView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.store", "role": "button"}, {"do": "tap", "name": "فلات وايت", "role": "button", "literal": true}] },
+  { index: 105, id: "p105", section: "المتجر والصور", parityTitle: "خيارات العنصر (أحجام)", component: "CatalogView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.store", "role": "button"}, {"do": "tap", "name": "فلات وايت", "role": "button", "literal": true}, {"do": "scroll", "to": "catalog.variantsLabel"}] },
   { index: 106, id: "p106", section: "المتجر والصور", parityTitle: "جارٍ رفع الصورة", component: "CatalogView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.store", "role": "button"}, {"do": "tap", "name": "كرواسون بالزبدة", "role": "button", "literal": true}] },
   { index: 107, id: "p107", section: "المتجر والصور", parityTitle: "عنصر جديد", component: "CatalogView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.store", "role": "button"}, {"do": "hold", "name": "catalog.addItem", "role": "button", "ms": 650}, {"do": "tap", "name": "catalog.addItem", "role": "menuitem"}] },
   { index: 108, id: "p108", section: "المتجر والصور", parityTitle: "حذف العنصر", component: "CatalogView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.store", "role": "button"}, {"do": "tap", "name": "كرواسون بالزبدة", "role": "button", "literal": true}, {"do": "tap", "name": "catalog.deleteItem", "role": "button"}] },
   { index: 109, id: "p109", section: "المتجر والصور", parityTitle: "تعديلات غير محفوظة", component: "CatalogView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.store", "role": "button"}, {"do": "tap", "name": "كرواسون بالزبدة", "role": "button", "literal": true}, {"do": "type", "name": "catalog.namePlaceholder", "role": "textbox", "text": "كرواسون"}, {"do": "tap", "name": "common.back", "role": "button"}] },
   { index: 110, id: "p110", section: "المتجر والصور", parityTitle: "★ صورة من المكتبة", component: "جديد", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.store", "role": "button"}, {"do": "tap", "name": "كرواسون بالزبدة", "role": "button", "literal": true}, {"do": "tap", "name": "v3.photo", "role": "button"}] },
-  { index: 111, id: "p111", section: "المتجر والصور", parityTitle: "★ صورة من هاتفك", component: "جديد", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.store", "role": "button"}, {"do": "tap", "name": "كرواسون بالزبدة", "role": "button", "literal": true}, {"do": "tap", "name": "v3.photo", "role": "button"}] },
+  { index: 111, id: "p111", section: "المتجر والصور", parityTitle: "★ صورة من هاتفك", component: "جديد", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.store", "role": "button"}, {"do": "tap", "name": "كرواسون بالزبدة", "role": "button", "literal": true}, {"do": "tap", "name": "v3.photo", "role": "button"}, {"do": "tap", "name": "v3.mine", "role": "button"}] },
   { index: 112, id: "p112", section: "المتجر والصور", parityTitle: "استيراد CSV: اختيار", component: "CsvImportView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.store", "role": "button"}, {"do": "hold", "name": "catalog.addItem", "role": "button", "ms": 650}, {"do": "tap", "name": "catalog.importCsv", "role": "menuitem"}] },
   { index: 113, id: "p113", section: "المتجر والصور", parityTitle: "استيراد CSV: معاينة", component: "CsvImportView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.store", "role": "button"}, {"do": "tap", "name": "catalog.importCsv", "role": "button"}] },
   { index: 114, id: "p114", section: "المتجر والصور", parityTitle: "استيراد CSV: جارٍ", component: "CsvImportView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.store", "role": "button"}, {"do": "tap", "name": "catalog.importCsv", "role": "button"}] },
@@ -502,6 +506,8 @@ export function resolveDemoSteps(
         };
       case 'back':
         return { do: 'back' };
+      case 'scroll':
+        return { do: 'scroll', to: resolveLabel(step.to, step.literal) };
       case 'resize':
         return { do: 'resize', width: step.width, height: step.height };
     }

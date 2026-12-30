@@ -5,7 +5,7 @@
   position: relative;
   display: flex;
   justify-content: center;
-  margin-bottom: 4px;
+  margin-bottom: 12px;
 }
 
 .v3 .v3-stand-card {
@@ -14,7 +14,7 @@
   background: var(--b);
   color: var(--k);
   border-radius: 32px;
-  padding: 14px 16px 12px;
+  padding: 26px 20px 26px;
   text-align: center !important;
   overflow: hidden;
   transform-origin: 50% 0%;
@@ -26,14 +26,14 @@
 }
 
 .v3 .v3-stand-card .qrs {
-  width: 186px;
-  padding: 14px;
-  margin: 4px auto 8px;
+  width: 236px;
+  padding: 20px;
+  margin: 4px auto 12px;
 }
 
 .v3 .v3-stand-card b {
-  font-size: 46px;
-  line-height: 1.05;
+  font-size: 54px;
+  line-height: 1.1;
 }
 
 .v3 .v3-stand-card.is-a4 {
@@ -54,44 +54,59 @@
 
 .v3 .v3-stand-cut {
   position: absolute;
-  inset-inline-end: -10px;
-  bottom: -8px;
-  width: 84px;
-  height: 76px;
+  inset-inline-end: -14px;
+  bottom: -14px;
+  width: 62px;
+  height: 56px;
   pointer-events: none;
-  filter: drop-shadow(0 10px 8px #0004);
+  filter: drop-shadow(0 8px 6px #0004);
+}
+
+.v3 .v3-stand-card > small:last-of-type {
+  display: block;
+  padding-inline: 18px;
+  white-space: nowrap;
+  font-size: 12px;
 }
 
 .v3 .v3-stand-cut.v3-own-crop {
   border-radius: 18px;
   object-fit: cover !important;
-  width: 76px;
-  height: 76px;
+  width: 72px;
+  height: 72px;
   inset-inline-end: 8px;
   bottom: 8px;
 }
 
 .v3 .v3-stand-hint {
-  margin: 2px auto 0;
-  font-size: 12px;
+  margin: 6px auto 0;
+  padding-inline: 22px;
+  font-size: 13px;
   font-weight: 700;
-  line-height: 1.35;
-  white-space: nowrap;
-  position: relative;
-  z-index: 1;
+  line-height: 1.45;
+  text-align: center;
+  color: var(--mu);
+}
+
+.v3 .v3-stand-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
 }
 
 .v3 .v3-stand-pic-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  min-height: 36px;
-  padding: 0 12px;
-  border-radius: 18px;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
   background: var(--cd);
   color: var(--tx);
   font-weight: 800;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .v3 .v3-stand-pic-btn .i {
