@@ -18,11 +18,13 @@ import {
 } from '@/v3/look';
 import {
   segmentSubjectCutout,
+  subscribeCutoutModuleState,
   type SubjectCutoutReason,
 } from '@/lib/subject-cutout';
 import {
   Button,
   Cut,
+  Icon,
   Page,
   Segmented,
 } from '@/v3/ui';
@@ -194,7 +196,22 @@ export function V3PicturePicker({
       return;
     }
     let cancelled = false;
+    let cleanupListener: (() => void) | null = null;
     setCutoutState({ status: 'processing', sourceUrl: uploadedPhotoUrl, cutoutDataUrl: null });
+    void subscribeCutoutModuleState((state) => {
+      if (cancelled) return;
+      if (state === 'downloading') {
+        setCutoutState({
+          status: 'fallback',
+          sourceUrl: uploadedPhotoUrl,
+          cutoutDataUrl: null,
+          reason: 'downloading',
+        });
+      }
+    }).then((fn) => {
+      if (cancelled) fn();
+      else cleanupListener = fn;
+    });
     void segmentSubjectCutout(uploadedPhotoUrl).then((result) => {
       if (cancelled) return;
       if (result.ok) {
@@ -215,6 +232,7 @@ export function V3PicturePicker({
     });
     return () => {
       cancelled = true;
+      cleanupListener?.();
     };
   }, [uploadedPhotoUrl]);
 
@@ -401,6 +419,7 @@ export function V3PicturePicker({
                 aria-label={t(locale, 'catalog.uploadPhoto')}
                 aria-disabled={uploading || !canUpload}
               >
+                <Icon name="cam" />
                 <span>{uploading ? t(locale, 'catalog.uploadingPhoto') : t(locale, 'catalog.uploadPhoto')}</span>
                 <input
                   type="file"
@@ -410,6 +429,34 @@ export function V3PicturePicker({
                   data-testid="v3-picker-file-input"
                 />
               </label>
+              {entries.slice(0, 3).map((entry) => (
+                <button
+                  key={`smp-${entry.id}`}
+                  type="button"
+                  aria-label={libraryEntryLabel(entry, locale)}
+                  aria-pressed={!uploadedPhotoUrl && (selectedLibId ?? activePreviewLib?.id) === entry.id}
+                  className={`k-${entry.colorKey}`}
+                  style={{
+                    border:
+                      !uploadedPhotoUrl && (selectedLibId ?? activePreviewLib?.id) === entry.id
+                        ? '3px solid var(--tx)'
+                        : '0',
+                    background: LIBRARY_COLORS[entry.colorKey].bg,
+                    padding: 4,
+                  }}
+                  onClick={() => {
+                    triggerHaptic('tick', hapticsEnabled);
+                    onSelectLibrary(entry);
+                  }}
+                >
+                  <img
+                    src={entry.cutout}
+                    alt=""
+                    draggable={false}
+                    style={{ objectFit: 'contain' }}
+                  />
+                </button>
+              ))}
             </div>
 
             {uploadedPhotoUrl && onRemovePhoto && (

@@ -7,13 +7,36 @@
 }
 
 .v3 #screen-queues .ph2 h1 {
-  font-size: clamp(26px, 8.2vw, 35px);
+  font-size: clamp(22px, 7.4vw, 35px);
   overflow-wrap: anywhere;
+}
+
+/* The name keeps clear of the pictures: 84px for the first, 50px for each further one. */
+.v3 .v3-qcm-txt {
+  display: block;
+  text-align: start;
+}
+
+.v3 .v3-qcm-txt:has(+ .fan) {
+  padding-inline-end: 88px;
+}
+
+.v3 .v3-qcm-txt:has(+ .fan > :nth-child(2)) {
+  padding-inline-end: 138px;
+}
+
+.v3 .v3-qcm-txt:has(+ .fan > :nth-child(3)) {
+  padding-inline-end: 164px;
 }
 
 .v3 .qcm h2 {
   overflow-wrap: anywhere;
-  max-width: calc(100% - 132px);
+  word-break: break-word;
+  max-width: none;
+}
+
+.v3 .qrs {
+  padding: 6px;
 }
 
 .v3 .q-sheet-form {

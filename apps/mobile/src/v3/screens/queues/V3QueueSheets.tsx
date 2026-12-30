@@ -1,22 +1,25 @@
 'use client';
 
 import {
-  formatTicketCode,
   t,
+  type CatalogItem,
   type LocaleCode,
   type MainQueue,
   type SubQueue,
+  type Ticket,
 } from '@qalart/shared';
 import { useState, type FormEvent } from 'react';
 import { RealQrCode } from '@/components/RealQrCode';
 import { normalizeLocalizedNumber, parseLocalizedInt } from '@/lib/input-utils';
 import { buildJoinQrPayload } from '@/lib/qr-encode';
-import { getLibraryEntriesByBusiness } from '@/v3/look';
+import { filterWaitingTicketsLowestFirst, pickNowServingTicket } from '@/lib/tv-board';
 import { Sheet } from '@/v3/motion';
+import { formatStageDigits, resolveTicketLook } from '@/v3/screens/operator/helpers';
 import {
   Button,
   Chips,
   Cut,
+  Digits,
   Field,
   Icon,
   Row,
@@ -307,6 +310,8 @@ export function V3QueueTvSheet({
   locale,
   queue,
   waitingCount,
+  tickets = [],
+  catalogItems = [],
   specialty = 'cafe_bakery',
   onOpenTvBoard,
   onClose,
@@ -314,13 +319,24 @@ export function V3QueueTvSheet({
   locale: LocaleCode;
   queue: MainQueue;
   waitingCount: number;
+  /** Tickets of this queue when it is the loaded one; the preview then shows the real numbers. */
+  tickets?: Ticket[];
+  catalogItems?: readonly CatalogItem[];
   specialty?: string;
   onOpenTvBoard?: () => void;
   onClose: () => void;
 }) {
-  const hero = getLibraryEntriesByBusiness(specialty)[0];
-  const servingLabel =
-    queue.nowServingSeq > 0 ? formatTicketCode(queue.nowServingSeq) : '—';
+  const serving = pickNowServingTicket(tickets);
+  const waiting = filterWaitingTicketsLowestFirst(tickets);
+  const front = serving ?? waiting[0] ?? null;
+  const look = resolveTicketLook(front, catalogItems, specialty, false);
+  const upNext = waiting.filter((tk) => tk.id !== front?.id).slice(0, 4);
+  const frontDigits = front
+    ? formatStageDigits(front.code || front.ticketSeq)
+    : queue.nowServingSeq > 0
+      ? formatStageDigits(queue.nowServingSeq)
+      : null;
+  const isServing = !!serving || (!front && queue.nowServingSeq > 0);
 
   return (
     <Sheet
@@ -329,19 +345,29 @@ export function V3QueueTvSheet({
       ariaLabel={t(locale, 'queue.tvDisplay')}
       title={t(locale, 'queue.tvDisplay')}
     >
-      <div className={`tvs k-${hero?.colorKey ?? 'a'}`}>
+      <div className={`tvs k-${look.colorKey}`}>
         <div className="tva">
           <small>
-            {queue.nowServingSeq > 0 ? t(locale, 'tv.nowServing') : t(locale, 'tv.waitingNextGuest')}
+            {isServing ? t(locale, 'tv.nowServing') : t(locale, 'tv.waitingNextGuest')}
             {queue.status === 'paused' ? ` · ${t(locale, 'printer.pausedChip')}` : ''}
           </small>
-          <b className="num dg">{servingLabel}</b>
-          <span>{queue.name}</span>
+          {frontDigits ? (
+            <Digits value={frontDigits} textureUrl={look.texture} className="dg" rolling={false} />
+          ) : (
+            <b className="num dg">—</b>
+          )}
+          <span>{serving?.guestName ? `${serving.guestName} · ${queue.name}` : queue.name}</span>
         </div>
-        {hero?.cutout ? <Cut src={hero.cutout} alt="" /> : null}
+        {look.cutout ? <Cut src={look.cutout} alt="" /> : null}
         <div className="tvb">
           <small>{t(locale, 'tv.upNext')}</small>
-          {waitingCount > 0 ? (
+          {upNext.length > 0 ? (
+            upNext.map((tk) => (
+              <b key={tk.id} className="num">
+                {formatStageDigits(tk.code || tk.ticketSeq)}
+              </b>
+            ))
+          ) : waitingCount > 0 ? (
             <b className="num">{waitingCount}</b>
           ) : (
             <b className="num">—</b>

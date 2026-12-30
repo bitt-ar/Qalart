@@ -120,6 +120,7 @@ import type { PlusMenuAction } from '@/v3/ui';
 import {
   OperatorListHome,
   OperatorStageHome,
+  renderStageBanners,
   V3BlockedDevicesPage,
   V3ConfirmBanSheet,
   V3RatingSheet,
@@ -146,6 +147,7 @@ import {
 } from './SpotlightTour';
 import { StoreIdentitySheet } from './StoreIdentitySheet';
 import { TicketOrderTray } from './TicketOrderTray';
+import { V3TabletLeftPane } from '@/v3/screens/order/V3TabletLeftPane';
 import {
   CreateSubQueueSheet,
   SubQueueOptionsSheet,
@@ -370,6 +372,19 @@ export function AppShell({
   const [catalogEditorOpen, setCatalogEditorOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [homeSearchOpen, setHomeSearchOpen] = useState(false);
+  const [isTabletSplit, setIsTabletSplit] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 1100px)').matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 1100px)');
+    const sync = () => setIsTabletSplit(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
   const [subFilterId, setSubFilterId] = useState<string>('all');
   const [ticketOptionsTicket, setTicketOptionsTicket] = useState<Ticket | null>(null);
   const [homeExitHint, setHomeExitHint] = useState<{
@@ -3239,6 +3254,7 @@ export function AppShell({
               locale={locale}
               queues={queues}
               activeQueueId={activeQueue?.id ?? null}
+              specialty={store?.specialty ?? 'cafe_bakery'}
               subQueuesByQueueId={
                 activeQueue && queueState?.subQueues
                   ? { [activeQueue.id]: queueState.subQueues }
@@ -3464,7 +3480,44 @@ export function AppShell({
                     zIndex: 10,
                   }}
                 >
-              {queueListView || showHomeSearch ? (
+              {isTabletSplit &&
+              !standardMode &&
+              !queueListView &&
+              !showHomeSearch &&
+              activeQueue?.status === 'open' &&
+              (queueState?.tickets ?? []).some((tk) =>
+                ['waiting', 'called', 'en_route'].includes(tk.status),
+              ) ? (
+                <V3TabletLeftPane
+                  locale={locale}
+                  queues={queues}
+                  notice={renderStageBanners({
+                    locale,
+                    offline: storeStatus === 'offline' || sseOffline,
+                    errorMessage: queueError,
+                    onRefresh: () => void refreshQueueState(activeQueue.id),
+                  })}
+                  onOpenDrawer={() => setDrawerOpen(true)}
+                  onOpenSearch={() => setHomeSearchOpen(true)}
+                  onOpenQr={() =>
+                    setQueueSheet({ kind: 'qr', queue: activeQueue, rotatedNotice: false })
+                  }
+                  onSelectQueue={handleSelectQueueSafe}
+                  onOpenQueueMenu={(q) => setQueueSheet({ kind: 'options', queue: q })}
+                  activeQueue={activeQueue}
+                  queueState={queueState}
+                  catalogItems={operatorCatalog.items}
+                  specialty={store?.specialty ?? 'cafe_bakery'}
+                  selectedTicketId={selectedOrderTicket?.id ?? null}
+                  busy={queueBusy}
+                  hapticsEnabled={notifVib}
+                  onSelectTicket={(tk) => setSelectedOrderTicketId(tk.id)}
+                  onCallTicket={handleOperatorTicketCall}
+                  onCompleteTicket={handleOperatorTicketComplete}
+                  onRemoveTicket={handleOperatorTicketRemove}
+                  onOpenTicketOptions={(tk) => setTicketOptionsTicket(tk)}
+                />
+              ) : queueListView || showHomeSearch ? (
                 <OperatorListHome
                   locale={locale}
                   storeName={store?.displayName ?? t(locale, 'app.name')}
@@ -3607,6 +3660,7 @@ export function AppShell({
                   embedded
                   locale={locale}
                   currency={store?.currency ?? 'USD'}
+                  specialty={store?.specialty ?? 'cafe_bakery'}
                   ticket={selectedOrderTicket}
                   queueName={activeQueue?.name ?? ''}
                   subQueueName={selectedOrderSubQueueName}
@@ -3884,14 +3938,26 @@ export function AppShell({
           locale={locale}
           queue={queueSheet.queue}
           showAllQueuesAction={subScreen !== 'queues'}
+          waitingCount={
+            queueSheet.queue.id === activeQueue?.id ? activeQueueWaitingCount : undefined
+          }
+          subQueues={
+            subScreen !== 'queues' && queueSheet.queue.id === activeQueue?.id
+              ? (queueState?.subQueues ?? [])
+              : []
+          }
+          activeSubFilterId={subFilterId === 'all' ? '' : subFilterId}
+          onSelectSubFilter={(id) => {
+            setSubFilterId(id || 'all');
+            setQueueSheet(null);
+          }}
           onClose={() => setQueueSheet(null)}
           onQr={() =>
             setQueueSheet({ kind: 'qr', queue: queueSheet.queue, rotatedNotice: false })
           }
           onTv={() => {
             setActiveQueueId(queueSheet.queue.id);
-            setQueueSheet(null);
-            pushSubScreen('tv_board');
+            setQueueSheet({ kind: 'tv', queue: queueSheet.queue });
           }}
           onTogglePause={() => void handleTogglePause(queueSheet.queue)}
           onSettings={() => setQueueSheet({ kind: 'settings', queue: queueSheet.queue })}
@@ -3931,6 +3997,14 @@ export function AppShell({
               ? activeQueueWaitingCount
               : (queueSheet.queue.waitingCount ?? 0)
           }
+          tickets={queueSheet.queue.id === activeQueue?.id ? (queueState?.tickets ?? []) : []}
+          catalogItems={operatorCatalog.items}
+          specialty={store?.specialty ?? 'cafe_bakery'}
+          onOpenTvBoard={() => {
+            setActiveQueueId(queueSheet.queue.id);
+            setQueueSheet(null);
+            pushSubScreen('tv_board');
+          }}
           onClose={() => setQueueSheet(null)}
         />
       )}

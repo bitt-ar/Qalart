@@ -286,7 +286,8 @@ export function summarizeOrderItems(
     .map((line) => (line.qty > 1 ? `${line.qty}× ${line.name}` : line.name))
     .join(locale === 'ar' ? '، ' : ', ');
   const rest = items.length - Math.min(items.length, maxLines);
-  return rest > 0 ? `${shown} +${rest}` : shown;
+  // Isolated left-to-right, otherwise Arabic shows "1+" instead of "+1".
+  return rest > 0 ? `${shown} \u2066+${rest}\u2069` : shown;
 }
 
 export function computePendingChangeDiffCount(ticket: Ticket): number {

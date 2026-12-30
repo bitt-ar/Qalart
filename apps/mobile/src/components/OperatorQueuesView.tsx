@@ -12,7 +12,7 @@ import {
   type SubQueue,
   type Ticket,
 } from '@qalart/shared';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { getApiBaseUrl } from '@/lib/config';
 import {
   ImeInput,
@@ -413,6 +413,7 @@ export interface QueuesDirectoryProps {
   queues: MainQueue[];
   activeQueueId: string | null;
   subQueuesByQueueId?: Record<string, SubQueue[]>;
+  specialty?: string;
   onSelectQueue: (queue: MainQueue) => void;
   onOpenOptions: (queue: MainQueue) => void;
   onOpenQr?: (queue: MainQueue) => void;
@@ -1523,6 +1524,10 @@ export function QueueOptionsSheet({
   locale,
   queue,
   busy: _busy,
+  waitingCount,
+  subQueues,
+  activeSubFilterId,
+  onSelectSubFilter,
   showAllQueuesAction = true,
   onClose,
   onQr,
@@ -1536,6 +1541,10 @@ export function QueueOptionsSheet({
   locale: LocaleCode;
   queue: MainQueue;
   busy?: boolean;
+  waitingCount?: number;
+  subQueues?: SubQueue[];
+  activeSubFilterId?: string;
+  onSelectSubFilter?: (subId: string) => void;
   showAllQueuesAction?: boolean;
   onClose: () => void;
   onQr: () => void;
@@ -1550,6 +1559,10 @@ export function QueueOptionsSheet({
     <V3QueueOptionsSheet
       locale={locale}
       queue={queue}
+      waitingCount={waitingCount}
+      subQueues={subQueues}
+      activeSubFilterId={activeSubFilterId}
+      onSelectSubFilter={onSelectSubFilter}
       showAllQueuesAction={showAllQueuesAction}
       onClose={onClose}
       onQr={onQr}
@@ -1592,12 +1605,7 @@ export function QueueQrSheet({
   );
 }
 
-export function QueueTvSheet(props: {
-  locale: LocaleCode;
-  queue: MainQueue;
-  waitingCount: number;
-  onClose: () => void;
-}) {
+export function QueueTvSheet(props: ComponentProps<typeof V3QueueTvSheet>) {
   return <V3QueueTvSheet {...props} />;
 }
 

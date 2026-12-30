@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Matrix
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.util.Base64
@@ -15,8 +16,10 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
+import com.google.android.gms.common.moduleinstall.InstallStatusListener
 import com.google.android.gms.common.moduleinstall.ModuleInstall
 import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
+import com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate.InstallState
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenter
@@ -28,12 +31,13 @@ import kotlin.math.min
 /**
  * On-device ML Kit Subject Segmentation plugin.
  *
- * Images are decoded, segmented, cropped, and re-encoded strictly on-device
- * and never leave the phone. The ML Kit module is installed on demand via
- * Play Services ModuleInstallClient; when Play Services is unavailable, the
- * device is offline before first download, or segmentation fails, the plugin
- * resolves cleanly with `{ ok: false, reason }` so the UI can fall back to
- * a clean rounded crop.
+ * - Images are decoded with EXIF orientation applied so portrait phone photos
+ *   always stand upright before and after segmentation.
+ * - Images never leave the device.
+ * - When the optional Play Services module needs to be downloaded on first use,
+ *   we emit `cutoutModuleState` (`{ state: 'downloading' }`) and register an
+ *   `InstallStatusListener` so segmentation completes automatically as soon as
+ *   the module finishes installing — without asking the owner to re-pick the photo.
  */
 @CapacitorPlugin(name = "QalartSubjectCutout")
 class QalartSubjectCutoutPlugin : Plugin() {
@@ -87,7 +91,7 @@ class QalartSubjectCutoutPlugin : Plugin() {
             return
         }
 
-        val sourceBitmap = decodeScaledBitmap(rawBytes)
+        val sourceBitmap = decodeUprightScaledBitmap(rawBytes)
         if (sourceBitmap == null) {
             resolveFallback(call, "decode_failed")
             return
@@ -110,24 +114,52 @@ class QalartSubjectCutoutPlugin : Plugin() {
                         resolveFallback(call, "offline")
                         return@addOnSuccessListener
                     }
-                    val request = ModuleInstallRequest.newBuilder()
-                        .addApi(segmenter)
-                        .build()
-                    moduleInstallClient.installModules(request)
-                        .addOnSuccessListener { installResponse ->
-                            if (installResponse.areModulesAlreadyInstalled()) {
-                                runSegmentation(call, segmenter, sourceBitmap)
-                            } else {
-                                // Module download started in background; fall back cleanly now.
-                                safeRecycle(sourceBitmap)
-                                safeClose(segmenter)
-                                resolveFallback(call, "downloading")
-                            }
-                        }
-                        .addOnFailureListener {
+
+                    notifyModuleState("downloading")
+                    var finished = false
+                    lateinit var listener: InstallStatusListener
+                    listener = InstallStatusListener { update ->
+                        val state = update.installState
+                        if (state == InstallState.STATE_DOWNLOADING || state == InstallState.STATE_INSTALLING) {
+                            notifyModuleState("downloading")
+                        } else if (state == InstallState.STATE_COMPLETED && !finished) {
+                            finished = true
+                            moduleInstallClient.unregisterListener(listener)
+                            notifyModuleState("ready")
+                            runSegmentation(call, segmenter, sourceBitmap)
+                        } else if ((state == InstallState.STATE_FAILED || state == InstallState.STATE_CANCELED) && !finished) {
+                            finished = true
+                            moduleInstallClient.unregisterListener(listener)
+                            notifyModuleState("failed")
                             safeRecycle(sourceBitmap)
                             safeClose(segmenter)
                             resolveFallback(call, if (isNetworkAvailable()) "download_failed" else "offline")
+                        }
+                    }
+
+                    val request = ModuleInstallRequest.newBuilder()
+                        .addApi(segmenter)
+                        .setListener(listener)
+                        .build()
+
+                    moduleInstallClient.installModules(request)
+                        .addOnSuccessListener { installResponse ->
+                            if (installResponse.areModulesAlreadyInstalled() && !finished) {
+                                finished = true
+                                moduleInstallClient.unregisterListener(listener)
+                                notifyModuleState("ready")
+                                runSegmentation(call, segmenter, sourceBitmap)
+                            }
+                        }
+                        .addOnFailureListener {
+                            if (!finished) {
+                                finished = true
+                                moduleInstallClient.unregisterListener(listener)
+                                notifyModuleState("failed")
+                                safeRecycle(sourceBitmap)
+                                safeClose(segmenter)
+                                resolveFallback(call, if (isNetworkAvailable()) "download_failed" else "offline")
+                            }
                         }
                 }
             }
@@ -136,6 +168,10 @@ class QalartSubjectCutoutPlugin : Plugin() {
                 safeClose(segmenter)
                 resolveFallback(call, "no_play_services")
             }
+    }
+
+    private fun notifyModuleState(state: String) {
+        notifyListeners("cutoutModuleState", JSObject().apply { put("state", state) })
     }
 
     private fun runSegmentation(
@@ -253,7 +289,10 @@ class QalartSubjectCutoutPlugin : Plugin() {
         }
     }
 
-    private fun decodeScaledBitmap(bytes: ByteArray): Bitmap? {
+    private fun decodeUprightScaledBitmap(bytes: ByteArray): Bitmap? {
+        val orientation = SubjectCutoutColorPicker.readJpegExifOrientation(bytes)
+        val (degrees, flipX) = SubjectCutoutColorPicker.exifTransform(orientation)
+
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -271,14 +310,19 @@ class QalartSubjectCutoutPlugin : Plugin() {
         ) ?: return null
 
         val largest = max(decoded.width, decoded.height)
-        if (largest <= MAX_BITMAP_SIDE) return decoded
+        val scale = if (largest > MAX_BITMAP_SIDE) MAX_BITMAP_SIDE.toFloat() / largest.toFloat() else 1f
+        if (scale == 1f && degrees == 0f && !flipX) {
+            return decoded
+        }
 
-        val scale = MAX_BITMAP_SIDE.toFloat() / largest.toFloat()
-        val targetW = max(1, (decoded.width * scale).toInt())
-        val targetH = max(1, (decoded.height * scale).toInt())
-        val scaled = Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
-        if (scaled !== decoded) safeRecycle(decoded)
-        return scaled
+        val matrix = Matrix().apply {
+            if (scale != 1f) postScale(scale, scale)
+            if (flipX) postScale(-1f, 1f)
+            if (degrees != 0f) postRotate(degrees)
+        }
+        val transformed = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+        if (transformed !== decoded) safeRecycle(decoded)
+        return transformed
     }
 
     private fun isNetworkAvailable(): Boolean {

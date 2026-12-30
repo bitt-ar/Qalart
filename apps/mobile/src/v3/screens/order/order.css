@@ -8,16 +8,21 @@
 }
 
 .v3 .pdp .ph2 {
-  padding-top: calc(var(--sa-top) + 15px);
+  padding-top: calc(var(--sa-top) + 10px);
 }
 
 .v3 .pdp .ph2 h1 {
-  top: calc(var(--sa-top) + 15px);
+  top: calc(var(--sa-top) + 10px);
 }
 
 .v3 .pdp .pdi {
   height: 270px;
-  margin: -16px -16px 14px;
+  margin: -16px -16px 19px;
+}
+
+.v3 .pdp .foot .bt.p {
+  background: var(--ac);
+  color: var(--ak);
 }
 
 .v3 .orp .orh .dg,
@@ -83,6 +88,13 @@
   color: var(--tx);
 }
 
+.v3 .v3-tray-embedded.is-empty .scroll {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+
 .v3 .v3-tray-embedded .scroll {
   flex: 1;
   width: 100%;
@@ -132,6 +144,90 @@
 
 .v3 .v3-tray-swr .tln {
   border-bottom: 0;
+}
+
+.v3 .tbl {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--pg);
+}
+
+.v3 .tbl > * {
+  flex: none;
+}
+
+.v3 .v3-tab-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(var(--sa-top) + 10px) 22px 0;
+  background: var(--b);
+  color: var(--k);
+}
+
+.v3 .v3-tab-queues {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.v3 .v3-tab-queues button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  border: 2px solid var(--k);
+  color: var(--k);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.v3 .v3-tab-queues button.on {
+  background: var(--k);
+  color: var(--b);
+}
+
+.v3 .tbl .tb1 {
+  height: 330px;
+  padding-top: 8px;
+}
+
+.v3 .tbl .tb1 .cut {
+  top: 22px;
+}
+
+.v3 .tbl .tb1 .cta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.v3 .tbl .tb1 .cta > :first-child {
+  flex: 1;
+  margin: 0;
+}
+
+.v3 .tbl .uph {
+  padding: 10px 22px;
+}
+
+.v3 .tbl > .v3-tab-strips {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding-bottom: calc(96px + var(--sa-bottom, 0px));
+}
+
+.v3 .v3-tab-strips .str {
+  background: var(--b);
+  color: var(--k);
 }
 
 @media (prefers-reduced-motion: reduce) {

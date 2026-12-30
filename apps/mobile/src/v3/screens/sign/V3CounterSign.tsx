@@ -243,20 +243,13 @@ export function V3CounterSign({
                 <div className="qrs">
                   <RealQrCode
                     payload={buildJoinQrPayload(displayCode, selectedSub ? null : queue.inviteToken)}
-                    size={196}
+                    size={224}
                     margin={4}
                     label={displayName}
                   />
                 </div>
                 <b className="num">{displayCode}</b>
                 <small>{t(locale, 'printer.standHint')}</small>
-                {activeImageSrc ? (
-                  <Cut
-                    src={activeImageSrc}
-                    alt=""
-                    className={`v3-stand-cut${isUploaded ? ' v3-own-crop' : ''}`}
-                  />
-                ) : null}
               </button>
             </div>
 

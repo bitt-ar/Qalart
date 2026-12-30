@@ -97,7 +97,7 @@ export interface OperatorStageHomeProps {
   onSurfaceChange?: (colorKey: SurfaceKey, cutoutSrc: string | null) => void;
 }
 
-function renderStageBanners(options: {
+export function renderStageBanners(options: {
   locale: LocaleCode;
   offline: boolean;
   errorMessage: string | null;
