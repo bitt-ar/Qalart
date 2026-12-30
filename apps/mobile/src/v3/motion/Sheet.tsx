@@ -1,6 +1,6 @@
 'use client';
 
-import { getOverlayRoot } from './overlayRoot';
+import { useOverlayRoot } from './overlayRoot';
 import { belongsToOpeningPress, pressClock } from './pressGuard';
 import { registerBackHandler, useDelayedPresence } from '@/lib/motion';
 import {
@@ -58,6 +58,7 @@ export function Sheet({
   children,
 }: SheetProps) {
   const { mounted, shown } = useDelayedPresence(open, 280);
+  const root = useOverlayRoot();
   const ovRef = useRef<HTMLDivElement | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const animRef = useRef<SpringAnimationHandle | null>(null);
@@ -409,6 +410,5 @@ export function Sheet({
     </div>
   );
 
-  const root = getOverlayRoot();
   return root ? createPortal(layer, root) : layer;
 }

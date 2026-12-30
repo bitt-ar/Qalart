@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { getOverlayRoot } from '../motion/overlayRoot';
+import { useOverlayRoot } from '../motion/overlayRoot';
 import { triggerHaptic } from '../motion/haptics';
 import { detectRtl, usePointerDrag } from '../motion/pointer';
 import { belongsToOpeningPress, pressClock } from '../motion/pressGuard';
@@ -318,6 +318,7 @@ export function PlusMenu({
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const hoverIdxRef = useRef<number | null>(null);
   const openedAtRef = useRef(0);
+  const menuRoot = useOverlayRoot();
 
   useEffect(() => {
     if (!open) {
@@ -393,7 +394,6 @@ export function PlusMenu({
       </div>
     </div>
   ) : null;
-  const menuRoot = open ? getOverlayRoot() : null;
 
   return (
     <>
