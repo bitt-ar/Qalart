@@ -292,8 +292,9 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
     await screen.findByTestId('guest-variant-sheet');
     await user.click(screen.getByTestId('variant-add-item_latte-v_lg'));
     await user.click(screen.getByRole('button', { name: 'Done' }));
-    // Blue info banner now appears because user added an item
-    expect(document.querySelector('.info-banner')).toBeInTheDocument();
+    // Cart dock updates with selected item and zero ghost ticket created
+    expect(screen.getByTestId('guest-cart-dock')).toBeInTheDocument();
+    expect(screen.getByTestId('guest-menu-confirm-btn')).toBeEnabled();
     expect(qRepo.joinQueueAsGuest).not.toHaveBeenCalled();
 
     // Confirm Order & Join -> NOW registers Ticket once with authoritative input (no price field!)
@@ -310,8 +311,9 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
     );
 
     // Lands on Guest Pass showing confirmed Order
-    await screen.findByTestId('guest-order-items');
-    expect(screen.getByText(/Matcha Latte \(Large\)/i)).toBeInTheDocument();
+    const orderEl = await screen.findByTestId('guest-order-items');
+    expect(orderEl).toHaveTextContent('Matcha Latte');
+    expect(orderEl).toHaveTextContent('Large');
   });
 
   it('renders 1100px split-pane POS tray and inline before-vs-after Change Request diff Approve/Decline', async () => {

@@ -825,12 +825,12 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
         }}
       />,
     );
-    const fx = container.querySelector('.fx-queue');
-    expect(fx).not.toBeNull();
-    expect(fx!.querySelectorAll('i')).toHaveLength(5);
-    expect(fx!.querySelector('b')?.textContent).toBe('+95');
-    expect(container.querySelector('.pass-nums')?.textContent).toContain('100');
-    expect(container.querySelector('.pass-nums')?.textContent).toContain('200 min');
+    const rail = container.querySelector('.svn');
+    expect(rail).not.toBeNull();
+    expect(rail!.querySelectorAll('i')).toHaveLength(5);
+    expect(rail!.querySelector('u')?.textContent).toBe('+95');
+    expect(container.querySelector('.hro')?.textContent).toContain('100');
+    expect(container.querySelector('.hro')?.textContent).toContain('200 min');
   });
 
   it('opens the standalone info guide page in TvBoardView with zero modal/green borders and exposes Voice/Chime controls', async () => {

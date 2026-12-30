@@ -105,15 +105,15 @@ describe('ItemPhoto & GuestMenuView safe image rendering', () => {
     );
 
     const okCard = screen.getByTestId('menu-item-ok-1');
-    const okImg = okCard.querySelector('img');
+    const okImg = okCard.querySelector('img[referrerpolicy="no-referrer"]');
     expect(okImg).not.toBeNull();
     expect(okImg?.getAttribute('src')).toBe(
       'https://api.example.test/v1/images/opAbc-1/img_DEADBEEF1234',
     );
-    expect(okCard.querySelector('.p-illu')?.classList.contains('has-photo')).toBe(true);
 
     const badCard = screen.getByTestId('menu-item-bad-1');
-    expect(badCard.querySelector('img')).toBeNull();
-    expect(badCard.querySelector('svg')).not.toBeNull();
+    const badImgs = Array.from(badCard.querySelectorAll('img'));
+    expect(badImgs.every((img) => !img.getAttribute('src')?.includes('evil.example'))).toBe(true);
+    expect(badImgs.some((img) => /^\/assets\/library\/c_/.test(img.getAttribute('src') ?? ''))).toBe(true);
   });
 });

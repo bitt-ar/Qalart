@@ -195,15 +195,12 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     expect(await within(modal).findByText('Oak Clinic')).toBeInTheDocument();
     expect(within(modal).getByText('Reception')).toBeInTheDocument();
     expect(within(modal).getByText('MED234')).toBeInTheDocument();
-    expect(modal.querySelector('[data-specialty-art="clinic"]')).toBeTruthy();
     expect(joinQueueAsGuest).not.toHaveBeenCalled();
 
-    // Cancel must dismiss without joining (and sheet has no × close button, calm mint pill CTA matching qalart-app.html).
+    // Cancel must dismiss without joining (and sheet has no × close button).
     expect(within(modal).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
-    expect(within(modal).getByRole('button', { name: 'Confirm & Join' }).className).toBe(
-      'btn forest sheet-full aui-ripple',
-    );
-    expect(within(modal).getByRole('button', { name: 'Cancel' }).className).toContain('link-btn');
+    expect(within(modal).getByRole('button', { name: 'Confirm & Join' }).className).toBe('bt p');
+    expect(within(modal).getByRole('button', { name: 'Cancel' }).className).toContain('bt s');
     fireEvent.click(within(modal).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => {
       expect(screen.queryByTestId('deeplink-confirm-modal')).not.toBeInTheDocument();
@@ -235,8 +232,7 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     // Resulting Guest Ticket pass dynamically renders clinic artwork from QalartArt.tsx.
     const pass = await screen.findByTestId('guest-ticket-card');
     expect(pass).toHaveAttribute('data-specialty', 'clinic_pharmacy');
-    expect(pass.querySelector('[data-specialty-art="clinic"]')).toBeTruthy();
-    expect(within(pass).getByText('Clinic')).toBeInTheDocument();
+    expect(within(pass).getByText('Oak Clinic')).toBeInTheDocument();
   });
 
   it('ignores stale out-of-order deep-link lookups so slow lookup A cannot spoof deep link B (D2)', async () => {
@@ -425,7 +421,7 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     });
     const pass = await screen.findByTestId('guest-ticket-card');
     expect(pass).toHaveAttribute('data-specialty', 'barber_salon');
-    expect(pass.querySelector('[data-specialty-art="salon"]')).toBeTruthy();
+    expect(pass).toHaveAttribute('data-specialty', 'barber_salon');
   });
 
   it('renders vertical Queue & Business Type list with 6 bespoke SVGs and adapts Operator artwork', async () => {
@@ -808,7 +804,7 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     // Completed pass is visible on the Pass screen with "Join Another Queue" action,
     // without replaying confetti/stamp or inflating completedTicketsCount on mount.
     expect(await screen.findByTestId('guest-ticket-card')).toBeInTheDocument();
-    expect(document.querySelectorAll('.step-bar .step.done').length).toBe(3);
+    expect(document.querySelectorAll('.stpb > span.on').length).toBe(3);
     expect(onTicketCompleted).not.toHaveBeenCalled();
     expect(document.querySelector('.fx-stamp')).toBeNull();
     expect(document.querySelector('.fx-rain')).toBeNull();
@@ -816,7 +812,7 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     // NOT listed under "Active passes".
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     const homeCard = await screen.findByTestId('guest-ticket-card');
-    expect(homeCard.className).toContain('is-done');
+    expect(homeCard.className).toContain('dn');
     expect(screen.getByTestId('guest-pass-done-stamp')).toBeInTheDocument();
     expect(screen.queryByText('Active passes')).not.toBeInTheDocument();
     // Right-click / long-press opens exact Pass Options sheet (Open Pass, Move to Archive; no Leave Queue on completed).

@@ -1,10 +1,9 @@
 'use client';
 
 import { t, type LocaleCode } from '@qalart/shared';
-import { useRef, useState } from 'react';
-import { closeSubScreen } from '@/lib/motion';
+import { useState } from 'react';
+import { SignInView } from '@/v3/screens/entry/SignInView';
 import { LegalModal, type LegalKind } from './LegalModal';
-import { QalartBrandLogo, QGoogleMark, QIcon } from './QalartArt';
 
 interface SignInScreenProps {
   locale: LocaleCode;
@@ -42,124 +41,37 @@ export function SignInScreen({
   onBack,
 }: SignInScreenProps) {
   const [legal, setLegal] = useState<LegalKind | null>(null);
-  const screenRef = useRef<HTMLDivElement | null>(null);
 
   return (
-    <div ref={screenRef} className="screen guest-login aui-stagger" aria-label={t(locale, 'auth.title')}>
-      <div className="guest-top-links has-back">
-        {onBack ? (
-          <button
-            type="button"
-            className="icon-btn flat"
-            aria-label={t(locale, 'common.back')}
-            onClick={() => closeSubScreen(screenRef.current, onBack)}
-          >
-            <QIcon name="back" size={18} className="q-flip-rtl" />
-          </button>
-        ) : (
-          <span style={{ width: 34, height: 34 }} aria-hidden="true" />
-        )}
-        <button
-          type="button"
-          className="icon-btn flat"
-          aria-label={t(locale, 'common.help')}
-          onClick={() => setLegal('faq')}
-        >
-          <QIcon name="help" size={18} />
-        </button>
-      </div>
-
-      <div className="guest-login-main">
-        <div className="guest-login-head">
-          <span className="guest-login-logo">
-            <QalartBrandLogo size={80} />
-          </span>
-          <h1 className="guest-login-title">{t(locale, 'auth.title')}</h1>
-          <p className="guest-login-sub">{LOGIN_SUBTITLE[locale]}</p>
-        </div>
-
-        <div className="guest-login-actions">
-          <button
-            type="button"
-            className="btn google guest-login-google block aui-ripple"
-            disabled={signingIn}
-            onClick={onGoogleSignIn}
-          >
-            {signingIn ? (
-              <>
-                <span
-                  className="q-spin"
-                  style={{
-                    borderColor: 'rgba(35,107,67,0.25)',
-                    borderTopColor: 'var(--forest)',
-                  }}
-                  aria-hidden="true"
-                />
-                <span>{t(locale, 'auth.googleLoading')}</span>
-              </>
-            ) : (
-              <>
-                <QGoogleMark size={19} />
-                <span>{t(locale, 'auth.googleBtn')}</span>
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            className="link-btn guest-login-guest"
-            disabled={signingIn}
-            onClick={onContinueAsGuest}
-          >
-            {t(locale, 'auth.guestBtn')}
-          </button>
-        </div>
-
-        {errorMessage && (
-          <div className="guest-danger-card" role="alert" style={{ width: '100%' }}>
-            <span className="row-sq guest-danger-sq">
-              <QIcon name="warning" size={20} />
-            </span>
-            <div className="grow" style={{ textAlign: 'start' }}>
-              <div className="row-title">{t(locale, 'auth.errorTitle')}</div>
-              <div className="row-sub">{errorMessage}</div>
-            </div>
-            <button
-              type="button"
-              className="btn danger sm aui-ripple"
-              onClick={onGoogleSignIn}
-            >
-              {t(locale, 'common.retry')}
-            </button>
-          </div>
-        )}
-      </div>
-
-      <p className="guest-login-legal">
-        <span>{t(locale, 'auth.legalPrefix')} </span>
-        <button
-          type="button"
-          className="link-btn"
-          style={{ paddingInline: 0 }}
-          onClick={() => setLegal('terms')}
-        >
-          {t(locale, 'auth.terms')}
-        </button>
-        <span> {t(locale, 'auth.and')} </span>
-        <button
-          type="button"
-          className="link-btn"
-          style={{ paddingInline: 0 }}
-          onClick={() => setLegal('privacy')}
-        >
-          {PRIVACY_POLICY_LABEL[locale]}
-        </button>
-        <span>.</span>
-      </p>
+    <>
+      <SignInView
+        locale={locale}
+        title={t(locale, 'auth.title')}
+        subtitle={LOGIN_SUBTITLE[locale]}
+        errorTitle={t(locale, 'auth.errorTitle')}
+        errorMessage={errorMessage}
+        signingIn={signingIn}
+        googleBtnLabel={t(locale, 'auth.googleBtn')}
+        googleLoadingLabel={t(locale, 'auth.googleLoading')}
+        retryLabel={t(locale, 'common.retry')}
+        guestBtnLabel={t(locale, 'auth.guestBtn')}
+        legalPrefix={t(locale, 'auth.legalPrefix')}
+        termsLabel={t(locale, 'auth.terms')}
+        andLabel={t(locale, 'auth.and')}
+        privacyLabel={PRIVACY_POLICY_LABEL[locale]}
+        backLabel={t(locale, 'common.back')}
+        helpLabel={t(locale, 'common.help')}
+        onGoogleSignIn={onGoogleSignIn}
+        onContinueAsGuest={onContinueAsGuest}
+        onOpenTerms={() => setLegal('terms')}
+        onOpenPrivacy={() => setLegal('privacy')}
+        onOpenHelp={() => setLegal('faq')}
+        onBack={onBack}
+      />
 
       {legal && (
         <LegalModal kind={legal} locale={locale} onClose={() => setLegal(null)} />
       )}
-    </div>
+    </>
   );
 }
