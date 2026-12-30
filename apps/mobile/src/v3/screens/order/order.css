@@ -1,0 +1,85 @@
+/* Minimal scoped rules for Order page, Order Tray, and Change Request Diff.
+ * Prototype geometry lives in src/v3/v3.css. */
+
+@keyframes v3OrderLineIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.v3 .v3-oln-stagger {
+  animation: v3OrderLineIn 260ms cubic-bezier(.2, .9, .25, 1) both;
+}
+
+.v3 .v3-order-toast {
+  position: fixed;
+  z-index: 80;
+  top: calc(env(safe-area-inset-top, 0px) + 54px);
+  left: 50%;
+  translate: -50% 0;
+  width: min(358px, calc(100vw - 32px));
+  background: #1C130C;
+  color: #FFF9EF;
+  border-radius: 22px;
+  padding: 11px 16px;
+  font-size: 14.5px;
+  font-weight: 800;
+  box-shadow: 0 12px 34px #0005;
+  text-align: center;
+  animation: v3OrderLineIn 220ms cubic-bezier(.2, .9, .25, 1) both;
+}
+
+.v3 .v3-tray-embedded {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--pg);
+  color: var(--tx);
+}
+
+.v3 .v3-tray-embedded .scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 12px 16px 20px;
+}
+
+.v3 .v3-tray-embedded .foot {
+  padding: 10px 16px 14px;
+}
+
+.v3 .v3-own-crop {
+  border-radius: 20px;
+  object-fit: cover !important;
+  aspect-ratio: 1;
+  width: auto !important;
+}
+
+.v3 .v3-hop-ghost {
+  position: fixed;
+  z-index: 90;
+  pointer-events: none;
+  object-fit: contain;
+  transition: transform 360ms cubic-bezier(.2, .9, .25, 1), opacity 360ms ease;
+}
+
+.v3 .v3-tray-swr {
+  border-bottom: 1px solid var(--ln);
+}
+
+.v3 .v3-tray-swr .swi {
+  background: var(--pg);
+  color: var(--tx);
+}
+
+.v3 .v3-tray-swr .tln {
+  border-bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3 .v3-oln-stagger,
+  .v3 .v3-order-toast,
+  .v3 .v3-hop-ghost {
+    animation-duration: 120ms !important;
+    transition-duration: 120ms !important;
+  }
+}
