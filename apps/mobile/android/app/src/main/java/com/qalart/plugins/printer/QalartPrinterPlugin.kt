@@ -46,8 +46,11 @@ import java.util.concurrent.Executors
  * Native Kotlin Capacitor plugin (`QalartPrinter`):
  * - `printReceipt`: 80mm ESC/POS TCP thermal print with strict RFC1918 SSRF guard and
  *   automatic offline 80mm `PdfDocument` + Android `PrintManager` fallback.
+ * - `printKitchenTicket`: 80mm ESC/POS kitchen slip (large numbers, quantities, change badges, NO prices)
+ *   using the exact same SSRF guard and PDF fallback.
  * - `testPrint`: compact localized 80mm test slip validating IP/port connectivity.
- * - `printQrPoster`: offline high-contrast A4 / A5 / table-tent QR poster using ZXing + `PdfDocument`.
+ * - `printQrPoster`: offline high-contrast A4 / A5 / table-tent QR poster using ZXing + `PdfDocument`,
+ *   with optional colour theme and validated cutout picture.
  */
 @CapacitorPlugin(name = "QalartPrinter")
 class QalartPrinterPlugin : Plugin() {
@@ -85,6 +88,25 @@ class QalartPrinterPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun printKitchenTicket(call: PluginCall) {
+        val doc = parseKitchenTicketDocument(call)
+        val printerIp = call.getString("printerIp")?.trim().orEmpty()
+        val printerPort = call.getInt("printerPort", PrinterNetworkGuard.DEFAULT_PORT)
+            ?: PrinterNetworkGuard.DEFAULT_PORT
+        val forcePdf = call.getBoolean("forcePdf", false) == true
+
+        executeThermalOrPdfPrint(
+            call = call,
+            printerIp = printerIp,
+            printerPort = printerPort,
+            forcePdf = forcePdf,
+            jobName = "Qalart-Kitchen-${doc.ticketCode.ifBlank { "ORDER" }}",
+            renderBitmap = { renderer.renderKitchenTicketBitmap(doc) },
+            renderPdf = { renderer.renderKitchenTicketPdf(doc) },
+        )
+    }
+
+    @PluginMethod
     fun printQrPoster(call: PluginCall) {
         val storeName = ReceiptDocument.sanitize(call.getString("storeName"), 80).ifBlank { "Qalart" }
         val queueName = ReceiptDocument.sanitize(call.getString("queueName"), 80)
@@ -92,6 +114,17 @@ class QalartPrinterPlugin : Plugin() {
         val inviteToken = call.getString("inviteToken")?.trim()
         val locale = call.getString("locale")?.trim().orEmpty().ifBlank { "en" }
         val size = PosterSize.fromWire(call.getString("size"))
+        val backgroundHex = PosterColorPalette.normalizeHex(call.getString("colorHex"))
+        val rawImageBase64 = call.getString("imageBase64")
+        val imageMimeType = call.getString("imageMimeType")
+        val validatedImageBytes = if (!rawImageBase64.isNullOrBlank()) {
+            when (val res = PosterMediaValidator.validateBase64Image(rawImageBase64, imageMimeType)) {
+                is PosterMediaValidator.Result.Valid -> res.bytes
+                is PosterMediaValidator.Result.Invalid -> null
+            }
+        } else {
+            null
+        }
 
         val joinPayload = try {
             QrCodeMatrix.buildJoinPayload(rawCode, inviteToken)
@@ -113,6 +146,8 @@ class QalartPrinterPlugin : Plugin() {
             joinPayload = joinPayload,
             size = size,
             locale = locale,
+            backgroundHex = backgroundHex,
+            imageBytes = validatedImageBytes,
         )
 
         executor.execute {
@@ -122,9 +157,14 @@ class QalartPrinterPlugin : Plugin() {
                     PosterSize.A4 -> PrintAttributes.MediaSize.ISO_A4
                     PosterSize.A5, PosterSize.TABLE_TENT -> PrintAttributes.MediaSize.ISO_A5
                 }
+                val colorMode = if (doc.hasCustomStyle) {
+                    PrintAttributes.COLOR_MODE_COLOR
+                } else {
+                    PrintAttributes.COLOR_MODE_MONOCHROME
+                }
                 val attrs = PrintAttributes.Builder()
                     .setMediaSize(mediaSize)
-                    .setColorMode(PrintAttributes.COLOR_MODE_MONOCHROME)
+                    .setColorMode(colorMode)
                     .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
                     .build()
 
@@ -172,6 +212,26 @@ class QalartPrinterPlugin : Plugin() {
         printerPort: Int,
         forcePdf: Boolean,
     ) {
+        executeThermalOrPdfPrint(
+            call = call,
+            printerIp = printerIp,
+            printerPort = printerPort,
+            forcePdf = forcePdf,
+            jobName = "Qalart-Receipt-${doc.ticketCode.ifBlank { "TEST" }}",
+            renderBitmap = { renderer.renderReceiptBitmap(doc) },
+            renderPdf = { renderer.renderReceiptPdf(doc) },
+        )
+    }
+
+    private fun executeThermalOrPdfPrint(
+        call: PluginCall,
+        printerIp: String,
+        printerPort: Int,
+        forcePdf: Boolean,
+        jobName: String,
+        renderBitmap: () -> android.graphics.Bitmap,
+        renderPdf: () -> PdfDocument,
+    ) {
         executor.execute {
             var fallbackReason: String? = null
 
@@ -181,7 +241,7 @@ class QalartPrinterPlugin : Plugin() {
                         fallbackReason = validation.reason
                     }
                     is PrinterNetworkGuard.ValidationResult.Ok -> {
-                        val bitmap = renderer.renderReceiptBitmap(doc)
+                        val bitmap = renderBitmap()
                         try {
                             val w = bitmap.width
                             val h = bitmap.height
@@ -208,7 +268,7 @@ class QalartPrinterPlugin : Plugin() {
 
             // Automatic offline 80mm PdfDocument fallback via Android PrintManager.
             try {
-                val pdf = renderer.renderReceiptPdf(doc)
+                val pdf = renderPdf()
                 val heightMils = (pdf.pages.firstOrNull()?.pageHeight ?: 400) * 1000 / 72
                 val mediaSize = PrintAttributes.MediaSize(
                     "qalart_roll_80mm",
@@ -224,7 +284,7 @@ class QalartPrinterPlugin : Plugin() {
 
                 mainHandler.post {
                     val launched = launchPrintManager(
-                        jobName = "Qalart-Receipt-${doc.ticketCode.ifBlank { "TEST" }}",
+                        jobName = jobName,
                         pdf = pdf,
                         attributes = attrs,
                     )
@@ -251,10 +311,51 @@ class QalartPrinterPlugin : Plugin() {
                     JSObject()
                         .put("ok", false)
                         .put("mode", "pdf")
-                        .put("error", e.message ?: fallbackReason ?: "Failed to render receipt PDF."),
+                        .put("error", e.message ?: fallbackReason ?: "Failed to render print PDF."),
                 )
             }
         }
+    }
+
+    private fun parseKitchenTicketDocument(call: PluginCall): KitchenTicketDocument {
+        val locale = call.getString("locale")?.trim().orEmpty().ifBlank { "en" }
+        val storeName = ReceiptDocument.sanitize(call.getString("storeName"), 80).ifBlank { "Qalart" }
+        val queueName = ReceiptDocument.sanitize(call.getString("queueName"), 80).ifBlank { null }
+        val subQueueName = ReceiptDocument.sanitize(call.getString("subQueueName"), 80).ifBlank { null }
+        val ticketCode = ReceiptDocument.sanitize(call.getString("ticketCode"), 24).ifBlank { "000" }
+        val guestName = ReceiptDocument.sanitize(call.getString("guestName"), 60).ifBlank { null }
+        val nowStamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
+        val timestampText = ReceiptDocument.sanitize(call.getString("timestamp"), 48).ifBlank { nowStamp }
+
+        val items = ArrayList<KitchenLineItem>()
+        val rawItems: JSArray? = call.getArray("items")
+        if (rawItems != null) {
+            val count = minOf(rawItems.length(), 100)
+            for (i in 0 until count) {
+                val obj = rawItems.optJSONObject(i) ?: continue
+                val name = ReceiptDocument.sanitize(obj.optString("name"), 80)
+                if (name.isEmpty()) continue
+                val rawQty = obj.optInt("qty", 1).coerceIn(0, 999)
+                val hasPrev = obj.has("previousQty") && !obj.isNull("previousQty")
+                val prevQty = if (hasPrev) obj.optInt("previousQty", 0).coerceIn(0, 999) else null
+                val rawChange = if (obj.has("change") && !obj.isNull("change")) obj.optString("change") else null
+                val change = KitchenItemChange.fromWire(rawChange, rawQty, prevQty)
+                if (rawQty == 0 && change != KitchenItemChange.REMOVED) continue
+                val variant = ReceiptDocument.sanitize(obj.optString("variantLabel"), 40).ifBlank { null }
+                items.add(KitchenLineItem(name, rawQty, variant, prevQty, change))
+            }
+        }
+
+        return KitchenTicketDocument(
+            storeName = storeName,
+            queueName = queueName,
+            subQueueName = subQueueName,
+            ticketCode = ticketCode,
+            guestName = guestName,
+            timestampText = timestampText,
+            items = items,
+            locale = locale,
+        )
     }
 
     private fun parseReceiptDocument(call: PluginCall, isTestPrint: Boolean): ReceiptDocument {

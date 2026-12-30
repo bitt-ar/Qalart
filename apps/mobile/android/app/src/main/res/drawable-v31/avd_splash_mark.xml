@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="108dp"
+            android:height="108dp"
+            android:viewportWidth="108"
+            android:viewportHeight="108">
+            <group
+                android:scaleX="0.140625"
+                android:scaleY="0.140625"
+                android:translateX="18"
+                android:translateY="18">
+                <path
+                    android:name="arm_0"
+                    android:pathData="M244.0,361.0 L244.0,363.0"
+                    android:strokeAlpha="0.22"
+                    android:strokeColor="#FFF3DF"
+                    android:strokeLineCap="round"
+                    android:strokeWidth="58" />
+                <path
+                    android:name="arm_1"
+                    android:pathData="M161.3,326.7 L154.5,333.5"
+                    android:strokeAlpha="0.22"
+                    android:strokeColor="#FFF3DF"
+                    android:strokeLineCap="round"
+                    android:strokeWidth="58" />
+                <path
+                    android:name="arm_2"
+                    android:pathData="M127.0,244.0 L109.8,244.0"
+                    android:strokeAlpha="0.22"
+                    android:strokeColor="#FFF3DF"
+                    android:strokeLineCap="round"
+                    android:strokeWidth="58" />
+                <path
+                    android:name="arm_3"
+                    android:pathData="M161.3,161.3 L143.7,143.7"
+                    android:strokeAlpha="0.22"
+                    android:strokeColor="#FFF3DF"
+                    android:strokeLineCap="round"
+                    android:strokeWidth="58" />
+                <path
+                    android:name="arm_4"
+                    android:pathData="M244.0,127.0 L244.0,94.6"
+                    android:strokeAlpha="0.22"
+                    android:strokeColor="#FFF3DF"
+                    android:strokeLineCap="round"
+                    android:strokeWidth="58" />
+                <path
+                    android:name="arm_5"
+                    android:pathData="M326.7,161.3 L355.0,133.0"
+                    android:strokeAlpha="0.22"
+                    android:strokeColor="#FFF3DF"
+                    android:strokeLineCap="round"
+                    android:strokeWidth="58" />
+                <path
+                    android:name="arm_6"
+                    android:pathData="M361.0,244.0 L408.6,244.0"
+                    android:strokeAlpha="0.22"
+                    android:strokeColor="#FFF3DF"
+                    android:strokeLineCap="round"
+                    android:strokeWidth="58" />
+                <path
+                    android:name="arm_7"
+                    android:pathData="M326.7,326.7 L401.0,401.0"
+                    android:strokeAlpha="0.22"
+                    android:strokeColor="#FFF3DF"
+                    android:strokeLineCap="round"
+                    android:strokeWidth="58"
+                    android:trimPathEnd="0.495" />
+            </group>
+        </vector>
+    </aapt:attr>
+
+    <!-- Arms 0..6 light up sequentially (65ms stagger, 160ms fade). Total <= 820ms. -->
+    <target android:name="arm_0">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="160"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="strokeAlpha"
+                android:startOffset="0"
+                android:valueFrom="0.22"
+                android:valueTo="1.0"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+
+    <target android:name="arm_1">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="160"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="strokeAlpha"
+                android:startOffset="65"
+                android:valueFrom="0.22"
+                android:valueTo="1.0"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+
+    <target android:name="arm_2">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="160"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="strokeAlpha"
+                android:startOffset="130"
+                android:valueFrom="0.22"
+                android:valueTo="1.0"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+
+    <target android:name="arm_3">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="160"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="strokeAlpha"
+                android:startOffset="195"
+                android:valueFrom="0.22"
+                android:valueTo="1.0"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+
+    <target android:name="arm_4">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="160"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="strokeAlpha"
+                android:startOffset="260"
+                android:valueFrom="0.22"
+                android:valueTo="1.0"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+
+    <target android:name="arm_5">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="160"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="strokeAlpha"
+                android:startOffset="325"
+                android:valueFrom="0.22"
+                android:valueTo="1.0"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+
+    <target android:name="arm_6">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="160"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="strokeAlpha"
+                android:startOffset="390"
+                android:valueFrom="0.22"
+                android:valueTo="1.0"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+
+    <!-- Arm 7 lights up, steps out to full Q tail, and turns #FF5A26 (ends at 820ms). -->
+    <target android:name="arm_7">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <objectAnimator
+                    android:duration="160"
+                    android:interpolator="@android:interpolator/fast_out_slow_in"
+                    android:propertyName="strokeAlpha"
+                    android:startOffset="455"
+                    android:valueFrom="0.22"
+                    android:valueTo="1.0"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:duration="160"
+                    android:interpolator="@android:interpolator/fast_out_slow_in"
+                    android:propertyName="strokeColor"
+                    android:startOffset="520"
+                    android:valueFrom="#FFF3DF"
+                    android:valueTo="#FF5A26"
+                    android:valueType="colorType" />
+                <objectAnimator
+                    android:duration="300"
+                    android:interpolator="@android:interpolator/fast_out_slow_in"
+                    android:propertyName="trimPathEnd"
+                    android:startOffset="520"
+                    android:valueFrom="0.495"
+                    android:valueTo="1.0"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+
+</animated-vector>
