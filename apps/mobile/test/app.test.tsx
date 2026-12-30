@@ -193,7 +193,8 @@ describe('Qalart v2.0 mobile client seams', () => {
     // Opening Join keeps the owner signed in inside the operator shell (no switch to Guest mode / logout).
     fireEvent.click(screen.getByRole('button', { name: 'Join queue' }));
     expect(await screen.findByText('No active passes')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Scan QR' })).toBeInTheDocument();
+    // v3 operator join screen (SC.ojoin) has Scan QR in both the header and the empty-state CTA.
+    expect(screen.getAllByRole('button', { name: 'Scan QR' }).length).toBeGreaterThanOrEqual(1);
     const navOnJoin = screen.getByRole('navigation', { name: 'Primary navigation' });
     expect(navOnJoin).not.toHaveTextContent('Store');
     expect(navOnJoin).toHaveTextContent('Reports');
