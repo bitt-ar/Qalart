@@ -31,7 +31,7 @@ echo "==> Syncing Capacitor Android project..."
 (cd "${MOBILE_DIR}" && npx cap sync android)
 
 echo "==> Assembling com.qalart.demo debug APK (startPath=${START_PATH})..."
-(cd "${MOBILE_DIR}/android" && ./gradlew :app:assembleDebug -PqalartDemo -PqalartDemoStartPath="${START_PATH}")
+(cd "${MOBILE_DIR}/android" && MSYS2_ARG_CONV_EXCL="-PqalartDemoStartPath" ./gradlew :app:assembleDebug -PqalartDemo -PqalartDemoStartPath="${START_PATH}")
 
 APK_PATH="${MOBILE_DIR}/android/app/build/outputs/apk/debug/app-debug.apk"
 echo "==> Done: ${APK_PATH}"
