@@ -84,6 +84,20 @@ export function formatDurationShort(seconds: number): string {
     : mins.toFixed(1);
 }
 
+export function formatTicketTotal(locale: LocaleCode, count: number): string {
+  if (locale === 'en') return `${count} ${count === 1 ? 'ticket' : 'tickets'}`;
+  if (locale === 'ar') {
+    if (count === 1) return 'تذكرة واحدة';
+    if (count === 2) return 'تذكرتان';
+    const mod100 = count % 100;
+    return `${count} ${mod100 >= 3 && mod100 <= 10 ? 'تذاكر' : 'تذكرة'}`;
+  }
+  if (locale === 'fr') return `${count} ${count === 1 ? 'ticket' : 'tickets'}`;
+  if (locale === 'es') return `${count} ${count === 1 ? 'turno' : 'turnos'}`;
+  if (locale === 'de') return `${count} ${count === 1 ? 'Ticket' : 'Tickets'}`;
+  return `${count} ${t(locale, 'queueOps.ofTickets')}`;
+}
+
 export function formatHourRange(h: number): string {
   return `${h}–${(h + 1) % 24}`;
 }
@@ -123,6 +137,7 @@ export function FormattedMoney({
   locale,
   size = 'default',
   sign = '',
+  showPlus = false,
   animate = true,
   className = '',
 }: {
@@ -131,6 +146,8 @@ export function FormattedMoney({
   locale: LocaleCode;
   size?: 'default' | 'lg' | 'xl';
   sign?: '' | '+' | '−' | '-';
+  /** The plus is only read aloud unless the row needs to show it (sales in the ledger). */
+  showPlus?: boolean;
   animate?: boolean;
   className?: string;
 }) {
@@ -187,7 +204,7 @@ export function FormattedMoney({
       : sign;
 
   const signNode =
-    effectiveSign === '+' ? (
+    effectiveSign === '+' && !showPlus ? (
       <span className="sr-only">+</span>
     ) : effectiveSign ? (
       effectiveSign
@@ -393,7 +410,7 @@ export function PeakHoursScrubChart({
         {visibleHours.map(({ hour: h, count }, idx) => {
           const ratio = count > 0 ? Math.max(0.05, count / peakMax) : 0.02;
           const labelStep = visibleHours.length <= 12 ? 2 : 3;
-          const showLabel = idx % labelStep === 0 || idx === visibleHours.length - 1;
+          const showLabel = idx % labelStep === 0;
           return (
             <button
               key={h}

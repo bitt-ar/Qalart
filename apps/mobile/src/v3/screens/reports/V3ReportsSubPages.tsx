@@ -24,6 +24,7 @@ import {
   PeakHoursScrubChart,
   formatDurationShort,
   formatHourRange,
+  formatTicketTotal,
   useFirstViewGrow,
   type CatalogSortKey,
   type LedgerFilterKey,
@@ -63,7 +64,6 @@ function HorizontalBar({
   value,
   max,
   end,
-  isOps = false,
   growOnMount,
   index,
 }: {
@@ -71,7 +71,6 @@ function HorizontalBar({
   value: number;
   max: number;
   end: React.ReactNode;
-  isOps?: boolean;
   growOnMount: boolean;
   index: number;
 }) {
@@ -81,7 +80,7 @@ function HorizontalBar({
       <span>{label}</span>
       <span className="v3-hb-track">
         <span
-          className={`v3-hb-fill${isOps ? ' is-ops' : ''}${growOnMount ? ' v3-bar-grow-x' : ''}`}
+          className={`v3-hb-fill${growOnMount ? ' v3-bar-grow-x' : ''}`}
           style={
             {
               transform: `scaleX(${ratio.toFixed(3)})`,
@@ -106,20 +105,6 @@ function arabicPluralSold(count: number): string {
 function formatSoldCount(locale: LocaleCode, count: number): string {
   if (locale === 'ar') return `${count} ${arabicPluralSold(count)}`;
   return `${count} ${t(locale, 'hub.soldShort')}`;
-}
-
-function formatOfTicketsLabel(locale: LocaleCode, count: number): string {
-  if (locale === 'en') {
-    return `of ${count} ${count === 1 ? 'ticket' : 'tickets'}`;
-  }
-  if (locale === 'ar') {
-    if (count === 2) return 'من تذكرتين';
-    return `من ${count} ${t(locale, 'hub.tickets')}`;
-  }
-  if (locale === 'fr') return `sur ${count} ${count === 1 ? 'ticket' : 'tickets'}`;
-  if (locale === 'es') return `de ${count} ${count === 1 ? 'turno' : 'turnos'}`;
-  if (locale === 'de') return `von ${count} ${count === 1 ? 'Ticket' : 'Tickets'}`;
-  return `${count} ${t(locale, 'queueOps.ofTickets')}`;
 }
 
 /**
@@ -173,6 +158,8 @@ export function V3ReportsSubPage({
     completedTotal > 0 ? Math.round(((fin?.orderedTicketCount ?? 0) / completedTotal) * 100) : 0;
   const emptyPct = completedTotal > 0 ? 100 - orderedPct : 0;
 
+  const opsTotal = (ops?.servedCount ?? 0) + (ops?.noShowCount ?? 0) + (ops?.cancelledCount ?? 0);
+
   const pageTitle =
     page === 'history'
       ? t(locale, 'hub.history')
@@ -198,6 +185,8 @@ export function V3ReportsSubPage({
           ? []
           : burdens;
 
+  const hasSalesRow = (ledgerFilter === 'all' || ledgerFilter === 'sales') && salesMinor > 0;
+
   const sortedTopItems = [...(fin?.topCatalogItems ?? [])].sort((a, b) => {
     if (catalogSort === 'revenue') {
       return b.revenueMinor - a.revenueMinor || b.unitsSold - a.unitsSold;
@@ -216,7 +205,6 @@ export function V3ReportsSubPage({
   for (let i = 1; i < peakHours.length; i += 1) {
     if ((peakHours[i] ?? 0) > (peakHours[bestHour] ?? 0)) bestHour = i;
   }
-  const opsTotal = (ops?.servedCount ?? 0) + (ops?.noShowCount ?? 0) + (ops?.cancelledCount ?? 0);
 
   return (
     <div
@@ -255,28 +243,26 @@ export function V3ReportsSubPage({
               onChange={onChangeLedgerFilter}
             />
 
-            {(ledgerFilter === 'all' || ledgerFilter === 'sales') && completedTotal > 0 && (
-              <div className="rws" style={{ marginBottom: 8 }}>
+            {hasSalesRow || filteredBurdens.length > 0 ? (
+              <div className="rws">
+                {hasSalesRow && (
                 <Row
                   icon="ticket"
                   title={t(locale, 'hub.sales')}
-                  subtitle={`${completedTotal} ${t(locale, 'hub.tickets')} · ${t(locale, 'hub.trueAov')}`}
+                  subtitle={formatTicketTotal(locale, completedTotal)}
                   end={
                     <FormattedMoney
                       minor={salesMinor}
                       currency={currency}
                       locale={locale}
                       sign="+"
+                      showPlus
                       animate={false}
                     />
                   }
                   showChevron={false}
                 />
-              </div>
-            )}
-
-            {filteredBurdens.length > 0 ? (
-              <div className="rws">
+                )}
                 {filteredBurdens.map((b) => (
                   <LedgerEntryRow
                     key={b.id}
@@ -288,13 +274,13 @@ export function V3ReportsSubPage({
                   />
                 ))}
               </div>
-            ) : (ledgerFilter !== 'sales' || completedTotal === 0) ? (
+            ) : (
               <Empty
                 title={t(locale, 'hub.noLedgerYet')}
                 body={t(locale, 'hub.noLedgerBody')}
-                imageSrc={lookForItem(null, specialty).cutout ?? undefined}
+                imageSrc={lookForItem(catalogItems[0], specialty).cutout ?? undefined}
               />
-            ) : null}
+            )}
           </>
         )}
 
@@ -366,24 +352,6 @@ export function V3ReportsSubPage({
                 showChevron={false}
               />
             </div>
-
-            <div className="v3-rp-gross-card" id="hubGrossMarginCard">
-              <Section
-                title={t(locale, 'hub.productGrossMargin')}
-                end={
-                  <FormattedMoney
-                    minor={fin?.productGrossMarginMinor ?? 0}
-                    currency={currency}
-                    locale={locale}
-                    animate={false}
-                  />
-                }
-              />
-              <p className="lead">
-                {t(locale, 'hub.marginCoverage')} <b className="num">{coveragePct}%</b>
-              </p>
-              <p className="hint l">{t(locale, 'hub.marginAnalyticalNote')}</p>
-            </div>
           </>
         )}
 
@@ -393,7 +361,7 @@ export function V3ReportsSubPage({
             {salesMinor === 0 ? (
               <Empty
                 title={t(locale, 'hub.noProfitData')}
-                imageSrc={lookForItem(null, specialty).cutout ?? undefined}
+                imageSrc={lookForItem(catalogItems[0], specialty).cutout ?? undefined}
               />
             ) : (
               <>
@@ -570,7 +538,7 @@ export function V3ReportsSubPage({
             {sortedTopItems.length === 0 ? (
               <Empty
                 title={t(locale, 'hub.noLedgerYet')}
-                imageSrc={lookForItem(null, specialty).cutout ?? undefined}
+                imageSrc={lookForItem(catalogItems[0], specialty).cutout ?? undefined}
               />
             ) : (
               sortedTopItems.slice(0, 12).map((item, idx) => {
@@ -716,8 +684,6 @@ export function V3ReportsSubPage({
               </div>
             </div>
 
-            <p className="hint l">{formatOfTicketsLabel(locale, opsTotal)}</p>
-
             <Section
               title={
                 <>
@@ -761,7 +727,6 @@ export function V3ReportsSubPage({
                   value={sq.servedCount}
                   max={Math.max(1, ...(ops?.subQueueDistribution ?? []).map((x) => x.servedCount))}
                   end={<b className="num">{sq.servedCount}</b>}
-                  isOps
                   growOnMount={growOnMount}
                   index={idx}
                 />
@@ -786,12 +751,13 @@ export function V3ReportsSubPage({
                   value={caller.servedCount}
                   max={Math.max(1, ...(ops?.callerIdentityStats ?? []).map((x) => x.servedCount))}
                   end={<b className="num">{caller.servedCount}</b>}
-                  isOps
                   growOnMount={growOnMount}
                   index={idx}
                 />
               ))
             )}
+
+            {opsTotal > 0 && <p className="hint l">{formatTicketTotal(locale, opsTotal)}</p>}
           </>
         )}
       </Page>

@@ -1218,9 +1218,12 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
   };
 
   function buildHubSummary(fromMs: number, toMs: number, tzOffsetMinutes = 0): HubSummaryResponse {
-    const burdens = world.emptyHubBurdens
-      ? []
-      : world.state.burdens.filter((b) => b.incurredAtMs >= fromMs && b.incurredAtMs <= toMs);
+    const burdens = world.state.burdens.filter(
+      (b) =>
+        b.incurredAtMs >= fromMs &&
+        b.incurredAtMs <= toMs &&
+        !(world.emptyHubBurdens && b.kind === 'operational'),
+    );
     const opBurdensMinor = burdens
       .filter((b) => b.kind === 'operational')
       .reduce((sum, b) => sum + b.amountMinor, 0);
@@ -1267,17 +1270,17 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       : world.state.spec === 'cafe'
         ? Math.round(totalSalesMinor * 0.94)
         : topCatalogItems.filter((i) => i.hasCostPrice).reduce((sum, i) => sum + i.revenueMinor, 0);
-    const monthlyFixedBurdensMinor = burdens
-      .filter((b) => b.isFixedMonthly)
-      .reduce((sum, b) => sum + b.amountMinor, 0);
+    const monthlyFixedBurdensMinor = world.state.presets
+      .filter((p) => p.isFixedMonthly)
+      .reduce((sum, p) => sum + p.amountMinor, 0);
 
     const byCatMap = new Map<string, { amountMinor: number; count: number }>();
     for (const b of burdens) {
+      if (b.kind !== 'operational') continue;
       const prev = byCatMap.get(b.categoryKey) ?? { amountMinor: 0, count: 0 };
       byCatMap.set(b.categoryKey, { amountMinor: prev.amountMinor + b.amountMinor, count: prev.count + 1 });
     }
     const burdensByCategory = [...byCatMap.entries()]
-      .filter(([k]) => burdens.some((b) => b.categoryKey === k && b.kind === 'operational'))
       .map(([categoryKey, stat]) => {
         const custom = world.state.customCategories.find((c) => c.id === categoryKey);
         return {
@@ -1381,9 +1384,12 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
   const ledgerRepository: LedgerRepository = {
     async listBurdens(fromMs: number, toMs: number): Promise<BurdensListResponse> {
       await world.guard();
-      const burdens = world.emptyHubBurdens
-        ? []
-        : world.state.burdens.filter((b) => b.incurredAtMs >= fromMs && b.incurredAtMs <= toMs);
+      const burdens = world.state.burdens.filter(
+        (b) =>
+          b.incurredAtMs >= fromMs &&
+          b.incurredAtMs <= toMs &&
+          !(world.emptyHubBurdens && b.kind === 'operational'),
+      );
       const currentMonth = monthKey(Date.now());
       const pendingReminders = world.state.presets.filter(
         (p) =>
@@ -1438,13 +1444,13 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
           }
           if (input.unitPriceMinor != null) {
             if (input.updateCostPrice) {
-              item.costPrice = input.unitPriceMinor;
+              item.costPrice = input.unitPriceMinor / 100;
               updatedCostPrice = { catalogItemId: item.id, newCostPriceMinor: input.unitPriceMinor };
-            } else if (item.costPrice !== input.unitPriceMinor) {
+            } else if (Math.round((item.costPrice ?? 0) * 100) !== input.unitPriceMinor) {
               suggestedCostUpdate = {
                 catalogItemId: item.id,
                 itemName: item.name,
-                currentCostPriceMinor: item.costPrice,
+                currentCostPriceMinor: item.costPrice === null ? null : Math.round(item.costPrice * 100),
                 suggestedCostPriceMinor: input.unitPriceMinor,
               };
             }
@@ -1544,6 +1550,9 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
     },
     async getHubSummary(fromMs: number, toMs: number, tzOffsetMinutes = 0): Promise<HubSummaryResponse> {
       await world.guard();
+      if (world.hubLatencyMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, world.hubLatencyMs));
+      }
       if (world.customHubError) {
         throw new D1AdapterError(503, 'Could not load reports.', 'hub_error');
       }

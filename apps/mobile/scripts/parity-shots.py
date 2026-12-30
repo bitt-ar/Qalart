@@ -107,9 +107,21 @@ FIND_TARGET_JS = """({ name, role, nth, exact }) => {
       return (ar.width * ar.height) - (br.width * br.height);
     });
   }
-  const el = els[nth || 0];
+  let el = els[nth || 0];
   if (!el) return null;
-  el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  const bring = (x) => x.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  // A finger can only tap what is on top: a page below may hold a button with the same name.
+  const onTop = (x) => {
+    const b = x.getBoundingClientRect();
+    const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return !!top && (x.contains(top) || top.contains(x) || top.closest('label')?.contains(x));
+  };
+  bring(el);
+  if (!onTop(el)) {
+    const other = els.find((x) => { if (x === el) return false; bring(x); return onTop(x); });
+    if (other) el = other;
+    else bring(el);
+  }
   const r = el.getBoundingClientRect();
   return {
     x: r.left + r.width / 2,
@@ -223,6 +235,8 @@ def execute_steps(page: Page, cdp, steps: list[dict]) -> tuple[bool, str | None]
                 return False, f"step {i}: type could not find {step.get('role', 'textbox')} '{step['name']}'"
             cdp_touch_tap(cdp, hit["x"], hit["y"])
             time.sleep(0.1)
+            if step.get("clear"):
+                page.keyboard.press("Control+A")
             page.keyboard.insert_text(step["text"])
             time.sleep(0.2)
         elif action == "wait":

@@ -131,6 +131,8 @@ export interface V3CostSheetProps {
   stockItemId: string;
   stockQty: string;
   stockUnitCost: string;
+  /** Total typed directly instead of quantity × unit cost. */
+  stockDirect: boolean;
   replenishStock: boolean;
   updateCostPrice: boolean;
   newCustomCatOpen: boolean;
@@ -153,6 +155,7 @@ export interface V3CostSheetProps {
   onSelectStockItem: (id: string) => void;
   onChangeStockQty: (v: string) => void;
   onChangeStockUnitCost: (v: string) => void;
+  onChangeStockDirect: (next: boolean) => void;
   onChangeReplenishStock: (v: boolean) => void;
   onChangeUpdateCostPrice: (v: boolean) => void;
   onToggleNewCustomCat: () => void;
@@ -180,6 +183,7 @@ export function V3CostSheet({
   stockItemId,
   stockQty,
   stockUnitCost,
+  stockDirect,
   replenishStock,
   updateCostPrice,
   newCustomCatOpen,
@@ -202,6 +206,7 @@ export function V3CostSheet({
   onSelectStockItem,
   onChangeStockQty,
   onChangeStockUnitCost,
+  onChangeStockDirect,
   onChangeReplenishStock,
   onChangeUpdateCostPrice,
   onToggleNewCustomCat,
@@ -218,6 +223,25 @@ export function V3CostSheet({
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
   const rootClass = useV3RootClass({ surfaceKey: 't' });
   const errRef = useRef<HTMLParagraphElement | null>(null);
+
+  const amountField = (
+    <label className="amt">
+      <span>{t(locale, 'burden.amountLabel')}</span>
+      <input
+        id="expAmount"
+        type="text"
+        dir="ltr"
+        inputMode="decimal"
+        placeholder="0"
+        aria-label={t(locale, 'burden.amountLabel')}
+        value={costAmount}
+        onChange={(e) =>
+          onChangeAmount(normalizeLocalizedNumber(e.target.value, { allowDecimal: true }))
+        }
+      />
+      <i>{curLabel}</i>
+    </label>
+  );
 
   useEffect(() => {
     if (costErr && errRef.current) {
@@ -246,7 +270,7 @@ export function V3CostSheet({
               />
             </div>
           )}
-          <Button variant="p" icon="check" disabled={busy} onClick={onSave}>
+          <Button variant="p" disabled={busy} onClick={onSave}>
             {t(locale, 'burden.saveBtn')}
           </Button>
         </>
@@ -297,34 +321,63 @@ export function V3CostSheet({
             })}
           </div>
 
-          <div className="b2">
-            <label className="fd">
-              <span>{t(locale, 'burden.quantityLabel')}</span>
-              <input
-                type="text"
-                dir="ltr"
-                inputMode="numeric"
-                value={stockQty}
-                aria-label={t(locale, 'burden.quantityLabel')}
-                onChange={(e) =>
-                  onChangeStockQty(normalizeLocalizedNumber(e.target.value, { allowDecimal: false }))
-                }
-              />
-            </label>
-            <label className="fd">
-              <span>{t(locale, 'burden.unitPriceLabel')} ({curLabel})</span>
-              <input
-                type="text"
-                dir="ltr"
-                inputMode="decimal"
-                placeholder="0.00"
-                value={stockUnitCost}
-                aria-label={t(locale, 'burden.unitPriceLabel')}
-                onChange={(e) =>
-                  onChangeStockUnitCost(normalizeLocalizedNumber(e.target.value, { allowDecimal: true }))
-                }
-              />
-            </label>
+          {stockDirect ? (
+            amountField
+          ) : (
+            <div className="b2">
+              <label className="fd">
+                <span>{t(locale, 'burden.quantityLabel')}</span>
+                <input
+                  type="text"
+                  dir="ltr"
+                  inputMode="numeric"
+                  value={stockQty}
+                  aria-label={t(locale, 'burden.quantityLabel')}
+                  onChange={(e) =>
+                    onChangeStockQty(normalizeLocalizedNumber(e.target.value, { allowDecimal: false }))
+                  }
+                />
+              </label>
+              <label className="fd">
+                <span>{t(locale, 'burden.unitPriceLabel')}</span>
+                <input
+                  type="text"
+                  dir="ltr"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={stockUnitCost}
+                  aria-label={t(locale, 'burden.unitPriceLabel')}
+                  onChange={(e) =>
+                    onChangeStockUnitCost(normalizeLocalizedNumber(e.target.value, { allowDecimal: true }))
+                  }
+                />
+              </label>
+            </div>
+          )}
+
+          <div className="rws">
+            <Toggle
+              label={t(locale, 'burden.directAmount')}
+              checked={stockDirect}
+              onChange={onChangeStockDirect}
+            />
+            {selectedItem && !stockDirect && (
+              <>
+                <Toggle
+                  label={t(locale, 'burden.replenishTitle')}
+                  subtitle={t(locale, 'burden.replenishSub')}
+                  disabled={!selectedItem.trackStock}
+                  checked={selectedItem.trackStock && replenishStock}
+                  onChange={onChangeReplenishStock}
+                />
+                <Toggle
+                  label={t(locale, 'burden.updateCostTitle')}
+                  subtitle={t(locale, 'burden.updateCostSub')}
+                  checked={updateCostPrice}
+                  onChange={onChangeUpdateCostPrice}
+                />
+              </>
+            )}
           </div>
 
           <Field
@@ -334,42 +387,10 @@ export function V3CostSheet({
             value={costTitle}
             onValueChange={onChangeTitle}
           />
-
-          <div className="rws">
-            <Toggle
-              label={t(locale, 'burden.replenishTitle')}
-              subtitle={t(locale, 'burden.replenishSub')}
-              disabled={!selectedItem || !selectedItem.trackStock}
-              checked={Boolean(selectedItem?.trackStock && replenishStock)}
-              onChange={onChangeReplenishStock}
-            />
-            <Toggle
-              label={t(locale, 'burden.updateCostTitle')}
-              subtitle={t(locale, 'burden.updateCostSub')}
-              disabled={!selectedItem}
-              checked={Boolean(selectedItem && updateCostPrice)}
-              onChange={onChangeUpdateCostPrice}
-            />
-          </div>
         </>
       ) : (
         <>
-          <label className="amt">
-            <span>{t(locale, 'burden.amountLabel')}</span>
-            <input
-              id="expAmount"
-              type="text"
-              dir="ltr"
-              inputMode="decimal"
-              placeholder="0"
-              aria-label={t(locale, 'burden.amountLabel')}
-              value={costAmount}
-              onChange={(e) =>
-                onChangeAmount(normalizeLocalizedNumber(e.target.value, { allowDecimal: true }))
-              }
-            />
-            <i>{curLabel}</i>
-          </label>
+          {amountField}
 
           {presets.length > 0 && (
             <>
@@ -531,7 +552,9 @@ export function V3GoalSheet({
   goalInput,
   goalErr,
   busy,
+  showProgress,
   onChangeGoal,
+  onChangeShowProgress,
   onSave,
   onClear,
   onClose,
@@ -541,7 +564,9 @@ export function V3GoalSheet({
   goalInput: string;
   goalErr: string | null;
   busy: boolean;
+  showProgress: boolean;
   onChangeGoal: (v: string) => void;
+  onChangeShowProgress: (next: boolean) => void;
   onSave: () => void;
   onClear: () => void;
   onClose: () => void;
@@ -577,6 +602,11 @@ export function V3GoalSheet({
           <span>{goalErr}</span>
         </p>
       )}
+      <Toggle
+        label={t(locale, 'goal.showRing')}
+        checked={showProgress}
+        onChange={onChangeShowProgress}
+      />
       <div className="b2">
         <Button variant="s" disabled={busy} onClick={onClear}>
           {t(locale, 'goal.clearBtn')}
@@ -665,9 +695,12 @@ export function V3ExportSheet({
               </div>
               <p className="lead">
                 {t(locale, 'export.savedFolder')} · <bdi>{progressState.filename}</bdi>
-                {progressState.sizeBytes && progressState.sizeBytes > 0
-                  ? ` · ${Math.max(1, Math.round(progressState.sizeBytes / 1024))} KB`
-                  : ''}
+                {progressState.sizeBytes && progressState.sizeBytes > 0 ? (
+                  <>
+                    {' · '}
+                    <bdi dir="ltr">{Math.max(1, Math.round(progressState.sizeBytes / 1024))} KB</bdi>
+                  </>
+                ) : null}
               </p>
               {progressState.truncated && (
                 <p className="hint l">{t(locale, 'export.truncated')}</p>

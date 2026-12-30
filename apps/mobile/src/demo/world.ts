@@ -86,6 +86,8 @@ export class DemoWorld {
   emptyHubBurdens = false;
   zeroCostFirstItem = false;
   customHubError = false;
+  /** Extra wait for the reports only, to look at the syncing state. */
+  hubLatencyMs = 0;
   teamAccessLostId: string | null = null;
   teamNotFoundId: string | null = null;
   emptyGuestArchive = false;
@@ -149,6 +151,7 @@ export class DemoWorld {
     this.emptyHubBurdens = false;
     this.zeroCostFirstItem = false;
     this.customHubError = false;
+    this.hubLatencyMs = 0;
     this.teamAccessLostId = null;
   }
 

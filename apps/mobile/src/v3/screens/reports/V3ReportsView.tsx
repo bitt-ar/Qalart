@@ -33,6 +33,7 @@ import {
   STANDARD_CAT_ICONS,
   formatDateShort,
   formatDurationShort,
+  formatTicketTotal,
   standardCatLabel,
   useFirstViewGrow,
   type LedgerFilterKey,
@@ -49,6 +50,8 @@ export interface V3ReportsViewProps {
   standardMode?: boolean;
   period: PeriodKey;
   loading: boolean;
+  /** A slow refresh is running behind numbers that are already on screen. */
+  syncing?: boolean;
   error: string | null;
   notice: string | null;
   busy: boolean;
@@ -63,6 +66,8 @@ export interface V3ReportsViewProps {
   onOpenCustomRange: () => void;
   onRetry: () => void;
   onOpenExport: () => void;
+  /** Off = the goal tile keeps the target but hides the filling cup. */
+  showGoalProgress?: boolean;
   onOpenGoal: () => void;
   onOpenPage: (page: RepPageKey, ledgerFilter?: LedgerFilterKey) => void;
   onConfirmReminder: (presetId: string) => void;
@@ -153,6 +158,7 @@ export function V3ReportsView({
   standardMode = false,
   period,
   loading,
+  syncing = false,
   error,
   notice,
   busy,
@@ -167,6 +173,7 @@ export function V3ReportsView({
   onOpenCustomRange,
   onRetry,
   onOpenExport,
+  showGoalProgress = true,
   onOpenGoal,
   onOpenPage,
   onConfirmReminder,
@@ -261,7 +268,7 @@ export function V3ReportsView({
         />
 
         <div className="scroll pb" data-sc="rp">
-          {loading && !summary && (
+          {((loading && !summary) || syncing) && !error && (
             <div className="bnr" role="status">
               <Icon name="wifi" />
               <span>{t(locale, 'operator.storeSyncing')}</span>
@@ -350,8 +357,8 @@ export function V3ReportsView({
             </div>
           )}
 
-          {loading && !summary ? (
-            <Skeleton variant="card" lines={4} />
+          {!summary ? (
+            loading ? <Skeleton variant="card" lines={4} /> : null
           ) : standardMode ? (
             <div className="bn">
               <button
@@ -453,7 +460,7 @@ export function V3ReportsView({
                 <small>{t(locale, 'hub.sales')}</small>
                 <FormattedMoney minor={totalSales} currency={currency} locale={locale} size="lg" />
                 <em>
-                  {completedCount} {t(locale, 'hub.tickets')}
+                  {formatTicketTotal(locale, completedCount)}
                 </em>
               </button>
 
@@ -477,10 +484,12 @@ export function V3ReportsView({
               >
                 {goalMinor ? (
                   <>
-                    <div className="cup">
-                      <i style={{ transform: `scaleY(${(goalPct / 100).toFixed(3)})` }} />
-                      <b className="num">{goalPct}%</b>
-                    </div>
+                    {showGoalProgress && (
+                      <div className="cup">
+                        <i style={{ transform: `scaleY(${(goalPct / 100).toFixed(3)})` }} />
+                        <b className="num">{goalPct}%</b>
+                      </div>
+                    )}
                     <div>
                       <small>{t(locale, 'goal.sheetTitle')}</small>
                       <b>
@@ -542,7 +551,7 @@ export function V3ReportsView({
             </div>
           )}
 
-          {!standardMode && (
+          {!standardMode && summary && (
             <button
               type="button"
               className="rw"
@@ -568,6 +577,8 @@ export function V3ReportsView({
             </button>
           )}
 
+          {summary && (
+          <>
           <Section
             title={t(locale, 'hub.history')}
             end={
@@ -600,11 +611,13 @@ export function V3ReportsView({
                 imageSrc={
                   standardMode
                     ? undefined
-                    : (lookForItem(null, specialty).cutout ?? undefined)
+                    : (lookForItem(catalogItems[0], specialty).cutout ?? undefined)
                 }
               />
             )}
           </div>
+          </>
+          )}
         </div>
       </div>
     </div>
