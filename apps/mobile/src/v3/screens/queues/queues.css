@@ -7,13 +7,49 @@
 }
 
 .v3 #screen-queues .ph2 h1 {
-  font-size: clamp(26px, 8.2vw, 35px);
+  font-size: clamp(22px, 7.4vw, 35px);
   overflow-wrap: anywhere;
+}
+
+.v3 .qcm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.v3 .v3-qcm-txt {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: start;
 }
 
 .v3 .qcm h2 {
   overflow-wrap: anywhere;
-  max-width: calc(100% - 132px);
+  word-break: break-word;
+  max-width: none;
+}
+
+.v3 .qcm .fan {
+  position: static;
+  flex: none;
+  display: flex;
+  align-items: center;
+  max-width: 148px;
+}
+
+.v3 .qcm .fan .cut {
+  width: 68px;
+  height: 74px;
+  margin-inline-start: -30px;
+}
+
+.v3 .qcm .fan .cut:first-child {
+  margin-inline-start: 0;
+}
+
+.v3 .qrs {
+  padding: 6px;
 }
 
 .v3 .q-sheet-form {

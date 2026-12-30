@@ -413,6 +413,7 @@ export interface QueuesDirectoryProps {
   queues: MainQueue[];
   activeQueueId: string | null;
   subQueuesByQueueId?: Record<string, SubQueue[]>;
+  specialty?: string;
   onSelectQueue: (queue: MainQueue) => void;
   onOpenOptions: (queue: MainQueue) => void;
   onOpenQr?: (queue: MainQueue) => void;
@@ -1596,6 +1597,8 @@ export function QueueTvSheet(props: {
   locale: LocaleCode;
   queue: MainQueue;
   waitingCount: number;
+  specialty?: string;
+  onOpenTvBoard?: () => void;
   onClose: () => void;
 }) {
   return <V3QueueTvSheet {...props} />;

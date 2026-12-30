@@ -134,11 +134,13 @@ function QueueCardV3({
           onSelect(queue);
         }}
       >
-        <small>{queueStatusLabel(locale, queue)}</small>
-        <h2>{queue.name}</h2>
-        <p>
-          <b className="num">{waiting}</b> {t(locale, 'operator.waitingLabel')}
-        </p>
+        <span className="v3-qcm-txt">
+          <small>{queueStatusLabel(locale, queue)}</small>
+          <h2>{queue.name}</h2>
+          <p>
+            <b className="num">{waiting}</b> {t(locale, 'operator.waitingLabel')}
+          </p>
+        </span>
         {fanCount > 0 && cutoutPool.length > 0 && (
           <span className="fan" aria-hidden="true">
             {Array.from({ length: fanCount }).map((_, i) => (

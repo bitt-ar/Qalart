@@ -245,7 +245,7 @@ export function V3OrderTray({
   const pdLabels = PRODUCT_DETAIL_LABELS[locale];
 
   const trayPage = !ticket ? (
-    <div className={embedded ? 'v3-tray-embedded' : `vw pg k-t`}>
+    <div className={embedded ? 'v3-tray-embedded is-empty' : `vw pg k-t`}>
       {!embedded && (
         <header className="ph2">
           <div className="ph2r">
@@ -261,6 +261,7 @@ export function V3OrderTray({
       )}
       <div className="scroll pb">
         <Empty
+          imageSrc={resolveStoreItemLook(null, specialty).cutout ?? undefined}
           title={t(locale, 'order.noTicketSelected')}
           body={t(locale, 'order.noTicketSelectedHint')}
           action={

@@ -44,6 +44,7 @@ export interface StageController {
   getProgress: () => number;
   getCount: () => number;
   getActiveIndex: () => number;
+  getTargetIndex: () => number;
   setCount: (count: number) => void;
   setProgress: (progress: number, opts?: { notifyIndex?: boolean }) => void;
   stopAnimation: () => void;
@@ -61,6 +62,7 @@ export function useStageController(options: {
   const countRef = useRef(options.count);
   const progressRef = useRef(clamp(options.initialIndex ?? 0, 0, Math.max(0, options.count - 1)));
   const activeIndexRef = useRef(Math.round(progressRef.current));
+  const targetIndexRef = useRef(Math.round(progressRef.current));
   const hapticsRef = useRef(options.hapticsEnabled ?? true);
   const onIndexChangeRef = useRef(options.onIndexChange);
   onIndexChangeRef.current = options.onIndexChange;
@@ -88,10 +90,12 @@ export function useStageController(options: {
       getProgress: () => progressRef.current,
       getCount: () => countRef.current,
       getActiveIndex: () => activeIndexRef.current,
+      getTargetIndex: () => targetIndexRef.current,
       setCount: (count: number) => {
         countRef.current = count;
         const maxIdx = Math.max(0, count - 1);
         if (progressRef.current > maxIdx) {
+          targetIndexRef.current = maxIdx;
           emit(maxIdx, true);
         }
       },
@@ -106,6 +110,7 @@ export function useStageController(options: {
         animRef.current?.stop();
         const maxIdx = Math.max(0, countRef.current - 1);
         const clampedTarget = clamp(targetIndex, 0, maxIdx);
+        targetIndexRef.current = clampedTarget;
         animRef.current = animateSpring({
           from: progressRef.current,
           to: clampedTarget,
@@ -353,7 +358,9 @@ export function Stage({
           continue;
         }
         slideEl.style.visibility = absDelta > 1.8 ? 'hidden' : 'visible';
-        slideEl.style.pointerEvents = absDelta < 0.45 ? 'auto' : 'none';
+        const isSettlingOnto =
+          !draggingRef.current && controller.getTargetIndex() === i && absDelta < 1.35;
+        slideEl.style.pointerEvents = absDelta <= 0.5 || isSettlingOnto ? 'auto' : 'none';
 
         if (reduced && !draggingRef.current) {
           slideEl.style.transform = 'translate3d(0, 0, 0)';
@@ -482,7 +489,6 @@ export function Stage({
     axis: 'x',
     slop: 6,
     onPress: () => {
-      controller.stopAnimation();
       const root = rootRef.current;
       if (root) {
         const w = root.getBoundingClientRect().width;
@@ -497,6 +503,7 @@ export function Stage({
       );
     },
     onStart: () => {
+      controller.stopAnimation();
       draggingRef.current = true;
       rootRef.current?.classList.add('is-dragging');
     },

@@ -32,6 +32,30 @@ interface QalartSubjectCutoutPluginInterface {
     avgRgb?: number[];
     reason?: string;
   }>;
+  addListener?(
+    eventName: 'cutoutModuleState',
+    listenerFunc: (event: { state: 'downloading' | 'ready' | 'failed' }) => void,
+  ): Promise<{ remove: () => Promise<void> }>;
+}
+
+export async function subscribeCutoutModuleState(
+  onState: (state: 'downloading' | 'ready' | 'failed') => void,
+): Promise<() => void> {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') {
+    return () => {};
+  }
+  try {
+    const handle = await QalartSubjectCutout.addListener?.('cutoutModuleState', (ev) => {
+      if (ev?.state === 'downloading' || ev?.state === 'ready' || ev?.state === 'failed') {
+        onState(ev.state);
+      }
+    });
+    return () => {
+      void handle?.remove();
+    };
+  } catch {
+    return () => {};
+  }
 }
 
 const VALID_COLOR_KEYS: readonly LibraryColorKey[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];

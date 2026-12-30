@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { parseJoinPayload } from '@qalart/shared';
 import { RealQrCode } from '@/components/RealQrCode';
-import { buildJoinQrPayload, encodeQrPath } from '@/lib/qr-encode';
+import { buildJoinQrPayload, encodeQrPath, encodeQrRoundedData } from '@/lib/qr-encode';
 
 const KOTLIN_JOIN_REGEX = /^qalart:\/\/join\?code=([A-Z0-9]{6,16})(?:&t=([A-Za-z0-9_-]{8,64}))?$/;
 
@@ -38,6 +38,9 @@ describe('Real scannable QR codes', () => {
     render(<RealQrCode payload={payload} size={184} label="Queue QR" />);
     const svg = screen.getByRole('img', { name: 'Queue QR' });
     expect(svg).toHaveAttribute('data-qr-payload', payload);
-    expect(svg.querySelector('path')?.getAttribute('d')).toBe(encoded!.pathData);
+    const rounded = encodeQrRoundedData(payload, 4);
+    expect(rounded).not.toBeNull();
+    expect(svg.querySelectorAll('circle').length).toBe(rounded!.dots.length);
+    expect(svg.querySelectorAll('rect[fill="none"]').length).toBe(3);
   });
 });
