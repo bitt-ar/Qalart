@@ -48,12 +48,54 @@ object QrCodeMatrix {
         fgHex: String = "#1B241E",
         bgHex: String = "#FFFFFF",
         margin: Int = 2,
+        rounded: Boolean = false,
     ): String {
-        val matrix = encodeMatrix(payload, margin = margin)
-        val dim = matrix.width
+        val safeMargin = if (rounded) margin.coerceIn(4, 8) else margin
+        val matrix = encodeMatrix(payload, margin = if (rounded) 0 else safeMargin)
+        val dim = if (rounded) matrix.width + safeMargin * 2 else matrix.width
         val clampedSize = sizePx.coerceIn(64, 1024)
         val safeFg = sanitizeHexColor(fgHex, "#1B241E")
         val safeBg = sanitizeHexColor(bgHex, "#FFFFFF")
+
+        if (rounded) {
+            val count = matrix.width
+            val sb = StringBuilder(count * count * 36 + 512)
+            sb.append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ")
+                .append(dim).append(' ').append(dim)
+                .append("\" width=\"").append(clampedSize).append("\" height=\"").append(clampedSize)
+                .append("\" role=\"img\" aria-label=\"QR\">")
+                .append("<rect width=\"100%\" height=\"100%\" fill=\"").append(safeBg).append("\"/>")
+                .append("<g fill=\"").append(safeFg).append("\">")
+            for (y in 0 until count) {
+                for (x in 0 until count) {
+                    val inTop = y < 7
+                    val inBottom = y >= count - 7
+                    val inLeft = x < 7
+                    val inRight = x >= count - 7
+                    if ((inTop && inLeft) || (inTop && inRight) || (inBottom && inLeft)) continue
+                    if (matrix.get(x, y)) {
+                        sb.append("<circle cx=\"").append(x + safeMargin + 0.5f)
+                            .append("\" cy=\"").append(y + safeMargin + 0.5f)
+                            .append("\" r=\"0.47\"/>")
+                    }
+                }
+            }
+            sb.append("</g>")
+            val finders = arrayOf(
+                Pair(safeMargin, safeMargin),
+                Pair(safeMargin + count - 7, safeMargin),
+                Pair(safeMargin, safeMargin + count - 7),
+            )
+            for ((fx, fy) in finders) {
+                sb.append("<rect x=\"").append(fx + 0.5f).append("\" y=\"").append(fy + 0.5f)
+                    .append("\" width=\"6\" height=\"6\" rx=\"1.9\" fill=\"none\" stroke=\"")
+                    .append(safeFg).append("\" stroke-width=\"1\"/>")
+                    .append("<rect x=\"").append(fx + 2).append("\" y=\"").append(fy + 2)
+                    .append("\" width=\"3\" height=\"3\" rx=\"1\" fill=\"").append(safeFg).append("\"/>")
+            }
+            sb.append("</svg>")
+            return sb.toString()
+        }
 
         val path = StringBuilder(dim * dim * 3)
         for (y in 0 until matrix.height) {

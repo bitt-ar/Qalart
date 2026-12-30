@@ -64,10 +64,13 @@ class TvBoardHttpServer(
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val chimeMp3Bytes: ByteArray? = null,
     private val fontAssets: Map<String, ByteArray> = emptyMap(),
+    private val mediaAssetProvider: ((String) -> ByteArray?)? = null,
 ) {
     private val running = AtomicBoolean(false)
     private val stateRef = AtomicReference(TvBoardState())
     private val voiceWavRef = AtomicReference<Pair<Long, ByteArray>?>(null)
+    private val shopImagesLock = Any()
+    private val shopImages = LinkedHashMap<String, Pair<String, ByteArray>>()
     private val tokenBytes = sessionToken.toByteArray(Charsets.UTF_8)
     private val connectionSlots = Semaphore(maxConcurrentConnections.coerceAtLeast(1))
 
@@ -167,6 +170,37 @@ class TvBoardHttpServer(
         clientExecutor = null
         writeWatchdog = null
         voiceWavRef.set(null)
+        synchronized(shopImagesLock) {
+            shopImages.clear()
+        }
+    }
+
+    /**
+     * Registers a validated shop product image under a server-generated 12-hex-char route
+     * (`img/<slot>`). Never accepts a path or key from an incoming HTTP request.
+     */
+    fun registerShopImage(contentType: String, bytes: ByteArray): String? {
+        val safeType = when (contentType.substringBefore(';').trim().lowercase()) {
+            "image/webp" -> "image/webp"
+            "image/png" -> "image/png"
+            "image/jpeg", "image/jpg" -> "image/jpeg"
+            else -> return null
+        }
+        if (bytes.isEmpty() || bytes.size > MAX_SHOP_IMAGE_BYTES) return null
+        val idBytes = ByteArray(6)
+        secureRandom.nextBytes(idBytes)
+        val slot = idBytes.joinToString("") { "%02x".format(it) }
+        synchronized(shopImagesLock) {
+            while (shopImages.size >= MAX_SHOP_IMAGES) {
+                val oldest = shopImages.entries.iterator()
+                if (oldest.hasNext()) {
+                    oldest.next()
+                    oldest.remove()
+                } else break
+            }
+            shopImages[slot] = safeType to bytes
+        }
+        return "img/$slot"
     }
 
     fun getState(): TvBoardState = stateRef.get()
@@ -368,7 +402,7 @@ class TvBoardHttpServer(
                     if (joinUrl.isBlank()) {
                         sendText(out, 404, "Not Found", "No QR payload")
                     } else {
-                        val svg = QrCodeMatrix.renderSvg(joinUrl, sizePx = 280)
+                        val svg = QrCodeMatrix.renderSvg(joinUrl, sizePx = 280, fgHex = "#10201A", margin = 4, rounded = true)
                         sendBytes(
                             out,
                             200,
@@ -424,11 +458,47 @@ class TvBoardHttpServer(
                         )
                     }
                 }
+                in ALLOWED_MEDIA_ROUTES -> {
+                    val fileName = route.removePrefix("media/")
+                    val bytes = mediaAssetProvider?.invoke(fileName)
+                    if (bytes == null || bytes.isEmpty()) {
+                        sendText(out, 404, "Not Found", "Media asset unavailable")
+                    } else {
+                        sendBytes(
+                            out,
+                            200,
+                            "OK",
+                            "image/webp",
+                            bytes,
+                            socket = socket,
+                        )
+                    }
+                }
                 "events" -> {
                     keepOpenForSse = true
                     serveSseStream(socket)
                 }
-                else -> sendText(out, 404, "Not Found", "Not Found")
+                else -> {
+                    val imgMatch = SHOP_IMAGE_ROUTE_RE.matchEntire(route)
+                    if (imgMatch != null) {
+                        val slot = imgMatch.groupValues[1]
+                        val entry = synchronized(shopImagesLock) { shopImages[slot] }
+                        if (entry == null) {
+                            sendText(out, 404, "Not Found", "Not Found")
+                        } else {
+                            sendBytes(
+                                out,
+                                200,
+                                "OK",
+                                entry.first,
+                                entry.second,
+                                socket = socket,
+                            )
+                        }
+                    } else {
+                        sendText(out, 404, "Not Found", "Not Found")
+                    }
+                }
             }
         } catch (_: IOException) {
             // Client disconnected or timed out.
@@ -776,7 +846,20 @@ class TvBoardHttpServer(
             "fonts/cairo-ar-800.woff2",
             "fonts/cairo-lat-700.woff2",
             "fonts/cairo-lat-800.woff2",
+            "fonts/barlow-condensed-900.woff2",
         )
+        private val LIBRARY_BUSINESSES = listOf("cafe", "restaurant", "clinic", "salon", "office", "retail")
+        val ALLOWED_MEDIA_ROUTES: Set<String> = buildSet {
+            for (biz in LIBRARY_BUSINESSES) {
+                for (i in 0..5) {
+                    add("media/c_${biz}${i}.webp")
+                    add("media/m_${biz}${i}.webp")
+                }
+            }
+        }
+        private val SHOP_IMAGE_ROUTE_RE = Regex("^img/([0-9a-f]{12})$")
+        const val MAX_SHOP_IMAGES: Int = 16
+        const val MAX_SHOP_IMAGE_BYTES: Int = 2 * 1024 * 1024
         const val CSP_HEADER: String =
             "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
 

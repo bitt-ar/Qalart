@@ -3,14 +3,15 @@ package com.qalart.plugins.tvboard
 /**
  * Static, CSP-safe HTML/CSS/JS assets served exclusively under `/board/<token>/`.
  *
- * Design: v3 `WD.tv` — full-viewport color-band monolith matching the approved prototype
- * at 1280x720 (and scaling proportionally to 1920x1080 via `--u`), with a dark `#1C130C`
- * Up-Next rail and offline-friendly QR footer.
+ * Design: exact v3 `WD.tv` / `tv-ar.webp` — full-viewport color-band monolith at 1280x720
+ * (scaling proportionally to 1920x1080 via `--u`), Barlow Condensed Black photo-textured
+ * numerals, large product cutout standing in front of the hero number, `#1C130C` Up-Next rail
+ * with photo-textured row numerals and small cutouts, and rounded QR footer.
  *
- * Performance invariant: runs smoothly on weak television browsers — animates ONLY
- * `transform` and `opacity` (zero `backdrop-filter`, zero `clip-path` animations,
- * zero external libraries). Polling diffs state signatures so identical snapshots never
- * rebuild DOM nodes or re-trigger animations.
+ * Performance invariant: built for weak television browsers — animates ONLY `transform`
+ * and `opacity` (zero `backdrop-filter`, zero `clip-path` animations, zero external libs).
+ * Incoming textures and cutouts are decoded via `Image.decode()` before moving. Polling diffs
+ * state signatures so identical snapshots never rebuild DOM nodes or re-trigger animations.
  *
  * Security invariant: `BOARD_JS` uses STRICTLY `document.createElement` + `textContent`
  * (zero dynamic markup insertion, zero string evaluation, zero external assets).
@@ -29,62 +30,35 @@ object TvBoardAssets {
   <div id="app" class="TV k-a">
     <div id="offlineBanner" class="tvo" role="status" hidden>Offline — showing last known queue state</div>
 
-    <section class="t1 m-dark" aria-label="Now Serving">
-      <header class="t1-hd">
+    <div class="t1" id="heroPane" aria-label="Now Serving">
+      <header>
         <b id="storeName">Qalart</b>
-        <span id="queueNameWrap">
-          <span id="queueName"></span>
-          <span class="t1-paused" id="pausedBadge" hidden>PAUSED</span>
-        </span>
+        <span id="queueName"></span>
       </header>
 
-      <div class="t1-label-row">
-        <span class="m-live-dot" id="liveDot" aria-hidden="true"></span>
-        <small id="nowServingLabel">NOW SERVING</small>
-      </div>
-
-      <div class="m-num" id="servingCodeWrap" dir="ltr">
-        <span class="m-hash" id="servingHash" hidden>#</span>
-        <span class="m-digits dg" id="servingCode">—</span>
-      </div>
-
+      <small id="nowServingLabel">Now serving</small>
+      <b class="num dg" id="servingCode" dir="ltr"></b>
       <h2 id="servingMeta"></h2>
-    </section>
+      <img class="cut" id="heroCut" alt="" decoding="async" hidden>
+    </div>
 
-    <aside class="t2 m-light" aria-label="Up Next">
-      <div class="t2-hd">
-        <small class="t2-title" id="waitingLabel">UP NEXT</small>
-        <div class="m-controls" id="fsControls">
-          <button type="button" class="m-ctrl" id="fullscreenBtn">Fullscreen</button>
-        </div>
-      </div>
-      <ol class="m-rows" id="waitingList"></ol>
-      <p class="m-empty" id="emptyWaiting" hidden>
-        <span id="emptyWaitingTitle">No tickets waiting</span>
-      </p>
+    <div class="t2" aria-label="Up Next">
+      <small id="waitingLabel">Up next</small>
+      <div id="waitingList" class="t2-list"></div>
+      <p id="emptyWaiting" hidden>No tickets waiting</p>
 
-      <footer class="tqr">
-        <div class="m-qr-wrap" id="qrCard">
-          <div class="qrs">
-            <img class="m-qr-img" id="qrImg" src="./qr.svg" alt="Join QR">
-          </div>
-          <div class="tqr-meta">
-            <small id="scanLabel">Scan to join</small>
-            <b class="num" id="queueCode" dir="ltr"></b>
-          </div>
+      <div class="tqr" id="qrCard">
+        <div class="qrs">
+          <img id="qrImg" src="./qr.svg" alt="Join QR">
         </div>
-      </footer>
-    </aside>
-
-    <div id="callBanner" class="m-callout" role="status" aria-live="assertive" aria-atomic="true" hidden>
-      <div class="m-callout-panel" id="callBannerPanel">
-        <div class="m-callout-a">
-          <span class="m-callout-kicker" id="callBannerLabel">NOW CALLING</span>
-          <span class="m-callout-num" id="callBannerCode" dir="ltr"></span>
+        <div class="tqr-meta">
+          <small id="scanLabel">Join a queue</small>
+          <b class="num" id="queueCode" dir="ltr"></b>
         </div>
-        <div class="m-callout-msg" id="callBannerMeta"></div>
       </div>
     </div>
+
+    <button type="button" class="tv-fs" id="fullscreenBtn" aria-label="Fullscreen">Fullscreen</button>
   </div>
   <script src="./board.js"></script>
 </body>
@@ -132,13 +106,33 @@ object TvBoardAssets {
   src:url("./fonts/cairo-lat-800.woff2") format("woff2");
   unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
+@font-face{
+  font-family:"Barlow Condensed";
+  font-style:normal;
+  font-weight:900;
+  font-display:swap;
+  src:url("./fonts/barlow-condensed-900.woff2") format("woff2");
+}
+
 :root{
   --u:min(calc(100vw / 1280), calc(100vh / 720));
   --rail:#1C130C;
   --cream:#FFF9EF;
-  --honey:#FFC73A;
   --danger:#B3261E;
 }
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{
+  width:100%;
+  height:100%;
+  overflow:hidden;
+  background:var(--rail);
+  font-family:"Cairo",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+[hidden]{display:none!important}
+
+/* Exact v3 library color bands */
 .k-a{--b:#F6E4C8;--k:#2A1608}
 .k-b{--b:#F9C6D0;--k:#3A0E1B}
 .k-c{--b:#45132C;--k:#FFE9CF}
@@ -146,17 +140,28 @@ object TvBoardAssets {
 .k-e{--b:#BDE4C6;--k:#0F2E19}
 .k-f{--b:#2340E8;--k:#FFFFFF}
 .k-g{--b:#FFC73A;--k:#40140A}
-*{box-sizing:border-box;margin:0;padding:0}
-[hidden]{display:none !important}
-html,body{
-  width:100%;
-  height:100%;
-  overflow:hidden;
-  background:var(--rail);
-  color:var(--cream);
-  font-family:"Cairo","Segoe UI",system-ui,-apple-system,sans-serif;
-  -webkit-font-smoothing:antialiased;
+
+/* Photo-filled Barlow Condensed Black numerals (matching full.css .dg) */
+.num{font-family:"Barlow Condensed","Cairo",sans-serif;font-variant-numeric:tabular-nums}
+.dg{
+  font-family:"Barlow Condensed","Cairo",sans-serif;
+  background-size:cover;
+  background-position:center;
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+  direction:ltr;
+  font-weight:900;
+  letter-spacing:-0.018em;
 }
+.dg.no-tex{
+  background-image:none!important;
+  -webkit-background-clip:border-box;
+  background-clip:border-box;
+  color:var(--k);
+}
+
+/* Main 1280x720 scaled canvas (exact WD.tv) */
 .TV{
   position:relative;
   width:100vw;
@@ -167,149 +172,117 @@ html,body{
   background:var(--b);
   color:var(--k);
 }
-.TV.has-offline .t1,
-.TV.has-offline .t2{
-  padding-top:calc(62 * var(--u));
-}
+
+/* Offline banner (exact .TV .tvo) */
 .tvo{
-  position:fixed;
-  top:0;
-  left:0;
-  right:0;
-  z-index:80;
+  position:absolute;
+  z-index:5;
+  inset:0 0 auto;
   background:var(--danger);
   color:#FFFFFF;
   font-weight:800;
-  font-size:calc(22 * var(--u));
-  line-height:1.3;
+  font-size:calc(24 * var(--u));
   text-align:center;
-  padding:calc(10 * var(--u)) calc(24 * var(--u));
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  animation:tvReconnectPulse 2.4s ease-in-out infinite;
+  padding:calc(10 * var(--u));
+  animation:tvOfflinePulse 2.4s ease-in-out infinite;
   will-change:opacity;
 }
 
-/* ---- Primary Serving Canvas (.t1) ---- */
+/* Hero Pane (.t1) */
 .t1{
   position:relative;
-  display:flex;
-  flex-direction:column;
-  justify-content:flex-start;
-  padding:calc(38 * var(--u)) calc(54 * var(--u));
+  padding:calc(40 * var(--u)) calc(54 * var(--u));
   min-width:0;
   min-height:0;
   overflow:hidden;
 }
-.t1-hd{
-  display:flex;
-  align-items:baseline;
-  gap:calc(22 * var(--u));
-  flex-wrap:wrap;
+.TV.has-offline .t1{
+  padding-top:calc(82 * var(--u));
 }
-.t1-hd b{
+.TV.has-offline .t2{
+  padding-top:calc(68 * var(--u));
+}
+.t1 header{
+  display:flex;
+  gap:calc(22 * var(--u));
+  align-items:baseline;
   font-size:calc(30 * var(--u));
   font-weight:900;
-  line-height:1.2;
+  position:relative;
+  z-index:3;
 }
-.t1-hd span{
-  font-size:calc(24 * var(--u));
+.t1 header span{
   font-weight:700;
-  opacity:.86;
+  font-size:calc(24 * var(--u));
 }
-.t1-paused{
-  display:inline-block;
-  margin-inline-start:calc(12 * var(--u));
-  padding:calc(2 * var(--u)) calc(14 * var(--u));
-  border-radius:999px;
-  background:var(--k);
-  color:var(--b);
-  font-size:calc(18 * var(--u));
-  font-weight:900;
-  vertical-align:middle;
-}
-.t1-label-row{
-  display:flex;
-  align-items:center;
-  gap:calc(14 * var(--u));
-  margin-top:calc(26 * var(--u));
-}
-.t1-label-row small{
+.t1>small{
+  display:block;
   font-size:calc(36 * var(--u));
   font-weight:900;
-  line-height:1.2;
+  margin-top:calc(18 * var(--u));
+  position:relative;
+  z-index:3;
 }
-.m-live-dot{
-  width:calc(16 * var(--u));
-  height:calc(16 * var(--u));
-  border-radius:50%;
-  background:var(--k);
-  opacity:.85;
-  flex:0 0 auto;
+.TV.nn .t1>small{
+  animation:tvWaitBreath 2.8s ease-in-out infinite;
+  will-change:opacity;
+}
+.t1>.dg{
+  font-size:calc(470 * var(--u));
+  line-height:calc(400 * var(--u));
+  display:block;
+  width:max-content;
+  margin-inline-start:calc(-10 * var(--u));
+  margin-top:calc(-10 * var(--u));
+  position:relative;
+  z-index:1;
+  transform-origin:50% 60%;
   will-change:transform,opacity;
 }
-.m-live-dot.is-wait{
-  animation:tvWaitBreath 2.6s ease-in-out infinite;
+.t1>.dg.is-mid{
+  font-size:calc(320 * var(--u));
+  line-height:calc(340 * var(--u));
 }
-.m-live-dot.is-off{
-  background:var(--danger);
-  animation:tvReconnectPulse 1.8s ease-in-out infinite;
+.t1>.dg.is-long{
+  font-size:calc(210 * var(--u));
+  line-height:calc(300 * var(--u));
 }
-.m-num{
-  display:flex;
-  align-items:baseline;
-  justify-content:flex-start;
-  margin-top:calc(10 * var(--u));
-  margin-inline-start:calc(-6 * var(--u));
-  font-variant-numeric:tabular-nums;
-  white-space:nowrap;
-  max-width:100%;
-  transform-origin:0% 50%;
-  will-change:transform,opacity;
-}
-[dir="rtl"] .m-num{
-  transform-origin:100% 50%;
-}
-.m-num.settle{
-  animation:tvHeroSettle 560ms cubic-bezier(.2,.9,.25,1) both;
-}
-.m-num.is-idle{
-  display:none;
-}
-.m-hash{
-  font-size:calc(96 * var(--u));
-  font-weight:900;
-  line-height:1;
-  margin-inline-end:calc(8 * var(--u));
-  opacity:.72;
-}
-.m-digits{
-  font-size:calc(340 * var(--u));
-  font-weight:900;
-  line-height:.88;
-  letter-spacing:calc(-12 * var(--u));
-  font-variant-numeric:tabular-nums;
-}
-.m-digits.is-mid{
-  font-size:calc(250 * var(--u));
-  letter-spacing:calc(-8 * var(--u));
-}
-.m-digits.is-long{
-  font-size:calc(176 * var(--u));
-  letter-spacing:calc(-4 * var(--u));
+.t1>.dg.is-takeover{
+  animation:tvHeroTakeover 520ms cubic-bezier(.2,.9,.25,1) both;
 }
 .t1 h2{
-  margin-top:auto;
   font-size:calc(40 * var(--u));
   font-weight:900;
-  line-height:1.25;
+  position:relative;
+  z-index:3;
   white-space:nowrap;
   overflow:hidden;
   text-overflow:ellipsis;
+  max-width:calc(520 * var(--u));
+}
+.t1 .cut{
+  position:absolute;
+  inset-inline-end:calc(-10 * var(--u));
+  bottom:calc(40 * var(--u));
+  width:calc(330 * var(--u));
+  height:calc(300 * var(--u));
+  object-fit:contain;
+  object-position:50% 100%;
+  z-index:2;
+  pointer-events:none;
+  will-change:transform,opacity;
+}
+.t1 .cut.is-takeover{
+  animation:tvCutArrive 560ms cubic-bezier(.2,.9,.25,1) both;
+}
+.TV.nn .t1 .cut{
+  width:calc(560 * var(--u));
+  height:calc(500 * var(--u));
+  inset-inline-end:calc(80 * var(--u));
+  bottom:calc(20 * var(--u));
 }
 
-/* ---- Up Next Dark Rail (.t2) ---- */
+/* Right/Left Rail (.t2) */
 .t2{
   background:var(--rail);
   color:var(--cream);
@@ -320,32 +293,20 @@ html,body{
   min-height:0;
   overflow:hidden;
 }
-.t2-hd{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:calc(12 * var(--u));
-  padding:0 calc(26 * var(--u)) calc(12 * var(--u));
-}
-.t2-title{
+.t2>small{
   display:block;
   font-size:calc(30 * var(--u));
   font-weight:900;
-  line-height:1.25;
-  min-width:0;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
+  padding:0 calc(30 * var(--u)) calc(12 * var(--u));
 }
-.m-rows{
-  list-style:none;
+.t2-list{
   display:flex;
   flex-direction:column;
   flex:1 1 auto;
   min-height:0;
   overflow:hidden;
 }
-.m-row{
+.t2-list>div{
   position:relative;
   flex:1 1 0;
   max-height:calc(94 * var(--u));
@@ -353,253 +314,139 @@ html,body{
   color:var(--k);
   display:flex;
   align-items:center;
-  justify-content:space-between;
-  gap:calc(14 * var(--u));
+  gap:calc(18 * var(--u));
   padding:0 calc(26 * var(--u));
+  font-size:calc(24 * var(--u));
+  font-weight:900;
   min-width:0;
+  overflow:hidden;
   will-change:transform,opacity;
 }
-.m-row.is-enter{
+.t2-list>div.is-enter{
   animation:tvRowArrive 420ms cubic-bezier(.2,.9,.25,1) both;
 }
-.m-row-main{
-  display:flex;
-  align-items:baseline;
-  gap:calc(14 * var(--u));
+.t2 .dg{
+  font-size:calc(92 * var(--u));
+  line-height:calc(88 * var(--u));
+  flex:0 0 auto;
+}
+.t2 .dg.is-long{
+  font-size:calc(58 * var(--u));
+  line-height:calc(80 * var(--u));
+}
+.t2-list>div>span{
   min-width:0;
-}
-.m-row-num{
-  font-size:calc(74 * var(--u));
-  font-weight:900;
-  line-height:.95;
-  font-variant-numeric:tabular-nums;
-  letter-spacing:calc(-2 * var(--u));
-  white-space:nowrap;
-}
-.m-row-num.is-long{
-  font-size:calc(48 * var(--u));
-  letter-spacing:0;
-}
-.m-row-meta{
-  font-size:calc(22 * var(--u));
-  font-weight:800;
-  white-space:nowrap;
   overflow:hidden;
   text-overflow:ellipsis;
-  opacity:.9;
+  line-height:1.15;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
 }
-.m-tag{
+.t2 .cut{
+  margin-inline-start:auto;
+  width:calc(76 * var(--u));
+  height:calc(70 * var(--u));
+  object-fit:contain;
   flex:0 0 auto;
-  font-size:calc(16 * var(--u));
-  font-weight:900;
-  padding:calc(4 * var(--u)) calc(12 * var(--u));
-  border-radius:999px;
-  background:var(--k);
-  color:var(--b);
-  white-space:nowrap;
 }
-.m-empty{
+.t2 p{
   padding:calc(30 * var(--u));
   font-size:calc(24 * var(--u));
   font-weight:700;
-  opacity:.72;
+  opacity:.82;
 }
 
-/* ---- QR Footer (.tqr) ---- */
+/* QR Footer (.tqr) */
 .tqr{
   margin-top:auto;
   display:flex;
+  gap:calc(22 * var(--u));
   align-items:center;
-  gap:calc(16 * var(--u));
   padding:calc(18 * var(--u)) calc(26 * var(--u));
 }
-.m-qr-wrap{
-  display:flex;
-  align-items:center;
-  gap:calc(18 * var(--u));
-  width:100%;
-  min-width:0;
-}
-.qrs{
+.tqr .qrs{
   width:calc(112 * var(--u));
   height:calc(112 * var(--u));
-  background:#FFFFFF;
-  border-radius:calc(14 * var(--u));
   padding:calc(9 * var(--u));
+  border-radius:calc(14 * var(--u));
+  background:#FFFFFF;
   flex:0 0 auto;
 }
-.m-qr-img{
+.tqr .qrs img{
   display:block;
   width:100%;
   height:100%;
 }
 .tqr-meta{
-  display:flex;
-  flex-direction:column;
+  min-width:0;
   flex:1 1 auto;
-  min-width:0;
-  overflow:hidden;
 }
-.tqr-meta small{
-  font-size:calc(20 * var(--u));
-  font-weight:700;
-  opacity:.85;
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
-}
-.tqr-meta b{
+.tqr small{
   display:block;
-  align-self:flex-start;
-  font-size:calc(42 * var(--u));
+  font-size:calc(21 * var(--u));
+  font-weight:700;
+}
+.tqr b{
+  display:block;
+  font-family:"Barlow Condensed","Cairo",sans-serif;
+  font-size:calc(50 * var(--u));
   font-weight:900;
+  letter-spacing:calc(3 * var(--u));
   line-height:1.1;
-  letter-spacing:calc(1.5 * var(--u));
-  font-variant-numeric:tabular-nums;
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
-}
-.m-controls{
-  display:flex;
-  align-items:center;
-  flex:0 0 auto;
-}
-.m-ctrl{
-  border:calc(2 * var(--u)) solid rgba(255,249,239,.35);
-  background:rgba(255,249,239,.1);
-  color:var(--cream);
-  padding:calc(6 * var(--u)) calc(12 * var(--u));
-  border-radius:999px;
-  font:700 calc(13 * var(--u))/1.2 "Cairo",sans-serif;
-  cursor:pointer;
-  white-space:nowrap;
-}
-:fullscreen .m-controls,:-webkit-full-screen .m-controls{display:none !important}
-
-/* ---- Call Overlay: ONLY transform and opacity ---- */
-.m-callout{
-  position:fixed;
-  inset:0;
-  z-index:60;
-  background:rgba(12,8,5,.58);
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  opacity:0;
-  transform:translate3d(0,0,0);
-  transition:opacity 280ms ease;
-  will-change:opacity;
-}
-.m-callout.is-in{
-  opacity:1;
-}
-.m-callout.is-settle{
-  opacity:0;
-  transition:opacity 420ms ease;
-}
-.m-callout-panel{
-  width:100%;
-  min-height:calc(220 * var(--u));
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:calc(36 * var(--u));
-  padding:calc(32 * var(--u)) calc(64 * var(--u));
-  background:linear-gradient(90deg,var(--rail) 0 58%,var(--honey) 58% 100%);
-  transform:translate3d(0,calc(32 * var(--u)),0) scale(.96);
-  opacity:0;
-  transition:transform 460ms cubic-bezier(.2,.9,.25,1),opacity 320ms ease;
-  will-change:transform,opacity;
-}
-[dir="rtl"] .m-callout-panel{
-  background:linear-gradient(270deg,var(--rail) 0 58%,var(--honey) 58% 100%);
-}
-.m-callout.is-in .m-callout-panel{
-  transform:translate3d(0,0,0) scale(1);
-  opacity:1;
-}
-.m-callout.is-settle .m-callout-panel{
-  transform:translate3d(calc(-40 * var(--u)),calc(26 * var(--u)),0) scale(.9);
-  opacity:0;
-  transition:transform 420ms cubic-bezier(.6,0,.9,.4),opacity 360ms ease;
-}
-[dir="rtl"] .m-callout.is-settle .m-callout-panel{
-  transform:translate3d(calc(40 * var(--u)),calc(26 * var(--u)),0) scale(.9);
-}
-.m-callout-a{
-  display:flex;
-  align-items:center;
-  gap:calc(28 * var(--u));
-  min-width:0;
-}
-.m-callout-kicker{
-  max-width:calc(180 * var(--u));
-  font-size:calc(28 * var(--u));
-  font-weight:900;
-  line-height:1.25;
-  color:var(--honey);
-}
-.m-callout-num{
-  font-size:calc(146 * var(--u));
-  font-weight:900;
-  line-height:.9;
-  letter-spacing:calc(-4 * var(--u));
-  color:var(--cream);
-  font-variant-numeric:tabular-nums;
-  white-space:nowrap;
-}
-.m-callout-msg{
-  max-width:38%;
   text-align:end;
-  font-size:calc(32 * var(--u));
-  font-weight:900;
-  line-height:1.25;
-  color:var(--rail);
 }
 
-/* ---- Quiet GPU-only keyframes (transform & opacity ONLY) ---- */
-@keyframes tvHeroSettle{
-  0%{transform:scale(1.06);opacity:.72}
-  100%{transform:scale(1);opacity:1}
+/* Subtle fullscreen trigger (only shown on hover/focus so layout matches WD.tv cleanly) */
+.tv-fs{
+  position:absolute;
+  top:calc(12 * var(--u));
+  inset-inline-end:calc(12 * var(--u));
+  z-index:6;
+  border:0;
+  border-radius:999px;
+  background:rgba(28,19,12,.78);
+  color:#FFF9EF;
+  font-family:inherit;
+  font-size:calc(14 * var(--u));
+  font-weight:800;
+  padding:calc(6 * var(--u)) calc(14 * var(--u));
+  cursor:pointer;
+  opacity:0;
+  transition:opacity 200ms ease;
+}
+.tv-fs:hover,.tv-fs:focus-visible{opacity:1}
+
+/* GPU-only motion (transform + opacity only, safe for weak TV browsers) */
+@keyframes tvHeroTakeover{
+  0%{opacity:0;transform:translate3d(0,calc(28 * var(--u)),0) scale(.86)}
+  62%{opacity:1;transform:translate3d(0,calc(-6 * var(--u)),0) scale(1.03)}
+  100%{opacity:1;transform:translate3d(0,0,0) scale(1)}
+}
+@keyframes tvCutArrive{
+  0%{opacity:0;transform:translate3d(calc(24 * var(--u)),calc(22 * var(--u)),0) scale(.9)}
+  100%{opacity:1;transform:translate3d(0,0,0) scale(1)}
 }
 @keyframes tvRowArrive{
-  from{transform:translate3d(calc(28 * var(--u)),0,0);opacity:0}
-  to{transform:translate3d(0,0,0);opacity:1}
+  0%{opacity:0;transform:translate3d(0,calc(18 * var(--u)),0)}
+  100%{opacity:1;transform:translate3d(0,0,0)}
 }
 @keyframes tvWaitBreath{
-  0%,100%{opacity:.55;transform:scale(.96)}
-  50%{opacity:.95;transform:scale(1.04)}
+  0%,100%{opacity:1}
+  50%{opacity:.58}
 }
-@keyframes tvReconnectPulse{
-  0%,100%{opacity:.78}
-  50%{opacity:1}
-}
-
-/* ---- Portrait / Kiosk Fallback ---- */
-@media (orientation: portrait), (max-width: 719px){
-  :root{--u:min(calc(100vw / 720), calc(100vh / 1080))}
-  .TV{
-    grid-template-columns:1fr;
-    grid-template-rows:44% 56%;
-  }
-  .t1{padding:calc(28 * var(--u)) calc(32 * var(--u))}
-  .m-digits{font-size:calc(260 * var(--u))}
-  .m-callout-panel{
-    flex-direction:column;
-    text-align:center;
-    background:linear-gradient(180deg,var(--rail) 0 58%,var(--honey) 58% 100%);
-  }
-  [dir="rtl"] .m-callout-panel{
-    background:linear-gradient(180deg,var(--rail) 0 58%,var(--honey) 58% 100%);
-  }
-  .m-callout-msg{max-width:100%;text-align:center}
+@keyframes tvOfflinePulse{
+  0%,100%{opacity:1}
+  50%{opacity:.82}
 }
 
-@media (prefers-reduced-motion: reduce){
-  .m-live-dot,.m-num,.m-row,.tvo,.m-callout,.m-callout-panel{
-    animation:none !important;
-    transition-duration:120ms !important;
+@media (prefers-reduced-motion:reduce){
+  .t1>.dg.is-takeover,
+  .t1 .cut.is-takeover,
+  .t2-list>div.is-enter,
+  .TV.nn .t1>small,
+  .tvo{
+    animation:none!important;
   }
 }
 """.trimIndent()
@@ -607,321 +454,267 @@ html,body{
     val BOARD_JS: String = """
 (function () {
   'use strict';
-  var COLORS = ['k-a', 'k-b', 'k-c', 'k-d', 'k-e', 'k-f', 'k-g'];
-  var voiceEnabled = true;
+
+  var COLORS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+  var lastServingKey = null;
+  var lastAnnouncementKey = null;
+  var lastWaitingSig = null;
+  var lastQrJoinUrl = '';
+  var lastHeroTex = '';
+  var lastHeroCut = '';
+  var pollTimer = null;
   var audioCtx = null;
   var chimeBuffer = null;
-  var chimeRawArrayBuf = null;
-  var chimeAudioEl = null;
+  var speechTimer = null;
   var activeVoiceSource = null;
   var activeVoiceAudioEl = null;
   var availableVoices = [];
-  var pollTimer = null;
-  var bannerTimer = null;
-  var settleTimer = null;
-  var speechTimer = null;
-  var lastAnnouncementKey = '';
-  var lastQrJoinUrl = '';
-  var lastServingKey = null;
-  var lastWaitingSig = null;
+  var voiceEnabled = true;
 
-  function byId(id) {
-    return document.getElementById(id);
-  }
+  var LABELS = {
+    en: {
+      pageTitle: 'Qalart TV Display',
+      nowServing: 'Now serving',
+      waitingNext: 'Waiting for the next guest',
+      upNext: 'Up next',
+      empty: 'No tickets waiting',
+      scan: 'Join a queue',
+      offline: 'Offline — showing last known queue state',
+      paused: 'Paused',
+      called: 'Called',
+      enRoute: 'En route',
+      fullscreen: 'Fullscreen',
+      speechLang: 'en-US',
+      speakCounter: function (n) { return 'Ticket number ' + n + ', please proceed to the counter.'; },
+      speakNamed: function (n, d) { return 'Ticket number ' + n + ', please proceed to ' + d + '.'; }
+    },
+    ar: {
+      pageTitle: 'شاشة عرض Qalart',
+      nowServing: 'قيد الخدمة الآن',
+      waitingNext: 'بانتظار الضيف التالي',
+      upNext: 'التالي في الدور',
+      empty: 'لا توجد تذاكر في الانتظار',
+      scan: 'الانضمام إلى طابور',
+      offline: 'انقطع الاتصال السحابي — الشاشة تعرض تنبيه عدم الاتصال',
+      paused: 'موقوف مؤقتاً',
+      called: 'تم النداء',
+      enRoute: 'في الطريق',
+      fullscreen: 'ملء الشاشة',
+      speechLang: 'ar-SA',
+      speakCounter: function (n) { return 'تذكرة رقم ' + n + '، يرجى التوجه إلى الكاونتر.'; },
+      speakNamed: function (n, d) { return 'تذكرة رقم ' + n + '، يرجى التوجه إلى ' + d + '.'; }
+    },
+    fr: {
+      pageTitle: 'Affichage TV Qalart',
+      nowServing: 'En cours',
+      waitingNext: 'En attente du prochain client',
+      upNext: 'À suivre',
+      empty: 'Aucun ticket en attente',
+      scan: 'Rejoindre une file',
+      offline: 'Hors ligne — dernier état connu',
+      paused: 'En pause',
+      called: 'Appelé',
+      enRoute: 'En route',
+      fullscreen: 'Plein écran',
+      speechLang: 'fr-FR',
+      speakCounter: function (n) { return 'Ticket numéro ' + n + ', veuillez vous présenter au comptoir.'; },
+      speakNamed: function (n, d) { return 'Ticket numéro ' + n + ', veuillez vous présenter à ' + d + '.'; }
+    },
+    es: {
+      pageTitle: 'Pantalla TV Qalart',
+      nowServing: 'Atendiendo ahora',
+      waitingNext: 'Esperando al siguiente cliente',
+      upNext: 'Siguientes',
+      empty: 'No hay tickets en espera',
+      scan: 'Unirse a una fila',
+      offline: 'Sin conexión — último estado conocido',
+      paused: 'En pausa',
+      called: 'Llamado',
+      enRoute: 'En camino',
+      fullscreen: 'Pantalla completa',
+      speechLang: 'es-ES',
+      speakCounter: function (n) { return 'Ticket número ' + n + ', por favor acérquese al mostrador.'; },
+      speakNamed: function (n, d) { return 'Ticket número ' + n + ', por favor acérquese a ' + d + '.'; }
+    },
+    de: {
+      pageTitle: 'Qalart TV-Anzeige',
+      nowServing: 'Jetzt dran',
+      waitingNext: 'Warten auf den nächsten Gast',
+      upNext: 'Als Nächstes',
+      empty: 'Keine Tickets in der Warteschlange',
+      scan: 'Warteschlange beitreten',
+      offline: 'Offline — letzter bekannter Stand',
+      paused: 'Pausiert',
+      called: 'Aufgerufen',
+      enRoute: 'Unterwegs',
+      fullscreen: 'Vollbild',
+      speechLang: 'de-DE',
+      speakCounter: function (n) { return 'Ticket Nummer ' + n + ', bitte zum Schalter kommen.'; },
+      speakNamed: function (n, d) { return 'Ticket Nummer ' + n + ', bitte zu ' + d + ' kommen.'; }
+    },
+    tr: {
+      pageTitle: 'Qalart TV Ekranı',
+      nowServing: 'Şimdi servis ediliyor',
+      waitingNext: 'Sıradaki misafir bekleniyor',
+      upNext: 'Sıradakiler',
+      empty: 'Bekleyen bilet yok',
+      scan: 'Sıraya katıl',
+      offline: 'Çevrimdışı — son bilinen durum',
+      paused: 'Duraklatıldı',
+      called: 'Çağrıldı',
+      enRoute: 'Yolda',
+      fullscreen: 'Tam ekran',
+      speechLang: 'tr-TR',
+      speakCounter: function (n) { return 'Bilet numarası ' + n + ', lütfen bankoya ilerleyin.'; },
+      speakNamed: function (n, d) { return 'Bilet numarası ' + n + ', lütfen ' + d + ' noktasına ilerleyin.'; }
+    }
+  };
 
-  function colorForCode(code, fallbackIdx) {
-    var s = String(code || '');
-    var digits = s.replace(/\D+/g, '');
-    if (digits) {
-      var n = parseInt(digits, 10);
-      if (!isNaN(n)) return COLORS[n % COLORS.length];
-    }
-    var h = fallbackIdx || 0;
-    for (var i = 0; i < s.length; i++) {
-      h = (h * 31 + s.charCodeAt(i)) % COLORS.length;
-    }
-    return COLORS[Math.abs(h) % COLORS.length];
-  }
+  function byId(id) { return document.getElementById(id); }
 
   function labelsFor(locale) {
     var code = String(locale || 'en').slice(0, 2).toLowerCase();
-    if (code === 'ar') {
-      return {
-        pageTitle: 'شاشة عرض Qalart',
-        offline: 'غير متصل — عرض آخر حالة محفوظة',
-        paused: 'متوقف مؤقتاً',
-        nowServing: 'قيد الخدمة الآن',
-        nowCalling: 'النداء الحالي',
-        waitingNext: 'بانتظار الضيف التالي',
-        upNext: 'التالي في الدور',
-        next: 'التالي',
-        called: 'تم النداء',
-        enRoute: 'في الطريق',
-        empty: 'لا توجد تذاكر بالانتظار',
-        scan: 'امسح للانضمام',
-        fullscreen: 'ملء الشاشة',
-        proceed: 'يرجى التوجه إلى الشباك',
-        speechLang: 'ar-SA',
-        speakCounter: function (num) { return 'التَّذْكِرَةُ رَقْمُ ' + num + '، تَفَضَّلْ إِلَى الشُّبَّاكِ.'; },
-        speakNamed: function (num, dest) {
-          var d = String(dest || '').replace(/الشباك/g, 'الشُّبَّاكِ').replace(/شباك/g, 'شُبَّاكِ').replace(/الطاولة/g, 'الطَّاوِلَةِ').replace(/طاولة/g, 'طَاوِلَةِ');
-          return 'التَّذْكِرَةُ رَقْمُ ' + num + '، تَفَضَّلْ إِلَى ' + d + '.';
-        }
-      };
+    return LABELS[code] || LABELS.en;
+  }
+
+  function safeColorKey(raw, fallbackCode, index) {
+    var c = String(raw || '').trim().toLowerCase();
+    if (c.length === 1 && COLORS.indexOf(c) >= 0) return c;
+    var s = String(fallbackCode || '');
+    var m = s.match(/\d+/);
+    var n = m ? parseInt(m[0], 10) : (index || 0);
+    if (isNaN(n)) n = index || 0;
+    return COLORS[Math.abs(n + (index || 0)) % COLORS.length];
+  }
+
+  function safeAssetUrl(raw) {
+    var v = String(raw || '').trim();
+    if (!v) return '';
+    if (v.indexOf('media/') === 0 || v.indexOf('img/') === 0) return './' + v;
+    return '';
+  }
+
+  function formatDigits(code) {
+    var raw = String(code || '').trim().replace(/^#/, '');
+    if (/^\d+$/.test(raw)) return raw.length >= 3 ? raw : ('000' + raw).slice(-3);
+    return raw;
+  }
+
+  function decodeImage(url) {
+    if (!url || typeof window.Image !== 'function') return Promise.resolve(false);
+    return new Promise(function (resolve) {
+      var img = new window.Image();
+      img.decoding = 'async';
+      img.src = url;
+      if (typeof img.decode === 'function') {
+        img.decode().then(function () { resolve(true); }).catch(function () { resolve(false); });
+      } else {
+        img.onload = function () { resolve(true); };
+        img.onerror = function () { resolve(false); };
+      }
+    });
+  }
+
+  function applyTexture(el, texUrl) {
+    if (texUrl) {
+      el.style.backgroundImage = 'url("' + texUrl.replace(/"/g, '') + '")';
+      el.classList.remove('no-tex');
+    } else {
+      el.style.backgroundImage = 'none';
+      el.classList.add('no-tex');
     }
-    if (code === 'fr') {
-      return {
-        pageTitle: 'Écran TV Qalart',
-        offline: 'Hors ligne — dernier état affiché',
-        paused: 'EN PAUSE',
-        nowServing: 'En cours',
-        nowCalling: 'Appel',
-        waitingNext: 'En attente du prochain client',
-        upNext: 'Suivants',
-        next: 'Suivant',
-        called: 'Appelé',
-        enRoute: 'En route',
-        empty: 'Aucun ticket en attente',
-        scan: 'Scanner pour rejoindre',
-        fullscreen: 'Plein écran',
-        proceed: 'Présentez-vous au comptoir',
-        speechLang: 'fr-FR',
-        speakCounter: function (num) { return 'Ticket numéro ' + num + ', veuillez vous présenter au comptoir.'; },
-        speakNamed: function (num, dest) { return 'Ticket numéro ' + num + ', veuillez vous présenter : ' + dest + '.'; }
-      };
-    }
-    if (code === 'es') {
-      return {
-        pageTitle: 'Pantalla TV Qalart',
-        offline: 'Sin conexión — último estado guardado',
-        paused: 'EN PAUSA',
-        nowServing: 'Atendiendo',
-        nowCalling: 'Llamando',
-        waitingNext: 'Esperando al próximo turno',
-        upNext: 'Siguientes',
-        next: 'Siguiente',
-        called: 'Llamado',
-        enRoute: 'En camino',
-        empty: 'No hay turnos en espera',
-        scan: 'Escanea para unirte',
-        fullscreen: 'Pantalla completa',
-        proceed: 'Pase al mostrador',
-        speechLang: 'es-ES',
-        speakCounter: function (num) { return 'Turno número ' + num + ', por favor pase al mostrador.'; },
-        speakNamed: function (num, dest) { return 'Turno número ' + num + ', por favor acuda a ' + dest + '.'; }
-      };
-    }
-    if (code === 'de') {
-      return {
-        pageTitle: 'Qalart TV-Anzeige',
-        offline: 'Offline — letzter bekannter Stand',
-        paused: 'PAUSIERT',
-        nowServing: 'Jetzt dran',
-        nowCalling: 'Aufruf',
-        waitingNext: 'Warten auf nächsten Gast',
-        upNext: 'Als Nächstes',
-        next: 'Als Nächstes',
-        called: 'Aufgerufen',
-        enRoute: 'Unterwegs',
-        empty: 'Keine wartenden Tickets',
-        scan: 'Scannen zum Beitreten',
-        fullscreen: 'Vollbild',
-        proceed: 'Bitte zum Schalter',
-        speechLang: 'de-DE',
-        speakCounter: function (num) { return 'Ticket Nummer ' + num + ', bitte kommen Sie zum Schalter.'; },
-        speakNamed: function (num, dest) { return 'Ticket Nummer ' + num + ', bitte kommen Sie zu ' + dest + '.'; }
-      };
-    }
-    if (code === 'tr') {
-      return {
-        pageTitle: 'Qalart TV Ekranı',
-        offline: 'Çevrimdışı — son bilinen durum',
-        paused: 'DURAKLATILDI',
-        nowServing: 'Şimdi',
-        nowCalling: 'Çağrı',
-        waitingNext: 'Sonraki misafir bekleniyor',
-        upNext: 'Sıradakiler',
-        next: 'Sıradaki',
-        called: 'Çağrıldı',
-        enRoute: 'Yolda',
-        empty: 'Bekleyen bilet yok',
-        scan: 'Katılmak için okutun',
-        fullscreen: 'Tam ekran',
-        proceed: 'Lütfen bankoya gelin',
-        speechLang: 'tr-TR',
-        speakCounter: function (num) { return 'Bilet numarası ' + num + ', lütfen bankoya geliniz.'; },
-        speakNamed: function (num, dest) { return 'Bilet numarası ' + num + ', lütfen ' + dest + ' noktasına geliniz.'; }
-      };
-    }
-    return {
-      pageTitle: 'Qalart TV Display',
-      offline: 'Offline — showing last known queue state',
-      paused: 'PAUSED',
-      nowServing: 'Now serving',
-      nowCalling: 'Now calling',
-      waitingNext: 'Waiting for the next guest',
-      upNext: 'Up next',
-      next: 'Next',
-      called: 'Called',
-      enRoute: 'En route',
-      empty: 'No tickets waiting',
-      scan: 'Scan to join',
-      fullscreen: 'Fullscreen',
-      proceed: 'Please proceed to the counter',
-      speechLang: 'en-US',
-      speakCounter: function (num) { return 'Ticket number ' + num + ', please proceed to the counter.'; },
-      speakNamed: function (num, dest) { return 'Ticket number ' + num + ', please proceed to ' + dest + '.'; }
-    };
   }
 
   function preloadChime() {
-    try {
-      if (typeof window.Audio === 'function' && !chimeAudioEl) {
-        chimeAudioEl = new window.Audio('./chime.mp3');
-        chimeAudioEl.preload = 'auto';
-      }
-    } catch (_e) {}
-    try {
-      if (typeof window.fetch === 'function') {
-        window.fetch('./chime.mp3').then(function (r) {
-          if (!r.ok) return null;
-          return r.arrayBuffer();
-        }).then(function (buf) {
-          if (!buf) return;
-          chimeRawArrayBuf = buf;
-          decodeChimeIfReady();
-        }).catch(function () {});
-      }
-    } catch (_e) {}
-  }
-
-  function decodeChimeIfReady() {
-    if (!audioCtx || !chimeRawArrayBuf || chimeBuffer) return;
-    try {
-      var copy = chimeRawArrayBuf.slice(0);
-      var maybePromise = audioCtx.decodeAudioData(copy, function (decoded) {
-        chimeBuffer = decoded;
-      }, function () {});
-      if (maybePromise && typeof maybePromise.then === 'function') {
-        maybePromise.then(function (decoded) {
+    if (typeof window.fetch !== 'function') return;
+    window.fetch('./chime.mp3', { cache: 'force-cache' })
+      .then(function (r) { return r && r.ok ? r.arrayBuffer() : null; })
+      .then(function (buf) {
+        if (!buf) return;
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!audioCtx) audioCtx = new Ctx();
+        audioCtx.decodeAudioData(buf.slice(0), function (decoded) {
           chimeBuffer = decoded;
-        }).catch(function () {});
-      }
-    } catch (_e) {}
+        }, function () {});
+      })
+      .catch(function () {});
   }
 
   function unlockAudio() {
-    try {
-      var Ctx = window.AudioContext || window.webkitAudioContext;
-      if (Ctx) {
-        if (!audioCtx) audioCtx = new Ctx();
-        if (audioCtx.state === 'suspended') audioCtx.resume().catch(function () {});
-        decodeChimeIfReady();
-      }
-    } catch (_e) {}
-  }
-
-  function playSynthFallback() {
-    try {
-      var Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      if (!audioCtx) audioCtx = new Ctx();
-      if (audioCtx.state === 'suspended') audioCtx.resume().catch(function () {});
-      var now = audioCtx.currentTime;
-      function note(freq, offset, dur, peak) {
-        var osc = audioCtx.createOscillator();
-        var gain = audioCtx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now + offset);
-        gain.gain.setValueAtTime(0.0008, now + offset);
-        gain.gain.exponentialRampToValueAtTime(peak, now + offset + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0008, now + offset + dur);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(now + offset);
-        osc.stop(now + offset + dur + 0.04);
-      }
-      note(523.25, 0.00, 0.75, 0.22);
-      note(659.25, 0.34, 0.80, 0.22);
-      note(783.99, 0.70, 1.10, 0.24);
-    } catch (_e) {}
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(function () {});
+    }
   }
 
   function playChime() {
-    try {
-      var Ctx = window.AudioContext || window.webkitAudioContext;
-      if (Ctx) {
-        if (!audioCtx) audioCtx = new Ctx();
-        if (audioCtx.state === 'suspended') audioCtx.resume().catch(function () {});
-        if (chimeBuffer) {
-          var src = audioCtx.createBufferSource();
-          src.buffer = chimeBuffer;
-          src.connect(audioCtx.destination);
-          src.start(0);
-          return;
-        }
-        decodeChimeIfReady();
-      }
-    } catch (_e) {}
-    if (chimeAudioEl) {
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(function () {});
+    }
+    if (chimeBuffer) {
       try {
-        chimeAudioEl.currentTime = 0;
-        var p = chimeAudioEl.play();
-        if (p && typeof p.catch === 'function') {
-          p.catch(function () { playSynthFallback(); });
-        }
+        var src = audioCtx.createBufferSource();
+        src.buffer = chimeBuffer;
+        src.connect(audioCtx.destination);
+        src.start(0);
         return;
       } catch (_e) {}
     }
-    playSynthFallback();
-  }
-
-  function arabicUnder100(n) {
-    var ones = ['', 'واحد', 'اثنان', 'ثلاثة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة', 'عشرة', 'أحد عشر', 'اثنا عشر', 'ثلاثة عشر', 'أربعة عشر', 'خمسة عشر', 'ستة عشر', 'سبعة عشر', 'ثمانية عشر', 'تسعة عشر'];
-    var tens = ['', '', 'عشرون', 'ثلاثون', 'أربعون', 'خمسون', 'ستون', 'سبعون', 'ثمانون', 'تسعون'];
-    if (n <= 0) return '';
-    if (n < 20) return ones[n];
-    var o = n % 10;
-    var t = Math.floor(n / 10);
-    return o === 0 ? tens[t] : ones[o] + ' و' + tens[t];
-  }
-
-  function arabicUnder1000(n) {
-    var hundreds = ['', 'مئة', 'مئتان', 'ثلاثمئة', 'أربعمئة', 'خمسمئة', 'ستمئة', 'سبعمئة', 'ثمانمئة', 'تسعمئة'];
-    if (n <= 0) return '';
-    if (n < 100) return arabicUnder100(n);
-    var h = Math.floor(n / 100);
-    var r = n % 100;
-    return r === 0 ? hundreds[h] : hundreds[h] + ' و' + arabicUnder100(r);
+    try {
+      var now = audioCtx.currentTime;
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(587.33, now);
+      osc.frequency.setValueAtTime(880, now + 0.14);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.24, now + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.75);
+    } catch (_e) {}
   }
 
   function arabicNumberToWords(n) {
-    var num = parseInt(n, 10);
-    if (isNaN(num) || num < 0 || num > 9999) return String(n);
+    if (typeof n !== 'number' || isNaN(n) || n < 0 || n > 9999) return String(n);
+    var num = Math.floor(n);
     if (num === 0) return 'صفر';
-    if (num < 1000) return arabicUnder1000(num);
-    var ones = ['', 'واحد', 'اثنان', 'ثلاثة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة'];
+    var ones = ['', 'واحد', 'اثنان', 'ثلاثة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة', 'عشرة', 'أحد عشر', 'اثنا عشر', 'ثلاثة عشر', 'أربعة عشر', 'خمسة عشر', 'ستة عشر', 'سبعة عشر', 'ثمانية عشر', 'تسعة عشر'];
+    var tens = ['', '', 'عشرون', 'ثلاثون', 'أربعون', 'خمسون', 'ستون', 'سبعون', 'ثمانون', 'تسعون'];
+    var hundreds = ['', 'مائة', 'مائتان', 'ثلاثمائة', 'أربعمائة', 'خمسمائة', 'ستمائة', 'سبعمائة', 'ثمانمائة', 'تسعمائة'];
+    var thousands = ['', 'ألف', 'ألفان', 'ثلاثة آلاف', 'أربعة آلاف', 'خمسة آلاف', 'ستة آلاف', 'سبعة آلاف', 'ثمانية آلاف', 'تسعة آلاف'];
+    var parts = [];
     var th = Math.floor(num / 1000);
-    var r = num % 1000;
-    var thWord = th === 1 ? 'ألف' : (th === 2 ? 'ألفان' : ones[th] + ' آلاف');
-    return r === 0 ? thWord : thWord + ' و' + arabicUnder1000(r);
+    var h = Math.floor((num % 1000) / 100);
+    var rem = num % 100;
+    if (th > 0) parts.push(thousands[th]);
+    if (h > 0) parts.push(hundreds[h]);
+    if (rem > 0) {
+      if (rem < 20) parts.push(ones[rem]);
+      else {
+        var o = rem % 10;
+        var t = Math.floor(rem / 10);
+        parts.push(o > 0 ? (ones[o] + ' و' + tens[t]) : tens[t]);
+      }
+    }
+    return parts.join(' و');
   }
 
-  function formatSpokenCode(rawCode, locale) {
-    var clean = String(rawCode || '').replace(/^#/, '').trim();
-    if (!clean) return '';
+  function formatSpokenCode(code, locale) {
     var lang = String(locale || 'en').slice(0, 2).toLowerCase();
-    var spaced = clean
-      .replace(/[-_]+/g, ' ')
-      .replace(/([A-Za-z])(\d+)/g, '$1 $2')
-      .replace(/(\d+)([A-Za-z])/g, '$1 $2')
-      .replace(/\s+/g, ' ')
-      .trim();
+    var spaced = String(code || '').replace(/^#/, '').replace(/[-_]+/g, ' ').replace(/([A-Za-z])(\d)/g, '$1 $2').replace(/(\d)([A-Za-z])/g, '$1 $2').trim();
     if (lang === 'ar') {
       return spaced.replace(/\d+/g, function (match) {
         var parsed = parseInt(match, 10);
-        if (!isNaN(parsed) && parsed >= 0 && parsed <= 9999) return arabicNumberToWords(parsed);
-        return match;
+        return (!isNaN(parsed) && parsed >= 0 && parsed <= 9999) ? arabicNumberToWords(parsed) : match;
       }).replace(/\s+/g, ' ').trim();
     }
     return spaced.replace(/\b0+(\d+)\b/g, '$1').replace(/([A-Za-z])0+(\d+)/g, '$1 $2').replace(/\s+/g, ' ').trim();
@@ -1053,60 +846,35 @@ html,body{
     while (el.firstChild) el.removeChild(el.firstChild);
   }
 
-  function showAnnouncement(ann, locale) {
+  function triggerHeroTakeover(codeEl, cutEl) {
+    codeEl.classList.remove('is-takeover');
+    void codeEl.offsetWidth;
+    codeEl.classList.add('is-takeover');
+    if (cutEl && !cutEl.hidden) {
+      cutEl.classList.remove('is-takeover');
+      void cutEl.offsetWidth;
+      cutEl.classList.add('is-takeover');
+    }
+  }
+
+  function handleAnnouncement(ann, locale) {
     if (!ann || !ann.ticketCode) return;
     var key = String(ann.ticketCode) + '@' + String(ann.announcedAtMs || 0);
-    var lbl = labelsFor(locale);
-    var banner = byId('callBanner');
-    byId('callBannerLabel').textContent = lbl.nowCalling;
-    byId('callBannerCode').textContent = String(ann.ticketCode);
-    var parts = [];
-    if (ann.calledByIdentity) parts.push(String(ann.calledByIdentity));
-    if (ann.subQueueName) parts.push(String(ann.subQueueName));
-    byId('callBannerMeta').textContent = parts.length > 0 ? parts.join(' · ') : lbl.proceed;
-
-    if (key !== lastAnnouncementKey) {
-      lastAnnouncementKey = key;
-      if (bannerTimer) clearTimeout(bannerTimer);
-      if (settleTimer) clearTimeout(settleTimer);
-      banner.hidden = false;
-      banner.className = 'm-callout';
-      void banner.offsetWidth;
-      banner.className = 'm-callout is-in';
-
-      playChime();
-      if (speechTimer) clearTimeout(speechTimer);
-      if (voiceEnabled) {
-        speechTimer = setTimeout(function () { speakCall(ann, locale); }, 1650);
-      }
-
-      var remaining = Number(ann.durationMs) || 8000;
-      if (ann.expiresAtMs && typeof Date.now === 'function') {
-        var delta = Number(ann.expiresAtMs) - Date.now();
-        if (delta > 0 && delta < remaining) remaining = delta;
-      }
-      var holdMs = Math.max(1000, Math.min(remaining, 15000));
-      bannerTimer = setTimeout(function () {
-        banner.className = 'm-callout is-settle';
-        var wrap = byId('servingCodeWrap');
-        wrap.className = 'm-num';
-        void wrap.offsetWidth;
-        wrap.className = 'm-num settle';
-        settleTimer = setTimeout(function () {
-          banner.hidden = true;
-          banner.className = 'm-callout';
-        }, 440);
-      }, holdMs);
+    if (key === lastAnnouncementKey) return;
+    lastAnnouncementKey = key;
+    playChime();
+    if (speechTimer) clearTimeout(speechTimer);
+    if (voiceEnabled) {
+      speechTimer = setTimeout(function () { speakCall(ann, locale); }, 1650);
     }
   }
 
   function updateFullscreenLabel() {
-    var wrap = byId('fsControls');
     var btn = byId('fullscreenBtn');
     if (!btn) return;
     var lbl = labelsFor(document.documentElement.lang);
     var isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
-    if (wrap) wrap.hidden = isFs;
+    btn.hidden = isFs;
     btn.textContent = lbl.fullscreen;
   }
 
@@ -1128,60 +896,92 @@ html,body{
     document.title = lbl.pageTitle;
 
     var rawServing = state.nowServingCode ? String(state.nowServingCode) : '';
-    var hasHash = rawServing.charAt(0) === '#';
-    var digits = hasHash ? rawServing.slice(1) : (rawServing || '—');
     var isWaitingOnly = !rawServing;
+    var list = Array.isArray(state.waitingList) ? state.waitingList : [];
+    var isStandard = !!state.standardMode;
+
+    var heroColor = isWaitingOnly
+      ? safeColorKey(state.fallbackColorKey || (list[0] && list[0].colorKey), (list[0] && list[0].ticketCode) || state.queueCode || '0', 0)
+      : safeColorKey(state.nowServingColorKey, rawServing, 0);
+    var heroTex = isWaitingOnly
+      ? safeAssetUrl(state.fallbackTexture || (list[0] && list[0].texture))
+      : safeAssetUrl(state.nowServingTexture);
+    var heroCut = isStandard
+      ? ''
+      : (isWaitingOnly
+          ? safeAssetUrl(state.fallbackCutout || (list[0] && list[0].cutout))
+          : safeAssetUrl(state.nowServingCutout));
 
     var app = byId('app');
-    var bgClass = colorForCode(rawServing || (state.waitingList && state.waitingList[0] && state.waitingList[0].ticketCode) || state.queueCode || '0', 0);
-    app.className = 'TV ' + bgClass + (state.isOffline ? ' has-offline' : '');
+    var nextAppCls = 'TV k-' + heroColor + (isWaitingOnly ? ' nn' : '') + (state.isOffline ? ' has-offline' : '');
+    if (app.className !== nextAppCls) app.className = nextAppCls;
 
     byId('storeName').textContent = state.storeName || 'Qalart';
-    byId('queueName').textContent = state.queueName || '';
+    byId('queueName').textContent = (state.queueName || '') + (state.isPaused ? (' · ' + lbl.paused) : '');
     byId('nowServingLabel').textContent = isWaitingOnly ? lbl.waitingNext : lbl.nowServing;
     byId('waitingLabel').textContent = lbl.upNext;
     byId('scanLabel').textContent = lbl.scan;
     byId('qrImg').setAttribute('alt', lbl.scan);
-    byId('emptyWaitingTitle').textContent = lbl.empty;
+    byId('emptyWaiting').textContent = lbl.empty;
     byId('offlineBanner').textContent = lbl.offline;
     byId('offlineBanner').hidden = !state.isOffline;
-
-    var dot = byId('liveDot');
-    dot.className = state.isOffline
-      ? 'm-live-dot is-off'
-      : (isWaitingOnly ? 'm-live-dot is-wait' : 'm-live-dot');
-
-    var pausedBadge = byId('pausedBadge');
-    pausedBadge.textContent = lbl.paused;
-    pausedBadge.hidden = !state.isPaused;
 
     var metaParts = [];
     if (state.nowServingGuest) metaParts.push(String(state.nowServingGuest));
     if (state.calledByIdentity) metaParts.push(String(state.calledByIdentity));
     else if (state.nowServingSubQueue) metaParts.push(String(state.nowServingSubQueue));
-    byId('servingMeta').textContent = rawServing ? metaParts.join(' · ') : '';
+    byId('servingMeta').textContent = isWaitingOnly ? '' : metaParts.join(' · ');
 
     updateFullscreenLabel();
 
-    byId('servingHash').hidden = !hasHash;
     var codeEl = byId('servingCode');
-    codeEl.textContent = digits;
-    codeEl.className = digits.length >= 6
-      ? 'm-digits dg is-long'
-      : (digits.length >= 4 ? 'm-digits dg is-mid' : 'm-digits dg');
+    var cutEl = byId('heroCut');
+    var digits = isWaitingOnly ? '' : formatDigits(rawServing);
+    var servingKey = rawServing + '|' + heroTex + '|' + heroCut;
+    var isInitial = lastServingKey === null;
+    var servingChanged = servingKey !== lastServingKey;
 
-    var wrap = byId('servingCodeWrap');
-    if (rawServing !== lastServingKey) {
-      var isInitial = lastServingKey === null;
-      lastServingKey = rawServing;
-      if (isWaitingOnly) {
-        wrap.className = 'm-num is-idle';
-      } else if (!isInitial) {
-        wrap.className = 'm-num';
-        void wrap.offsetWidth;
-        wrap.className = 'm-num settle';
+    if (isWaitingOnly) {
+      codeEl.hidden = true;
+      codeEl.textContent = '';
+    } else {
+      codeEl.hidden = false;
+      codeEl.textContent = digits;
+      codeEl.className = 'num dg' + (digits.length >= 6 ? ' is-long' : (digits.length >= 4 ? ' is-mid' : '')) + (heroTex ? '' : ' no-tex');
+    }
+
+    if (servingChanged) {
+      lastServingKey = servingKey;
+      var applyHeroMedia = function () {
+        if (heroTex !== lastHeroTex) {
+          lastHeroTex = heroTex;
+          applyTexture(codeEl, heroTex);
+        } else if (!heroTex) {
+          applyTexture(codeEl, '');
+        }
+        if (heroCut) {
+          if (heroCut !== lastHeroCut) {
+            lastHeroCut = heroCut;
+            cutEl.src = heroCut;
+          }
+          cutEl.hidden = false;
+        } else {
+          lastHeroCut = '';
+          cutEl.removeAttribute('src');
+          cutEl.hidden = true;
+        }
+        if (!isInitial && !isWaitingOnly) {
+          triggerHeroTakeover(codeEl, cutEl);
+        }
+      };
+
+      if (!isInitial && (heroTex || heroCut)) {
+        var tasks = [];
+        if (heroTex) tasks.push(decodeImage(heroTex));
+        if (heroCut) tasks.push(decodeImage(heroCut));
+        Promise.all(tasks).then(applyHeroMedia);
       } else {
-        wrap.className = 'm-num';
+        applyHeroMedia();
       }
     }
 
@@ -1197,12 +997,11 @@ html,body{
       qrCard.hidden = true;
     }
 
-    var list = Array.isArray(state.waitingList) ? state.waitingList : [];
     var maxRows = Math.min(list.length, 5);
     var sigParts = [];
     for (var k = 0; k < maxRows; k++) {
       var e = list[k] || {};
-      sigParts.push([e.ticketCode || '', e.guestName || '', e.subQueueName || '', e.status || ''].join('|'));
+      sigParts.push([e.ticketCode || '', e.guestName || '', e.status || '', e.colorKey || '', e.texture || '', e.cutout || ''].join('|'));
     }
     var nextWaitingSig = sigParts.join('||');
     if (nextWaitingSig !== lastWaitingSig) {
@@ -1214,40 +1013,39 @@ html,body{
       for (var i = 0; i < maxRows; i++) {
         var entry = list[i];
         if (!entry) continue;
-        var li = document.createElement('li');
-        var rowColor = colorForCode(entry.ticketCode, i + 1);
-        li.className = 'm-row ' + rowColor + (animateRows ? ' is-enter' : '');
+        var rColor = safeColorKey(entry.colorKey, entry.ticketCode, i + 1);
+        var rTex = safeAssetUrl(entry.texture);
+        var rCut = isStandard ? '' : safeAssetUrl(entry.cutout);
 
-        var main = document.createElement('div');
-        main.className = 'm-row-main';
-        var numEl = document.createElement('span');
-        var tCode = String(entry.ticketCode || '');
-        numEl.className = tCode.length >= 5 ? 'm-row-num is-long' : 'm-row-num';
+        var row = document.createElement('div');
+        row.className = 'k-' + rColor + (animateRows ? ' is-enter' : '');
+
+        var numEl = document.createElement('b');
+        var tDigits = formatDigits(entry.ticketCode);
+        numEl.className = 'num dg' + (tDigits.length >= 5 ? ' is-long' : '') + (rTex ? '' : ' no-tex');
         numEl.setAttribute('dir', 'ltr');
-        numEl.textContent = tCode;
-        main.appendChild(numEl);
+        numEl.textContent = tDigits;
+        applyTexture(numEl, rTex);
+        row.appendChild(numEl);
 
-        var rowSub = entry.guestName || entry.subQueueName || '';
-        if (rowSub) {
-          var metaEl = document.createElement('span');
-          metaEl.className = 'm-row-meta';
-          metaEl.textContent = String(rowSub);
-          main.appendChild(metaEl);
-        }
-        li.appendChild(main);
+        var nameSpan = document.createElement('span');
+        nameSpan.textContent = entry.guestName || '';
+        row.appendChild(nameSpan);
 
-        if (entry.status === 'called' || entry.status === 'en_route') {
-          var tag = document.createElement('span');
-          tag.className = 'm-tag';
-          tag.textContent = entry.status === 'called' ? lbl.called : lbl.enRoute;
-          li.appendChild(tag);
+        if (rCut) {
+          var img = document.createElement('img');
+          img.className = 'cut';
+          img.alt = '';
+          img.decoding = 'async';
+          img.src = rCut;
+          row.appendChild(img);
         }
-        ul.appendChild(li);
+        ul.appendChild(row);
       }
     }
 
     if (state.activeAnnouncement) {
-      showAnnouncement(state.activeAnnouncement, locale);
+      handleAnnouncement(state.activeAnnouncement, locale);
     }
   }
 
@@ -1310,7 +1108,7 @@ html,body{
       try { renderState(JSON.parse(ev.data)); } catch (_e) {}
     });
     es.addEventListener('call_announcement', function (ev) {
-      try { showAnnouncement(JSON.parse(ev.data), document.documentElement.lang); } catch (_e) {}
+      try { handleAnnouncement(JSON.parse(ev.data), document.documentElement.lang); } catch (_e) {}
     });
     es.onerror = function () { startPollingFallback(); };
   } else {

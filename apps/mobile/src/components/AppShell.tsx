@@ -1905,6 +1905,17 @@ export function AppShell({
       );
       const serving = pickNowServingTicket(activeTickets, q.nowServingSeq);
       const waitingOnly = sortTvWaitingList(activeTickets, serving?.id);
+      const isStandard = store?.queueMode === 'standard';
+      const servingLook = serving
+        ? resolveTicketLook(serving, catalogItems, store?.specialty, isStandard, q.nowServingSeq)
+        : null;
+      const fallbackLook = resolveTicketLook(
+        waitingOnly[0] ?? null,
+        catalogItems,
+        store?.specialty,
+        isStandard,
+        q.nowServingSeq,
+      );
       return {
         storeName: store?.displayName ?? 'Qalart',
         queueName: q.name,
@@ -1914,22 +1925,35 @@ export function AppShell({
         isOffline: offline,
         isPaused: q.status === 'paused',
         voiceEnabled: tvVoiceEnabled,
+        standardMode: isStandard,
         nowServingCode: serving?.code ?? null,
         nowServingGuest: serving?.guestName || null,
         nowServingSubQueue: serving?.subQueueId
           ? (subQueueById.get(serving.subQueueId)?.name ?? null)
           : null,
+        nowServingColorKey: servingLook?.colorKey ?? null,
+        nowServingTexture: servingLook?.texture ?? null,
+        nowServingCutout: isStandard ? null : (servingLook?.cutout ?? null),
+        fallbackColorKey: fallbackLook.colorKey,
+        fallbackTexture: fallbackLook.texture,
+        fallbackCutout: isStandard ? null : fallbackLook.cutout,
         calledByIdentity: serving?.calledByIdentity ?? null,
-        waitingList: waitingOnly.map((tk) => ({
-          ticketCode: tk.code,
-          guestName: tk.guestName,
-          subQueueName: tk.subQueueId ? (subQueueById.get(tk.subQueueId)?.name ?? null) : null,
-          status: tk.status,
-        })),
+        waitingList: waitingOnly.map((tk) => {
+          const tkLook = resolveTicketLook(tk, catalogItems, store?.specialty, isStandard, tk.ticketSeq);
+          return {
+            ticketCode: tk.code,
+            guestName: tk.guestName,
+            subQueueName: tk.subQueueId ? (subQueueById.get(tk.subQueueId)?.name ?? null) : null,
+            status: tk.status,
+            colorKey: tkLook.colorKey,
+            texture: tkLook.texture,
+            cutout: isStandard ? null : tkLook.cutout,
+          };
+        }),
         version: q.version,
       };
     },
-    [locale, store?.displayName, tvVoiceEnabled],
+    [catalogItems, locale, store?.displayName, store?.queueMode, store?.specialty, tvVoiceEnabled],
   );
 
   const handleToggleTvVoice = useCallback(() => {
