@@ -609,10 +609,12 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
     fireEvent.click(switchBtn);
 
     const switchDlg = await screen.findByRole('dialog', { name: 'Switch Sub-Queue' });
-    // Picker list is NOT rendered when Picker is OFF; dismiss via scrim click (no × close button).
+    // Picker list is NOT rendered when Picker is OFF; full page closes via its Back button.
     expect(within(switchDlg).queryByTestId('switch-subqueue-list')).not.toBeInTheDocument();
     expect(within(switchDlg).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
-    fireEvent.click(switchDlg);
+    fireEvent.click(within(switchDlg).getByRole('button', { name: 'Switch by Sub-Queue code' }));
+    expect(within(switchDlg).getByText('Enter a 6-character queue code.')).toHaveClass('errt');
+    fireEvent.click(within(switchDlg).getByRole('button', { name: 'Back' }));
 
     // Guest Pass keeps the v3 bottom nav; go back to Guest Home to reopen Join sheet via center + FAB.
     expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).toBeInTheDocument();

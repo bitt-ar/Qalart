@@ -684,3 +684,19 @@ export function lookForTicket(
   const fallback = businessEntries[0] ?? LIBRARY_ENTRIES[0]!;
   return entryToResolved(fallback, 'fallback');
 }
+
+/**
+ * Sub-queue tiles always use the business library picture (prototype IT(id*2%6)),
+ * including standard / no-store mode where the picker still shows pictures.
+ */
+export function lookForSubQueue(
+  subQueueId: string | null | undefined,
+  specialty: string | null | undefined,
+): ResolvedLook {
+  const business = specialtyToLibraryBusiness(specialty);
+  const businessEntries = LIBRARY_ENTRIES.filter((entry) => entry.business === business);
+  const entries = businessEntries.length > 0 ? businessEntries : LIBRARY_ENTRIES;
+  const digit = subQueueId?.match(/(\d+)$/)?.[1];
+  const idx = digit !== undefined ? (Number.parseInt(digit, 10) * 2) % entries.length : 0;
+  return entryToResolved(entries[idx] ?? entries[0]!, 'fallback');
+}

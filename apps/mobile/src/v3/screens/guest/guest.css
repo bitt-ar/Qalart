@@ -313,40 +313,6 @@
   100% { transform: scale(1); }
 }
 
-/* ---- Sub-queue picker grid ---- */
-.v3 .sbs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.v3 .sbs button {
-  background: var(--b);
-  color: var(--k);
-  border-radius: 26px;
-  padding: 12px 14px;
-  min-height: 138px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  text-align: center;
-}
-
-.v3 .sbs .cut {
-  height: 66px;
-  width: 88px;
-  object-fit: contain;
-}
-
-.v3 .sbs b {
-  font-weight: 900;
-  font-size: 18px;
-  line-height: 1.3;
-}
-
 /* Prototype ticket card in cancel sheet uses the heavy digit weight. */
 .v3 .tkh .dg {
   font-weight: 900;
@@ -355,6 +321,11 @@
 /* Turn alert portal sits above both app shells. */
 .v3.v3-guest-fixed.v3-turn-overlay {
   z-index: 700;
+}
+
+/* Sub-queue picker/switch pages sit above sheets and both app shells. */
+.v3.v3-guest-fixed.v3-subq-overlay {
+  z-index: 620;
 }
 
 /* Scanner portal sits above sheets and both app shells. */

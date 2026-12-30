@@ -1,8 +1,11 @@
 'use client';
 
-import type { LocaleCode } from '@qalart/shared';
+import type { LocaleCode, SubQueueAvailability } from '@qalart/shared';
+import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Sheet, type SurfaceKey } from '@/v3/motion';
-import { Button, Field, Row } from '@/v3/ui';
+import { Button, Cut, Field, Icon, Page, Row } from '@/v3/ui';
+import { useV3RootProps } from '../entry/v3Scope';
 import { GuestSheetPortal } from './GuestSheetPortal';
 import './guest.css';
 
@@ -11,119 +14,205 @@ export interface SubQueueOptionItem {
   name: string;
   code: string;
   colorKey: SurfaceKey;
+  cutout: string | null;
+  availability: SubQueueAvailability;
+  availabilityLabel: string;
+  current?: boolean;
   onSelect: () => void;
 }
 
-export interface GuestSubQueuePickerSheetProps {
+/** Sub-queue picker/switch are full pages in their own `.v3` portal above both shells. */
+function GuestSubPagePortal({
+  locale,
+  title,
+  children,
+}: {
+  locale: LocaleCode;
+  title: string;
+  children: ReactNode;
+}) {
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  const { className, dir, lang } = useV3RootProps(locale, 'v3-guest-fixed v3-subq-overlay');
+
+  useEffect(() => {
+    setHost(document.body);
+  }, []);
+
+  if (!host) return null;
+
+  return createPortal(
+    <div
+      className={className}
+      dir={dir}
+      lang={lang}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <div className="v3-guest-col">{children}</div>
+    </div>,
+    host,
+  );
+}
+
+export interface GuestSubQueuePickerPageProps {
   open: boolean;
   locale: LocaleCode;
   title: string;
+  subtitle: string;
+  body: string;
+  backLabel: string;
   items: readonly SubQueueOptionItem[];
   onClose: () => void;
 }
 
-export function GuestSubQueuePickerSheet({
+export function GuestSubQueuePickerPage({
   open,
   locale,
   title,
+  subtitle,
+  body,
+  backLabel,
   items,
   onClose,
-}: GuestSubQueuePickerSheetProps) {
+}: GuestSubQueuePickerPageProps) {
   if (!open) return null;
 
   return (
-    <GuestSheetPortal locale={locale}>
-      <Sheet open={open} onClose={onClose} ariaLabel={title} title={title}>
+    <GuestSubPagePortal locale={locale} title={title}>
+      <Page
+        title={title}
+        subtitle={subtitle}
+        colorKey="t"
+        backLabel={backLabel}
+        onBack={onClose}
+        className="lp"
+      >
+        <p className="lead">{body}</p>
         <div className="sbs" data-testid="subqueue-picker-list">
-          {items.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`k-${item.colorKey}`}
-              onClick={item.onSelect}
-            >
-              <b>{item.name}</b>
-              <small className="num">{item.code}</small>
-            </button>
-          ))}
+          {items.map((item) => {
+            const closed = item.availability !== 'open';
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`k-${item.colorKey}`}
+                aria-disabled={closed}
+                onClick={closed ? undefined : item.onSelect}
+              >
+                <Cut src={item.cutout ?? undefined} />
+                <b>{item.name}</b>
+                <em className={`av ${item.availability}`}>{item.availabilityLabel}</em>
+              </button>
+            );
+          })}
         </div>
-      </Sheet>
-    </GuestSheetPortal>
+      </Page>
+    </GuestSubPagePortal>
   );
 }
 
-export interface GuestSwitchSubQueueSheetProps {
+export interface GuestSwitchSubQueuePageProps {
   open: boolean;
   locale: LocaleCode;
   title: string;
+  backLabel: string;
   pickerEnabled: boolean;
   items: readonly SubQueueOptionItem[];
   codeLabel: string;
   codePlaceholder: string;
   code: string;
+  error: string | null;
   submitLabel: string;
   busy: boolean;
   onCodeChange: (value: string) => void;
-  onSubmitCode: (e: React.FormEvent) => void;
+  onSubmitCode: () => void;
   onClose: () => void;
 }
 
-export function GuestSwitchSubQueueSheet({
+export function GuestSwitchSubQueuePage({
   open,
   locale,
   title,
+  backLabel,
   pickerEnabled,
   items,
   codeLabel,
   codePlaceholder,
   code,
+  error,
   submitLabel,
   busy,
   onCodeChange,
   onSubmitCode,
   onClose,
-}: GuestSwitchSubQueueSheetProps) {
+}: GuestSwitchSubQueuePageProps) {
   if (!open) return null;
 
   return (
-    <GuestSheetPortal locale={locale}>
-      <Sheet open={open} onClose={onClose} ariaLabel={title} title={title}>
+    <GuestSubPagePortal locale={locale} title={title}>
+      <Page
+        title={title}
+        colorKey="t"
+        backLabel={backLabel}
+        onBack={onClose}
+        className="lp"
+      >
         {pickerEnabled && items.length > 0 && (
-          <div className="rws" data-testid="switch-subqueue-list" style={{ marginBottom: 14 }}>
-            {items.map((item) => (
-              <Row
-                key={item.id}
-                icon="ticket"
-                title={item.name}
-                end={<bdi className="num">{item.code}</bdi>}
-                onClick={item.onSelect}
-              />
-            ))}
+          <div className="sbs" data-testid="switch-subqueue-list">
+            {items.map((item) => {
+              const current = Boolean(item.current);
+              const closed = item.availability !== 'open' && !current;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`k-${item.colorKey}`}
+                  aria-pressed={current}
+                  aria-disabled={closed}
+                  onClick={current || closed ? undefined : item.onSelect}
+                >
+                  <Cut src={item.cutout ?? undefined} />
+                  <b>{item.name}</b>
+                  {current ? (
+                    <Icon name="check" />
+                  ) : (
+                    <em className={`av ${item.availability}`}>{item.availabilityLabel}</em>
+                  )}
+                </button>
+              );
+            })}
           </div>
         )}
-        <form onSubmit={onSubmitCode}>
-          <Field
-            id="switchSubQueueCode"
-            codeStyle
-            label={codeLabel}
-            placeholder={codePlaceholder}
-            maxLength={6}
-            value={code}
-            onValueChange={(val) =>
-              onCodeChange(
-                val
-                  .toUpperCase()
-                  .replace(/[^A-Z0-9]/g, '')
-                  .slice(0, 6),
-              )
+        <Field
+          id="switchSubQueueCode"
+          codeStyle
+          label={codeLabel}
+          placeholder={codePlaceholder}
+          maxLength={6}
+          dir="ltr"
+          value={code}
+          onValueChange={(val) =>
+            onCodeChange(
+              val
+                .toUpperCase()
+                .replace(/[^A-Z0-9]/g, '')
+                .slice(0, 6),
+            )
+          }
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              onSubmitCode();
             }
-          />
-          <Button type="submit" variant="p" disabled={busy || code.length !== 6}>
-            {submitLabel}
-          </Button>
-        </form>
-      </Sheet>
-    </GuestSheetPortal>
+          }}
+        />
+        {error ? <p className="errt">{error}</p> : null}
+        <Button variant="p" disabled={busy} onClick={onSubmitCode}>
+          {submitLabel}
+        </Button>
+      </Page>
+    </GuestSubPagePortal>
   );
 }
 
@@ -131,6 +220,7 @@ export interface GuestConfirmSwitchSheetProps {
   open: boolean;
   locale: LocaleCode;
   title: string;
+  highlight: string;
   body: string;
   cancelLabel: string;
   confirmLabel: string;
@@ -143,6 +233,7 @@ export function GuestConfirmSwitchSheet({
   open,
   locale,
   title,
+  highlight,
   body,
   cancelLabel,
   confirmLabel,
@@ -155,7 +246,10 @@ export function GuestConfirmSwitchSheet({
   return (
     <GuestSheetPortal locale={locale}>
       <Sheet open={open} onClose={onCancel} ariaLabel={title} title={title}>
-        <p className="lead">{body}</p>
+        <p className="lead">
+          <b>{highlight}</b>
+          {` — ${body}`}
+        </p>
         <div className="b2">
           <Button variant="s" disabled={busy} onClick={onCancel}>
             {cancelLabel}

@@ -33,7 +33,7 @@ import {
 } from '@/lib/storage';
 import { celebrateServed } from '@/lib/celebrate';
 import { getSpecialtyMeta } from '@/lib/specialty';
-import { lookForItem, lookForTicket } from '@/v3/look';
+import { lookForItem, lookForSubQueue, lookForTicket } from '@/v3/look';
 import { GuestJoinSheetView } from '@/v3/screens/guest/GuestJoinSheetView';
 import {
   GuestScannerView,
@@ -52,8 +52,8 @@ import {
 import {
   GuestConfirmSwitchSheet,
   GuestPassMenuSheet,
-  GuestSubQueuePickerSheet,
-  GuestSwitchSubQueueSheet,
+  GuestSubQueuePickerPage,
+  GuestSwitchSubQueuePage,
 } from '@/v3/screens/guest/GuestSubSheetsView';
 import { GuestMenuView } from './GuestMenuView';
 import { TurnAlertOverlay } from './TurnAlertOverlay';
@@ -1702,79 +1702,131 @@ export function GuestQueueView({
   };
 
   const renderSubQueueSheets = () => {
-    const pickerColors = ['e', 'b', 'a', 'g', 'd', 'f'] as const;
+    const availabilityLabel = (av: 'open' | 'full' | 'occupied' | 'hidden') =>
+      t(
+        locale,
+        av === 'full'
+          ? 'subq.availabilityFull'
+          : av === 'occupied'
+            ? 'subq.availabilityOccupied'
+            : av === 'hidden'
+              ? 'subq.availabilityHidden'
+              : 'subq.availabilityOpen',
+      );
+    const pickerItems = (pickerState?.availableSubQueues ?? [])
+      .filter(
+        (sq) => (sq.effectiveAvailability ?? sq.availability ?? 'open') !== 'hidden',
+      )
+      .map((sq) => {
+        const availability = sq.effectiveAvailability ?? sq.availability ?? 'open';
+        const look = lookForSubQueue(sq.id, pickerState?.store?.specialty);
+        return {
+          id: sq.id,
+          name: sq.name,
+          code: sq.code,
+          colorKey: look.colorKey,
+          cutout: look.cutout,
+          availability,
+          availabilityLabel: availabilityLabel(availability),
+          onSelect: () => {
+            if (!pickerState) return;
+            if (pickerState.store?.queueMode === 'product_menu') {
+              void openJoinMenu(pickerState, pickerState.queue.code, sq, pickerInviteToken);
+            } else {
+              void completeJoin(pickerState.queue.code, sq.id, undefined, pickerInviteToken);
+            }
+          },
+        };
+      });
+    const currentSubQueueId =
+      ticketState?.ticket.subQueueId ?? ticketState?.subQueue?.id ?? null;
+    const switchItems = switchOptions
+      .filter(
+        (sq) => (sq.effectiveAvailability ?? sq.availability ?? 'open') !== 'hidden',
+      )
+      .map((sq) => {
+        const availability = sq.effectiveAvailability ?? sq.availability ?? 'open';
+        const look = lookForSubQueue(sq.id, activeStore?.specialty);
+        return {
+          id: sq.id,
+          name: sq.name,
+          code: sq.code,
+          colorKey: look.colorKey,
+          cutout: look.cutout,
+          availability,
+          availabilityLabel: availabilityLabel(availability),
+          current: sq.id === currentSubQueueId,
+          onSelect: () => {
+            setError(null);
+            setPendingSwitch({
+              label: sq.name,
+              input: { targetSubQueueId: sq.id },
+            });
+          },
+        };
+      });
+    const pickerStoreName =
+      pickerState?.store?.displayName ||
+      t(locale, getSpecialtyMeta(pickerState?.store?.specialty).nameKey);
     return (
       <>
-        <GuestSubQueuePickerSheet
+        <GuestSubQueuePickerPage
           open={Boolean(pickerState)}
           locale={locale}
           title={t(locale, 'subq.pickerTitle')}
-          items={(pickerState?.availableSubQueues ?? []).map((sq, idx) => ({
-            id: sq.id,
-            name: sq.name,
-            code: sq.code,
-            colorKey: pickerColors[idx % pickerColors.length]!,
-            onSelect: () => {
-              if (!pickerState) return;
-              if (pickerState.store?.queueMode === 'product_menu') {
-                void openJoinMenu(pickerState, pickerState.queue.code, sq, pickerInviteToken);
-              } else {
-                void completeJoin(pickerState.queue.code, sq.id, undefined, pickerInviteToken);
-              }
-            },
-          }))}
+          subtitle={
+            pickerState ? `${pickerStoreName} · ${pickerState.queue.name}` : ''
+          }
+          body={t(locale, 'subq.pickerBody')}
+          backLabel={t(locale, 'common.back')}
+          items={pickerItems}
           onClose={() => {
             setPickerState(null);
             setPickerInviteToken(undefined);
           }}
         />
 
-        <GuestSwitchSubQueueSheet
+        <GuestSwitchSubQueuePage
           open={Boolean(canSwitchSubQueue && switchOpen && !pendingSwitch)}
           locale={locale}
           title={t(locale, 'subq.switchTitle')}
+          backLabel={t(locale, 'common.back')}
           pickerEnabled={pickerEnabled}
-          items={switchOptions.map((sq, idx) => ({
-            id: sq.id,
-            name: sq.name,
-            code: sq.code,
-            colorKey: pickerColors[idx % pickerColors.length]!,
-            onSelect: () =>
-              setPendingSwitch({
-                label: sq.name,
-                input: { targetSubQueueId: sq.id },
-              }),
-          }))}
+          items={switchItems}
           codeLabel={t(locale, 'subq.switchCodeLabel')}
           codePlaceholder={t(locale, 'guest.codePlaceholder')}
           code={switchCode}
+          error={error}
           submitLabel={pickerEnabled ? t(locale, 'subq.changeBtn') : t(locale, 'subq.switchByCodeBtn')}
           busy={busy}
           onCodeChange={setSwitchCode}
-          onSubmitCode={(e) => {
-            e.preventDefault();
+          onSubmitCode={() => {
             const normalized = normalizeQueueCode(switchCode);
-            if (!normalized) {
+            if (!normalized || normalized.length !== 6) {
               setError(t(locale, 'guest.errorInvalidCode'));
               return;
             }
+            setError(null);
+            const matched = (ticketState?.availableSubQueues ?? []).find(
+              (sq) => sq.code.toUpperCase() === normalized,
+            );
             setPendingSwitch({
-              label: normalized,
+              label: matched?.name ?? normalized,
               input: { targetSubQueueCode: normalized },
             });
           }}
-          onClose={() => setSwitchOpen(false)}
+          onClose={() => {
+            setSwitchOpen(false);
+            setError(null);
+          }}
         />
 
         <GuestConfirmSwitchSheet
           open={Boolean(canSwitchSubQueue && pendingSwitch)}
           locale={locale}
           title={t(locale, 'subq.switchConfirmTitle')}
-          body={
-            pendingSwitch
-              ? `${pendingSwitch.label} — ${t(locale, 'subq.switchConfirmBody')}`
-              : ''
-          }
+          highlight={pendingSwitch?.label ?? ''}
+          body={t(locale, 'subq.switchConfirmBody')}
           cancelLabel={t(locale, 'common.cancel')}
           confirmLabel={t(locale, 'subq.switchConfirmBtn')}
           busy={busy}
