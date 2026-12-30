@@ -534,7 +534,12 @@ const headerLines = {};
   let block = null;
   for (const line of headersTxt.split(/\r?\n/)) {
     if (!line.trim()) { block = null; continue; }
-    if (line.startsWith('  ') && block) { const i = line.indexOf(':'); headerLines[block][line.slice(0, i).trim()] = line.slice(i + 1).trim(); }
+    if (line.startsWith('  ') && block) {
+      const t = line.trim();
+      if (t.startsWith('!')) { headerLines[block][t] = null; continue; }
+      const i = t.indexOf(':');
+      headerLines[block][t.slice(0, i).trim()] = t.slice(i + 1).trim();
+    }
     else { block = line.trim(); headerLines[block] = {}; }
   }
 }
@@ -553,7 +558,10 @@ const server = http.createServer((req, res) => {
   res.statusCode = 200;
   res.setHeader('Content-Type', contentType(f));
   for (const [k, v] of Object.entries(globalHeaders)) res.setHeader(k, v);
-  if (u.startsWith('/assets/')) for (const [k, v] of Object.entries(assetHeaders)) res.setHeader(k, v);
+  if (u.startsWith('/assets/')) for (const [k, v] of Object.entries(assetHeaders)) {
+    if (k.startsWith('!')) res.removeHeader(k.slice(1).trim());
+    else res.setHeader(k, v);
+  }
   fs.createReadStream(f).pipe(res);
 });
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));

@@ -690,6 +690,14 @@ fs.writeFileSync(path.join(distDir, '_headers'), `/*
 /assets/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
+
+/llms.txt
+  ! Content-Type
+  Content-Type: text/plain; charset=utf-8
+
+/llms-full.txt
+  ! Content-Type
+  Content-Type: text/plain; charset=utf-8
 `);
 
 /* ---------- robots.txt ---------- */
