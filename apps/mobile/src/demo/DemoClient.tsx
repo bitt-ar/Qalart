@@ -4,6 +4,7 @@ import {
   BG_PATTERNS,
   SUPPORTED_LOCALES,
   THEME_PALETTES,
+  t,
   type BgPattern,
   type LocaleCode,
   type ThemeMode,
@@ -16,8 +17,10 @@ import {
   DEMO_SCENARIOS,
   UNMAPPED_SCENARIOS,
   findDemoScenario,
+  resolveDemoSteps,
   type DemoRole,
   type DemoScenario,
+  type ResolvedDemoStep,
 } from './scenarios';
 import { DEMO_BUSINESS_SPECS, DEMO_GUEST_DEVICE_ID, type DemoSpec } from './seed';
 import { DemoWorld } from './world';
@@ -144,9 +147,12 @@ interface DemoWindowHandle {
   scenario: DemoScenario | null;
   scenarios: readonly DemoScenario[];
   unmapped: readonly DemoScenario[];
+  steps: readonly ResolvedDemoStep[];
+  locale: LocaleCode;
   world: DemoWorld;
   harness: DemoHarness;
   emitDeepLink: (code?: string) => void;
+  resolveSteps: (scenarioIdOrIndex: string | number, loc?: LocaleCode) => ResolvedDemoStep[];
 }
 
 declare global {
@@ -186,6 +192,19 @@ export function DemoClient() {
     const seed: Record<string, string> = {
       'qalart.v2.guestDeviceId': DEMO_GUEST_DEVICE_ID,
     };
+    if (harness.world.showRatingPrompt) {
+      const now = Date.now();
+      seed['qalart.v2.lifecycleState'] = JSON.stringify({
+        sessionCount: 5,
+        firstSeenAt: now - 10 * 86_400_000,
+        lastSessionAt: now - 86_400_000,
+        completedTicketsCount: 3,
+        lastSupportPromptAt: null,
+        lastSupportSession: null,
+        lastRatingPromptAt: null,
+        hasRated: false,
+      });
+    }
     const activeTicketId = harness.world.state.activeGuestTicketId;
     if (parsed.role === 'guest' && activeTicketId) {
       const token = `demo-tok-${activeTicketId}`;
@@ -196,7 +215,7 @@ export function DemoClient() {
       seed['qalart.v2.activeTicketToken'] = token;
     }
     return seed;
-  }, [harness.world.state.activeGuestTicketId, parsed.role]);
+  }, [harness.world.showRatingPrompt, harness.world.state.activeGuestTicketId, parsed.role]);
 
   // Install in-memory storage BEFORE QalartApp mounts so child effects read seeded ticket state
   // and never persist preferences or sessions to real localStorage.
@@ -212,6 +231,8 @@ export function DemoClient() {
       scenario: parsed.scenario,
       scenarios: DEMO_SCENARIOS,
       unmapped: UNMAPPED_SCENARIOS,
+      steps: parsed.scenario ? resolveDemoSteps(parsed.scenario, (key) => t(parsed.locale, key)) : [],
+      locale: parsed.locale,
       world: harness.world,
       harness,
       emitDeepLink(code) {
@@ -220,6 +241,11 @@ export function DemoClient() {
           code: target,
           rawPayload: `qalart://join?code=${target}`,
         });
+      },
+      resolveSteps(scenarioIdOrIndex, loc = parsed.locale) {
+        const sc = findDemoScenario(String(scenarioIdOrIndex));
+        if (!sc) return [];
+        return resolveDemoSteps(sc, (key) => t(loc, key));
       },
     };
     window.__QALART_DEMO__ = handle;

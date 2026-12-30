@@ -11,19 +11,12 @@ The `/demo` route is gated at build time on `NEXT_PUBLIC_QALART_DEMO=1`:
   $env:NEXT_PUBLIC_QALART_DEMO='1'
   npm run build --workspace=@qalart/mobile
   ```
-- **Production build (demo excluded):**
+- **Production build (demo excluded — unset OR `0`):**
   ```powershell
-  $env:NEXT_PUBLIC_QALART_DEMO='0'
+  Remove-Item Env:NEXT_PUBLIC_QALART_DEMO -ErrorAction SilentlyContinue
   npm run build --workspace=@qalart/mobile
   ```
-  Verified with `Get-ChildItem apps/mobile/out -Recurse -File -Include *.js,*.html | Select-String "qalart-demo-world-v1|RB7K42|QM2X8D|DemoClient|__QALART_DEMO__|Corner Coffee"` — **0 matches**, `/demo` drops to 277 B (`notFound()`).
-
-> **Note for `next.config.mjs` owner:** In Next.js 15, when `NEXT_PUBLIC_QALART_DEMO` is completely **unset** (neither `'0'` nor `'1'`), Next keeps `process.env.NEXT_PUBLIC_QALART_DEMO` as a runtime lookup inside the client `DemoGate` chunk, causing webpack to emit an unreachable async chunk (`432.*.js`). Adding this line to `apps/mobile/next.config.mjs` guarantees zero demo chunks even when the env var is omitted:
-> ```js
-> env: {
->   NEXT_PUBLIC_QALART_DEMO: process.env.NEXT_PUBLIC_QALART_DEMO ?? '0',
-> },
-> ```
+  `apps/mobile/next.config.mjs` sets `NEXT_PUBLIC_QALART_DEMO: process.env.NEXT_PUBLIC_QALART_DEMO ?? '0'`, so even with the env var completely unset, `/demo` drops to 277 B (`notFound()`) and grepping `apps/mobile/out` for `qalart-demo-world-v1|RB7K42|QM2X8D|DemoClient|__QALART_DEMO__|Corner Coffee` returns **0 matches**.
 
 ## Query parameters (`/demo/`)
 
@@ -54,17 +47,17 @@ The `/demo` route is gated at build time on `NEXT_PUBLIC_QALART_DEMO=1`:
 
 ## Scenario mapping (`scenarios.ts`)
 
-`apps/mobile/src/demo/scenarios.ts` contains one entry per line of `docs/app-redesign/PARITY.md` (**249 entries**, indices `0..248`):
+`apps/mobile/src/demo/scenarios.ts` contains one entry per line of `docs/app-redesign/PARITY.md` (**249 entries**, indices `0..248`) with typed executable `DemoStep[]` steps resolved via `t(locale, key)` (no prose strings):
 
-- `direct`: reachable immediately via query params & world seed (38 entries).
-- `taps`: starting seed + ordered `taps` list for states that require user interaction (193 entries).
-- `unmapped`: **18 entries** exported as `UNMAPPED_SCENARIOS`:
+- `direct`: reachable immediately via query params & world seed (**30 entries**, including `LifecyclePromptCard`).
+- `taps`: starting seed + typed `steps` executed with real CDP touch input (`Input.dispatchTouchEvent`) (**206 entries**, including `qr-scanner` states driven via `qrScannerBridge`).
+- `unmapped`: **13 entries** exported as `UNMAPPED_SCENARIOS`:
   - `lib/printer` (5 lines): thermal/PDF output templates.
   - `TvBoardAssets.kt` (4 lines): native Android Kotlin TV board WebView.
-  - `qr-scanner` (3 lines): native Kotlin camera scanner plugin.
   - `جديد` (2 lines): new v3 picture picker screen (not yet ported).
   - `AppShell + views` (2 lines): prototype-only toast reference gallery.
-  - `LifecyclePromptCard` (2 lines): requires persisted launch/completed-ticket thresholds.
+
+Baseline reachability run (`cafe`/`ar`/`390x844`, real CDP touch): see `docs/app-redesign/port/baseline-reachability.md` (**192 passed, 44 failed, 13 unmapped**).
 
 ## Running parity screenshots
 
