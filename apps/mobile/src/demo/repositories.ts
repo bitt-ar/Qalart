@@ -611,6 +611,8 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
     },
     async getGuestTicketState(ticketId: string, ticketToken: string): Promise<GuestTicketStateResponse> {
       await world.guard();
+      const extra = world.extraGuestStates.find((s) => s.ticket.id === ticketId);
+      if (extra) return world.clone({ ...extra, ticketToken });
       const ticket = world.state.tickets.find((t) => t.id === ticketId);
       if (!ticket) throw new D1AdapterError(404, 'Ticket not found.', 'not_found');
       const queue = world.recomputeCounts(ticket.queueId);

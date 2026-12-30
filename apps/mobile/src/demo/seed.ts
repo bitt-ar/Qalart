@@ -8,6 +8,7 @@ import {
   type CatalogCategory,
   type CatalogItem,
   type CustomBurdenCategory,
+  type GuestTicketStateResponse,
   type LocaleCode,
   type MainQueue,
   type QueueBanRecord,
@@ -916,4 +917,93 @@ export function createDemoSeed(
     lastGuestTicketId: null,
     nowBaseMs: nowMs,
   };
+}
+
+/**
+ * Extra guest tickets (other shops) matching `S.gp` in `docs/app-redesign/full-source/core.js`.
+ * Stored separately from `world.state.tickets` so operator queues and counts are unaffected.
+ */
+export function createExtraGuestPassStates(
+  spec: DemoSpec,
+  locale: LocaleCode,
+  _standard: boolean,
+  nowMs = Date.now(),
+): GuestTicketStateResponse[] {
+  const sp1: DemoSpec = spec === 'clinic' ? 'cafe' : 'clinic';
+  const sp2: DemoSpec = spec === 'salon' ? 'retail' : 'salon';
+  const meta1 = DEMO_BUSINESS_SPECS[sp1];
+  const meta2 = DEMO_BUSINESS_SPECS[sp2];
+  // Other shops in the guest's ticket list keep their own shop photo look (matching `S.gp` in core.js).
+  const mode = 'product_menu' as const;
+
+  const makeExtra = (
+    idx: number,
+    sp: DemoSpec,
+    meta: (typeof DEMO_BUSINESS_SPECS)[DemoSpec],
+    seq: number,
+    status: 'waiting' | 'completed',
+    aheadCount: number,
+  ): GuestTicketStateResponse => {
+    const code = String(seq).padStart(3, '0');
+    const storeId = `demo-ext-store-${sp}`;
+    const queueId = `demo-ext-q-${sp}`;
+    const ticketId = `demo-ext-t-${sp}-${seq}`;
+    return {
+      ticket: {
+        id: ticketId,
+        queueId,
+        subQueueId: null,
+        ticketSeq: seq,
+        code,
+        guestName: '',
+        locale,
+        status,
+        sortOrder: idx === 0 ? 1 : 2,
+        createdAtMs: nowMs - (idx === 0 ? 14 : 95) * 60_000,
+        calledAtMs: status === 'completed' ? nowMs - 80 * 60_000 : null,
+        enRouteAtMs: null,
+        completedAtMs: status === 'completed' ? nowMs - 70 * 60_000 : null,
+        cancelledAtMs: null,
+        calledByIdentity: null,
+        orderItems: [],
+        orderTotalMinor: 0,
+        pendingChange: null,
+        eventSeq: 1,
+      },
+      queue: {
+        id: queueId,
+        name: pickLabel(meta.queues[0], locale),
+        code: idx === 0 ? 'CLN012' : 'SLN073',
+        status: 'open',
+        capacity: 50,
+        nowServingSeq: Math.max(1, seq - aheadCount - 1),
+        version: 1,
+        createdAtMs: nowMs - 86_400_000,
+        subQueuePickerEnabled: false,
+      },
+      store: {
+        id: storeId,
+        displayName: pickLabel(meta.name, locale),
+        specialty: meta.specialty,
+        currency: 'SAR',
+        queueMode: mode,
+        allowGuestOrders: mode === 'product_menu',
+        allowJoinWithoutOrdering: true,
+        subQueuePickerEnabled: false,
+        locale,
+        openingHours: '',
+      },
+      subQueue: null,
+      availableSubQueues: [],
+      subQueuePickerEnabled: false,
+      aheadCount,
+      ticketToken: `demo-tok-${ticketId}`,
+      reopened: false,
+    };
+  };
+
+  return [
+    makeExtra(0, sp1, meta1, 12, 'waiting', 4),
+    makeExtra(1, sp2, meta2, 73, 'completed', 0),
+  ];
 }
