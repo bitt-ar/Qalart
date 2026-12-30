@@ -636,9 +636,9 @@ describe('Teams, Caller Identity & instant leave/kick eviction UI (Ticket #24)',
       />,
     );
 
-    // Root screen renders top-bar and bottom-nav.
-    expect(document.querySelector('.top-bar')).toBeInTheDocument();
-    expect(document.querySelector('.bottom-nav')).toBeInTheDocument();
+    // Root screen renders header (banner) and bottom navigation.
+    expect(screen.getByRole('banner')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toBeInTheDocument();
 
     // Open drawer -> click Teams.
     await user.click(screen.getByRole('button', { name: 'Menu' }));
@@ -647,8 +647,7 @@ describe('Teams, Caller Identity & instant leave/kick eviction UI (Ticket #24)',
     await waitFor(() => {
       expect(screen.getByTestId('teams-screen')).toBeInTheDocument();
     });
-    expect(document.querySelector('.top-bar')).toBeNull();
-    expect(document.querySelector('.bottom-nav')).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).toBeNull();
   });
 
   it('keeps zero dangerouslySetInnerHTML, zero hardcoded hosts, and zero /api polling in new Teams code', () => {

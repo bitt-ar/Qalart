@@ -557,7 +557,7 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
         locale="en"
         themeMode="light"
         notificationsEnabled={false}
-        store={BASE_STORE}
+        store={{ ...BASE_STORE, queueMode: 'product_menu' }}
         storeStatus="synced"
         queueRepository={qRepo}
         catalogRepository={makeCatalogRepo()}
@@ -580,7 +580,7 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
     const storeFab = await screen.findByRole('button', { name: 'Add item' });
     storeFab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     const menu = await screen.findByRole('menu', { name: 'Quick actions' });
-    expect(menu.querySelectorAll('.arc-item')).toHaveLength(3);
+    expect(menu.querySelectorAll('[role="menuitem"]')).toHaveLength(3);
     expect(menu).toHaveTextContent('Add item');
     expect(menu).toHaveTextContent('+ Category');
     expect(menu).toHaveTextContent('Import CSV');

@@ -175,12 +175,12 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(screen.queryByRole('button', { name: 'Notifications' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Scan QR' })).not.toBeInTheDocument();
 
-    // Exact Operator bottom-nav tabs: Home | Join | + | Store | Reports.
+    // Exact v3 Operator bottom-nav tabs in standard mode: Home | Join | Reports | + (Store hidden).
     const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
-    expect(nav.querySelectorAll('button')).toHaveLength(5);
+    expect(nav.querySelectorAll('button')).toHaveLength(4);
     expect(nav).toHaveTextContent('Home');
     expect(nav).toHaveTextContent('Join');
-    expect(nav).toHaveTextContent('Store');
+    expect(nav).not.toHaveTextContent('Store');
     expect(nav).toHaveTextContent('Reports');
 
     // Opening Join keeps the owner signed in inside the operator shell (no switch to Guest mode / logout).
@@ -188,7 +188,7 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(await screen.findByText('No active passes')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Scan QR' })).toBeInTheDocument();
     const navOnJoin = screen.getByRole('navigation', { name: 'Primary navigation' });
-    expect(navOnJoin).toHaveTextContent('Store');
+    expect(navOnJoin).not.toHaveTextContent('Store');
     expect(navOnJoin).toHaveTextContent('Reports');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     const joinDrawer = screen.getByTestId('app-drawer');
@@ -196,7 +196,10 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(joinDrawer).toHaveTextContent('Garden Bistro');
     expect(joinDrawer).toHaveTextContent('Log out');
     expect(joinDrawer).not.toHaveTextContent('Guest mode');
-    fireEvent.click(joinDrawer);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByTestId('app-drawer')).not.toBeInTheDocument();
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Home' }));
     expect(await screen.findByRole('button', { name: 'All queues' })).toBeInTheDocument();
 
@@ -220,20 +223,21 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(drawer).not.toHaveTextContent('Dark Mode');
     expect(drawer).not.toHaveTextContent('Dark mode');
     expect(drawer).not.toHaveTextContent('Language');
-    // Closes via scrim tap.
-    fireEvent.click(drawer);
-    expect(screen.queryByTestId('app-drawer')).not.toBeInTheDocument();
+    // Closes via Escape (animated Drawer unmounts after exit transition).
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByTestId('app-drawer')).not.toBeInTheDocument();
+    });
     // Reopen and close via Escape.
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     expect(screen.getByTestId('app-drawer')).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByTestId('app-drawer')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByTestId('app-drawer')).not.toBeInTheDocument();
+    });
 
-    // Single tap opens New Main Queue sheet; long-press / contextmenu opens full radial + arc menu.
+    // Tapping + opens the v3 PlusMenu with 4 quick actions (no extra close menuitem).
     fireEvent.click(screen.getByRole('button', { name: 'Quick actions' }));
-    expect(screen.getByRole('dialog', { name: 'New Main Queue' })).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: 'Escape' });
-    fireEvent.contextMenu(screen.getByRole('button', { name: 'Quick actions' }));
     expect(screen.getByRole('menu', { name: 'Quick actions' })).toBeInTheDocument();
     expect(screen.getAllByRole('menuitem')).toHaveLength(4);
   });

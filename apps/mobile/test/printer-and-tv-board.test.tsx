@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -399,6 +399,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
 
     const { container } = render(
       <AppShell
+        queueListView
         role="operator"
         locale="en"
         themeMode="light"
@@ -420,9 +421,9 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
 
     await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
 
-    // Print receipt from clean Ticket Actions sheet
-    await user.click(screen.getByTestId('ticket-actions-#A-001'));
-    await user.click(await screen.findByTestId('print-receipt-#A-001'));
+    // Print receipt from clean Ticket Actions sheet (long-press / context-menu on hero row)
+    fireEvent.contextMenu(screen.getByTestId('operator-hero-card').querySelector('.hrt')!);
+    await user.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: /Print receipt/i }));
     await waitFor(() => {
       expect(printer.printReceipt).toHaveBeenCalledWith(
         expect.objectContaining({ ticketCode: '#A-001', subQueueName: 'Table 1' }),
@@ -464,7 +465,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     // Go back home and call ticket -> announceCall invoked with Caller Identity & 10s duration
     await user.click(screen.getByRole('button', { name: /back/i }));
     await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
-    await user.click(screen.getByTestId('ticket-actions-#A-002'));
+    fireEvent.contextMenu(screen.getByTestId('ticket-row-#A-002').querySelector('.str')!);
     await user.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: 'Call' }));
 
     await waitFor(() => {
@@ -520,6 +521,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
 
     render(
       <AppShell
+        queueListView
         role="operator"
         locale="en"
         themeMode="light"
@@ -595,6 +597,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     // Case 1: unmount while broadcasting
     const first = render(
       <AppShell
+        queueListView
         role="operator"
         locale="en"
         themeMode="light"
@@ -625,6 +628,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     const tvBoard2 = makeMockTvBoardBridge();
     const second = render(
       <AppShell
+        queueListView
         role="operator"
         locale="en"
         themeMode="light"
@@ -926,6 +930,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
 
     const app = render(
       <AppShell
+        queueListView
         role="operator"
         locale="en"
         themeMode="light"
@@ -981,6 +986,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
 
     render(
       <AppShell
+        queueListView
         role="operator"
         locale="en"
         themeMode="light"
@@ -1048,6 +1054,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
 
     render(
       <AppShell
+        queueListView
         role="operator"
         locale="en"
         themeMode="light"

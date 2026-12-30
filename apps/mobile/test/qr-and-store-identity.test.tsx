@@ -563,14 +563,11 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     // Return from Settings to Home to inspect adapted Operator artwork.
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
 
-    // Operator hero AND ticket row immediately adapt to bank_service (QalartArt key 'office')!
+    // Operator hero (single waiting ticket #002) immediately adapts to bank_service (QalartArt key 'office')!
     const heroAfter = await screen.findByTestId('operator-hero-card');
     expect(heroAfter).toHaveAttribute('data-specialty', 'bank_service');
     expect(heroAfter.querySelector('[data-specialty-art="office"]')).toBeTruthy();
-    const ticketRow = screen.getByTestId('ticket-row-#002');
-    const ticketArticle = ticketRow.querySelector('article')!;
-    expect(ticketArticle).toHaveAttribute('data-specialty', 'bank_service');
-    expect(ticketArticle).toHaveAttribute('data-specialty-art', 'office');
+    expect(heroAfter).toHaveTextContent('002');
   });
 
   it('routes confirmed product_menu + subQueuePicker deep links into Sub-Queue Picker -> Menu Mode without calling joinQueueAsGuest prematurely', async () => {

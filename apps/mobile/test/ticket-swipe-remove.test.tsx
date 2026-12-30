@@ -279,24 +279,29 @@ describe('Queue ticket swipe-remove & plain action sheet icons', () => {
         skipPreferencesLoad
         initialOnboardingDone
         initialRole="operator"
+        initialQueueListView
         authBridge={makeAuthBridge()}
         storeRepository={makeStoreRepo()}
         queueRepository={queueRepo}
       />,
     );
 
-    const row = await screen.findByTestId('ticket-row-#001');
-    swipeRow(row, -160);
+    const row = await screen.findByTestId('ticket-row-#002');
+    const body = row.querySelector('.swi');
+    if (!body) throw new Error('Missing .swi');
+    dispatchPointer(body, 'pointerdown', { clientX: 200, clientY: 20, pointerType: 'touch', pointerId: 1 });
+    dispatchPointer(body, 'pointermove', { clientX: 40, clientY: 20, pointerType: 'touch', pointerId: 1 });
+    dispatchPointer(body, 'pointerup', { clientX: 40, clientY: 20, pointerType: 'touch', pointerId: 1 });
 
     await waitFor(() => {
-      expect(cancelTicket).toHaveBeenCalledWith('q_main_1', 'tk_1');
+      expect(cancelTicket).toHaveBeenCalledWith('q_main_1', 'tk_2');
     });
     expect(banTicketDevice).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog', { name: 'Remove and ban device?' })).not.toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.queryByTestId('ticket-row-#001')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('ticket-row-#002')).not.toBeInTheDocument();
     });
-    expect(await screen.findByTestId('remove-notice-toast')).toHaveTextContent('Ticket removed · #001');
-    expect(screen.getByTestId('ticket-row-#002')).toBeInTheDocument();
+    expect(await screen.findByTestId('remove-notice-toast')).toHaveTextContent('Ticket removed · #002');
+    expect(screen.getByTestId('operator-hero-card')).toHaveTextContent('001');
   });
 });

@@ -30,6 +30,9 @@ export interface ToastItem {
   undoLabel?: string;
   onUndo?: () => void;
   durationMs?: number;
+  testId?: string;
+  undoTestId?: string;
+  dismissTestId?: string;
 }
 
 export interface ToastHostProps {
@@ -127,6 +130,7 @@ export function ToastHost({ toast, onDismiss, className = '' }: ToastHostProps) 
       className={`toast v3-toast${toast.error ? ' er' : ''}${className ? ` ${className}` : ''}`}
       role="status"
       aria-live="polite"
+      data-testid={toast.testId}
       onPointerDown={drag.onPointerDown}
       onClickCapture={drag.onClickCapture}
     >
@@ -137,12 +141,23 @@ export function ToastHost({ toast, onDismiss, className = '' }: ToastHostProps) 
       {toast.undoLabel && toast.onUndo ? (
         <button
           type="button"
+          data-testid={toast.undoTestId}
           onClick={() => {
             toast.onUndo?.();
             onDismiss(toast.id);
           }}
         >
           {toast.undoLabel}
+        </button>
+      ) : null}
+      {toast.dismissTestId ? (
+        <button
+          type="button"
+          data-testid={toast.dismissTestId}
+          aria-label="Close"
+          onClick={() => onDismiss(toast.id)}
+        >
+          <Icon name="x" />
         </button>
       ) : null}
       {toast.undoLabel ? (
@@ -161,6 +176,7 @@ export function ToastHost({ toast, onDismiss, className = '' }: ToastHostProps) 
 export interface TabBarItem {
   id: string;
   label: string;
+  ariaLabel?: string;
   icon: IconName;
 }
 
@@ -240,6 +256,7 @@ export function TabBar({
               type="button"
               className="t"
               aria-current={active ? 'page' : undefined}
+              aria-label={item.ariaLabel}
               onClick={() => {
                 if (active) onActiveTap?.(item.id);
                 else onSelect(item.id);
@@ -274,6 +291,7 @@ export interface PlusMenuProps {
   menuAriaLabel: string;
   closeAriaLabel: string;
   buttonIcon?: IconName;
+  dataTour?: string;
   hapticsEnabled?: boolean;
 }
 
@@ -289,6 +307,7 @@ export function PlusMenu({
   menuAriaLabel,
   closeAriaLabel,
   buttonIcon = 'plus',
+  dataTour,
   hapticsEnabled = true,
 }: PlusMenuProps) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -329,6 +348,7 @@ export function PlusMenu({
       <button
         type="button"
         className={`add v3-add${open ? ' is-open' : ''}`}
+        data-tour={dataTour}
         aria-label={open ? closeAriaLabel : buttonAriaLabel}
         aria-expanded={open}
         onPointerDown={(e) => {
@@ -363,6 +383,10 @@ export function PlusMenu({
             window.addEventListener('pointerup', onUp, { passive: true });
             window.addEventListener('pointercancel', onUp, { passive: true });
           }
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onOpenChange(true);
         }}
         onClick={(e) => {
           // If pointerDown already opened it on this tap, ignore duplicate open
@@ -407,6 +431,7 @@ export function PlusMenu({
             <button
               type="button"
               className="ax"
+              role="presentation"
               aria-label={closeAriaLabel}
               onClick={() => onOpenChange(false)}
             >
@@ -492,7 +517,7 @@ export function PullRefreshMark({
 }
 
 export interface PullRefreshProps {
-  onRefresh: () => Promise<void> | void;
+  onRefresh: () => void | Promise<unknown>;
   ariaLabel: string;
   thresholdPx?: number;
   hapticsEnabled?: boolean;
