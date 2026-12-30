@@ -10,6 +10,12 @@ import { SettingsView } from '@/components/SettingsView';
 import { deleteOrSignOutUser, type AuthBridge } from '@/lib/auth';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
 import { dispatchBackHandler } from '@/lib/motion';
+import {
+  clearCachedStore,
+  readCachedStore,
+  setScreenCachePersistenceForTest,
+  writeCachedStore,
+} from '@/lib/screen-cache';
 
 const SAMPLE_STORE: Store = {
   id: 'store_abc',
@@ -115,7 +121,7 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(screen.getByRole('button', { name: 'Join Queue' })).toBeInTheDocument();
   });
 
-  it('handles Google Sign-In failure fallback, retry, and Operator Home with Search + QR only', async () => {
+  it('handles Google Sign-In failure fallback, retry, and Operator Home with Menu + QR only', async () => {
     const signInMock = vi
       .fn()
       .mockResolvedValueOnce({
@@ -164,14 +170,14 @@ describe('Qalart v2.0 mobile client seams', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect((await screen.findAllByText('Garden Bistro')).length).toBeGreaterThanOrEqual(1);
 
-    // Operator top bar: Menu + Store selector + Search + Queue QR (no Bell/Notifications button).
+    // No-queue top bar matches the approved prototype: Menu + queues title + QR only.
     const header = screen.getByRole('banner');
     const headerButtons = header.querySelectorAll('button');
-    expect(headerButtons).toHaveLength(4);
+    expect(headerButtons).toHaveLength(3);
     expect(screen.getByRole('button', { name: 'Menu' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'All queues' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'QR code' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Notifications' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Scan QR' })).not.toBeInTheDocument();
 
@@ -375,6 +381,8 @@ describe('Qalart v2.0 mobile client seams', () => {
 
   it('clears persisted operator session and returns to Sign In on HTTP 401 from getMyStore', async () => {
     window.localStorage.setItem('qalart.v2.role', 'operator');
+    setScreenCachePersistenceForTest(true);
+    writeCachedStore(SAMPLE_STORE);
     const signOutMock = vi.fn().mockResolvedValue(undefined);
     const authBridge: AuthBridge = {
       signInWithGoogle: vi.fn(),
@@ -406,10 +414,14 @@ describe('Qalart v2.0 mobile client seams', () => {
       expect(window.localStorage.getItem('qalart.v2.role')).toBe('signed_out');
     });
     expect(screen.queryByText('Working offline with saved store profile.')).not.toBeInTheDocument();
+    expect(readCachedStore()).toBeNull();
+    setScreenCachePersistenceForTest(null);
   });
 
   it('keeps operator offline state on non-401 network errors from getMyStore', async () => {
     window.localStorage.setItem('qalart.v2.role', 'operator');
+    setScreenCachePersistenceForTest(true);
+    writeCachedStore({ ...SAMPLE_STORE, displayName: 'Cached Bistro' });
     const signOutMock = vi.fn().mockResolvedValue(undefined);
     const authBridge: AuthBridge = {
       signInWithGoogle: vi.fn(),
@@ -433,9 +445,12 @@ describe('Qalart v2.0 mobile client seams', () => {
     );
 
     expect(await screen.findByText('Your counter is ready')).toBeInTheDocument();
+    expect((await screen.findAllByText('Cached Bistro')).length).toBeGreaterThanOrEqual(1);
     expect(signOutMock).not.toHaveBeenCalled();
     expect(screen.queryByText('Welcome to Qalart')).not.toBeInTheDocument();
     expect(window.localStorage.getItem('qalart.v2.role')).toBe('operator');
+    clearCachedStore();
+    setScreenCachePersistenceForTest(null);
   });
 
   it('enforces zero hardcoded public hostnames, zero /api polling, and zero dangerouslySetInnerHTML', () => {

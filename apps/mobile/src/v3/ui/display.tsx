@@ -10,7 +10,7 @@ import { prefersReducedMotion } from '../motion/reducedMotion';
 
 export interface DigitsProps {
   value: string | number;
-  variant?: 'dg' | 'gh';
+  variant?: 'dg' | 'gh' | 'hrd';
   textureUrl?: string;
   rolling?: boolean;
   sharedId?: string;

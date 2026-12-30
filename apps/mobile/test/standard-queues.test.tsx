@@ -167,9 +167,13 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
       />,
     );
 
-    // Top bar strictly matches qalart-app.html: Menu + Store selector + Search + Notifications (no QR button).
+    // No-queue top bar matches the approved prototype: Menu + queues title + QR only.
     const header = screen.getByRole('banner');
-    expect(header.querySelectorAll('button')).toHaveLength(4);
+    expect(header.querySelectorAll('button')).toHaveLength(3);
+    expect(within(header).getByRole('button', { name: 'Menu' })).toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: 'QR code' })).toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: 'All queues' })).toBeInTheDocument();
+    expect(within(header).queryByRole('button', { name: 'Search' })).not.toBeInTheDocument();
     expect(within(header).queryByRole('button', { name: 'Scan QR' })).not.toBeInTheDocument();
 
     // Create Main Queue via single tap on + FAB (long-press / right-click opens full menu).

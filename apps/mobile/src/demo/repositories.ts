@@ -160,7 +160,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       for (const q of world.state.queues) {
         world.recomputeCounts(q.id);
       }
-      return world.clone(world.state.queues.filter((q) => q.status !== 'closed'));
+      return world.clone(world.state.queues);
     },
     async getQueueState(queueId: string): Promise<QueueStateResponse> {
       await world.guard();

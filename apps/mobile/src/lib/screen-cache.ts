@@ -7,6 +7,7 @@ import type {
   HubSummaryResponse,
   MainQueue,
   QueueStateResponse,
+  Store,
   TeamDetailResponse,
   TeamsListResponse,
 } from '@qalart/shared';
@@ -246,6 +247,22 @@ export function clearScreenCache(ownerKey?: string | null): void {
 export function clearCachedArchive(ownerKey: string | null | undefined): void {
   if (!ownerKey) return;
   clearByPrefix(`${encodeURIComponent(ownerKey)}:archive:`);
+}
+
+// --- Operator Store ---
+
+const OPERATOR_STORE_CACHE_OWNER = '@operator';
+
+export function readCachedStore(): Store | null {
+  return readEntry<Store>(OPERATOR_STORE_CACHE_OWNER, 'store');
+}
+
+export function writeCachedStore(store: Store): void {
+  writeEntry(OPERATOR_STORE_CACHE_OWNER, 'store', store);
+}
+
+export function clearCachedStore(): void {
+  removeEntry(OPERATOR_STORE_CACHE_OWNER, 'store');
 }
 
 // --- Queues & Active Queue ID ---
