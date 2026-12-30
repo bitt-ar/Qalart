@@ -14,7 +14,6 @@ import { normalizeLocalizedNumber } from '@/lib/input-utils';
 import { SPECIALTY_LIST, getSpecialtyMeta } from '@/lib/specialty';
 import { getLibraryEntriesByBusiness, specialtyToLibraryBusiness } from '@/v3/look';
 import type { StackPageEntry } from '@/v3/motion';
-import { formatMoneyParts } from '@/v3/screens/store/v3Root';
 import { Button, Cut, Field, Icon, Page, Section } from '@/v3/ui';
 import { V3BackSwipeHost } from './V3BackSwipeStack';
 import { V3SwitchRow } from './V3SwitchRow';
@@ -124,7 +123,8 @@ export function V3StoreIdentityPage({
   const sameTime = Boolean(
     openingHoursOpen && openingHoursClose && openingHoursOpen === openingHoursClose,
   );
-  const previewParts = formatMoneyParts(125050, currency, locale);
+  const previewCur = currency === 'SAR' && locale === 'ar' ? 'ر.س' : currency;
+  const previewNum = (1250.5).toLocaleString('en', { maximumFractionDigits: 2 });
   const productMenuEnabled = store?.queueMode === 'product_menu';
 
   const orderedCurrencies = [
@@ -432,7 +432,7 @@ export function V3StoreIdentityPage({
           <p className="lead">
             {hcLabels.pricePreview}{' '}
             <bdi className="mny">
-              <span className="num">{previewParts.num}</span> <small>{previewParts.cur}</small>
+              <span className="num">{previewNum}</span> <small>{previewCur}</small>
             </bdi>
           </p>
           <Field

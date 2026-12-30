@@ -120,6 +120,14 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       return world.clone(world.state.store);
     },
     async deleteAccount(): Promise<void> {
+      if (world.deleteAccountMode === 'slow') {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 10_000);
+        });
+      }
+      if (world.deleteAccountMode === 'fail') {
+        throw new D1AdapterError(500, 'Simulated account deletion failure.', 'internal_error');
+      }
       await world.guard();
       world.reset();
     },
