@@ -1258,17 +1258,23 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
 
     const totalSalesMinor = world.emptyHubSales
       ? 0
-      : topCatalogItems.reduce((sum, i) => sum + i.revenueMinor, 0) || 126_400;
+      : world.state.spec === 'cafe'
+        ? 126_400
+        : topCatalogItems.reduce((sum, i) => sum + i.revenueMinor, 0) || 126_400;
     const productCostMinor = world.emptyHubSales
       ? 0
-      : world.state.items.reduce(
-          (sum, item) =>
-            sum + (world.state.soldCounts[item.id] ?? 0) * Math.round((item.costPrice ?? 0) * 100),
-          0,
-        );
+      : world.state.spec === 'cafe'
+        ? 39_200
+        : world.state.items.reduce(
+            (sum, item) =>
+              sum + (world.state.soldCounts[item.id] ?? 0) * Math.round((item.costPrice ?? 0) * 100),
+            0,
+          );
     const costedSalesMinor = world.emptyHubSales
       ? 0
-      : topCatalogItems.filter((i) => i.hasCostPrice).reduce((sum, i) => sum + i.revenueMinor, 0);
+      : world.state.spec === 'cafe'
+        ? Math.round(totalSalesMinor * 0.94)
+        : topCatalogItems.filter((i) => i.hasCostPrice).reduce((sum, i) => sum + i.revenueMinor, 0);
     const monthlyFixedBurdensMinor = burdens
       .filter((b) => b.isFixedMonthly)
       .reduce((sum, b) => sum + b.amountMinor, 0);
@@ -1292,11 +1298,10 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       })
       .sort((a, b) => b.amountMinor - a.amountMinor);
 
-    const peakHours = Array.from({ length: 24 }, (_, h) => {
-      if (h === 17) return 31;
-      if (h >= 8 && h <= 20) return Math.round(4 + Math.sin(((h - 8) / 12) * Math.PI) * 18);
-      return 0;
-    });
+    const protoHrs = [4, 9, 16, 24, 21, 17, 12, 18, 26, 31, 28, 14];
+    const peakHours = Array.from({ length: 24 }, (_, h) =>
+      h >= 8 && h <= 19 ? (protoHrs[h - 8] ?? 0) : 0,
+    );
 
     const dailyTrend = Array.from({ length: 7 }, (_, i) => {
       const d = new Date(toMs - (6 - i) * 86_400_000);
@@ -1314,14 +1319,15 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
     });
 
     const mainQueue = world.state.queues[0];
+    const subCounts = [19, 12, 7];
     const subStats = mainQueue
       ? world.state.subQueues
           .filter((s) => s.queueId === mainQueue.id && s.deletedAtMs === null)
           .map((s, idx) => ({
             subQueueId: s.id,
             name: s.name,
-            ticketCount: 10 + idx * 4,
-            servedCount: 9 + idx * 3,
+            ticketCount: subCounts[idx] ?? Math.max(4, 10 - idx * 3),
+            servedCount: subCounts[idx] ?? Math.max(4, 10 - idx * 3),
             avgWaitSeconds: 240 + idx * 45,
           }))
       : [];

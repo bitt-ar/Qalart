@@ -190,13 +190,20 @@ export function FormattedMoney({
         : ''
       : sign;
 
+  const signNode =
+    effectiveSign === '+' ? (
+      <span className="sr-only">+</span>
+    ) : effectiveSign ? (
+      effectiveSign
+    ) : null;
+
   if (locale === 'ar') {
     const { num, cur } = formatMoneyParts(absMinor, currency, locale);
     const scaleCls = size !== 'default' ? numScaleClass(`${effectiveSign}${num} ${cur}`) : '';
     return (
       <bdi className={`mny${sizeCls}${className ? ` ${className}` : ''}`}>
         <span className={`num${scaleCls}`}>
-          {effectiveSign}
+          {signNode}
           {num}
         </span>{' '}
         <small>{cur}</small>
@@ -209,7 +216,10 @@ export function FormattedMoney({
   const scaleCls = size !== 'default' ? numScaleClass(full) : '';
   return (
     <bdi className={`mny${sizeCls}${className ? ` ${className}` : ''}`} dir="ltr">
-      <span className={`num${scaleCls}`}>{full}</span>
+      <span className={`num${scaleCls}`}>
+        {signNode}
+        {formatted}
+      </span>
     </bdi>
   );
 }

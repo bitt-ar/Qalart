@@ -117,7 +117,7 @@ export const DEMO_BUSINESS_SPECS: Record<DemoSpec, DemoBusinessSpec> = {
       mkItem('كرواسون بالزبدة', 'Butter croissant', 12, 4, 2, 12, { stock: 4, lowStock: 5 }),
       mkItem('توست أفوكادو', 'Avocado toast', 29, 11, 2, 7),
       mkItem('أوبرا بالفستق', 'Pistachio opera', 24, 9, 3, 6, { stock: 12, lowStock: 5 }),
-      mkItem('سموذي مانجو', 'Mango smoothie', 19, 7, 1, 16),
+      mkItem('سموذي مانجو', 'Mango smoothie', 19, 7, 1, 5),
     ],
   },
   restaurant: {
@@ -295,7 +295,7 @@ export function createDemoSeed(
     printerIp: '192.168.1.50',
     printerPort: 9100,
     receiptFooter: '',
-    monthlyGoalMinor: 3_000_000,
+    monthlyGoalMinor: 215_200,
     createdAtMs: nowMs - 90 * day,
     updatedAtMs: nowMs - 10 * min,
   };

@@ -2,6 +2,18 @@
  * Prototype geometry (.rpv, .bn, .tl, .gol, .cup, .tpt, .ops, .due, .stb, .hb, .tpr, .qst, .hrs, .ctg, .lki, .amt, .prg)
  * lives in src/v3/v3.css; do not duplicate or override it here. */
 
+.v3 .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .v3 .v3-bar-y {
   transform-origin: 50% 100%;
   transition: transform 360ms cubic-bezier(.2, .9, .25, 1), opacity 220ms ease;
