@@ -13,6 +13,7 @@ import {
 import {
   handleDeleteAccount,
 } from './account.js';
+import { handlePublicSiteRequest } from './public-pages.js';
 import {
   handleDeleteArchivedQueues,
   handleDeleteArchivedTickets,
@@ -436,6 +437,13 @@ export function createWorkerHandler(
       const url = new URL(request.url);
       const { pathname } = url;
       const method = request.method.toUpperCase();
+
+      if (!pathname.startsWith('/api/')) {
+        const publicPage = handlePublicSiteRequest(pathname, method);
+        if (publicPage) {
+          return publicPage;
+        }
+      }
 
       if (method === 'OPTIONS' && pathname.startsWith('/api/')) {
         const headers = applySecurityHeaders(new Headers(), request, env);

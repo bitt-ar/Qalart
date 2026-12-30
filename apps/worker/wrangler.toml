@@ -4,7 +4,8 @@ compatibility_date = "2025-02-01"
 account_id = "145a23409d1dc9ac5258307a23aa857d"
 
 routes = [
-  { pattern = "qalart-22edwadwq134r.quantomatter.uk/api/*", zone_name = "quantomatter.uk" }
+  { pattern = "qalart-22edwadwq134r.quantomatter.uk/api/*", zone_name = "quantomatter.uk" },
+  { pattern = "qalart.quantomatter.uk", custom_domain = true }
 ]
 
 [[d1_databases]]

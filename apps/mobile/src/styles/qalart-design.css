@@ -1866,7 +1866,6 @@ button.q-switch{border:none;cursor:pointer;}
 .q-sheet.full .full-top .sub-title{margin:0;text-align:left;}
 .q-sheet.full .full-top + p{margin:6px 0 14px;}
 @media (min-width:960px){
-  .q-root > .q-scrim.full{top:38px;}
   .q-sheet.full .full-top{padding-top:12px;}
 }
 /* pass: ticket content in three calm rows */
@@ -3405,10 +3404,21 @@ button.qm-select svg{flex:0 0 auto;transition:transform .22s;color:var(--muted);
   height: 19px;
   flex: 0 0 auto;
 }
-/* Keep .fx-decor behind content in empty/tour/login screens */
-.fx-host > *:not(.fx-decor) {
+/* Keep .fx-decor behind content in empty/tour/login screens without demoting fixed modals/drawers */
+.fx-host > *:not(.fx-decor):not(.q-scrim):not(.q-drawer-scrim):not(.toast-host) {
   position: relative;
   z-index: 1;
+}
+.q-root .q-scrim.full {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+}
+.q-root .q-sheet.full {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: 100%;
 }
 /* Animated QMenu dropdown positioning inside mobile viewport */
 .q-root .qm-back {

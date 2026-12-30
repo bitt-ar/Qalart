@@ -462,6 +462,34 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(dialog.textContent).toMatch(/Notification Settings/i);
   });
 
+  it('portals LegalModal to .q-root as a full-screen page outside .guest-login and keeps .fx-host from demoting .q-scrim', () => {
+    const css = readFileSync(
+      resolve(import.meta.dirname, '../src/styles/qalart-design.css'),
+      'utf8',
+    );
+    expect(css).toContain(
+      '.fx-host > *:not(.fx-decor):not(.q-scrim):not(.q-drawer-scrim):not(.toast-host)',
+    );
+    expect(css).toMatch(/\.q-root\s+\.q-scrim\.full\s*\{[^}]*position:\s*fixed/s);
+
+    const onClose = vi.fn();
+    render(
+      <div className="q-root">
+        <div className="screen guest-login fx-host">
+          <LegalModal kind="terms" locale="en" onClose={onClose} />
+        </div>
+      </div>,
+    );
+
+    const root = document.querySelector('.q-root') as HTMLElement;
+    const login = document.querySelector('.guest-login') as HTMLElement;
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.parentElement).toBe(root);
+    expect(login.contains(dialog)).toBe(false);
+    expect(dialog.className).toContain('q-scrim');
+    expect(dialog.className).toContain('full');
+  });
+
   it('intercepts Hardware Back inside NotificationSettingsSheet Alert Sound picker', async () => {
     const win = window as Window & { __QALART_HANDLE_BACK__?: () => boolean };
     const parentBack = vi.fn(() => true);

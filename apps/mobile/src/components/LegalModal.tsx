@@ -2,6 +2,7 @@
 
 import { getLocaleDirection, t, type LocaleCode } from '@qalart/shared';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { closeFullSheet } from '@/lib/motion';
 import { QalartBrandLogo, QIcon } from './QalartArt';
 
@@ -483,6 +484,9 @@ const TAB_LABELS: Record<LocaleCode, { page: string; faq: string; terms: string;
 export function LegalModal({ kind, locale, onClose }: LegalModalProps) {
   const [activeTab, setActiveTab] = useState<LegalKind>(kind);
   const [openFaqIdx, setOpenFaqIdx] = useState<number>(0);
+  const [portalHost, setPortalHost] = useState<Element | null>(() =>
+    typeof document !== 'undefined' ? document.querySelector('.q-root') : null,
+  );
   const tabsRef = useRef<HTMLDivElement | null>(null);
   const thumbRef = useRef<HTMLSpanElement | null>(null);
   const scrimRef = useRef<HTMLDivElement | null>(null);
@@ -504,8 +508,32 @@ export function LegalModal({ kind, locale, onClose }: LegalModalProps) {
   }, [handleClose]);
 
   useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.body.classList.add('sheet-open');
+    const win = window as Window & { __QALART_HANDLE_BACK__?: () => boolean };
+    const prevBack = win.__QALART_HANDLE_BACK__;
+    win.__QALART_HANDLE_BACK__ = () => {
+      handleClose();
+      return true;
+    };
+    return () => {
+      win.__QALART_HANDLE_BACK__ = prevBack;
+      if (!document.querySelector('.q-scrim.open:not([data-legal-modal="true"])')) {
+        document.body.classList.remove('sheet-open');
+      }
+    };
+  }, [handleClose]);
+
+  useEffect(() => {
     setActiveTab(kind);
   }, [kind]);
+
+  useLayoutEffect(() => {
+    if (!portalHost && typeof document !== 'undefined') {
+      const rootEl = document.querySelector('.q-root');
+      if (rootEl) setPortalHost(rootEl);
+    }
+  }, [portalHost]);
 
   useLayoutEffect(() => {
     const host = tabsRef.current;
@@ -548,7 +576,7 @@ export function LegalModal({ kind, locale, onClose }: LegalModalProps) {
         ? t(locale, 'legal.privacyTitle')
         : labels.page;
 
-  return (
+  const modalNode = (
     <div
       ref={scrimRef}
       className="q-scrim full open"
@@ -654,4 +682,6 @@ export function LegalModal({ kind, locale, onClose }: LegalModalProps) {
       </div>
     </div>
   );
+
+  return portalHost ? createPortal(modalNode, portalHost) : modalNode;
 }
