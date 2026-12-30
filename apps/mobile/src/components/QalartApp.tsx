@@ -36,6 +36,7 @@ import {
 } from '@/lib/motion';
 import { capacitorQrScannerBridge, type QrScannerBridge } from '@/lib/qr-scanner';
 import { stopAnyActiveTvBoard } from '@/lib/tv-board';
+import { clearCachedStore, readCachedStore, writeCachedStore } from '@/lib/screen-cache';
 import {
   INITIAL_LIFECYCLE_STATE,
   acceptSupportBanner,
@@ -148,7 +149,7 @@ export function QalartApp({
   );
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [store, setStore] = useState<Store | null>(null);
+  const [store, setStore] = useState<Store | null>(() => readCachedStore());
   const [storeStatus, setStoreStatus] = useState<'idle' | 'syncing' | 'synced' | 'offline'>(
     'idle',
   );
@@ -490,11 +491,13 @@ export function QalartApp({
     try {
       const loaded = await repo.getMyStore();
       setStore(loaded);
+      writeCachedStore(loaded);
       setStoreStatus('synced');
     } catch (err) {
       if (err instanceof D1AdapterError && err.status === 401) {
         stopAnyActiveTvBoard();
         void authBridge.signOut();
+        clearCachedStore();
         setStore(null);
         setStoreStatus('idle');
         setRole('signed_out');
@@ -507,7 +510,7 @@ export function QalartApp({
   };
 
   useEffect(() => {
-    if (ready && role === 'operator' && !store && storeStatus === 'idle') {
+    if (ready && role === 'operator' && storeStatus === 'idle') {
       void syncMyStore();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -613,6 +616,7 @@ export function QalartApp({
     }
     if (nextRole === 'signed_out') {
       void authBridge.signOut();
+      clearCachedStore();
       setStore(null);
       setStoreStatus('idle');
     }
@@ -624,6 +628,7 @@ export function QalartApp({
     try {
       const updated = await repo.updateMyStore(patch);
       setStore(updated);
+      writeCachedStore(updated);
       setStoreStatus('synced');
     } catch (err) {
       setStoreStatus('offline');

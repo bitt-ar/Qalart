@@ -589,6 +589,40 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
     expect(menu).toHaveTextContent('Import CSV');
   });
 
+  it('shows a refresh banner when queues fail to load and clears it after refresh', async () => {
+    const user = userEvent.setup();
+    const qRepo = makeQueueRepo({
+      listQueues: vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue([]),
+    });
+
+    render(
+      <AppShell
+        role="operator"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled={false}
+        store={BASE_STORE}
+        storeStatus="synced"
+        queueRepository={qRepo}
+        catalogRepository={makeCatalogRepo()}
+        onChangeLocale={vi.fn()}
+        onChangeTheme={vi.fn()}
+        onToggleNotifications={vi.fn()}
+        onUpdateStore={vi.fn()}
+        onSwitchRole={vi.fn()}
+        onReplayOnboarding={vi.fn()}
+      />,
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Could not update the queue. Please try again.');
+    await user.click(alert);
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+    expect(qRepo.listQueues).toHaveBeenCalledTimes(2);
+  });
+
   it('enforces zero dangerouslySetInnerHTML, zero hardcoded hosts, and zero /api polling in Ticket #23 files', () => {
     const files = [
       '../src/components/GuestMenuView.tsx',

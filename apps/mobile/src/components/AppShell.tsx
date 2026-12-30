@@ -1138,6 +1138,7 @@ export function AppShell({
   const loadOperatorQueues = useCallback(async () => {
     try {
       const list = await queueRepository.listQueues();
+      setQueueError(null);
       setQueues(list);
       writeCachedQueues(cacheOwnerKeyRef.current, list);
       const currActiveId = activeQueueIdRef.current;
@@ -1156,9 +1157,9 @@ export function AppShell({
         setQueueState(null);
       }
     } catch {
-      // Keep UI usable offline/when unconfigured.
+      setQueueError(t(locale, 'queue.errorGeneric'));
     }
-  }, [queueRepository]);
+  }, [locale, queueRepository]);
 
   useEffect(() => {
     if (role !== 'operator') {
