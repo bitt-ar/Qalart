@@ -575,8 +575,9 @@ export function V3TeamDetailScreen({
             {kickTarget && (
               <>
                 <p className="lead">
-                  {kickTarget.displayName || kickTarget.email} — {t(locale, 'teams.kickConfirmBody')}
+                  <b>{kickTarget.displayName || kickTarget.email}</b>
                 </p>
+                <p className="lead">{t(locale, 'teams.kickConfirmBody')}</p>
                 <div className="b2">
                   <Button variant="s" disabled={busy} onClick={onCancelKick}>
                     {t(locale, 'common.cancel')}

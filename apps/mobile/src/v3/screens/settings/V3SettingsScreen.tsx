@@ -534,7 +534,6 @@ export function V3SettingsScreen({
                   role="alert"
                   data-testid="delete-account-error"
                 >
-                  <Icon name="warn" />
                   {deleteError}
                 </p>
               )}

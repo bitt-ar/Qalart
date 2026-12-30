@@ -343,16 +343,17 @@ export function V3ArchiveScreen({
             >
               {t(locale, 'archive.done')}
             </button>
-          ) : currentListCount > 0 ? (
+          ) : (
             <button
               type="button"
               className="lk"
               data-testid="archive-enter-select"
+              disabled={currentListCount === 0}
               onClick={onEnterSelect}
             >
               {t(locale, 'archive.select')}
             </button>
-          ) : null}
+          )}
         </div>
         <h1>{drillQueue ? drillQueue.name : t(locale, 'drawer.archive')}</h1>
         <p>
@@ -1076,9 +1077,7 @@ export function V3ArchiveScreen({
             }
           >
             <div data-testid="archive-delete-confirm-sheet">
-              <p className="lead">
-                {t(locale, 'archive.deleteConfirmBody')} ({selectedIds.length})
-              </p>
+              <p className="lead">{t(locale, 'archive.deleteConfirmBody')}</p>
               <div className="b2">
                 <Button variant="s" disabled={busy} onClick={onCloseConfirmDelete}>
                   {t(locale, 'common.cancel')}

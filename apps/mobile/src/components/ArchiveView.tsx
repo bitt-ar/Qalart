@@ -156,14 +156,16 @@ export function ArchiveView({
   const [queues, setQueues] = useState<ArchivedQueue[]>(
     () => initialArchiveCache?.queues ?? [],
   );
-  const [queuesLoaded, setQueuesLoaded] = useState<boolean>(
-    () => !isGuest && Boolean(initialArchiveCache?.queues),
+  const [queuesTotalCount, setQueuesTotalCount] = useState<number | undefined>(() =>
+    !isGuest && initialArchiveCache?.queues ? initialArchiveCache.queues.length : undefined,
   );
   const [tickets, setTickets] = useState<ArchivedTicket[]>(
     () => initialArchiveCache?.tickets ?? initialTicketsCache?.tickets ?? [],
   );
-  const [ticketsLoaded, setTicketsLoaded] = useState<boolean>(
-    () => !isGuest && Boolean(initialArchiveCache?.tickets ?? initialTicketsCache?.tickets),
+  const [ticketsTotalCount, setTicketsTotalCount] = useState<number | undefined>(() =>
+    !isGuest && (initialArchiveCache?.tickets ?? initialTicketsCache?.tickets)
+      ? (initialArchiveCache?.tickets ?? initialTicketsCache?.tickets)!.length
+      : undefined,
   );
   const [guestPasses, setGuestPasses] = useState<GuestArchivedPass[]>(
     () => initialArchiveCache?.guestPasses ?? [],
@@ -207,10 +209,10 @@ export function ArchiveView({
       else if (drillQueue && cached.tickets) setTickets(cached.tickets);
       else if (tab === 'queues' && cached.queues) {
         setQueues(cached.queues);
-        setQueuesLoaded(true);
+        if (!query) setQueuesTotalCount(cached.queues.length);
       } else if (cached.tickets) {
         setTickets(cached.tickets);
-        setTicketsLoaded(true);
+        if (!query) setTicketsTotalCount(cached.tickets.length);
       }
       setError(null);
       setLoading(false);
@@ -222,10 +224,10 @@ export function ArchiveView({
       else if (drillQueue && cached.tickets) setTickets(cached.tickets);
       else if (tab === 'queues' && cached.queues) {
         setQueues(cached.queues);
-        setQueuesLoaded(true);
+        if (!query) setQueuesTotalCount(cached.queues.length);
       } else if (cached.tickets) {
         setTickets(cached.tickets);
-        setTicketsLoaded(true);
+        if (!query) setTicketsTotalCount(cached.tickets.length);
       }
       setLoading(false);
     } else {
@@ -261,7 +263,7 @@ export function ArchiveView({
           archiveCacheRef?.current.set(cacheKey, entry);
           writeCachedArchiveEntry(cacheOwnerKey, cacheKey, entry);
           setQueues(res.queues);
-          if (!query) setQueuesLoaded(true);
+          if (!query) setQueuesTotalCount(res.queues.length);
         } else {
           const res = await archiveRepository.listArchivedTickets({
             ...(query ? { q: query } : {}),
@@ -272,7 +274,7 @@ export function ArchiveView({
           archiveCacheRef?.current.set(cacheKey, entry);
           writeCachedArchiveEntry(cacheOwnerKey, cacheKey, entry);
           setTickets(res.tickets);
-          if (!query) setTicketsLoaded(true);
+          if (!query) setTicketsTotalCount(res.tickets.length);
         }
       }
     } catch {
@@ -290,6 +292,46 @@ export function ArchiveView({
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  // Keep both tab chip counts populated on initial operator load.
+  useEffect(() => {
+    if (isGuest || !archiveRepository || drillQueue) return;
+    if (tab === 'queues' && ticketsTotalCount === undefined) {
+      if (typeof archiveRepository.listArchivedTickets !== 'function') return undefined;
+      let active = true;
+      void archiveRepository
+        .listArchivedTickets({ limit: ARCHIVE_LIMITS.defaultTicketListLimit })
+        .then((res) => {
+          if (!active) return;
+          const entry: ArchiveCacheEntry = { tickets: res.tickets, fetchedAt: Date.now() };
+          archiveCacheRef?.current.set('tickets:', entry);
+          writeCachedArchiveEntry(cacheOwnerKey, 'tickets:', entry);
+          setTicketsTotalCount(res.tickets.length);
+        })
+        .catch(() => undefined);
+      return () => {
+        active = false;
+      };
+    }
+    if (tab === 'tickets' && queuesTotalCount === undefined) {
+      if (typeof archiveRepository.listArchivedQueues !== 'function') return undefined;
+      let active = true;
+      void archiveRepository
+        .listArchivedQueues({ limit: ARCHIVE_LIMITS.defaultQueueListLimit })
+        .then((res) => {
+          if (!active) return;
+          const entry: ArchiveCacheEntry = { queues: res.queues, fetchedAt: Date.now() };
+          archiveCacheRef?.current.set('queues:', entry);
+          writeCachedArchiveEntry(cacheOwnerKey, 'queues:', entry);
+          setQueuesTotalCount(res.queues.length);
+        })
+        .catch(() => undefined);
+      return () => {
+        active = false;
+      };
+    }
+    return undefined;
+  }, [archiveCacheRef, archiveRepository, cacheOwnerKey, drillQueue, isGuest, queuesTotalCount, tab, ticketsTotalCount]);
 
   const needle = normSearch(search);
 
@@ -389,12 +431,18 @@ export function ArchiveView({
           const res = await archiveRepository.deleteArchivedQueues(selectedIds);
           const deletedSet = new Set(res.deletedIds);
           setQueues((prev) => prev.filter((q) => !deletedSet.has(q.id)));
+          setQueuesTotalCount((prev) =>
+            prev === undefined ? prev : Math.max(0, prev - deletedSet.size),
+          );
           archiveCacheRef?.current.clear();
           clearCachedArchive(cacheOwnerKey);
         } else {
           const res = await archiveRepository.deleteArchivedTickets(selectedIds);
           const deletedSet = new Set(res.deletedIds);
           setTickets((prev) => prev.filter((tk) => !deletedSet.has(tk.id)));
+          setTicketsTotalCount((prev) =>
+            prev === undefined ? prev : Math.max(0, prev - deletedSet.size),
+          );
           archiveCacheRef?.current.clear();
           clearCachedArchive(cacheOwnerKey);
         }
@@ -500,8 +548,8 @@ export function ArchiveView({
       visibleQueues={visibleQueues}
       visibleTickets={visibleTickets}
       visibleGuestPasses={visibleGuestPasses}
-      allQueuesCount={queuesLoaded ? queues.length : undefined}
-      allTicketsCount={ticketsLoaded ? tickets.length : undefined}
+      allQueuesCount={queuesTotalCount}
+      allTicketsCount={ticketsTotalCount}
       currentListCount={currentListCount}
       visibleListIds={visibleListIds}
       allVisibleSelected={allVisibleSelected}
