@@ -90,7 +90,7 @@ export function TurnAlertOverlay({
   const counterLabel =
     callerIdentity && callerIdentity.trim().length > 0
       ? callerIdentity.trim()
-      : t(locale, 'turn.defaultCaller');
+      : '';
   const subtitle = storeName ? `${queueName} · ${storeName}` : queueName;
 
   return (

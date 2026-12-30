@@ -452,7 +452,7 @@ describe('Teams, Caller Identity & instant leave/kick eviction UI (Ticket #24)',
     expect(onCloseTeamQueue).toHaveBeenCalledWith(detail.activeQueue);
   });
 
-  it('displays calledByIdentity on Guest Pass and TurnAlertOverlay when present and falls back to default caller when null', async () => {
+  it('displays calledByIdentity on Guest Pass and TurnAlertOverlay when present and suppresses when null', () => {
     const calledBase: GuestTicketStateResponse = {
       ticket: {
         id: 'tk_1',
@@ -496,7 +496,7 @@ describe('Teams, Caller Identity & instant leave/kick eviction UI (Ticket #24)',
     );
     expect(screen.getByTestId('guest-caller-identity')).toHaveTextContent('Counter 2');
 
-    // Solo queue without Caller Identity -> prototype default caller.
+    // Solo queue without Caller Identity -> suppressed cleanly!
     rerender(
       <TurnAlertOverlay
         locale="en"
@@ -507,7 +507,7 @@ describe('Teams, Caller Identity & instant leave/kick eviction UI (Ticket #24)',
         onDismiss={vi.fn()}
       />,
     );
-    expect(await screen.findByTestId('turn-caller-identity')).toHaveTextContent('Counter');
+    expect(screen.queryByTestId('turn-caller-identity')).toBeNull();
   });
 
   it('evicts kicked member instantly on team_kicked SSE event, closes SSE stream, stops TV Board hook, and shows calm notice', async () => {

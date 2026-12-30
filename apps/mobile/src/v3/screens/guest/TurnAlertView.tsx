@@ -81,7 +81,7 @@ export function TurnAlertView({
             )}
           </div>
           <div className="tx">
-            <h2 data-testid="turn-caller-identity">{callerLabel}</h2>
+            {callerLabel && <h2 data-testid="turn-caller-identity">{callerLabel}</h2>}
             <p>{subtitle}</p>
             <p className="shw">
               {showCodeLabel} <b className="num">{ticketCode}</b>

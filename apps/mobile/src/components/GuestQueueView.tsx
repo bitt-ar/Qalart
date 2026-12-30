@@ -702,7 +702,11 @@ export function GuestQueueView({
   };
 
   const handleScannerFrameTap = () => {
-    const result = qrScannerBridge.captureFrame?.();
+    if (!qrScannerBridge.captureFrame) {
+      if (!isScanning) void handleScanQr();
+      return;
+    }
+    const result = qrScannerBridge.captureFrame();
     if (result) void applyScanResult(result);
   };
 
@@ -945,7 +949,13 @@ export function GuestQueueView({
           ? await queueRepository.lookupPublicQueueDetails(normalized)
           : null;
 
-      if (details?.queue.status === 'paused') {
+      // The server reopens an active ticket even while its queue is paused.
+      const holdsTicketHere = ticketStatesRef.current.some(
+        (entry) =>
+          entry.queue.id === details?.queue.id &&
+          ['waiting', 'called', 'en_route'].includes(entry.ticket.status),
+      );
+      if (details?.queue.status === 'paused' && !holdsTicketHere) {
         setError(t(locale, 'guest.errorPaused'));
         return;
       }
