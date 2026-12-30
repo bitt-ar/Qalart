@@ -10,3 +10,6 @@ Next: guest leaving (235, 207).
 Done: guest leaving (cancel sheet card/buttons) and pass menu title-only rows through a body portal above both shells (235, 207).
 Numbers: 235 100%, 207 100% at item4 commit; 209 and 226 rechecked 100%.
 Next: guest QR scanner (217-219).
+Done: guest QR scanner overlay above sheets/shells with prompt, invalid and unavailable phases, torch/close/manual fallback and frame capture join (217-219).
+Numbers: 217 100%, 218 100%, 219 100% at bd5d677; 209 and 226 rechecked 100%.
+Next: guest sub-queue choice (220, 232-234).
