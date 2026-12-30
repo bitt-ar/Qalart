@@ -2579,3 +2579,27 @@
   .v3-dlk .ov.in .sheet,
   .v3-dlk .prg i { animation: none; }
 }
+
+/* ---------- Group D: spotlight tour launcher & overlay ---------- */
+.v3.v3-tlr { background: var(--pg); transition: opacity .2s var(--e-out); }
+.v3.v3-tlr.is-closing { opacity: 0; }
+.v3.v3-tlr .ph2 { padding-top: calc(var(--sa-top) + 10px); }
+.v3.v3-tour { background: transparent; }
+.v3.v3-tour .spt { touch-action: none; background: transparent; overflow: clip; }
+@media (max-height: 759px) {
+  .v3.v3-tlr .ph2 { padding-top: calc(var(--sa-top) + 8px); padding-bottom: 10px; }
+  .v3.v3-tlr .ph2 h1 { font-size: 29px; line-height: 1.2; }
+  .v3.v3-tlr .ph2 p { font-size: 13.5px; }
+  .v3.v3-tlr .scroll.pb { padding: 12px 14px 24px; }
+  .v3.v3-tlr .tmc { padding: 13px 16px; border-radius: 24px; margin-bottom: 10px; }
+  .v3.v3-tlr .tmc h2 { font-size: 22px; line-height: 1.25; }
+  .v3.v3-tlr .tmc p { font-size: 14px; line-height: 1.4; }
+  .v3.v3-tour .spc { padding: 10px 14px; border-radius: 24px; }
+  .v3.v3-tour .spc h2 { font-size: 21px; line-height: 1.25; }
+  .v3.v3-tour .spc p { font-size: 14px; line-height: 1.4; }
+  .v3.v3-tour .spc > div { margin-top: 6px; gap: 4px; }
+  .v3.v3-tour .spc button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v3.v3-tlr { transition: none; }
+}
