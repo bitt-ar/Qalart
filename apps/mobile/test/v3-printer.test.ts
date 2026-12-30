@@ -5,7 +5,7 @@ import {
   capacitorPrinterBridge,
   diffKitchenOrderItems,
   printKitchenTicket,
-} from './printer';
+} from '@/lib/printer';
 
 function makeOrderItem(overrides: Partial<TicketOrderItem> = {}): TicketOrderItem {
   return {

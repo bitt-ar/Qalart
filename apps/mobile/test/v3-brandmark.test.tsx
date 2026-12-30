@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { BrandMark } from './BrandMark';
+import { BrandMark } from '@/v3/ui/BrandMark';
 
 describe('BrandMark', () => {
   it('renders all 8 arms with accessible label by default', () => {

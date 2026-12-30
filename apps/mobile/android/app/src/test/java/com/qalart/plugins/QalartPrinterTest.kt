@@ -230,10 +230,16 @@ class QalartPrinterTest {
             val ratio = PosterColorPalette.contrastRatio(bg, ink)
             assertTrue("Expected contrast >= 4.5 for $bg with $ink, got $ratio", ratio >= 4.5)
         }
-        assertEquals(PosterColorPalette.DARK_INK, PosterColorPalette.bestInkFor("#F6E4C8"))
-        assertEquals(PosterColorPalette.LIGHT_INK, PosterColorPalette.bestInkFor("#45132C"))
-        assertEquals(PosterColorPalette.LIGHT_INK, PosterColorPalette.bestInkFor("#2340E8"))
+        assertEquals("#2A1608", PosterColorPalette.bestInkFor("#F6E4C8"))
+        assertEquals("#3A0E1B", PosterColorPalette.bestInkFor("#F9C6D0"))
+        assertEquals("#FFE9CF", PosterColorPalette.bestInkFor("#45132C"))
+        assertEquals("#2A0C02", PosterColorPalette.bestInkFor("#FF6A3A"))
+        assertEquals("#0F2E19", PosterColorPalette.bestInkFor("#BDE4C6"))
+        assertEquals("#FFFFFF", PosterColorPalette.bestInkFor("#2340E8"))
+        assertEquals("#40140A", PosterColorPalette.bestInkFor("#FFC73A"))
+        // Unknown colours fall back to WCAG-best near-black or white.
         assertEquals(PosterColorPalette.LIGHT_INK, PosterColorPalette.bestInkFor("#1A120C"))
+        assertEquals(PosterColorPalette.DARK_INK, PosterColorPalette.bestInkFor("#EAF4EC"))
     }
 
     @Test
