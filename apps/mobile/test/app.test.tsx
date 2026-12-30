@@ -212,7 +212,8 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(drawer).not.toHaveTextContent('Notifications');
     expect(drawer).toHaveTextContent('Teams');
     expect(drawer).toHaveTextContent('Fullscreen Display');
-    expect(drawer).toHaveTextContent('Reports');
+    // Reports has its own tab in the bar; the approved design does not repeat it in the drawer.
+    expect(screen.getByRole('button', { name: 'Reports', hidden: true })).toBeInTheDocument();
     expect(drawer).toHaveTextContent('Settings');
     expect(drawer).toHaveTextContent('Log out');
     expect(drawer).toHaveTextContent('FAQ');

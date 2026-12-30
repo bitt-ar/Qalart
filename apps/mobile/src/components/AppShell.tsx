@@ -3687,6 +3687,7 @@ export function AppShell({
 
       {/* v3 Shell Chrome Overlay: isolated from legacy .q-root styles */}
       <div
+        data-v3-overlay-root=""
         className={buildV3RootClass({ theme, isDark: isDarkTheme })}
         dir={dir}
         lang={locale}
@@ -3770,7 +3771,6 @@ export function AppShell({
               void loadTeams(true);
             }}
             onOpenTvBoard={() => pushSubScreen('tv_board')}
-            onOpenReports={() => navigateOperatorTab('account')}
             onOpenSettings={() => pushSubScreen('settings')}
             onAuthAction={handleSignOut}
             onOpenLegal={(kind) => setLegalKind(kind)}

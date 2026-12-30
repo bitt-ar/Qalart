@@ -8,8 +8,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
+import { getOverlayRoot } from '../motion/overlayRoot';
 import { triggerHaptic } from '../motion/haptics';
 import { detectRtl, usePointerDrag } from '../motion/pointer';
+import { belongsToOpeningPress, pressClock } from '../motion/pressGuard';
 import { prefersReducedMotion } from '../motion/reducedMotion';
 import {
   SPRING_PIXELS,
@@ -314,6 +317,7 @@ export function PlusMenu({
   const slidingRef = useRef(false);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const hoverIdxRef = useRef<number | null>(null);
+  const openedAtRef = useRef(0);
 
   useEffect(() => {
     if (!open) {
@@ -343,6 +347,54 @@ export function PlusMenu({
     return null;
   };
 
+  const menuLayer = open ? (
+    <div
+      className="ov v3-ov v3-arc-ov is-shown"
+      onClickCapture={(e) => {
+        if (openedAtRef.current > 0 && belongsToOpeningPress(openedAtRef.current, e.detail)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onOpenChange(false);
+      }}
+    >
+      <div className="arc v3-arc" role="menu" aria-label={menuAriaLabel}>
+        {actions.map((action, j) => (
+          <button
+            key={action.id}
+            ref={(node) => {
+              itemRefs.current[j] = node;
+            }}
+            type="button"
+            role="menuitem"
+            className={`k-${action.colorKey}${hoverIdx === j ? ' is-hot' : ''}`}
+            style={{ '--j': j } as React.CSSProperties}
+            onClick={() => {
+              triggerHaptic('commit', hapticsEnabled);
+              onOpenChange(false);
+              action.onSelect();
+            }}
+          >
+            <Icon name={action.icon} />
+            <b>{action.label}</b>
+          </button>
+        ))}
+        <button
+          type="button"
+          className="ax"
+          role="presentation"
+          aria-label={closeAriaLabel}
+          onClick={() => onOpenChange(false)}
+        >
+          <Icon name="x" />
+        </button>
+      </div>
+    </div>
+  ) : null;
+  const menuRoot = open ? getOverlayRoot() : null;
+
   return (
     <>
       <button
@@ -355,6 +407,7 @@ export function PlusMenu({
           if (e.pointerType === 'mouse' && e.button !== 0) return;
           if (!open) {
             slidingRef.current = true;
+            openedAtRef.current = pressClock();
             onOpenChange(true);
             const onMove = (mv: PointerEvent) => {
               if (!slidingRef.current) return;
@@ -389,57 +442,15 @@ export function PlusMenu({
           onOpenChange(true);
         }}
         onClick={(e) => {
-          // If pointerDown already opened it on this tap, ignore duplicate open
-          if (open && e.detail > 0) {
-            onOpenChange(false);
-          } else if (!open) {
-            onOpenChange(true);
-          }
+          // The press that opened the menu also ends in a click: it must not close it again.
+          if (openedAtRef.current > 0 && belongsToOpeningPress(openedAtRef.current, e.detail)) return;
+          onOpenChange(!open);
         }}
       >
         <Icon name={buttonIcon} />
       </button>
 
-      {open && (
-        <div
-          className="ov v3-ov v3-arc-ov is-shown"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) onOpenChange(false);
-          }}
-        >
-          <div className="arc v3-arc" role="menu" aria-label={menuAriaLabel}>
-            {actions.map((action, j) => (
-              <button
-                key={action.id}
-                ref={(node) => {
-                  itemRefs.current[j] = node;
-                }}
-                type="button"
-                role="menuitem"
-                className={`k-${action.colorKey}${hoverIdx === j ? ' is-hot' : ''}`}
-                style={{ '--j': j } as React.CSSProperties}
-                onClick={() => {
-                  triggerHaptic('commit', hapticsEnabled);
-                  onOpenChange(false);
-                  action.onSelect();
-                }}
-              >
-                <Icon name={action.icon} />
-                <b>{action.label}</b>
-              </button>
-            ))}
-            <button
-              type="button"
-              className="ax"
-              role="presentation"
-              aria-label={closeAriaLabel}
-              onClick={() => onOpenChange(false)}
-            >
-              <Icon name="x" />
-            </button>
-          </div>
-        </div>
-      )}
+      {menuLayer && (menuRoot ? createPortal(menuLayer, menuRoot) : menuLayer)}
     </>
   );
 }

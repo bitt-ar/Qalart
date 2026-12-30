@@ -1,15 +1,15 @@
-'use client';
+"use client";
 
-import { t, type LocaleCode } from '@qalart/shared';
-import { getSpecialtyMeta } from '@/lib/specialty';
-import { Drawer, type SurfaceKey } from '@/v3/motion';
-import { Cut, Icon } from '@/v3/ui';
-import { OPERATOR_LABELS } from '../operator/helpers';
+import { t, type LocaleCode } from "@qalart/shared";
+import { getSpecialtyMeta } from "@/lib/specialty";
+import { Drawer, type SurfaceKey } from "@/v3/motion";
+import { Cut, Icon } from "@/v3/ui";
+import { OPERATOR_LABELS } from "../operator/helpers";
 
 export interface V3DrawerProps {
   open: boolean;
   onClose: () => void;
-  role: 'operator' | 'guest';
+  role: "operator" | "guest";
   locale: LocaleCode;
   storeName?: string | null;
   specialty?: string | null;
@@ -25,10 +25,9 @@ export interface V3DrawerProps {
   onOpenArchive: () => void;
   onOpenTeams: () => void;
   onOpenTvBoard: () => void;
-  onOpenReports: () => void;
   onOpenSettings: () => void;
   onAuthAction: () => void;
-  onOpenLegal: (kind: 'faq' | 'terms' | 'privacy') => void;
+  onOpenLegal: (kind: "faq" | "terms" | "privacy") => void;
 }
 
 /**
@@ -53,36 +52,36 @@ export function V3Drawer({
   onOpenArchive,
   onOpenTeams,
   onOpenTvBoard,
-  onOpenReports,
   onOpenSettings,
   onAuthAction,
   onOpenLegal,
 }: V3DrawerProps) {
-  const isGuest = role === 'guest';
+  const isGuest = role === "guest";
   const specMeta = getSpecialtyMeta(specialty);
 
   return (
     <Drawer
       open={open}
       onClose={onClose}
-      ariaLabel={t(locale, 'nav.menu')}
+      ariaLabel={t(locale, "nav.menu")}
       className={`k-${colorKey}`}
     >
       <div className="v3-drw-inner" data-testid="app-drawer">
         <div className="dwh">
           {cutoutSrc ? <Cut src={cutoutSrc} /> : null}
-          <div className="v3-dwh-txt">
-            <small>
-              {t(locale, 'drawer.hello')} {isGuest ? t(locale, 'drawer.guest') : ownerDisplayName}
-            </small>
-            <strong>
-              {isGuest ? t(locale, 'drawer.guestMode') : (storeName || t(locale, 'app.name'))}
-            </strong>
-            {!isGuest && <em>{t(locale, specMeta.nameKey)}</em>}
-          </div>
+          <small>
+            {t(locale, "drawer.hello")}{" "}
+            {isGuest ? t(locale, "drawer.guest") : ownerDisplayName}
+          </small>
+          <strong>
+            {isGuest
+              ? t(locale, "drawer.guestMode")
+              : storeName || t(locale, "app.name")}
+          </strong>
+          {!isGuest && <em>{t(locale, specMeta.nameKey)}</em>}
         </div>
 
-        <nav className="dwl" aria-label={t(locale, 'nav.menu')}>
+        <nav className="dwl" aria-label={t(locale, "nav.menu")}>
           {isGuest && hasStore && onBackToStore ? (
             <button
               type="button"
@@ -93,7 +92,7 @@ export function V3Drawer({
               }}
             >
               <Icon name="store" />
-              <span>{OPERATOR_LABELS.backToStore[locale]}</span>
+              <b>{OPERATOR_LABELS.backToStore[locale]}</b>
             </button>
           ) : null}
 
@@ -107,8 +106,8 @@ export function V3Drawer({
               }}
             >
               <Icon name="list" />
-              <span>{t(locale, 'nav.queues')}</span>
-              {queuesCount > 0 ? <b className="num">{queuesCount}</b> : null}
+              <b>{t(locale, "nav.queues")}</b>
+              {queuesCount > 0 ? <i className="num">{queuesCount}</i> : null}
             </button>
           )}
 
@@ -121,7 +120,7 @@ export function V3Drawer({
             }}
           >
             <Icon name="box" />
-            <span>{t(locale, 'drawer.archive')}</span>
+            <b>{t(locale, "drawer.archive")}</b>
           </button>
 
           {!isGuest && (
@@ -132,7 +131,7 @@ export function V3Drawer({
                 data-testid="drawer-teams-item"
                 aria-label={
                   invitationsCount > 0
-                    ? `${t(locale, 'drawer.teams')} — ${invitationsCount} ${t(locale, 'teams.pendingInvites')}`
+                    ? `${t(locale, "drawer.teams")} — ${invitationsCount} ${t(locale, "teams.pendingInvites")}`
                     : undefined
                 }
                 onClick={() => {
@@ -141,13 +140,16 @@ export function V3Drawer({
                 }}
               >
                 <Icon name="users" />
-                <span>{t(locale, 'drawer.teams')}</span>
+                <b>{t(locale, "drawer.teams")}</b>
                 {invitationsCount > 0 ? (
-                  <b className="num v3-dwb-invite" data-testid="drawer-teams-invite-badge">
-                    {invitationsCount > 9 ? '9+' : invitationsCount}
-                  </b>
+                  <i
+                    className="num v3-dwb-invite"
+                    data-testid="drawer-teams-invite-badge"
+                  >
+                    {invitationsCount > 9 ? "9+" : invitationsCount}
+                  </i>
                 ) : teamsCount > 0 ? (
-                  <b className="num">{teamsCount}</b>
+                  <i className="num">{teamsCount}</i>
                 ) : null}
               </button>
 
@@ -161,19 +163,7 @@ export function V3Drawer({
                 }}
               >
                 <Icon name="tv" />
-                <span>{t(locale, 'drawer.fullscreenDisplay')}</span>
-              </button>
-
-              <button
-                type="button"
-                className="dwb k-d"
-                onClick={() => {
-                  onClose();
-                  onOpenReports();
-                }}
-              >
-                <Icon name="chart" />
-                <span>{t(locale, 'nav.reports')}</span>
+                <b>{t(locale, "drawer.fullscreenDisplay")}</b>
               </button>
             </>
           )}
@@ -187,7 +177,7 @@ export function V3Drawer({
             }}
           >
             <Icon name="gear" />
-            <span>{t(locale, 'settings.title')}</span>
+            <b>{t(locale, "settings.title")}</b>
           </button>
         </nav>
 
@@ -199,8 +189,10 @@ export function V3Drawer({
               onAuthAction();
             }}
           >
-            <Icon name={isGuest ? 'users' : 'out'} />
-            <span>{isGuest ? t(locale, 'drawer.logIn') : t(locale, 'drawer.logOut')}</span>
+            <Icon name={isGuest ? "users" : "out"} />
+            <span>
+              {isGuest ? t(locale, "drawer.logIn") : t(locale, "drawer.logOut")}
+            </span>
           </button>
         </div>
 
@@ -209,35 +201,35 @@ export function V3Drawer({
             type="button"
             onClick={() => {
               onClose();
-              onOpenLegal('faq');
+              onOpenLegal("faq");
             }}
           >
-            {t(locale, 'drawer.faq')}
+            {t(locale, "drawer.faq")}
           </button>
           <button
             type="button"
             onClick={() => {
               onClose();
-              onOpenLegal('terms');
+              onOpenLegal("terms");
             }}
           >
-            {t(locale, 'auth.terms')}
+            {t(locale, "auth.terms")}
           </button>
           <button
             type="button"
             onClick={() => {
               onClose();
-              onOpenLegal('privacy');
+              onOpenLegal("privacy");
             }}
           >
-            {t(locale, 'auth.privacy')}
+            {t(locale, "auth.privacy")}
           </button>
           <a
             href="https://www.quantomatter.uk/"
             target="_blank"
             rel="noopener noreferrer"
           >
-            {t(locale, 'drawer.contactUs')}
+            {t(locale, "drawer.contactUs")}
           </a>
         </div>
       </div>

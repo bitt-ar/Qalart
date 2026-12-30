@@ -332,7 +332,7 @@ export function OperatorListHome({
     const summaryText = standardMode
       ? (subQueue?.name || activeQueue.name)
       : lines.length > 0
-        ? summarizeOrderItems(lines, 3)
+        ? summarizeOrderItems(lines, 3, locale)
         : OPERATOR_LABELS.noOrderTap[locale];
     const changeCount = !standardMode ? computePendingChangeDiffCount(heroTicket) : 0;
     const calledMs =
@@ -594,7 +594,7 @@ export function OperatorListHome({
                   const subText = standardMode
                     ? (subQueue?.name || '')
                     : lines.length > 0
-                      ? summarizeOrderItems(lines, 2)
+                      ? summarizeOrderItems(lines, 2, locale)
                       : OPERATOR_LABELS.noOrderYet[locale];
                   const waitLabel = waitMinutesLabel(tk.createdAtMs, locale);
 

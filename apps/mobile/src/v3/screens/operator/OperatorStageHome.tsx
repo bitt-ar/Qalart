@@ -301,10 +301,18 @@ export function OperatorStageHome({
     const pill = qChipPillRef.current;
     const activeBtn = activeId ? qChipBtnRefs.current.get(activeId) : null;
     if (!pill || !activeBtn) return;
-    pill.style.width = `${activeBtn.offsetWidth}px`;
-    pill.style.height = `${activeBtn.offsetHeight}px`;
-    pill.style.transform = `translate3d(${activeBtn.offsetLeft}px, ${activeBtn.offsetTop}px, 0)`;
-    pill.style.opacity = '1';
+    const place = () => {
+      pill.style.width = `${activeBtn.offsetWidth}px`;
+      pill.style.height = `${activeBtn.offsetHeight}px`;
+      pill.style.transform = `translate3d(${activeBtn.offsetLeft}px, ${activeBtn.offsetTop}px, 0)`;
+      pill.style.opacity = '1';
+    };
+    place();
+    // Fonts, rotation and text size change the chip after the first paint.
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(place);
+    ro.observe(activeBtn);
+    return () => ro.disconnect();
   }, [activeQueue?.id, activeSubFilter?.name, chipQueues.length, waitingCount]);
 
   // Header markup (search mode vs normal mode)
@@ -679,7 +687,7 @@ export function OperatorStageHome({
     const summaryText = standardMode
       ? (subQueue?.name || activeQueue.name)
       : orderLines.length > 0
-        ? summarizeOrderItems(orderLines, 2)
+        ? summarizeOrderItems(orderLines, 2, locale)
         : totalMinor > 0
           ? formatMoneyText(totalMinor, currency, locale)
           : OPERATOR_LABELS.noOrderTap[locale];

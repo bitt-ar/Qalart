@@ -1,5 +1,7 @@
 'use client';
 
+import { getOverlayRoot } from './overlayRoot';
+import { belongsToOpeningPress, pressClock } from './pressGuard';
 import { registerBackHandler, useDelayedPresence } from '@/lib/motion';
 import {
   useCallback,
@@ -8,6 +10,7 @@ import {
   useRef,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { attachFocusTrap } from './focusTrap';
 import { prefersReducedMotion } from './reducedMotion';
 import {
@@ -59,6 +62,7 @@ export function Sheet({
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const animRef = useRef<SpringAnimationHandle | null>(null);
   const yRef = useRef(0);
+  const openedAtRef = useRef(0);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -103,6 +107,7 @@ export function Sheet({
   // Reset inline transform whenever re-opening
   useLayoutEffect(() => {
     if (open) {
+      openedAtRef.current = pressClock();
       animRef.current?.stop();
       setSheetY(0);
       if (ovRef.current) ovRef.current.style.backgroundColor = '';
@@ -373,10 +378,17 @@ export function Sheet({
   const surfaceCls = colorKey ? ` k-${colorKey}` : '';
   const colorCls = colored ? ' col' : '';
 
-  return (
+  const layer = (
     <div
       ref={ovRef}
       className={`ov v3-ov${shown ? ' is-shown' : ' is-closing'}`}
+      style={{ pointerEvents: open ? 'auto' : 'none' }}
+      onClickCapture={(e) => {
+        if (belongsToOpeningPress(openedAtRef.current, e.detail)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) dismissAnimated();
       }}
@@ -396,4 +408,7 @@ export function Sheet({
       </div>
     </div>
   );
+
+  const root = getOverlayRoot();
+  return root ? createPortal(layer, root) : layer;
 }

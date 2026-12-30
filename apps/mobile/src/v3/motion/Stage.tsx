@@ -416,7 +416,10 @@ export function Stage({
 
       if (prevKey !== undefined) {
         const newIdx = slides.findIndex((s) => s.key === prevKey);
-        if (newIdx !== -1) {
+        const samePlace = newIdx !== -1 && prevSlides[newIdx]?.key === prevKey;
+        if (samePlace) {
+          // Only a re-render (or a change behind this guest): never cut a running settle short.
+        } else if (newIdx !== -1) {
           controller.stopAnimation();
           controller.setProgress(newIdx, { notifyIndex: false });
           setLiveIndex(newIdx);
@@ -648,7 +651,6 @@ export function ThumbStrip({
         if (!btn) continue;
         const w = clamp(1 - Math.abs(i - p), 0, 1);
         btn.style.setProperty('--w', w.toFixed(3));
-        btn.style.transform = `scale(${lerp(1, 1.12, w).toFixed(3)})`;
       }
 
       if (strip && strip.scrollWidth > strip.clientWidth + 1) {

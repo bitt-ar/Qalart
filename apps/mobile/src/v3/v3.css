@@ -1311,6 +1311,15 @@
   color: transparent;
 }
 
+/* .dg is also the danger modifier of a list row: its words must stay visible */
+.v3 .rw.dg {
+  background-clip: border-box;
+  -webkit-text-fill-color: currentColor;
+  color: var(--rd);
+}
+
+.v3 .sheet.col .rw.dg { color: inherit; }
+
 /* Safe-area replacements for fake 44px status bar and fixed bottom padding */
 .v3 .hd {
   top: calc(var(--sa-top) + 10px);
@@ -1426,6 +1435,7 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
+  overflow: clip; /* hidden boxes can still be scrolled by focus; that shifted the whole stage by one guest */
   display: block;
   touch-action: pan-y;
   cursor: grab;
@@ -1446,201 +1456,134 @@
   color: var(--k);
 }
 
-.v3 .st0 .car .gh,
-.v3 .st0 .v3-stage .gh {
-  top: calc(var(--sa-top) + 58px + 26 * var(--u));
-  font-size: clamp(160px, calc(236 * var(--u)), 260px);
-  line-height: clamp(148px, calc(218 * var(--u)), 240px);
-  letter-spacing: -4px;
+/* ==================== Shop home geometry ====================
+   Numbers below are the prototype's own pixels (390x844 phone, status bar 36).
+   The header hangs from the top, name + buttons + strip + tab bar stand on the bottom,
+   and only the picture zone between them absorbs a longer or shorter phone.
+   Units are lengths per prototype pixel:
+     --su controls   --zu digits   --pu product pictures   --zx free height left over */
+.v3 {
+  --wu: calc(var(--col-w) / 390);
+  --su: min(var(--wu), max(.86px, calc(var(--usable-h) / 808)));
+  --nbb: max(calc(14 * var(--su)), calc(var(--sa-bottom) + 10px));
+  --chips-b: calc(var(--sa-top) + 108 * var(--su));
+  --bar-t: calc(100dvh - var(--nbb) - 64 * var(--su));
+  --zh: calc(var(--bar-t) - 286 * var(--su) - var(--chips-b));
+  --zu: min(var(--wu), calc(var(--zh) / 336));
+  --pu: min(calc(1.12 * var(--wu)), calc(var(--zh) / 336));
+  --zx: max(0px, calc(var(--zh) - 336 * var(--zu)));
+}
+
+.v3 .st0 .hd { top: calc(var(--sa-top) + 10 * var(--su)); inset-inline: calc(16 * var(--su)); gap: calc(10 * var(--su)); }
+.v3 .st0 .hd .ib { width: max(40px, calc(44 * var(--su))); height: max(40px, calc(44 * var(--su))); }
+.v3 .st0 .hd .tt b { font-size: calc(19 * var(--su)); }
+.v3 .st0 .hd .tt small { font-size: calc(12.5 * var(--su)); }
+
+.v3 .st0 .qch { top: calc(var(--sa-top) + 64 * var(--su)); inset-inline: calc(16 * var(--su)); }
+.v3 .st0 .qcs button { height: calc(44 * var(--su)); padding-inline: calc(14 * var(--su)); border-radius: calc(22 * var(--su)); font-size: calc(14 * var(--su)); }
+.v3 .st0 .qcs b { font-size: calc(16 * var(--su)); }
+
+.v3 .v3-stg-layer,
+.v3 .st0 .stg {
+  --floor: calc(var(--bar-t) - 285 * var(--su));
+  background:
+    radial-gradient(80% 36% at 50% 40%, color-mix(in srgb, var(--b) 62%, #fff), #0000),
+    linear-gradient(#0000 var(--floor), color-mix(in srgb, var(--b) 86%, var(--fl)) calc(var(--floor) + 1px)),
+    var(--b);
+}
+.v3.dk .v3-stg-layer,
+.v3.dk .st0 .stg {
+  background:
+    radial-gradient(80% 36% at 50% 40%, color-mix(in srgb, var(--b) 82%, #fff), #0000),
+    linear-gradient(#0000 var(--floor), color-mix(in srgb, var(--b) 76%, #000) calc(var(--floor) + 1px)),
+    var(--b);
+}
+
+/* digits */
+.v3 .st0 .v3-stage .gh,
+.v3 .st0 .v3-solo-body > .gh {
+  --fs: 236;
+  --y: -18;
+  top: calc(var(--chips-b) + var(--y) * var(--zu) + .3 * var(--zx));
+  height: calc(218 * var(--zu));
+  font-size: calc(var(--fs) * var(--zu));
+  line-height: calc(218 * var(--zu));
+  letter-spacing: calc(-4 * var(--zu));
   z-index: 1;
 }
-
-.v3 .st0.ns .car .gh,
-.v3 .st0.ns .v3-stage .gh {
-  top: calc(var(--sa-top) + 58px + 96 * var(--u));
-  font-size: clamp(156px, calc(234 * var(--u)), 258px);
-  line-height: clamp(144px, calc(218 * var(--u)), 240px);
+.v3 .st0 .v3-solo-body > .gh { --y: -4; }
+.v3 .st0.ns .v3-stage .gh,
+.v3 .st0.ns .v3-solo-body > .gh {
+  --fs: 234;
+  --y: 60;
+  /* short phones: the number stays above the "now serving" line */
+  top: min(calc(var(--chips-b) + var(--y) * var(--zu) + .3 * var(--zx)), calc(var(--bar-t) - 304 * var(--su) - 218 * var(--zu)));
 }
+.v3 .st0 .gh.v3-gh-md { --fs: 184 !important; }
+.v3 .st0 .gh.v3-gh-sm { --fs: 152 !important; }
+.v3 .st0 .gh.v3-gh-xs { --fs: 120 !important; }
 
-/* Picture stands IN FRONT of the lower half of the monumental digits (prototype parity) */
-.v3 .st0 .car .pr,
-.v3 .st0 .v3-stage .pr {
-  top: calc(var(--sa-top) + 58px + 140 * var(--u));
-  bottom: auto;
-  height: clamp(168px, calc(236 * var(--u)), 260px);
-  z-index: 2;
-  will-change: transform;
-}
-
-.v3 .st0 .car .pr .cut,
-.v3 .st0 .v3-stage .pr .cut {
-  height: clamp(164px, calc(232 * var(--u)), 256px);
-  width: clamp(186px, calc(262 * var(--u)), 288px);
-  object-position: 50% 100%;
-}
-
-.v3 .st0 .car .lbt,
-.v3 .st0 .v3-stage .lbt {
-  top: calc(var(--sa-top) + 58px + 380 * var(--u));
-  bottom: auto;
-  z-index: 3;
-}
-
-.v3 .st0 .dots,
-.v3 .st0 .v3-thumbs {
+/* product pictures stand on the floor line */
+.v3 .st0 .v3-stage .pr,
+.v3 .st0 .v3-solo-body > .pr {
+  --base: 290;
   top: auto;
-  bottom: calc(max(14px, var(--sa-bottom) + 10px) + 64px + 14 * var(--u));
-  padding-inline: 18px;
-  gap: 8px;
-  touch-action: pan-x;
-  z-index: 6;
+  top: calc(var(--bar-t) - var(--base) * var(--su) - 236 * var(--pu));
+  bottom: auto;
+  height: calc(236 * var(--pu));
+  z-index: 2;
 }
+.v3 .st0 .v3-solo-body > .pr { --base: 268; transition: transform 320ms var(--e-out), opacity 320ms var(--e-out); }
+.v3 .st0 .v3-stage .pr { will-change: transform; }
+.v3 .st0 .pr .cut { height: calc(232 * var(--pu)); width: calc(262 * var(--pu)); object-position: 50% 100%; }
+.v3 .st0 .v3-stage .pr.n3 .cut:first-child { height: calc(204 * var(--pu)); width: calc(218 * var(--pu)); }
+.v3 .st0 .v3-stage .pr:is(.n2, .n3) .cut + .cut { height: calc(138 * var(--pu)); width: calc(142 * var(--pu)); margin-inline-start: calc(-62 * var(--pu)); margin-bottom: calc(-8 * var(--pu)); z-index: 3; }
+.v3 .st0 .v3-stage .pr.n3 .cut:nth-child(3) { order: -1; margin: 0 0 calc(-6 * var(--pu)); margin-inline-end: calc(-70 * var(--pu)); }
 
-.v3 .st0 .dots button,
-.v3 .st0 .v3-thumbs button {
-  width: clamp(46px, calc(56 * var(--u)), 62px);
-  height: clamp(48px, calc(58 * var(--u)), 64px);
-  border-radius: calc(18 * var(--u));
+/* text and buttons stand on the strip */
+.v3 .st0 .v3-stage .lbt { top: calc(var(--bar-t) - 286 * var(--su)); bottom: auto; font-size: calc(13 * var(--su)); z-index: 3; }
+.v3 .st0.ns .v3-stage .lbt { top: calc(var(--bar-t) - 300 * var(--su)); }
+.v3 .st0 .v3-stage .tx { top: calc(var(--bar-t) - 271 * var(--su)); bottom: auto; inset-inline: calc(18 * var(--su)); z-index: 3; }
+.v3 .st0 .v3-solo-body > .tx { top: calc(var(--bar-t) - 244 * var(--su)); inset-inline: calc(18 * var(--su)); z-index: 3; }
+.v3 .st0 .tx h2 { font-size: calc(30 * var(--su)); line-height: 1.3; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v3 .st0 .tx p { font-size: calc(15 * var(--su)); }
+.v3 .st0 .v3-stage .tx p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v3 .st0 .v3-solo-body > .tx p { white-space: normal; }
+.v3 .st0 .mt { margin: calc(6 * var(--su)) 0 calc(10 * var(--su)); min-height: calc(36 * var(--su)); gap: calc(7 * var(--su)); flex-wrap: nowrap; font-size: calc(13 * var(--su)); }
+.v3 .st0 .pi { min-height: calc(30 * var(--su)); min-width: 0; font-size: calc(13 * var(--su)); }
+.v3 .st0 .pi b.num, .v3 .st0 .pi .num { font-size: calc(15 * var(--su)); }
+.v3 .st0 .cta { gap: calc(10 * var(--su)); }
+.v3 .st0 .v3-solo-body .cta { margin-top: calc(17 * var(--su)); }
+.v3 .st0 .hold,
+.v3 .st0 .cta .bt { height: calc(58 * var(--su)); min-height: 0; border-radius: calc(29 * var(--su)); }
+.v3 .st0 .hold { padding-inline: calc(22 * var(--su)); }
+.v3 .st0 .hold b { font-size: calc(17.5 * var(--su)); }
+.v3 .st0 .hold span > small { font-size: calc(12 * var(--su)); }
+.v3 .st0 .hold .mny { font-size: calc(16 * var(--su)); }
+.v3 .st0 .hold .mny .num { font-size: calc(25 * var(--su)); }
+.v3 .st0 .cta .bt { font-size: calc(17 * var(--su)); }
+.v3 .st0 .rg { width: calc(58 * var(--su)); height: calc(58 * var(--su)); }
+
+/* strip */
+.v3 .st0 .dots { top: calc(var(--bar-t) - 78 * var(--su)); bottom: auto; padding-inline: calc(18 * var(--su)); gap: calc(8 * var(--su)); touch-action: pan-x; z-index: 6; }
+.v3 .st0 .dots button {
+  width: calc(56 * var(--su));
+  height: calc(58 * var(--su));
+  border-radius: calc(18 * var(--su));
   background: color-mix(in srgb, var(--k) calc(13% + var(--w, 0) * 87%), transparent);
   color: color-mix(in srgb, var(--b) calc(var(--w, 0) * 100%), var(--k));
-  transform-origin: 50% 85%;
   transition: none;
-  will-change: transform;
 }
+.v3 .st0 .dots .cut { width: calc(44 * var(--su)); height: calc(34 * var(--su)); margin-bottom: calc(17 * var(--su)); }
+.v3 .st0 .dots span.num { font-size: calc(17 * var(--su)); }
+.v3 .st0.ns .dots button { height: calc(50 * var(--su)); margin-top: calc(4 * var(--su)); }
+.v3 .st0.ns .dots span.num { font-size: calc(24 * var(--su)); }
 
-.v3 .st0 .dots .cut,
-.v3 .st0 .v3-thumbs .cut {
-  width: clamp(34px, calc(44 * var(--u)), 48px);
-  height: clamp(26px, calc(34 * var(--u)), 38px);
-  margin-bottom: clamp(13px, calc(16 * var(--u)), 18px);
-}
-
-.v3 .st0 .sl .tx,
-.v3 .st0 .v3-stage .tx {
-  top: calc(var(--sa-top) + 58px + 398 * var(--u));
-  bottom: auto;
-  inset-inline: 18px;
-  z-index: 3;
-}
-
-/* Fluid composition sizes for 2 and 3 overlapping cutouts (matches prototype) */
-.v3 .st0 .car .pr.n2 .cut + .cut,
-.v3 .st0 .v3-stage .pr.n2 .cut + .cut,
-.v3 .st0 .car .pr.n3 .cut + .cut,
-.v3 .st0 .v3-stage .pr.n3 .cut + .cut {
-  height: clamp(104px, calc(138 * var(--u)), 156px);
-  width: clamp(108px, calc(142 * var(--u)), 160px);
-  margin-inline-start: calc(-62 * var(--u));
-  margin-bottom: calc(-8 * var(--u));
-  z-index: 3;
-}
-
-.v3 .st0 .car .pr.n3 .cut:nth-child(3),
-.v3 .st0 .v3-stage .pr.n3 .cut:nth-child(3) {
-  order: -1;
-  margin: 0 0 calc(-6 * var(--u));
-  margin-inline-end: calc(-70 * var(--u));
-}
-
-.v3 .st0 .car .pr.n3 .cut:first-child,
-.v3 .st0 .v3-stage .pr.n3 .cut:first-child {
-  height: clamp(148px, calc(204 * var(--u)), 228px);
-  width: clamp(158px, calc(218 * var(--u)), 244px);
-}
-
-.v3 .st0.ns .car .lbt,
-.v3 .st0.ns .v3-stage .lbt {
-  top: calc(var(--sa-top) + 58px + 358 * var(--u));
-}
-
-.v3 .st0.ns .car .tx,
-.v3 .st0.ns .v3-stage .tx {
-  top: calc(var(--sa-top) + 58px + 378 * var(--u));
-}
-
-/* Keep compact 360x640 overlapping digits cleanly with zero bottom collision */
-@media (max-height: 700px) {
-  .v3 .st0 .car .gh,
-  .v3 .st0 .v3-stage .gh {
-    top: calc(var(--sa-top) + 108px);
-    font-size: calc(194 * var(--u));
-    line-height: calc(178 * var(--u));
-  }
-
-  .v3 .st0.ns .car .gh,
-  .v3 .st0.ns .v3-stage .gh {
-    top: calc(var(--sa-top) + 128px);
-    font-size: calc(194 * var(--u));
-    line-height: calc(178 * var(--u));
-  }
-
-  .v3 .st0 .car .pr,
-  .v3 .st0 .v3-stage .pr {
-    top: calc(var(--sa-top) + 178px);
-    height: calc(206 * var(--u));
-  }
-
-  .v3 .st0 .car .pr .cut,
-  .v3 .st0 .v3-stage .pr .cut {
-    height: calc(202 * var(--u));
-    width: calc(226 * var(--u));
-  }
-
-  .v3 .st0 .car .pr.n2 .cut + .cut,
-  .v3 .st0 .v3-stage .pr.n2 .cut + .cut,
-  .v3 .st0 .car .pr.n3 .cut + .cut,
-  .v3 .st0 .v3-stage .pr.n3 .cut + .cut {
-    height: calc(120 * var(--u));
-    width: calc(124 * var(--u));
-    margin-inline-start: calc(-54 * var(--u));
-  }
-
-  .v3 .st0 .car .lbt,
-  .v3 .st0 .v3-stage .lbt {
-    top: calc(var(--sa-top) + 336px);
-  }
-
-  .v3 .st0.ns .car .lbt,
-  .v3 .st0.ns .v3-stage .lbt {
-    top: calc(var(--sa-top) + 318px);
-  }
-
-  .v3 .st0 .sl .tx,
-  .v3 .st0 .v3-stage .tx {
-    top: calc(var(--sa-top) + 354px);
-  }
-
-  .v3 .st0.ns .sl .tx,
-  .v3 .st0.ns .v3-stage .tx {
-    top: calc(var(--sa-top) + 338px);
-  }
-
-  .v3 .st0 .dots,
-  .v3 .st0 .v3-thumbs {
-    bottom: calc(max(10px, var(--sa-bottom) + 8px) + 64px + 8px);
-  }
-}
-
-.v3 .st0 .tx h2 {
-  font-size: clamp(23px, calc(30 * var(--u)), 33px);
-}
-
-.v3 .st0 .tx p {
-  font-size: clamp(13.5px, calc(15 * var(--u)), 16px);
-}
-
-.v3 .st0 .hold {
-  height: clamp(52px, calc(58 * var(--u)), 62px);
-}
-
-.v3 .st0 .rg,
-.v3 .st0 .cta .bt {
-  height: clamp(52px, calc(58 * var(--u)), 62px);
-}
-
-.v3 .st0 .rg {
-  width: clamp(52px, calc(58 * var(--u)), 62px);
-}
+/* tab bar */
+.v3 .nb { inset-inline: calc(14 * var(--su)); bottom: var(--nbb); gap: calc(10 * var(--su)); }
+.v3 .nb .add { width: calc(64 * var(--su)); height: calc(64 * var(--su)); }
+.v3 .nb .v3-pl { height: calc(64 * var(--su)); padding: calc(6 * var(--su)); border-radius: calc(32 * var(--su)); }
+.v3 .nb .t { height: calc(52 * var(--su)); border-radius: calc(26 * var(--su)); }
 
 /* Override static stage transition so continuous rAF colour blend has zero lag */
 .v3 .st0.v3-stage-surface {
@@ -1807,6 +1750,9 @@
   display: inline-block;
   animation: v3-digit-in 420ms var(--e-out) both;
   background: inherit;
+  /* one photo across the whole number, not the same photo in every digit */
+  background-size: calc(var(--n, 1) * 100%) auto;
+  background-position: calc(var(--i, 0) / max(1, var(--n, 1) - 1) * 100%) 50%;
   -webkit-background-clip: text;
   background-clip: text;
   color: inherit;
@@ -1831,6 +1777,7 @@
   background: rgba(0, 0, 0, 0);
   transition: background-color 260ms var(--e-out);
   touch-action: none;
+  pointer-events: auto;
 }
 
 .v3 .v3-ov.is-shown {
@@ -2205,63 +2152,15 @@
   height: 100%;
 }
 
-.v3 .v3-solo-body > .gh {
-  top: calc(var(--sa-top) + 58px + 42 * var(--u));
-  font-size: clamp(148px, calc(236 * var(--u)), 256px);
-  line-height: clamp(138px, calc(218 * var(--u)), 240px);
-}
-
-.v3 .v3-solo-body > .pr {
-  top: calc(var(--sa-top) + 58px + 150 * var(--u));
-  height: clamp(160px, calc(226 * var(--u)), 250px);
-  transition: transform 320ms var(--e-out), opacity 320ms var(--e-out);
-}
-
-.v3 .v3-solo-body > .tx {
-  top: calc(var(--sa-top) + 58px + 408 * var(--u));
-  inset-inline: 18px;
-}
-
-.v3 .st0.ns .v3-solo-body > .gh {
-  top: calc(var(--sa-top) + 58px + 116 * var(--u));
-}
-
-.v3 .st0.ns .v3-solo-body > .tx {
-  top: calc(var(--sa-top) + 58px + 372 * var(--u));
-}
-
-/* Paused state drains colour and sinks picture 8px */
+/* Paused state drains colour evenly and sinks picture 8px */
 .v3 .st0.psd .stg {
-  filter: saturate(0.2);
-  opacity: 0.72;
-  transition: filter 340ms var(--e-out), opacity 340ms var(--e-out);
+  filter: saturate(0.25);
+  transition: filter 340ms var(--e-out);
 }
 
 .v3 .st0.psd .pr {
   transform: translate3d(0, 8px, 0);
   opacity: 0.88;
-}
-
-/* Dynamic digit scaling for 4+ char ticket numbers (e.g. 1204, A-002) */
-.v3 .st0 .v3-stage .gh.v3-gh-md,
-.v3 .st0 .v3-solo-body > .gh.v3-gh-md {
-  font-size: clamp(124px, calc(184 * var(--u)), 204px);
-  line-height: clamp(120px, calc(176 * var(--u)), 196px);
-  letter-spacing: -3px;
-}
-
-.v3 .st0 .v3-stage .gh.v3-gh-sm,
-.v3 .st0 .v3-solo-body > .gh.v3-gh-sm {
-  font-size: clamp(104px, calc(152 * var(--u)), 172px);
-  line-height: clamp(104px, calc(148 * var(--u)), 166px);
-  letter-spacing: -2px;
-}
-
-.v3 .st0 .v3-stage .gh.v3-gh-xs,
-.v3 .st0 .v3-solo-body > .gh.v3-gh-xs {
-  font-size: clamp(82px, calc(120 * var(--u)), 138px);
-  line-height: clamp(84px, calc(118 * var(--u)), 134px);
-  letter-spacing: -1.5px;
 }
 
 /* Late pill + Move to end slide-out */
@@ -2272,9 +2171,15 @@
 
 .v3 .v3-late-move {
   animation: v3-late-slide 280ms var(--e-out) both;
+  position: relative;
   cursor: pointer;
-  min-height: 44px;
-  padding-inline: 14px;
+}
+
+/* 44px touch area without changing the pill's size */
+.v3 .v3-late-move::after {
+  content: '';
+  position: absolute;
+  inset: -8px -4px;
 }
 
 @keyframes v3-late-slide {
@@ -2350,6 +2255,7 @@
   right: auto;
 }
 
+/* Drawer: sizes come from the prototype rules (.dwh .dwl .dwb .dwo .dwf); only what the app adds is here */
 .v3 .v3-drw-inner {
   display: flex;
   flex-direction: column;
@@ -2358,137 +2264,41 @@
 }
 
 .v3 .v3-drw-inner .dwh {
-  padding: calc(var(--sa-top) + 4px) 0 16px;
-  min-height: auto;
-  margin-bottom: 10px;
-  border-bottom: 2px solid color-mix(in srgb, currentColor 16%, transparent);
-}
-
-.v3 .v3-drw-inner .dwh .cut {
-  width: 66px;
-  height: 66px;
   flex: none;
-  filter: drop-shadow(0 8px 6px #0004);
+  padding-top: calc(var(--sa-top) + 22px);
+  min-height: calc(var(--sa-top) + 142px);
 }
 
-.v3 .v3-dwh-txt {
-  flex: 1;
-  min-width: 0;
-}
-
-.v3 .v3-dwh-txt small {
-  display: block;
-  font-size: 13px;
-  font-weight: 700;
-  opacity: 0.85;
-}
-
-.v3 .v3-dwh-txt strong {
-  display: block;
-  font-size: 22px;
-  font-weight: 900;
-  line-height: 1.25;
+.v3 .v3-drw-inner .dwh strong {
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.v3 .v3-dwh-txt em {
-  display: block;
-  font-style: normal;
-  font-size: 13px;
-  font-weight: 700;
-  opacity: 0.78;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
 }
 
 .v3 .v3-drw-inner .dwl {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: stretch;
-  gap: 10px;
+  min-height: 0;
   overflow-y: auto;
+  scrollbar-width: none;
 }
 
-.v3 .v3-drw-inner .dwl button.dwb {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 56px;
-  padding: 8px 18px;
-  border-radius: 24px;
-  background: var(--b);
-  color: var(--k);
-  font-size: 21px;
-  font-weight: 900;
-  line-height: 1.25;
-  text-align: start;
-  width: 100%;
-}
-
-.v3 .v3-drw-inner .dwl button.dwb > .i {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-  stroke: currentColor;
-  flex: 0 0 24px;
-}
-
-.v3 .v3-drw-inner .dwl button.dwb > span {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.v3 .v3-drw-inner .dwl button.dwb > b {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  font-family: 'Barlow Condensed', sans-serif;
-  font-size: 18px;
-  font-weight: 800;
-  background: var(--k);
-  color: var(--b);
-  min-width: 32px;
-  height: 32px;
+.v3 .v3-drw-inner .dwb > i.v3-dwb-invite {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 15px;
+  background: var(--rd);
+  color: var(--pg);
+  font-size: 17px;
   line-height: 1;
-  border-radius: 16px;
-  text-align: center;
-  padding-inline: 10px;
-}
-
-.v3 .v3-drw-inner .dwl button.dwb > b.v3-dwb-invite {
-  background: #B3261E;
-  color: #fff;
-}
-
-.v3 .v3-drw-inner .dwo {
-  margin-top: 10px;
-}
-
-.v3 .v3-drw-inner .dwo button {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 0 4px;
-  font-weight: 800;
-  font-size: 16px;
 }
 
 .v3 .v3-drw-inner .dwf {
-  margin-top: 6px;
-  padding-top: 8px;
-  border-top: 2px solid color-mix(in srgb, currentColor 25%, transparent);
   display: flex;
   flex-wrap: wrap;
-  gap: 0 18px;
 }
 
 .v3 .v3-drw-inner .dwf button,
@@ -2496,10 +2306,10 @@
   min-height: 44px;
   display: inline-flex;
   align-items: center;
-  font-weight: 800;
-  font-size: 14px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--mu);
   text-decoration: none;
-  color: inherit;
 }
 
 /* List view inner padding */

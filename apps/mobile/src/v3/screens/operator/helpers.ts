@@ -206,7 +206,11 @@ export function stageDigitScaleClass(digits: string): string {
 export function waitMinutesLabel(createdAtMs: number, locale: LocaleCode): string | null {
   if (!Number.isFinite(createdAtMs) || createdAtMs <= 0) return null;
   const mins = Math.max(0, Math.floor((Date.now() - createdAtMs) / 60_000));
-  return `${mins} ${OPERATOR_LABELS.minuteUnit[locale]}`;
+  return new Intl.NumberFormat(locale === 'ar' ? 'ar-u-nu-latn' : locale, {
+    style: 'unit',
+    unit: 'minute',
+    unitDisplay: locale === 'ar' ? 'long' : 'short',
+  }).format(mins);
 }
 
 export function isServingTicketLate(ticket: Ticket, nowMs = Date.now()): boolean {
@@ -274,11 +278,15 @@ export function resolveTicketCutouts(
 export function summarizeOrderItems(
   items: readonly TicketOrderItem[] | undefined,
   maxLines = 2,
+  locale: LocaleCode = 'en',
 ): string {
   if (!items || items.length === 0) return '';
-  const shown = items.slice(0, maxLines).map((line) => `${line.qty}× ${line.name}`);
-  const rest = items.length - shown.length;
-  return rest > 0 ? `${shown.join(' · ')} +${rest}` : shown.join(' · ');
+  const shown = items
+    .slice(0, maxLines)
+    .map((line) => (line.qty > 1 ? `${line.qty}× ${line.name}` : line.name))
+    .join(locale === 'ar' ? '، ' : ', ');
+  const rest = items.length - Math.min(items.length, maxLines);
+  return rest > 0 ? `${shown} +${rest}` : shown;
 }
 
 export function computePendingChangeDiffCount(ticket: Ticket): number {
@@ -310,7 +318,21 @@ export function formatMoneyText(
   currency: CurrencyCode,
   locale: LocaleCode,
 ): string {
+  if (locale === 'ar') {
+    const { num, cur } = formatMoneyParts(minor, currency, locale);
+    return `${num} ${cur}`;
+  }
   return formatCatalogMoney(minor / 100, currency, locale);
+}
+
+/** Arabic shows the local short form (ر.س); the other languages keep the code, as in the design. */
+export function currencyLabel(currency: CurrencyCode, locale: LocaleCode): string {
+  if (locale !== 'ar') return currency;
+  const part = new Intl.NumberFormat('ar-u-nu-latn', { style: 'currency', currency })
+    .formatToParts(0)
+    .find((x) => x.type === 'currency')?.value;
+  const clean = part?.replace(/[\u200e\u200f]/g, '').replace(/\.$/, '').trim();
+  return clean || currency;
 }
 
 export function formatMoneyParts(
@@ -324,7 +346,7 @@ export function formatMoneyParts(
     minimumFractionDigits: isWhole ? 0 : 2,
     maximumFractionDigits: isWhole ? 0 : 2,
   });
-  return { num, cur: currency };
+  return { num, cur: currencyLabel(currency, locale) };
 }
 
 export function formatQueueStatusLabel(

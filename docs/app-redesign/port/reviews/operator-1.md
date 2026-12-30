@@ -2,6 +2,21 @@
 
 Production demo build, cafe, 390x844, real touch events. Typecheck and tests pass. The stage looks almost identical to the prototype, colours blend under the finger, 100 random drags in ar and de gave no page error. Keep that. But simple taps break it. My two scripts are next to this file (`operator-stage-try.py`, `operator-strip-try.py`, server on port 3179); run them before and after.
 
+## Fixed by the reviewer since (do not redo, do not break)
+Points 1, 3, 4, 5, 9 (sheets), 10, 11, 12, 13 and 15, plus the whole shop home geometry. How:
+- `v3.css`, block "Shop home geometry": header hangs from the top, text, buttons, strip and tab bar stand on the bottom, only the picture zone absorbs the phone's height. Prototype pixels times `--su`, `--zu` or `--pu`. Do not add `vh`, `clamp` or max-height patches beside it.
+- `motion/pressGuard.ts`: a sheet or menu ignores the click of the press that opened it. Test: `test/v3-opening-press.test.tsx`.
+- `motion/overlayRoot.ts`: Sheet and PlusMenu render into the shell's `data-v3-overlay-root`, above the tab bar.
+- Drawer: the invented CSS is gone, the prototype's own markup and rules are used.
+
+## Rule from now on: measure, do not judge by eye
+Your first delivery was up to 36 px off and I passed it by eye. For EVERY screen, print prototype against app, element by element, with `geo2.py` (extend `SEL` for your screen; `drw.py` is a small example):
+- 390x844 with `--sa-top:36px`: every element within 2 px in x, y, width, height and the same font size.
+- 412x915, 430x932, 360x800, 360x640 (`--sa-top:24px`): nothing overlaps, nothing is cut, no unexplained gap.
+Paste the table into your report. A screen without its table is not reviewed. When a prototype rule for a class exists, use it; do not write a second look for it.
+
+Still open: 2, 6, 7, 8, 14, 16, 17 and "Then".
+
 ## Critical
 1. **Press and hold on a thumbnail deletes the guest.** Hold thumb 043 for 700 ms and lift: the options sheet opens under the finger, the release lands on "حذف", the ticket is removed ("تم حذف التذكرة · 043"). After a long press, the whole pointer sequence that opened a sheet must be swallowed (pointerup, click, contextmenu), and a sheet must ignore input until a NEW pointerdown starts on it. Fix it in the kit (Sheet), so that every long press in the app is safe, with a test that fails first. Also check: swiped rows, plus menu, header buttons.
 2. **Removing a ticket from the sheet needs a second step or an undo**, whatever the app did before (check the old behaviour and keep its protection).
