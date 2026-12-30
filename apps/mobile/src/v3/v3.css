@@ -2565,3 +2565,17 @@
   .v3 .sgv.cm .pr,
   .v3 .ld .bt.gg .i { animation: none; }
 }
+
+/* ==================== Entry: deep-link confirm sheet ==================== */
+.v3.v3-dlk {
+  background: transparent;
+}
+.v3-dlk .sheet {
+  touch-action: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3-dlk .ov.in,
+  .v3-dlk .ov.in .sheet,
+  .v3-dlk .prg i { animation: none; }
+}

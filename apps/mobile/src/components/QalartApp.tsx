@@ -744,6 +744,8 @@ export function QalartApp({
           store={deepLinkStore}
           onConfirm={() => void handleConfirmDeepLink()}
           onCancel={handleCancelDeepLink}
+          theme={theme}
+          isDark={isDark}
         />
       )}
     </div>

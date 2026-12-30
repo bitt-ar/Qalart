@@ -198,12 +198,10 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     expect(modal.querySelector('[data-specialty-art="clinic"]')).toBeTruthy();
     expect(joinQueueAsGuest).not.toHaveBeenCalled();
 
-    // Cancel must dismiss without joining (and sheet has no × close button, calm mint pill CTA matching qalart-app.html).
+    // Cancel must dismiss without joining (and sheet has no × close button, accent pill CTA matching prototype).
     expect(within(modal).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
-    expect(within(modal).getByRole('button', { name: 'Confirm & Join' }).className).toBe(
-      'btn forest sheet-full aui-ripple',
-    );
-    expect(within(modal).getByRole('button', { name: 'Cancel' }).className).toContain('link-btn');
+    expect(within(modal).getByRole('button', { name: 'Confirm & Join' }).className).toBe('bt p');
+    expect(within(modal).getByRole('button', { name: 'Cancel' }).className).toBe('bt s');
     fireEvent.click(within(modal).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => {
       expect(screen.queryByTestId('deeplink-confirm-modal')).not.toBeInTheDocument();
@@ -296,7 +294,8 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     // Emit deep link A (slow), then supersede it with deep link B (fast).
     warmLinkHolder.emit?.(linkA);
     const modal = await screen.findByTestId('deeplink-confirm-modal');
-    expect(within(modal).getByRole('button', { name: 'Confirm & Join' })).toBeDisabled();
+    expect(within(modal).getByRole('status')).toHaveTextContent('Looking up store details...');
+    expect(within(modal).queryByRole('button', { name: 'Confirm & Join' })).not.toBeInTheDocument();
 
     warmLinkHolder.emit?.(linkB);
 
