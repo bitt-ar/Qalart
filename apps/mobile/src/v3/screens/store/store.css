@@ -201,6 +201,14 @@
   vertical-align: middle;
 }
 
+.v3 .lp .lbg {
+  margin-bottom: 0;
+}
+
+.v3 .lp .lbl {
+  margin-top: 8px !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .v3 .it.is-selecting,
   .v3 .it .ckb .i,
