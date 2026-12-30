@@ -679,9 +679,6 @@ export function QalartApp({
       lang={locale}
       data-testid="qalart-root"
     >
-      <div className="q-bg" aria-hidden="true">
-        <i />
-      </div>
       {!ready ? null : !onboardingDone ? (
         <OnboardingFlow
           locale={locale}

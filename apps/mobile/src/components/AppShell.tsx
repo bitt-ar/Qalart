@@ -399,6 +399,15 @@ export function AppShell({
   const [hubOverlayOpen, setHubOverlayOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [homeSearchOpen, setHomeSearchOpen] = useState(false);
+  const openHomeSearch = () => {
+    setNavDirection('forward');
+    setHomeSearchOpen(true);
+  };
+  const closeHomeSearch = () => {
+    setNavDirection('back');
+    setHomeSearchOpen(false);
+    setSearchQuery('');
+  };
   const [isTabletSplit, setIsTabletSplit] = useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       ? window.matchMedia('(min-width: 1100px)').matches
@@ -2154,8 +2163,7 @@ export function AppShell({
       } else if (arcOpen) {
         setArcOpen(false);
       } else if (homeSearchOpen || searchQuery.length > 0) {
-        setHomeSearchOpen(false);
-        setSearchQuery('');
+        closeHomeSearch();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -2226,8 +2234,7 @@ export function AppShell({
         return true;
       }
       if (!isGuest && tab === 'home' && (homeSearchOpen || searchQuery.length > 0)) {
-        setHomeSearchOpen(false);
-        setSearchQuery('');
+        closeHomeSearch();
         return true;
       }
       if (guestBackRef.current?.()) {
@@ -2418,7 +2425,9 @@ export function AppShell({
       ? 'guest:root'
       : mobileOrderOpen
         ? 'op:order'
-        : `op:${tab}`;
+        : showHomeSearch
+          ? 'op:search'
+          : `op:${tab}`;
 
   const standardMode = store?.queueMode === 'standard';
   const [overlayRoot, setOverlayRoot] = useState<HTMLDivElement | null>(null);
@@ -3410,7 +3419,7 @@ export function AppShell({
                     onRefresh: () => void refreshQueueState(activeQueue.id),
                   })}
                   onOpenDrawer={() => setDrawerOpen(true)}
-                  onOpenSearch={() => setHomeSearchOpen(true)}
+                  onOpenSearch={openHomeSearch}
                   onOpenQr={() =>
                     setQueueSheet({ kind: 'qr', queue: activeQueue, rotatedNotice: false })
                   }
@@ -3456,10 +3465,9 @@ export function AppShell({
                   }}
                   onOpenDrawer={() => setDrawerOpen(true)}
                   onOpenDirectory={() => pushSubScreen('queues')}
-                  onOpenSearch={() => setHomeSearchOpen(true)}
+                  onOpenSearch={openHomeSearch}
                   onCloseSearch={() => {
-                    setHomeSearchOpen(false);
-                    setSearchQuery('');
+                    closeHomeSearch();
                   }}
                   onSearchChange={setSearchQuery}
                   onOpenQr={() => {
@@ -3490,6 +3498,7 @@ export function AppShell({
                     }
                     setSelectedOrderTicketId(tk.id);
                     if (typeof window !== 'undefined' && window.innerWidth < 1100) {
+                      setNavDirection('forward');
                       setMobileOrderOpen(true);
                     }
                   }}
@@ -3517,10 +3526,9 @@ export function AppShell({
                   initialStageIndex={initialStageIndex}
                   onOpenDrawer={() => setDrawerOpen(true)}
                   onOpenDirectory={() => pushSubScreen('queues')}
-                  onOpenSearch={() => setHomeSearchOpen(true)}
+                  onOpenSearch={openHomeSearch}
                   onCloseSearch={() => {
-                    setHomeSearchOpen(false);
-                    setSearchQuery('');
+                    closeHomeSearch();
                   }}
                   onSearchChange={setSearchQuery}
                   onOpenQr={() => {
@@ -3549,6 +3557,7 @@ export function AppShell({
                     }
                     setSelectedOrderTicketId(tk.id);
                     if (typeof window !== 'undefined' && window.innerWidth < 1100) {
+                      setNavDirection('forward');
                       setMobileOrderOpen(true);
                     }
                   }}
@@ -3781,6 +3790,7 @@ export function AppShell({
             onOpenOrder={(tk) => {
               setSelectedOrderTicketId(tk.id);
               if (typeof window !== 'undefined' && window.innerWidth < 1100) {
+                setNavDirection('forward');
                 setMobileOrderOpen(true);
               }
             }}

@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MOBILE_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 REPO_ROOT="$(cd "${MOBILE_DIR}/../.." && pwd)"
-START_PATH="${QALART_DEMO_START_PATH:-/demo/}"
+START_PATH="${QALART_DEMO_START_PATH:-/demo/index.html}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in

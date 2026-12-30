@@ -1,0 +1,22 @@
+/* Rules for the app shell around the .v3 screens. */
+
+/* The canvas shows through while a page fades, so it wears the page colour. */
+.q-root, .q-root .q-app-shell { background: #FFF9EF; }
+.q-root.q-dark, .q-root.q-dark .q-app-shell { background: #17110C; }
+
+.q-stage-forward { animation: v3-page-forward 320ms cubic-bezier(.2, .9, .25, 1) backwards; }
+.q-stage-back { animation: v3-page-back 320ms cubic-bezier(.2, .9, .25, 1) backwards; }
+.q-root[dir="rtl"] .q-stage-forward { animation-name: v3-page-back; }
+.q-root[dir="rtl"] .q-stage-back { animation-name: v3-page-forward; }
+
+@keyframes v3-page-forward {
+  from { opacity: 0; transform: translate3d(70px, 0, 0); }
+}
+@keyframes v3-page-back {
+  from { opacity: 0; transform: translate3d(-70px, 0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-stage-forward,
+  .q-stage-back { animation: none; }
+}

@@ -289,8 +289,11 @@ describe('shop home stage consistency after every gesture', () => {
     await settle();
     await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t44`), { timeout: 5000 });
 
-    // Drag the thumb strip to the next guest (LTR: swipe left by one thumb).
+    // Dragging the strip only scrolls it: the active guest stays.
     await dragThumb(container, 2, -64);
+    await settle();
+    await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t44`), { timeout: 5000 });
+    await tapThumb(container, 3);
     await settle();
     await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t45`), { timeout: 5000 });
 
@@ -356,12 +359,15 @@ describe('shop home stage consistency after every gesture', () => {
     await settle();
     await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t47`, 'ar'), { timeout: 5000 });
 
-    // RTL: swipe right advances the stage, and swipe left on the strip goes back one.
+    // RTL: swipe right advances the stage; the strip only scrolls, and a tap goes back one.
     await dragStage(container, 200);
     await settle();
     await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t48`, 'ar'), { timeout: 5000 });
 
     await dragThumb(container, 6, -64);
+    await settle();
+    await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t48`, 'ar'), { timeout: 5000 });
+    await tapThumb(container, 5);
     await settle();
     await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t47`, 'ar'), { timeout: 5000 });
 

@@ -176,6 +176,31 @@ export function Sheet({
     let rafId: number | null = null;
     let pendingY = 0;
     let tracker = new VelocityTracker();
+    let scrolling = false;
+    let glideId: number | null = null;
+
+    const stopGlide = () => {
+      if (glideId !== null) cancelAnimationFrame(glideId);
+      glideId = null;
+    };
+
+    // The sheet scrolls itself, so it also has to glide after a flick.
+    const glide = (startVelocity: number) => {
+      let v = startVelocity;
+      let last = nowMs();
+      const step = () => {
+        const t = nowMs();
+        const dt = Math.min(40, t - last);
+        last = t;
+        const before = sheet.scrollTop;
+        sheet.scrollTop = before - v * dt;
+        v *= Math.pow(0.996, dt);
+        const stuck = dt > 0 && Math.abs(v * dt) >= 1 && sheet.scrollTop === before;
+        glideId = Math.abs(v) > 0.03 && !stuck ? requestAnimationFrame(step) : null;
+      };
+      stopGlide();
+      glideId = requestAnimationFrame(step);
+    };
 
     const cancelRaf = () => {
       if (rafId !== null) {
@@ -190,6 +215,8 @@ export function Sheet({
       if (target?.closest('input, textarea, select, [data-no-sheet-drag]')) return;
 
       // Catch sheet mid-animation!
+      stopGlide();
+      scrolling = false;
       animRef.current?.stop();
       pointerId = e.pointerId;
       startX = e.clientX;
@@ -250,6 +277,12 @@ export function Sheet({
         } else if (scrollable) {
           // Native-like scroll driven inside sheet so touch-action:none never emits pointercancel
           if (e.cancelable) e.preventDefault();
+          if (!scrolling) {
+            scrolling = true;
+            tracker.reset(e.clientY, t);
+          } else {
+            tracker.add(e.clientY, t);
+          }
           sheet.scrollTop = Math.max(0, sheet.scrollTop - stepDy);
           if (stepDy > 0 && sheet.scrollTop <= 1) {
             dragging = true;
@@ -300,6 +333,8 @@ export function Sheet({
       handedOver = false;
 
       if (!wasDragging) {
+        if (scrolling && !cancelled && !prefersReducedMotion()) glide(tracker.getVelocity(nowMs()));
+        scrolling = false;
         // A press that interrupted a settle and lifted without dragging must resume settling
         if (Math.abs(yRef.current) > 0.5) {
           sheet.style.transition = 'none';
@@ -366,6 +401,7 @@ export function Sheet({
 
     return () => {
       cancelRaf();
+      stopGlide();
       animRef.current?.stop();
       sheet.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);

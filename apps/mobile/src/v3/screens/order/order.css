@@ -112,7 +112,7 @@
 .v3 .v3-tray-embedded.tbr {
   display: block;
   padding: 20px 22px;
-  overflow-y: auto;
+  overflow-y: auto; touch-action: pan-y;
   overflow-x: hidden;
   scrollbar-width: none;
   overscroll-behavior: contain;
@@ -249,7 +249,7 @@
 .v3 .tbl > .v3-tab-strips {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  overflow-y: auto; touch-action: pan-y;
   overscroll-behavior: contain;
   scrollbar-width: none;
   padding-bottom: calc(96px + var(--sa-bottom, 0px));

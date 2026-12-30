@@ -27,7 +27,7 @@
 .v3[dir=rtl] .i .fl { transform:scaleX(-1);transform-origin:12px 12px }
 .v3 .sc, .v3 .vw { position:absolute;inset:0 }
 .v3 .vw { background:var(--pg) }
-.v3 .scroll { overflow-y:auto;overflow-x:hidden;scrollbar-width:none;overscroll-behavior:contain }
+.v3 .scroll { overflow-y:auto;overflow-x:hidden;touch-action:pan-y;scrollbar-width:none;overscroll-behavior:contain }
 .v3 ::-webkit-scrollbar { display:none }
 .v3 .mny { white-space:nowrap;font-weight:700 }
 .v3 .mny .num { font-size:1.28em;line-height:1 }
@@ -809,14 +809,14 @@
 .v3 .tb1 h2 { font-size:28px;font-weight:900 }
 .v3 .tb1 .cut { position:absolute;inset-inline-end:30px;top:50px;width:250px;height:210px;filter:drop-shadow(0 16px 12px #0005) }
 .v3 .tb1 .cta { margin-top:6px }
-.v3 .tbr { padding:20px 22px;overflow-y:auto;scrollbar-width:none;border-inline-start:1px solid var(--ln) }
+.v3 .tbr { padding:20px 22px;overflow-y:auto;touch-action:pan-y;scrollbar-width:none;border-inline-start:1px solid var(--ln) }
 .v3 .tbr header { display:flex;justify-content:space-between;align-items:center }
 .v3 .tbr header h2 { font-size:23px;font-weight:900 }
 .v3 .tbr header em { font-style:normal;font-weight:800;font-size:13px;border:2px solid;border-radius:14px;padding:0 10px }
 .v3 .tbr .chs { margin-inline:-22px;padding-inline:22px }
 .v3 .TAB .bt.p { background:var(--k,var(--in));color:var(--b,var(--ip)) }
 .v3 .tbr .tft { margin:14px 0 10px }
-.v3 .tree { flex:1;overflow-y:auto;padding:0 10px 30px }
+.v3 .tree { flex:1;overflow-y:auto;touch-action:pan-y;padding:0 10px 30px }
 .v3 .tree h2 { position:sticky;top:0;background:#F1EEE8;margin:0;padding:12px 8px 4px;font-size:16px;font-weight:900;display:flex;justify-content:space-between;z-index:1 }
 .v3 .tree h2 b { font-size:17px }
 .v3 .tree div { display:flex;align-items:center;border-radius:14px }
@@ -2260,8 +2260,8 @@
 
 /* Drawer inner layout matching SH.drawer */
 .v3 .v3-arc {
-  bottom: calc(max(12px, var(--sa-bottom) + 10px) + 78px);
-  inset-inline: 14px;
+  bottom: calc(var(--nbb) + 78 * var(--su));
+  inset-inline: calc(14 * var(--su));
 }
 
 .v3 .v3-arc > button:not(.ax) {
@@ -2277,11 +2277,11 @@
 
 .v3 .v3-arc .ax {
   position: absolute;
-  bottom: -78px;
+  bottom: calc(-78 * var(--su));
   right: 0;
   left: auto;
-  width: 64px;
-  height: 64px;
+  width: calc(64 * var(--su));
+  height: calc(64 * var(--su));
   box-shadow: 0 14px 28px -8px #0007;
 }
 
@@ -2314,7 +2314,7 @@
 
 .v3 .v3-drw-inner .dwl {
   min-height: 0;
-  overflow-y: auto;
+  overflow-y: auto; touch-action: pan-y;
   scrollbar-width: none;
 }
 

@@ -10,7 +10,7 @@ if (keystorePropertiesFile.exists()) {
 def isQalartDemo = project.hasProperty('qalartDemo') &&
     !project.findProperty('qalartDemo').toString().equalsIgnoreCase('false')
 def qalartDemoStartPath = isQalartDemo
-    ? (project.findProperty('qalartDemoStartPath') ?: '/demo/').toString().trim()
+    ? (project.findProperty('qalartDemoStartPath') ?: '/demo/index.html').toString().trim()
     : ''
 if (isQalartDemo && !qalartDemoStartPath.isEmpty() && !qalartDemoStartPath.startsWith('/')) {
     qalartDemoStartPath = '/' + qalartDemoStartPath

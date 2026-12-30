@@ -612,6 +612,35 @@ export function PullRefresh({
     },
   });
 
+  // Without this the browser claims a downward touch at the top of the list as a
+  // scroll and cancels the pull.
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    let start: { x: number; y: number } | null = null;
+    const onTouchStart = (e: TouchEvent) => {
+      const touch = e.touches.length === 1 ? e.touches[0] : undefined;
+      const scroller = wrap.querySelector<HTMLElement>('.scroll');
+      start = touch && (scroller?.scrollTop ?? 0) <= 1 ? { x: touch.clientX, y: touch.clientY } : null;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      const touch = e.touches[0];
+      if (!start || !touch) return;
+      const dy = touch.clientY - start.y;
+      if (dy > 0 && dy > Math.abs(touch.clientX - start.x)) {
+        if (e.cancelable) e.preventDefault();
+      } else if (dy < 0) {
+        start = null;
+      }
+    };
+    wrap.addEventListener('touchstart', onTouchStart, { passive: true });
+    wrap.addEventListener('touchmove', onTouchMove, { passive: false });
+    return () => {
+      wrap.removeEventListener('touchstart', onTouchStart);
+      wrap.removeEventListener('touchmove', onTouchMove);
+    };
+  }, []);
+
   const progress = clamp(pullPx / thresholdPx, 0, 1);
 
   return (

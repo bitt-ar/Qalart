@@ -251,7 +251,7 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(screen.getAllByRole('menuitem')).toHaveLength(4);
   });
 
-  it('renders q-bg, full SettingsView sub-screen, 6 color themes, 4 bg patterns, Arabic RTL, Dark Mode & About App', () => {
+  it('renders full SettingsView sub-screen, 6 color themes, 4 bg patterns, Arabic RTL, Dark Mode & About App', () => {
     const storeRepository: StoreRepository = {
       getMyStore: vi.fn().mockResolvedValue(SAMPLE_STORE),
       updateMyStore: vi.fn().mockResolvedValue(SAMPLE_STORE),
@@ -268,7 +268,6 @@ describe('Qalart v2.0 mobile client seams', () => {
     );
 
     // Background pattern layer exists and defaults to forest + cafe.
-    expect(container.querySelector('.q-bg')).toBeTruthy();
     expect(document.documentElement.getAttribute('data-theme')).toBe('forest');
     expect(document.documentElement.getAttribute('data-bg')).toBe('cafe');
 
