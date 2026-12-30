@@ -223,6 +223,15 @@ export function CatalogView({
   // Editor state
   const [editorDraft, setEditorDraft] = useState<V3ItemDraft | null>(null);
   const [editorBase, setEditorBase] = useState<V3ItemDraft | null>(null);
+  const editorPresence = useDelayedPresence(editorDraft !== null, 300);
+  const editorSnapshotRef = useRef<{
+    draft: V3ItemDraft;
+    isNewItem: boolean;
+    showDirtyDot: boolean;
+    editorError: string | null;
+    marginPercent: number | null;
+    priceTooHigh: boolean;
+  } | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -831,6 +840,18 @@ export function CatalogView({
       parseLocalizedNumber(editorDraft.price) > CATALOG_LIMITS.maxPrice,
   );
 
+  if (editorDraft) {
+    editorSnapshotRef.current = {
+      draft: editorDraft,
+      isNewItem,
+      showDirtyDot,
+      editorError,
+      marginPercent: editorMarginPct,
+      priceTooHigh: editorPriceTooHigh,
+    };
+  }
+  const editorSnap = editorSnapshotRef.current;
+
   if (showCsvImport) {
     return (
       <CsvImportView
@@ -914,21 +935,22 @@ export function CatalogView({
         }
       />
 
-      {editorDraft && (
+      {editorPresence.mounted && editorSnap && (
         <V3ItemEditor
           locale={locale}
           currency={currency}
           specialty={specialty}
-          draft={editorDraft}
+          draft={editorSnap.draft}
           categories={categories}
-          isNewItem={isNewItem}
-          showDirtyDot={showDirtyDot}
+          isNewItem={editorSnap.isNewItem}
+          showDirtyDot={editorSnap.showDirtyDot}
+          closing={editorDraft === null}
           saving={saving}
           uploadingPhoto={uploadingPhoto}
           canUploadPhoto={Boolean(catalogRepository.uploadImage)}
-          editorError={editorError}
-          marginPercent={editorMarginPct}
-          priceTooHigh={editorPriceTooHigh}
+          editorError={editorSnap.editorError}
+          marginPercent={editorSnap.marginPercent}
+          priceTooHigh={editorSnap.priceTooHigh}
           removeVariantLabel={REMOVE_VARIANT_LABEL[locale]}
           confirmDeleteItem={confirmDeleteItem}
           confirmDiscardOpen={confirmDiscardOpen}

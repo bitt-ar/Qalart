@@ -38,7 +38,6 @@ import {
   SELECT_ITEM_LABEL,
   buildV3FixedRootStyle,
   formatMoneyParts,
-  formatStoreItemCountLabel,
   formatVariantCountLabel,
   priceScaleClass,
   resolveStoreItemLook,
@@ -274,11 +273,11 @@ export function V3StoreScreen({
                 />
               }
               title={t(locale, 'nav.store')}
-              subtitle={formatStoreItemCountLabel(
-                items.length,
-                locale,
-                t(locale, 'catalog.itemsLabel'),
-              )}
+              subtitle={
+                <>
+                  <span className="num">{items.length}</span> {t(locale, 'catalog.itemsLabel')}
+                </>
+              }
               right={
                 <IconButton
                   icon="search"

@@ -56,12 +56,7 @@
 }
 
 .v3 .it.is-selecting {
-  transition: transform 220ms cubic-bezier(.2, .9, .25, 1), box-shadow 180ms ease;
-  transform: scale(0.96);
-}
-
-.v3 .it.is-selecting.sld {
-  transform: scale(0.98);
+  transition: box-shadow 180ms ease;
 }
 
 .v3 .it .ckb .i {
@@ -136,6 +131,10 @@
   border-radius: inherit;
   font-weight: 800;
   font-size: 13.5px;
+}
+
+.v3 .bt.v3-csv-commit:disabled {
+  opacity: 1;
 }
 
 .v3 .v3-csv-err-list {

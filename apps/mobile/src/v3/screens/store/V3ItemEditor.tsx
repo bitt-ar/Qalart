@@ -15,6 +15,7 @@ import {
 } from 'react';
 import { resolveSafeImageUrl } from '@/lib/images';
 import { ImeInput, normalizeLocalizedNumber, parseLocalizedInt } from '@/lib/input-utils';
+import { useDelayedPresence } from '@/lib/motion';
 import type { LibraryColorKey, LibraryEntry } from '@/v3/look';
 import { Sheet } from '@/v3/motion';
 import {
@@ -29,6 +30,7 @@ import {
   Toggle,
 } from '@/v3/ui';
 import { V3PicturePicker } from './V3PicturePicker';
+import { useV3SlidePage } from './useV3SlidePage';
 import {
   DECREASE_VALUE_LABEL,
   INCREASE_VALUE_LABEL,
@@ -65,6 +67,7 @@ export interface V3ItemEditorProps {
   categories: CatalogCategory[];
   isNewItem: boolean;
   showDirtyDot: boolean;
+  closing?: boolean;
   saving: boolean;
   uploadingPhoto: boolean;
   canUploadPhoto: boolean;
@@ -110,6 +113,7 @@ export function V3ItemEditor({
   categories,
   isNewItem,
   showDirtyDot,
+  closing = false,
   saving,
   uploadingPhoto,
   canUploadPhoto,
@@ -144,7 +148,14 @@ export function V3ItemEditor({
   onRemovePhoto,
 }: V3ItemEditorProps) {
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
+  const pickerPresence = useDelayedPresence(photoPickerOpen, 300);
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
+  const slide = useV3SlidePage({
+    closing,
+    onClose: onRequestClose,
+    dirty: showDirtyDot,
+    disabled: photoPickerOpen,
+  });
 
   const look = resolveStoreItemLook(
     {
@@ -188,7 +199,8 @@ export function V3ItemEditor({
 
   return (
     <div
-      className={rootClass}
+      ref={slide.ref}
+      className={`${rootClass} v3-slide-page`}
       dir={dir}
       lang={locale}
       style={buildV3FixedRootStyle(45)}
@@ -196,6 +208,8 @@ export function V3ItemEditor({
       aria-modal="true"
       aria-label={draft.id ? t(locale, 'catalog.editItem') : t(locale, 'catalog.newItem')}
       data-testid="catalog-item-editor"
+      onPointerDown={slide.handlers.onPointerDown}
+      onClickCapture={slide.handlers.onClickCapture}
     >
       <div className={`vw pg edv k-${look.colorKey}`}>
         <header className="edh">
@@ -403,16 +417,7 @@ export function V3ItemEditor({
                   </span>
                 </div>
               </>
-            ) : (
-              <div className="rw" data-testid="catalog-unlimited-row">
-                <span className="rt">
-                  <b>{t(locale, 'catalog.unlimitedBadge')}</b>
-                </span>
-                <span className="re" aria-hidden="true">
-                  ∞
-                </span>
-              </div>
-            )}
+            ) : null}
           </div>
 
           <Section
@@ -521,8 +526,9 @@ export function V3ItemEditor({
         </div>
       </div>
 
-      {photoPickerOpen && (
+      {pickerPresence.mounted && (
         <V3PicturePicker
+          closing={!photoPickerOpen}
           locale={locale}
           specialty={specialty}
           itemName={draft.name}

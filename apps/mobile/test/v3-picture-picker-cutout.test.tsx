@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { V3PicturePicker } from '@/v3/screens/store/V3PicturePicker';
 
@@ -64,5 +64,36 @@ describe('V3PicturePicker cutout persistence (C11)', () => {
     );
     expect(screen.getByTestId('v3-cutout-compare')).toBeInTheDocument();
     expect(mockSegment).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a sample before/after and clears it with the remove button', () => {
+    const onSelectColor = vi.fn();
+    const onRemovePhoto = vi.fn();
+    render(
+      <V3PicturePicker
+        locale="en"
+        specialty="cafe_bakery"
+        itemName="Butter croissant"
+        colorKey="a"
+        selectedLibId={null}
+        uploadedPhotoUrl={null}
+        canUpload
+        onSelectLibrary={() => undefined}
+        onSelectColor={onSelectColor}
+        onRemovePhoto={onRemovePhoto}
+        onClose={() => undefined}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Take a photo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cake sample photo' }));
+    expect(screen.getByTestId('v3-cutout-compare')).toBeInTheDocument();
+    expect(screen.getByAltText('Before')).toBeInTheDocument();
+    expect(screen.getByAltText('After')).toBeInTheDocument();
+    expect(onSelectColor).toHaveBeenCalledWith('e');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove photo' }));
+    expect(screen.queryByTestId('v3-cutout-compare')).not.toBeInTheDocument();
+    expect(onRemovePhoto).not.toHaveBeenCalled();
   });
 });

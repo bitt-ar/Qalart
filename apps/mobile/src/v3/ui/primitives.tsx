@@ -215,7 +215,7 @@ export function Empty({ title, body, imageSrc, action, className = '' }: EmptyPr
     <div className={`emp${className ? ` ${className}` : ''}`}>
       {imageSrc ? <Cut src={imageSrc} /> : null}
       <h2>{title}</h2>
-      {body ? <p>{body}</p> : null}
+      <p>{body}</p>
       {action}
     </div>
   );
@@ -293,22 +293,16 @@ export function Header({
   return (
     <header className={`hd${className ? ` ${className}` : ''}`}>
       {left}
-      {onTitleClick ? (
-        <button
-          type="button"
-          className="tt"
-          onClick={onTitleClick}
-          aria-label={titleAriaLabel}
-        >
-          <b>{title}</b>
-          {subtitle ? <small>{subtitle}</small> : null}
-        </button>
-      ) : (
-        <div className="tt">
-          <b>{title}</b>
-          {subtitle ? <small>{subtitle}</small> : null}
-        </div>
-      )}
+      <button
+        type="button"
+        className="tt"
+        tabIndex={onTitleClick ? undefined : -1}
+        onClick={onTitleClick}
+        aria-label={titleAriaLabel}
+      >
+        <b>{title}</b>
+        {subtitle ? <small>{subtitle}</small> : null}
+      </button>
       {right ? <span className="hr">{right}</span> : null}
     </header>
   );
