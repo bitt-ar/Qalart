@@ -1,0 +1,1489 @@
+## 0 المقدمة 1: إدارة الطوابير: 14% close, 10/14 found, extra 4
+   missing btn «خطوة 1» at [342, 768, 30, 44] f0
+   missing btn «خطوة 2» at [310, 768, 30, 44] f0
+   missing btn «خطوة 3» at [278, 768, 30, 44] f0
+   missing btn «خطوة 4» at [246, 768, 30, 44] f0
+   moved   num «042» proto [7, 71, 370, 283] f236 app [20, 65, 344, 264] f220
+   moved   text «إدارة طوابير ذكية» proto [64, 500, 262, 62] f33 app [68, 483, 255, 60] f32
+   moved   text «أدر طوابير الانتظار والطوابير الفرعية ون» proto [40, 550, 310, 56] f16 app [40, 536, 310, 55] f16
+   moved   text «التالي» proto [101, 773, 44, 32] f17 app [102, 779, 44, 32] f17
+   moved   btn «مساعدة» proto [274, 46, 100, 44] f0 app [266, 48, 108, 44] f0
+   moved   btn «تخطي» proto [16, 46, 54, 44] f0 app [16, 48, 62, 44] f0
+   moved   btn «التالي» proto [18, 762, 210, 56] f0 app [18, 768, 212, 56] f0
+   moved   img «img» proto [45, 244, 300, 262] f0 app [50, 228, 290, 248] f0
+   extra   btn «الخطوة 1: إدارة طوابير ذكية» at [342, 774, 30, 44]
+   extra   btn «الخطوة 2: اطلب بكل سهولة» at [310, 774, 30, 44]
+   extra   btn «الخطوة 3: استلام سريع» at [278, 774, 30, 44]
+   extra   btn «الخطوة 4: تنبيهات الدور» at [246, 774, 30, 44]
+## 1 المقدمة 2: الطلب بسهولة: 14% close, 10/14 found, extra 4
+   missing btn «خطوة 1» at [342, 768, 30, 44] f0
+   missing btn «خطوة 2» at [310, 768, 30, 44] f0
+   missing btn «خطوة 3» at [278, 768, 30, 44] f0
+   missing btn «خطوة 4» at [246, 768, 30, 44] f0
+   moved   num «043» proto [7, 71, 370, 283] f236 app [20, 65, 344, 264] f220
+   moved   text «اطلب بكل سهولة» proto [62, 500, 265, 62] f33 app [66, 483, 257, 60] f32
+   moved   text «اسمح للضيوف بتصفح الكتالوج وإرفاق الطلبا» proto [43, 550, 305, 56] f16 app [43, 536, 305, 55] f16
+   moved   text «التالي» proto [101, 773, 44, 32] f17 app [102, 779, 44, 32] f17
+   moved   btn «مساعدة» proto [274, 46, 100, 44] f0 app [266, 48, 108, 44] f0
+   moved   btn «تخطي» proto [16, 46, 54, 44] f0 app [16, 48, 62, 44] f0
+   moved   btn «التالي» proto [18, 762, 210, 56] f0 app [18, 768, 212, 56] f0
+   moved   img «img» proto [45, 244, 300, 262] f0 app [50, 228, 290, 248] f0
+   extra   btn «الخطوة 1: إدارة طوابير ذكية» at [342, 774, 30, 44]
+   extra   btn «الخطوة 2: اطلب بكل سهولة» at [310, 774, 30, 44]
+   extra   btn «الخطوة 3: استلام سريع» at [278, 774, 30, 44]
+   extra   btn «الخطوة 4: تنبيهات الدور» at [246, 774, 30, 44]
+## 2 المقدمة 3: الاستلام السريع: 14% close, 10/14 found, extra 4
+   missing btn «خطوة 1» at [342, 768, 30, 44] f0
+   missing btn «خطوة 2» at [310, 768, 30, 44] f0
+   missing btn «خطوة 3» at [278, 768, 30, 44] f0
+   missing btn «خطوة 4» at [246, 768, 30, 44] f0
+   moved   num «044» proto [7, 71, 370, 283] f236 app [20, 65, 344, 264] f220
+   moved   text «استلام سريع» proto [96, 500, 198, 62] f33 app [99, 483, 192, 60] f32
+   moved   text «حافظ على انسيابية المتجر بأرقام واضحة وإ» proto [34, 550, 321, 56] f16 app [34, 536, 321, 55] f16
+   moved   text «التالي» proto [101, 773, 44, 32] f17 app [102, 779, 44, 32] f17
+   moved   btn «مساعدة» proto [274, 46, 100, 44] f0 app [266, 48, 108, 44] f0
+   moved   btn «تخطي» proto [16, 46, 54, 44] f0 app [16, 48, 62, 44] f0
+   moved   btn «التالي» proto [18, 762, 210, 56] f0 app [18, 768, 212, 56] f0
+   moved   img «img» proto [45, 244, 300, 262] f0 app [50, 228, 290, 248] f0
+   extra   btn «الخطوة 1: إدارة طوابير ذكية» at [342, 774, 30, 44]
+   extra   btn «الخطوة 2: اطلب بكل سهولة» at [310, 774, 30, 44]
+   extra   btn «الخطوة 3: استلام سريع» at [278, 774, 30, 44]
+   extra   btn «الخطوة 4: تنبيهات الدور» at [246, 774, 30, 44]
+## 3 المقدمة 4: تنبيهات الدور: 7% close, 8/15 found, extra 7
+   missing text «الإشعارات والمنبّه مفعّلان» at [176, 618, 194, 30] f17
+   missing text «صوت واهتزاز فقط عند مناداة التذكرة» at [172, 643, 198, 24] f13
+   missing btn «الإشعارات والمنبّه مفعّلان صوت واهتزاز فقط عند منا» at [18, 612, 354, 62] f0
+   missing btn «خطوة 1» at [342, 768, 30, 44] f0
+   missing btn «خطوة 2» at [310, 768, 30, 44] f0
+   missing btn «خطوة 3» at [278, 768, 30, 44] f0
+   missing btn «خطوة 4» at [246, 768, 30, 44] f0
+   moved   num «045» proto [7, 71, 370, 283] f236 app [20, 65, 344, 264] f220
+   moved   text «تنبيهات الدور» proto [95, 500, 201, 62] f33 app [98, 483, 194, 60] f32
+   moved   text «فعّل تنبيهات الدور الهادئة ليسمع الضيوف » proto [28, 550, 334, 56] f16 app [28, 536, 334, 55] f16
+   moved   text «ابدأ الآن» proto [93, 773, 60, 32] f17 app [94, 779, 60, 32] f17
+   moved   btn «مساعدة» proto [274, 46, 100, 44] f0 app [266, 48, 108, 44] f0
+   moved   btn «ابدأ الآن» proto [18, 762, 210, 56] f0 app [18, 768, 212, 56] f0
+   moved   img «img» proto [45, 244, 300, 262] f0 app [50, 228, 290, 248] f0
+   extra   text «تفعيل الإشعارات والمنبّه» at [183, 606, 185, 30]
+   extra   text «فعّل تنبيهات الدور الهادئة ليسمع الضيوف ويشعروا عن» at [97, 630, 271, 43]
+   extra   btn «تفعيل الإشعارات والمنبّه» at [20, 601, 350, 79]
+   extra   btn «الخطوة 1: إدارة طوابير ذكية» at [342, 774, 30, 44]
+   extra   btn «الخطوة 2: اطلب بكل سهولة» at [310, 774, 30, 44]
+   extra   btn «الخطوة 3: استلام سريع» at [278, 774, 30, 44]
+   extra   btn «الخطوة 4: تنبيهات الدور» at [246, 774, 30, 44]
+## 4 المقدمة: الإشعارات غير مفعلة: 7% close, 9/15 found, extra 6
+   missing text «صوت واهتزاز فقط عند مناداة التذكرة» at [172, 643, 198, 24] f13
+   missing btn «تفعيل الإشعارات والمنبّه صوت واهتزاز فقط عند منادا» at [18, 612, 354, 62] f0
+   missing btn «خطوة 1» at [342, 768, 30, 44] f0
+   missing btn «خطوة 2» at [310, 768, 30, 44] f0
+   missing btn «خطوة 3» at [278, 768, 30, 44] f0
+   missing btn «خطوة 4» at [246, 768, 30, 44] f0
+   moved   num «045» proto [7, 71, 370, 283] f236 app [20, 65, 344, 264] f220
+   moved   text «تنبيهات الدور» proto [95, 500, 201, 62] f33 app [98, 483, 194, 60] f32
+   moved   text «فعّل تنبيهات الدور الهادئة ليسمع الضيوف » proto [28, 550, 334, 56] f16 app [28, 536, 334, 55] f16
+   moved   text «تفعيل الإشعارات والمنبّه» proto [185, 618, 185, 30] f17 app [183, 606, 185, 30] f17
+   moved   text «ابدأ الآن» proto [93, 773, 60, 32] f17 app [94, 779, 60, 32] f17
+   moved   btn «مساعدة» proto [274, 46, 100, 44] f0 app [266, 48, 108, 44] f0
+   moved   btn «ابدأ الآن» proto [18, 762, 210, 56] f0 app [18, 768, 212, 56] f0
+   moved   img «img» proto [45, 244, 300, 262] f0 app [50, 228, 290, 248] f0
+   extra   text «فعّل تنبيهات الدور الهادئة ليسمع الضيوف ويشعروا عن» at [97, 630, 271, 43]
+   extra   btn «تفعيل الإشعارات والمنبّه» at [20, 601, 350, 79]
+   extra   btn «الخطوة 1: إدارة طوابير ذكية» at [342, 774, 30, 44]
+   extra   btn «الخطوة 2: اطلب بكل سهولة» at [310, 774, 30, 44]
+   extra   btn «الخطوة 3: استلام سريع» at [278, 774, 30, 44]
+   extra   btn «الخطوة 4: تنبيهات الدور» at [246, 774, 30, 44]
+## 5 مساعدة الجولة: 0% close, 0/5 found, extra 26
+   missing text «الدليل» at [300, 587, 72, 47] f25
+   missing text «يستخدم Qalart قنوات إشعارات أندرويد القياسية لإعلا» at [27, 636, 345, 80] f16
+   missing text «لا حاجة لأي إعدادات معقدة للخلفية للبقاء على اطلاع» at [31, 724, 341, 29] f16
+   missing text «تم» at [186, 775, 19, 32] f17
+   missing btn «تم» at [18, 764, 354, 56] f0
+   extra   text «المساعدة» at [231, 58, 89, 25]
+   extra   text «الأسئلة» at [295, 122, 43, 16]
+   extra   text «الشروط» at [182, 122, 44, 16]
+   extra   text «الخصوصية» at [52, 122, 62, 16]
+   extra   text «كيف تعمل رموز الطوابير وأرقام التذاكر؟» at [120, 180, 237, 17]
+   extra   text «يحصل كل شباك على رمز طابور قصير مثل QAL-849. ينضم » at [34, 214, 323, 56]
+   extra   text «هل يمكنني تشغيل الشباك بمفردي أو مع فريق؟» at [68, 311, 289, 17]
+   extra   text «كيف تعمل بطاقات الطلب المسبق للعملاء؟» at [97, 369, 260, 17]
+   extra   text «كيف تُحسب المصاريف والتقارير؟» at [161, 428, 196, 17]
+   extra   text «أين يتم توصيل الطابعة الحرارية 80 ملم؟» at [119, 486, 238, 17]
+   extra   text «ماذا يحدث عند أرشفة الطابور؟» at [182, 545, 175, 17]
+   extra   text «هل تتزامن الإشعارات ودعوات الفريق؟» at [131, 604, 226, 17]
+   extra   text «Qalart» at [262, 669, 44, 18]
+   extra   text «الإصدار 2.0.0» at [238, 688, 68, 17]
+   extra   text «quantomatter.uk» at [233, 719, 105, 16]
+   extra   btn «رجوع» at [340, 53, 34, 34]
+   extra   btn «الأسئلة» at [262, 112, 108, 36]
+   extra   btn «الشروط» at [150, 112, 108, 36]
+   extra   btn «الخصوصية» at [20, 112, 126, 36]
+   extra   btn «كيف تعمل رموز الطوابير وأرقام التذاكر؟» at [17, 165, 356, 48]
+   extra   btn «هل يمكنني تشغيل الشباك بمفردي أو مع فريق؟» at [17, 296, 356, 48]
+   extra   btn «كيف تعمل بطاقات الطلب المسبق للعملاء؟» at [17, 354, 356, 48]
+   extra   btn «كيف تُحسب المصاريف والتقارير؟» at [17, 413, 356, 48]
+   extra   btn «أين يتم توصيل الطابعة الحرارية 80 ملم؟» at [17, 471, 356, 48]
+   extra   btn «ماذا يحدث عند أرشفة الطابور؟» at [17, 530, 356, 48]
+   extra   btn «هل تتزامن الإشعارات ودعوات الفريق؟» at [17, 589, 356, 48]
+## 6 تسجيل الدخول: 62% close, 16/16 found, extra 1
+   moved   text «Qalart» proto [160, 43, 71, 50] f27 app [106, 45, 69, 49] f26
+   moved   num «028» proto [7, 79, 370, 283] f236 app [12, 77, 361, 276] f230
+   moved   text «مرحباً بك في Qalart» proto [64, 550, 262, 58] f31 app [68, 558, 253, 56] f30
+   moved   text «الطوابير والطلبات وتنبيهات الدور في مكان» proto [109, 599, 172, 53] f16 app [109, 607, 172, 52] f16
+   moved   text «المتابعة باستخدام Google» proto [79, 680, 196, 32] f17 app [97, 694, 196, 32] f17
+   moved   img «img» proto [40, 232, 310, 270] f0 app [45, 234, 300, 260] f0
+   extra   btn «رجوع» at [330, 48, 44, 44]
+## 7 تعذر الدخول: 56% close, 14/16 found, extra 5
+   missing text «المتابعة باستخدام Google» at [79, 680, 196, 32] f17
+   missing btn «المتابعة باستخدام Google» at [20, 668, 350, 58] f0
+   moved   text «Qalart» proto [160, 43, 71, 50] f27 app [106, 45, 69, 49] f26
+   moved   num «028» proto [7, 79, 370, 283] f236 app [12, 77, 361, 276] f230
+   moved   text «تعذر تسجيل الدخول» proto [82, 558, 226, 47] f25 app [188, 607, 140, 29] f16
+   moved   text «تعذر إكمال تسجيل الدخول. تحقق من الاتصال» proto [89, 599, 212, 53] f16 app [56, 607, 277, 52] f16
+   moved   img «img» proto [40, 232, 310, 270] f0 app [45, 234, 300, 260] f0
+   extra   text «مرحباً بك في Qalart» at [89, 566, 211, 47]
+   extra   text «:» at [184, 607, 4, 29]
+   extra   text «إعادة المحاولة» at [140, 681, 111, 32]
+   extra   btn «رجوع» at [330, 48, 44, 44]
+   extra   btn «إعادة المحاولة» at [20, 670, 350, 56]
+## 8 انتهت الجلسة: 56% close, 13/16 found, extra 6
+   missing text «انتهت الجلسة» at [115, 558, 160, 47] f25
+   missing text «المتابعة باستخدام Google» at [79, 680, 196, 32] f17
+   missing btn «المتابعة باستخدام Google» at [20, 668, 350, 58] f0
+   moved   text «Qalart» proto [160, 43, 71, 50] f27 app [106, 45, 69, 49] f26
+   moved   num «028» proto [7, 79, 370, 283] f236 app [12, 77, 361, 276] f230
+   moved   text «انتهت صلاحية جلستك. يرجى تسجيل الدخول مج» proto [97, 599, 196, 53] f16 app [53, 607, 284, 52] f16
+   moved   img «img» proto [40, 232, 310, 270] f0 app [45, 234, 300, 260] f0
+   extra   text «مرحباً بك في Qalart» at [89, 566, 211, 47]
+   extra   text «تعذر تسجيل الدخول» at [172, 607, 140, 29]
+   extra   text «:» at [168, 607, 4, 29]
+   extra   text «إعادة المحاولة» at [140, 681, 111, 32]
+   extra   btn «رجوع» at [330, 48, 44, 44]
+   extra   btn «إعادة المحاولة» at [20, 670, 350, 56]
+## 9 جارٍ الدخول: 62% close, 16/16 found, extra 1
+   moved   text «Qalart» proto [160, 43, 71, 50] f27 app [106, 45, 69, 49] f26
+   moved   num «028» proto [7, 79, 370, 283] f236 app [12, 77, 361, 276] f230
+   moved   text «مرحباً بك في Qalart» proto [64, 550, 262, 58] f31 app [68, 558, 253, 56] f30
+   moved   text «الطوابير والطلبات وتنبيهات الدور في مكان» proto [109, 599, 172, 53] f16 app [109, 607, 172, 52] f16
+   moved   text «جارٍ تسجيل الدخول...» proto [104, 680, 150, 32] f17 app [120, 692, 150, 32] f17
+   moved   img «img» proto [40, 232, 310, 270] f0 app [45, 234, 300, 260] f0
+   extra   btn «رجوع» at [330, 48, 44, 44]
+## 10 تأكيد رابط طابور: 75% close, 10/12 found, extra 2
+   missing text «فتحت رابط طابور من تطبيق آخر. تأكد من اسم المتجر ق» at [47, 503, 325, 55] f16
+   missing text «المتجر» at [298, 598, 33, 24] f13
+   moved   text «تأكيد الانضمام للطابور» proto [113, 454, 259, 47] f25 app [113, 476, 259, 47] f25
+   extra   text «الطابور» at [329, 524, 43, 29]
+   extra   text «المكان» at [293, 594, 38, 24]
+## 11 رابط قيد التحقق: 0% close, 2/2 found, extra 4
+   moved   text «تأكيد الانضمام للطابور» proto [113, 700, 259, 47] f25 app [113, 652, 259, 47] f25
+   moved   text «جاري التحقق من بيانات المتجر...» proto [173, 748, 199, 29] f16 app [173, 700, 199, 29] f16
+   extra   text «إلغاء» at [268, 777, 35, 29]
+   extra   text «تأكيد والانضمام» at [48, 777, 112, 29]
+   extra   btn «إلغاء» at [200, 764, 172, 56]
+   extra   btn «تأكيد والانضمام» at [18, 764, 172, 56]
+## 12 رابط غير صالح: 50% close, 4/4 found, extra 2
+   moved   text «إغلاق» proto [173, 775, 44, 32] f17 app [266, 777, 40, 29] f16
+   moved   btn «إغلاق» proto [18, 764, 354, 56] f0 app [200, 764, 172, 56] f0
+   extra   text «تأكيد والانضمام» at [48, 777, 112, 29]
+   extra   btn «تأكيد والانضمام» at [18, 764, 172, 56]
+## 206 لا تذاكر: 41% close, 14/17 found, extra 0
+   missing text «ضيف» at [181, 69, 28, 23] f13
+   missing text «امسح رمز QR أو أدخل الرمز القصير لمتابعة دورك مباش» at [50, 366, 291, 51] f15
+   missing btn «Qalart ضيف» at [70, 46, 250, 44] f0
+   moved   text «Qalart» proto [169, 40, 52, 36] f19 app [270, 53, 57, 24] f19
+   moved   text «لا توجد تذاكر نشطة» proto [84, 325, 222, 47] f25 app [84, 359, 222, 47] f25
+   moved   text «انضمام للطابور» proto [122, 442, 113, 32] f17 app [122, 411, 113, 32] f17
+   moved   btn «القائمة» proto [330, 46, 44, 44] f0 app [340, 49, 34, 34] f0
+   moved   btn «مسح QR» proto [16, 46, 44, 44] f0 app [16, 48, 36, 36] f0
+   moved   btn «انضمام للطابور» proto [28, 431, 334, 56] f0 app [34, 400, 322, 56] f0
+   moved   img «img» proto [80, 128, 230, 190] f0 app [80, 162, 230, 190] f0
+## 207 خيارات التذكرة: 14% close, 4/7 found, extra 6
+   missing btn «فتح التذكرة» at [18, 634, 354, 62] f0
+   missing btn «نقل إلى الأرشيف» at [18, 696, 354, 62] f0
+   missing btn «مغادرة الطابور» at [18, 758, 354, 62] f0
+   moved   text «فتح التذكرة» proto [243, 649, 88, 30] f17 app [243, 640, 88, 30] f17
+   moved   text «نقل إلى الأرشيف» proto [207, 712, 124, 30] f17 app [207, 703, 124, 30] f17
+   moved   text «مغادرة الطابور» proto [223, 774, 108, 30] f17 app [223, 765, 108, 30] f17
+   extra   text «طابور الصباح» at [265, 664, 66, 24]
+   extra   text «044» at [309, 727, 22, 24]
+   extra   text «طابور الصباح» at [265, 789, 66, 24]
+   extra   btn «فتح التذكرة طابور الصباح» at [18, 634, 354, 62]
+   extra   btn «نقل إلى الأرشيف 044» at [18, 696, 354, 62]
+   extra   btn «مغادرة الطابور طابور الصباح» at [18, 758, 354, 62]
+## 208 طلب تقييم من الضيف: 100% close, 6/6 found, extra 0
+## 209 الانضمام بالرمز: 40% close, 8/10 found, extra 0
+   missing text «رمز من 6 أحرف» at [284, 562, 86, 26] f14
+   missing btn «رمز من 6 أحرف» at [18, 590, 354, 72] f0
+   moved   text «الانضمام إلى طابور» proto [158, 396, 214, 47] f25 app [158, 416, 214, 47] f25
+   moved   text «امسح رمز QR أو أدخل الرمز القصير لمتابعة» proto [71, 444, 301, 55] f16 app [71, 465, 301, 55] f16
+   moved   text «مسح QR» proto [147, 521, 65, 32] f17 app [147, 541, 65, 32] f17
+   moved   btn «مسح QR» proto [18, 509, 354, 56] f0 app [18, 530, 354, 56] f0
+## 210 رمز غير صحيح: 18% close, 8/11 found, extra 0 | STEP FAILED step 1: type could not find textbox 'ABC123'
+   missing text «رمز من 6 أحرف» at [284, 511, 86, 26] f14
+   missing text «أدخل رمز طابور مكوّن من 6 أحرف.» at [147, 719, 212, 27] f15
+   missing btn «رمز من 6 أحرف» at [18, 539, 354, 72] f0
+   moved   text «الانضمام إلى طابور» proto [158, 345, 214, 47] f25 app [158, 416, 214, 47] f25
+   moved   text «امسح رمز QR أو أدخل الرمز القصير لمتابعة» proto [71, 393, 301, 55] f16 app [71, 465, 301, 55] f16
+   moved   text «مسح QR» proto [147, 470, 65, 32] f17 app [147, 541, 65, 32] f17
+   moved   text «اسمك (اختياري)» proto [273, 620, 97, 26] f14 app [273, 671, 97, 26] f14
+   moved   btn «مسح QR» proto [18, 458, 354, 56] f0 app [18, 530, 354, 56] f0
+   moved   btn «اسمك (اختياري)» proto [18, 647, 354, 54] f0 app [18, 698, 354, 54] f0
+## 211 لا طابور لهذا الرمز: 18% close, 8/11 found, extra 0 | STEP FAILED step 1: type could not find textbox 'ABC123'
+   missing text «رمز من 6 أحرف» at [284, 511, 86, 26] f14
+   missing text «لم يتم العثور على طابور لهذا الرمز.» at [139, 719, 220, 27] f15
+   missing btn «رمز من 6 أحرف» at [18, 539, 354, 72] f0
+   moved   text «الانضمام إلى طابور» proto [158, 345, 214, 47] f25 app [158, 416, 214, 47] f25
+   moved   text «امسح رمز QR أو أدخل الرمز القصير لمتابعة» proto [71, 393, 301, 55] f16 app [71, 465, 301, 55] f16
+   moved   text «مسح QR» proto [147, 470, 65, 32] f17 app [147, 541, 65, 32] f17
+   moved   text «اسمك (اختياري)» proto [273, 620, 97, 26] f14 app [273, 671, 97, 26] f14
+   moved   btn «مسح QR» proto [18, 458, 354, 56] f0 app [18, 530, 354, 56] f0
+   moved   btn «اسمك (اختياري)» proto [18, 647, 354, 54] f0 app [18, 698, 354, 54] f0
+## 212 الطابور متوقف: 18% close, 8/11 found, extra 0 | STEP FAILED step 1: type could not find textbox 'ABC123'
+   missing text «رمز من 6 أحرف» at [284, 511, 86, 26] f14
+   missing text «هذا الطابور متوقف مؤقتاً حالياً.» at [152, 719, 207, 27] f15
+   missing btn «رمز من 6 أحرف» at [18, 539, 354, 72] f0
+   moved   text «الانضمام إلى طابور» proto [158, 345, 214, 47] f25 app [158, 416, 214, 47] f25
+   moved   text «امسح رمز QR أو أدخل الرمز القصير لمتابعة» proto [71, 393, 301, 55] f16 app [71, 465, 301, 55] f16
+   moved   text «مسح QR» proto [147, 470, 65, 32] f17 app [147, 541, 65, 32] f17
+   moved   text «اسمك (اختياري)» proto [273, 620, 97, 26] f14 app [273, 671, 97, 26] f14
+   moved   btn «مسح QR» proto [18, 458, 354, 56] f0 app [18, 530, 354, 56] f0
+   moved   btn «اسمك (اختياري)» proto [18, 647, 354, 54] f0 app [18, 698, 354, 54] f0
+## 213 الطابور مغلق: 18% close, 8/11 found, extra 0 | STEP FAILED step 1: type could not find textbox 'ABC123'
+   missing text «رمز من 6 أحرف» at [284, 511, 86, 26] f14
+   missing text «هذا الطابور مغلق.» at [240, 719, 119, 27] f15
+   missing btn «رمز من 6 أحرف» at [18, 539, 354, 72] f0
+   moved   text «الانضمام إلى طابور» proto [158, 345, 214, 47] f25 app [158, 416, 214, 47] f25
+   moved   text «امسح رمز QR أو أدخل الرمز القصير لمتابعة» proto [71, 393, 301, 55] f16 app [71, 465, 301, 55] f16
+   moved   text «مسح QR» proto [147, 470, 65, 32] f17 app [147, 541, 65, 32] f17
+   moved   text «اسمك (اختياري)» proto [273, 620, 97, 26] f14 app [273, 671, 97, 26] f14
+   moved   btn «مسح QR» proto [18, 458, 354, 56] f0 app [18, 530, 354, 56] f0
+   moved   btn «اسمك (اختياري)» proto [18, 647, 354, 54] f0 app [18, 698, 354, 54] f0
+## 214 الطابور ممتلئ: 18% close, 8/11 found, extra 0 | STEP FAILED step 1: type could not find textbox 'ABC123'
+   missing text «رمز من 6 أحرف» at [284, 511, 86, 26] f14
+   missing text «وصل هذا الطابور إلى السعة القصوى.» at [118, 719, 241, 27] f15
+   missing btn «رمز من 6 أحرف» at [18, 539, 354, 72] f0
+   moved   text «الانضمام إلى طابور» proto [158, 345, 214, 47] f25 app [158, 416, 214, 47] f25
+   moved   text «امسح رمز QR أو أدخل الرمز القصير لمتابعة» proto [71, 393, 301, 55] f16 app [71, 465, 301, 55] f16
+   moved   text «مسح QR» proto [147, 470, 65, 32] f17 app [147, 541, 65, 32] f17
+   moved   text «اسمك (اختياري)» proto [273, 620, 97, 26] f14 app [273, 671, 97, 26] f14
+   moved   btn «مسح QR» proto [18, 458, 354, 56] f0 app [18, 530, 354, 56] f0
+   moved   btn «اسمك (اختياري)» proto [18, 647, 354, 54] f0 app [18, 698, 354, 54] f0
+## 215 الجهاز محظور: 18% close, 8/11 found, extra 0 | STEP FAILED step 1: type could not find textbox 'ABC123'
+   missing text «رمز من 6 أحرف» at [284, 511, 86, 26] f14
+   missing text «لا يمكن لهذا الجهاز الانضمام إلى هذا الطابور.» at [70, 719, 289, 27] f15
+   missing btn «رمز من 6 أحرف» at [18, 539, 354, 72] f0
+   moved   text «الانضمام إلى طابور» proto [158, 345, 214, 47] f25 app [158, 416, 214, 47] f25
+   moved   text «امسح رمز QR أو أدخل الرمز القصير لمتابعة» proto [71, 393, 301, 55] f16 app [71, 465, 301, 55] f16
+   moved   text «مسح QR» proto [147, 470, 65, 32] f17 app [147, 541, 65, 32] f17
+   moved   text «اسمك (اختياري)» proto [273, 620, 97, 26] f14 app [273, 671, 97, 26] f14
+   moved   btn «مسح QR» proto [18, 458, 354, 56] f0 app [18, 530, 354, 56] f0
+   moved   btn «اسمك (اختياري)» proto [18, 647, 354, 54] f0 app [18, 698, 354, 54] f0
+## 216 جارٍ الانضمام: 20% close, 6/10 found, extra 2 | STEP FAILED step 1: type could not find textbox 'ABC123'
+   missing text «رمز من 6 أحرف» at [284, 562, 86, 26] f14
+   missing text «جارٍ الانضمام...» at [142, 775, 106, 32] f17
+   missing btn «رمز من 6 أحرف» at [18, 590, 354, 72] f0
+   missing btn «جارٍ الانضمام...» at [18, 764, 354, 56] f0
+   moved   text «الانضمام إلى طابور» proto [158, 396, 214, 47] f25 app [158, 416, 214, 47] f25
+   moved   text «امسح رمز QR أو أدخل الرمز القصير لمتابعة» proto [71, 444, 301, 55] f16 app [71, 465, 301, 55] f16
+   moved   text «مسح QR» proto [147, 521, 65, 32] f17 app [147, 541, 65, 32] f17
+   moved   btn «مسح QR» proto [18, 509, 354, 56] f0 app [18, 530, 354, 56] f0
+   extra   text «انضمام للطابور» at [138, 775, 113, 32]
+   extra   btn «انضمام للطابور» at [18, 764, 354, 56]
+## 217 ماسح QR: 0% close, 0/6 found, extra 19
+   missing text «وجّه رمز QR الخاص بطابور Qalart داخل الإطار» at [56, 527, 278, 59] f17
+   missing text «إدخال الرمز يدوياً» at [133, 759, 124, 32] f17
+   missing btn «إغلاق» at [330, 46, 44, 44] f0
+   missing btn «فلاش» at [16, 46, 44, 44] f0
+   missing btn «إدخال الرمز يدوياً» at [40, 748, 310, 56] f0
+   missing img «img» at [-60, 210, 510, 470] f0
+   extra   text «التذاكر النشطة» at [247, 104, 125, 33]
+   extra   text «1» at [18, 108, 11, 26]
+   extra   text «في الانتظار» at [310, 166, 62, 24]
+   extra   text «قهوة الركن · طابور الصباح» at [243, 181, 130, 71]
+   extra   text «1 أمامك» at [318, 244, 54, 29]
+   extra   num «044» at [18, 153, 171, 131]
+   extra   text «الرئيسية» at [287, 794, 49, 29]
+   extra   text «التذكرة» at [222, 794, 45, 29]
+   extra   text «الطلب» at [161, 794, 37, 29]
+   extra   text «المركز» at [91, 794, 38, 29]
+   extra   btn «القائمة» at [340, 50, 34, 34]
+   extra   btn «ابحث في التذاكر» at [74, 57, 218, 20]
+   extra   btn «مسح QR» at [16, 49, 36, 36]
+   extra   btn «في الانتظار قهوة الركن · طابور الصباح 1 أمامك 044» at [0, 148, 390, 142]
+   extra   btn «الرئيسية» at [301, 772, 69, 52]
+   extra   btn «التذكرة» at [232, 772, 69, 52]
+   extra   btn «الطلب» at [163, 772, 69, 52]
+   extra   btn «المركز» at [94, 772, 69, 52]
+   extra   btn «انضمام للطابور» at [14, 766, 64, 64]
+## 218 رمز ليس لـQalart: 0% close, 0/6 found, extra 19
+   missing text «هذا الرمز ليس لطابور Qalart» at [90, 527, 209, 32] f17
+   missing text «إدخال الرمز يدوياً» at [133, 759, 124, 32] f17
+   missing btn «إغلاق» at [330, 46, 44, 44] f0
+   missing btn «فلاش» at [16, 46, 44, 44] f0
+   missing btn «إدخال الرمز يدوياً» at [40, 748, 310, 56] f0
+   missing img «img» at [-60, 210, 510, 470] f0
+   extra   text «التذاكر النشطة» at [247, 104, 125, 33]
+   extra   text «1» at [18, 108, 11, 26]
+   extra   text «في الانتظار» at [310, 166, 62, 24]
+   extra   text «قهوة الركن · طابور الصباح» at [243, 181, 130, 71]
+   extra   text «1 أمامك» at [318, 244, 54, 29]
+   extra   num «044» at [18, 153, 171, 131]
+   extra   text «الرئيسية» at [287, 794, 49, 29]
+   extra   text «التذكرة» at [222, 794, 45, 29]
+   extra   text «الطلب» at [161, 794, 37, 29]
+   extra   text «المركز» at [91, 794, 38, 29]
+   extra   btn «القائمة» at [340, 50, 34, 34]
+   extra   btn «ابحث في التذاكر» at [74, 57, 218, 20]
+   extra   btn «مسح QR» at [16, 49, 36, 36]
+   extra   btn «في الانتظار قهوة الركن · طابور الصباح 1 أمامك 044» at [0, 148, 390, 142]
+   extra   btn «الرئيسية» at [301, 772, 69, 52]
+   extra   btn «التذكرة» at [232, 772, 69, 52]
+   extra   btn «الطلب» at [163, 772, 69, 52]
+   extra   btn «المركز» at [94, 772, 69, 52]
+   extra   btn «انضمام للطابور» at [14, 766, 64, 64]
+## 219 الكاميرا غير متاحة: 0% close, 0/6 found, extra 19 | STEP FAILED step 2: wait timed out for 'مسح الكاميرا يعمل داخل تطبيق Qalart على أندرويد. أدخل الرمز المكوّن من 6 أحرف أدناه.'
+   missing text «مسح الكاميرا يعمل داخل تطبيق Qalart على أندرويد. أ» at [48, 527, 294, 86] f17
+   missing text «إدخال الرمز يدوياً» at [133, 759, 124, 32] f17
+   missing btn «إغلاق» at [330, 46, 44, 44] f0
+   missing btn «فلاش» at [16, 46, 44, 44] f0
+   missing btn «إدخال الرمز يدوياً» at [40, 748, 310, 56] f0
+   missing img «img» at [-60, 210, 510, 470] f0
+   extra   text «التذاكر النشطة» at [247, 104, 125, 33]
+   extra   text «1» at [18, 108, 11, 26]
+   extra   text «في الانتظار» at [310, 166, 62, 24]
+   extra   text «قهوة الركن · طابور الصباح» at [243, 181, 130, 71]
+   extra   text «1 أمامك» at [318, 244, 54, 29]
+   extra   num «044» at [18, 153, 171, 131]
+   extra   text «الرئيسية» at [287, 794, 49, 29]
+   extra   text «التذكرة» at [222, 794, 45, 29]
+   extra   text «الطلب» at [161, 794, 37, 29]
+   extra   text «المركز» at [91, 794, 38, 29]
+   extra   btn «القائمة» at [340, 50, 34, 34]
+   extra   btn «ابحث في التذاكر» at [74, 57, 218, 20]
+   extra   btn «مسح QR» at [16, 49, 36, 36]
+   extra   btn «في الانتظار قهوة الركن · طابور الصباح 1 أمامك 044» at [0, 148, 390, 142]
+   extra   btn «الرئيسية» at [301, 772, 69, 52]
+   extra   btn «التذكرة» at [232, 772, 69, 52]
+   extra   btn «الطلب» at [163, 772, 69, 52]
+   extra   btn «المركز» at [94, 772, 69, 52]
+   extra   btn «انضمام للطابور» at [14, 766, 64, 64]
+## 220 اختيار الطابور الفرعي: 6% close, 4/16 found, extra 33
+   missing text «اختر طابوراً فرعياً» at [145, 88, 227, 56] f30
+   missing text «قهوة الركن · طابور الصباح» at [218, 132, 154, 27] f15
+   missing text «اختر خياراً متاحاً للانضمام إلى الطابور الرئيسي.» at [96, 185, 278, 29] f16
+   missing text «الجلسات» at [285, 305, 75, 36] f19
+   missing text «متاح» at [325, 337, 26, 23] f13
+   missing text «السيارة» at [108, 305, 68, 36] f19
+   missing text «متاح» at [141, 337, 26, 23] f13
+   missing text «التراس» at [300, 465, 60, 36] f19
+   missing text «ممتلئ» at [313, 497, 38, 23] f13
+   missing btn «الجلسات متاح» at [200, 225, 174, 150] f0
+   missing btn «السيارة متاح» at [16, 225, 174, 150] f0
+   missing btn «التراس ممتلئ» at [200, 385, 174, 150] f0
+   moved   img «img» proto [268, 240, 92, 70] f0 app [105, 106, 180, 136] f0
+   moved   img «img» proto [84, 240, 92, 70] f0 app [18, 568, 92, 84] f0
+   moved   img «img» proto [268, 400, 92, 70] f0 app [18, 672, 92, 84] f0
+   extra   text «قهوة الركن» at [144, 42, 103, 36]
+   extra   text «طابور الصباح» at [163, 71, 63, 23]
+   extra   num «044» at [352, 100, 22, 23]
+   extra   text «1 أمامك» at [258, 238, 116, 58]
+   extra   text «2 د» at [355, 283, 19, 29]
+   extra   text «في الانتظار» at [29, 275, 66, 29]
+   extra   text «طلب تعديل الطلب» at [145, 335, 137, 32]
+   extra   text «تم الانضمام» at [282, 408, 68, 23]
+   extra   text «انتظار» at [179, 408, 31, 23]
+   extra   text «جاهز» at [61, 408, 26, 23]
+   extra   text «تذكرة مباشرة» at [297, 463, 75, 23]
+   extra   text «044» at [230, 454, 55, 41]
+   extra   text «044» at [18, 454, 55, 41]
+   extra   text «طلبك» at [327, 514, 45, 33]
+   extra   text «72» at [18, 517, 19, 23]
+   extra   text «SAR» at [40, 520, 21, 23]
+   extra   text «1» at [318, 581, 26, 58]
+   extra   text «×» at [344, 581, 20, 58]
+   extra   text «توست أفوكادو» at [178, 581, 126, 33]
+   extra   text «29» at [260, 607, 19, 23]
+   extra   text «SAR» at [283, 610, 21, 23]
+   extra   text «1» at [318, 685, 26, 58]
+   extra   text «×» at [344, 685, 20, 58]
+   extra   text «أوبرا بالفستق» at [187, 685, 117, 33]
+   extra   text «24» at [260, 711, 19, 23]
+   extra   text «SAR» at [283, 714, 21, 23]
+   extra   text «1» at [318, 789, 26, 58]
+   extra   text «×» at [344, 789, 20, 58]
+   extra   text «سموذي مانجو» at [183, 789, 121, 33]
+   extra   text «19» at [260, 815, 19, 23]
+   extra   text «SAR» at [283, 818, 21, 23]
+   extra   btn «طلب تعديل الطلب» at [84, 322, 290, 58]
+   extra   btn «تحديث» at [16, 322, 58, 58]
+## 221 القائمة والطلب المسبق: 0% close, 0/51 found, extra 8 | STEP FAILED step 1: type could not find textbox 'ABC123'
+   missing text «قهوة الركن» at [144, 40, 103, 36] f19
+   missing text «طابور الصباح» at [163, 69, 63, 23] f13
+   missing text «الجلسات» at [267, 117, 59, 29] f15
+   missing text «تغيير» at [32, 117, 35, 29] f15
+   missing text «اختر أصنافك واضغط تأكيد وانضمام للدخول إلى الطابور» at [30, 166, 346, 29] f16
+   missing text «الكل» at [330, 215, 31, 27] f15
+   missing text «قهوة وشاي» at [211, 215, 82, 27] f15
+   missing text «باردة» at [143, 215, 31, 27] f15
+   missing text «مخبوزات» at [50, 215, 55, 27] f15
+   missing text «فلات وايت» at [285, 364, 77, 30] f16
+   missing text «16» at [335, 388, 27, 30] f25
+   missing text «ر.س» at [310, 397, 22, 23] f12
+   missing text «1» at [282, 433, 12, 28] f23
+   missing text «ماتشا مثلجة» at [82, 397, 94, 30] f16
+   missing text «21» at [149, 428, 27, 30] f25
+   missing text «ر.س» at [124, 437, 22, 23] f12
+   missing text «كرواسون بالزبدة» at [240, 621, 122, 30] f16
+   missing text «12» at [335, 652, 27, 30] f25
+   missing text «ر.س» at [310, 661, 22, 23] f12
+   missing text «منخفض» at [315, 493, 43, 23] f12
+   missing text «توست أفوكادو» at [64, 621, 112, 30] f16
+   missing text «29» at [149, 652, 27, 30] f25
+   missing text «ر.س» at [124, 661, 22, 23] f12
+   missing text «تأكيد الطلب» at [271, 722, 101, 33] f18
+   missing text «64» at [108, 719, 27, 32] f27
+   missing text «ر.س» at [72, 724, 31, 32] f17
+   missing text «تأكيد وانضمام» at [139, 779, 111, 32] f17
+   missing btn «رجوع» at [330, 46, 44, 44] f0
+   missing btn «قهوة الركن طابور الصباح» at [70, 46, 250, 44] f0
+   missing btn «الجلسات تغيير» at [14, 106, 362, 52] f0
+   missing btn «الكل» at [315, 208, 61, 42] f0
+   missing btn «قهوة وشاي» at [196, 208, 112, 42] f0
+   missing btn «باردة» at [128, 208, 61, 42] f0
+   missing btn «مخبوزات» at [35, 208, 85, 42] f0
+   missing btn «فلات وايت 16 ر.س 1» at [200, 264, 176, 214] f0
+   missing btn «إزالة قطعة فلات وايت» at [324, 426, 44, 44] f0
+   missing btn «إضافة فلات وايت» at [208, 426, 44, 44] f0
+   missing btn «ماتشا مثلجة 21 ر.س» at [14, 264, 176, 214] f0
+   missing btn «إضافة ماتشا مثلجة» at [22, 426, 44, 44] f0
+   missing btn «كرواسون بالزبدة 12 ر.س منخفض» at [200, 488, 176, 214] f0
+   missing btn «إضافة كرواسون بالزبدة» at [208, 650, 44, 44] f0
+   missing btn «توست أفوكادو 29 ر.س» at [14, 488, 176, 214] f0
+   missing btn «إضافة توست أفوكادو» at [22, 650, 44, 44] f0
+   missing btn «مسح السلة» at [18, 716, 44, 44] f0
+   missing btn «تأكيد وانضمام» at [18, 768, 354, 56] f0
+   missing img «img» at [214, 276, 148, 86] f0
+   missing img «img» at [28, 276, 148, 110] f0
+   missing img «img» at [214, 500, 148, 110] f0
+   missing img «img» at [28, 500, 148, 110] f0
+   missing img «img» at [214, 724, 148, 86] f0
+   missing img «img» at [28, 724, 148, 110] f0
+   extra   text «الانضمام إلى طابور» at [158, 416, 214, 47]
+   extra   text «امسح رمز QR أو أدخل الرمز القصير لمتابعة دورك مباش» at [71, 465, 301, 55]
+   extra   text «مسح QR» at [147, 541, 65, 32]
+   extra   text «اسمك (اختياري)» at [273, 671, 97, 26]
+   extra   text «انضمام للطابور» at [138, 775, 113, 32]
+   extra   btn «مسح QR» at [18, 530, 354, 56]
+   extra   btn «اسمك (اختياري)» at [18, 698, 354, 54]
+   extra   btn «انضمام للطابور» at [18, 764, 354, 56]
+## 222 الانضمام بدون طلب: 0% close, 0/45 found, extra 8 | STEP FAILED step 1: type could not find textbox 'ABC123'
+   missing text «قهوة الركن» at [144, 40, 103, 36] f19
+   missing text «طابور الصباح» at [163, 69, 63, 23] f13
+   missing text «اختر أصنافك واضغط تأكيد وانضمام للدخول إلى الطابور» at [30, 104, 346, 29] f16
+   missing text «الكل» at [330, 153, 31, 27] f15
+   missing text «قهوة وشاي» at [211, 153, 82, 27] f15
+   missing text «باردة» at [143, 153, 31, 27] f15
+   missing text «مخبوزات» at [50, 153, 55, 27] f15
+   missing text «فلات وايت» at [285, 335, 77, 30] f16
+   missing text «16» at [335, 366, 27, 30] f25
+   missing text «ر.س» at [310, 375, 22, 23] f12
+   missing text «ماتشا مثلجة» at [82, 335, 94, 30] f16
+   missing text «21» at [149, 366, 27, 30] f25
+   missing text «ر.س» at [124, 375, 22, 23] f12
+   missing text «كرواسون بالزبدة» at [240, 559, 122, 30] f16
+   missing text «12» at [335, 590, 27, 30] f25
+   missing text «ر.س» at [310, 599, 22, 23] f12
+   missing text «منخفض» at [315, 431, 43, 23] f12
+   missing text «توست أفوكادو» at [64, 559, 112, 30] f16
+   missing text «29» at [149, 590, 27, 30] f25
+   missing text «ر.س» at [124, 599, 22, 23] f12
+   missing text «تأكيد الطلب» at [271, 727, 101, 33] f18
+   missing text «0» at [54, 724, 13, 32] f27
+   missing text «ر.س» at [18, 729, 31, 32] f17
+   missing text «الانضمام للطابور بدون طلب» at [92, 779, 205, 32] f17
+   missing btn «رجوع» at [330, 46, 44, 44] f0
+   missing btn «قهوة الركن طابور الصباح» at [70, 46, 250, 44] f0
+   missing btn «الكل» at [315, 146, 61, 42] f0
+   missing btn «قهوة وشاي» at [196, 146, 112, 42] f0
+   missing btn «باردة» at [128, 146, 61, 42] f0
+   missing btn «مخبوزات» at [35, 146, 85, 42] f0
+   missing btn «فلات وايت 16 ر.س» at [200, 202, 176, 214] f0
+   missing btn «إضافة فلات وايت» at [208, 364, 44, 44] f0
+   missing btn «ماتشا مثلجة 21 ر.س» at [14, 202, 176, 214] f0
+   missing btn «إضافة ماتشا مثلجة» at [22, 364, 44, 44] f0
+   missing btn «كرواسون بالزبدة 12 ر.س منخفض» at [200, 426, 176, 214] f0
+   missing btn «إضافة كرواسون بالزبدة» at [208, 588, 44, 44] f0
+   missing btn «توست أفوكادو 29 ر.س» at [14, 426, 176, 214] f0
+   missing btn «إضافة توست أفوكادو» at [22, 588, 44, 44] f0
+   missing btn «الانضمام للطابور بدون طلب» at [18, 768, 354, 56] f0
+   missing img «img» at [214, 214, 148, 110] f0
+   missing img «img» at [28, 214, 148, 110] f0
+   missing img «img» at [214, 438, 148, 110] f0
+   missing img «img» at [28, 438, 148, 110] f0
+   missing img «img» at [214, 662, 148, 110] f0
+   missing img «img» at [28, 662, 148, 110] f0
+   extra   text «الانضمام إلى طابور» at [158, 416, 214, 47]
+   extra   text «امسح رمز QR أو أدخل الرمز القصير لمتابعة دورك مباش» at [71, 465, 301, 55]
+   extra   text «مسح QR» at [147, 541, 65, 32]
+   extra   text «اسمك (اختياري)» at [273, 671, 97, 26]
+   extra   text «انضمام للطابور» at [138, 775, 113, 32]
+   extra   btn «مسح QR» at [18, 530, 354, 56]
+   extra   btn «اسمك (اختياري)» at [18, 698, 354, 54]
+   extra   btn «انضمام للطابور» at [18, 764, 354, 56]
+## 223 قسم بلا أصناف: 0% close, 0/19 found, extra 8 | STEP FAILED step 1: type could not find textbox 'ABC123'
+   missing text «قهوة الركن» at [144, 40, 103, 36] f19
+   missing text «طابور الصباح» at [163, 69, 63, 23] f13
+   missing text «اختر أصنافك واضغط تأكيد وانضمام للدخول إلى الطابور» at [30, 104, 346, 29] f16
+   missing text «الكل» at [330, 153, 31, 27] f15
+   missing text «قهوة وشاي» at [211, 153, 82, 27] f15
+   missing text «باردة» at [143, 153, 31, 27] f15
+   missing text «مخبوزات» at [50, 153, 55, 27] f15
+   missing text «لا توجد أصناف هنا» at [136, 224, 118, 29] f15
+   missing text «تأكيد الطلب» at [271, 727, 101, 33] f18
+   missing text «0» at [54, 724, 13, 32] f27
+   missing text «ر.س» at [18, 729, 31, 32] f17
+   missing text «الانضمام للطابور بدون طلب» at [92, 779, 205, 32] f17
+   missing btn «رجوع» at [330, 46, 44, 44] f0
+   missing btn «قهوة الركن طابور الصباح» at [70, 46, 250, 44] f0
+   missing btn «الكل» at [315, 146, 61, 42] f0
+   missing btn «قهوة وشاي» at [196, 146, 112, 42] f0
+   missing btn «باردة» at [128, 146, 61, 42] f0
+   missing btn «مخبوزات» at [35, 146, 85, 42] f0
+   missing btn «الانضمام للطابور بدون طلب» at [18, 768, 354, 56] f0
+   extra   text «الانضمام إلى طابور» at [158, 416, 214, 47]
+   extra   text «امسح رمز QR أو أدخل الرمز القصير لمتابعة دورك مباش» at [71, 465, 301, 55]
+   extra   text «مسح QR» at [147, 541, 65, 32]
+   extra   text «اسمك (اختياري)» at [273, 671, 97, 26]
+   extra   text «انضمام للطابور» at [138, 775, 113, 32]
+   extra   btn «مسح QR» at [18, 530, 354, 56]
+   extra   btn «اسمك (اختياري)» at [18, 698, 354, 54]
+   extra   btn «انضمام للطابور» at [18, 764, 354, 56]
+## 224 تفاصيل المنتج للضيف: 0% close, 0/16 found, extra 8 | STEP FAILED step 1: type could not find textbox 'ABC123'
+   missing text «تفاصيل المنتج» at [124, 46, 142, 39] f21
+   missing text «كرواسون بالزبدة» at [176, 381, 198, 49] f26
+   missing text «12» at [53, 385, 28, 34] f28
+   missing text «ر.س» at [16, 391, 33, 33] f18
+   missing text «4 متوفر» at [316, 433, 45, 24] f13
+   missing text «منخفض» at [238, 433, 46, 24] f13
+   missing text «في السلة · 1» at [136, 433, 69, 24] f13
+   missing text «الوصف» at [303, 477, 69, 39] f21
+   missing text «لا يوجد وصف متاح.» at [253, 516, 121, 29] f16
+   missing text «1» at [184, 562, 22, 48] f40
+   missing text «تم» at [186, 781, 17, 29] f16
+   missing btn «رجوع» at [328, 46, 44, 44] f0
+   missing btn «إزالة قطعة» at [227, 558, 56, 56] f0
+   missing btn «إضافة» at [107, 558, 56, 56] f0
+   missing btn «تم» at [16, 768, 358, 56] f0
+   missing img «img» at [45, 117, 300, 240] f0
+   extra   text «الانضمام إلى طابور» at [158, 416, 214, 47]
+   extra   text «امسح رمز QR أو أدخل الرمز القصير لمتابعة دورك مباش» at [71, 465, 301, 55]
+   extra   text «مسح QR» at [147, 541, 65, 32]
+   extra   text «اسمك (اختياري)» at [273, 671, 97, 26]
+   extra   text «انضمام للطابور» at [138, 775, 113, 32]
+   extra   btn «مسح QR» at [18, 530, 354, 56]
+   extra   btn «اسمك (اختياري)» at [18, 698, 354, 54]
+   extra   btn «انضمام للطابور» at [18, 764, 354, 56]
+## 225 منتج غير مضاف للضيف: 0% close, 0/14 found, extra 8 | STEP FAILED step 1: type could not find textbox 'ABC123'
+   missing text «تفاصيل المنتج» at [124, 46, 142, 39] f21
+   missing text «أوبرا بالفستق» at [205, 381, 169, 49] f26
+   missing text «24» at [53, 385, 28, 34] f28
+   missing text «ر.س» at [16, 391, 33, 33] f18
+   missing text «12 متوفر» at [309, 433, 52, 24] f13
+   missing text «الوصف» at [303, 477, 69, 39] f21
+   missing text «لا يوجد وصف متاح.» at [253, 516, 121, 29] f16
+   missing text «0» at [184, 562, 22, 48] f40
+   missing text «أضف إلى السلة» at [142, 781, 105, 29] f16
+   missing btn «رجوع» at [328, 46, 44, 44] f0
+   missing btn «إزالة قطعة» at [227, 558, 56, 56] f0
+   missing btn «إضافة» at [107, 558, 56, 56] f0
+   missing btn «أضف إلى السلة» at [16, 768, 358, 56] f0
+   missing img «img» at [45, 117, 300, 240] f0
+   extra   text «الانضمام إلى طابور» at [158, 416, 214, 47]
+   extra   text «امسح رمز QR أو أدخل الرمز القصير لمتابعة دورك مباش» at [71, 465, 301, 55]
+   extra   text «مسح QR» at [147, 541, 65, 32]
+   extra   text «اسمك (اختياري)» at [273, 671, 97, 26]
+   extra   text «انضمام للطابور» at [138, 775, 113, 32]
+   extra   btn «مسح QR» at [18, 530, 354, 56]
+   extra   btn «اسمك (اختياري)» at [18, 698, 354, 54]
+   extra   btn «انضمام للطابور» at [18, 764, 354, 56]
+## 226 الانتظار: 5% close, 17/38 found, extra 19
+   missing text «تذكرة مباشرة · طابور الصباح» at [124, 69, 142, 23] f13
+   missing text «أمامك» at [268, 309, 106, 62] f33
+   missing text «2» at [246, 310, 23, 50] f42
+   missing text «وقت الانتظار 4 دقائق» at [239, 359, 135, 29] f16
+   missing text «قيد الخدمة الآن» at [308, 531, 64, 42] f13
+   missing text «042» at [228, 531, 58, 43] f36
+   missing text «ر.س» at [18, 602, 22, 23] f12
+   missing text «1×» at [314, 666, 52, 65] f54
+   missing text «ر.س» at [255, 701, 22, 23] f12
+   missing text «الرئيسية» at [287, 794, 49, 29] f15
+   missing text «التذكرة» at [222, 794, 45, 29] f15
+   missing text «الطلب» at [161, 794, 37, 29] f15
+   missing text «المركز» at [91, 794, 38, 29] f15
+   missing btn «قهوة الركن تذكرة مباشرة · طابور الصباح» at [70, 46, 250, 44] f0
+   missing btn «خيارات الطابور» at [16, 46, 44, 44] f0
+   missing btn «044 أمامك 2 وقت الانتظار 4 دقائق في الانتظار» at [16, 98, 358, 287] f0
+   missing btn «الرئيسية» at [301, 772, 69, 52] f0
+   missing btn «التذكرة» at [232, 772, 69, 52] f0
+   missing btn «الطلب» at [163, 772, 69, 52] f0
+   missing btn «المركز» at [94, 772, 69, 52] f0
+   missing btn «انضمام للطابور» at [14, 766, 64, 64] f0
+   moved   text «044» proto [12, 65, 361, 278] f232 app [18, 454, 55, 41] f34
+   moved   text «في الانتظار» proto [29, 352, 66, 29] f15 app [29, 275, 66, 29] f15
+   moved   text «طلب تعديل الطلب» proto [147, 414, 137, 32] f17 app [145, 335, 137, 32] f17
+   moved   text «تم الانضمام» proto [282, 484, 68, 23] f13 app [282, 408, 68, 23] f13
+   moved   text «انتظار» proto [178, 484, 34, 23] f13 app [179, 408, 31, 23] f13
+   moved   text «جاهز» proto [61, 484, 26, 23] f13 app [61, 408, 26, 23] f13
+   moved   text «044» proto [18, 531, 58, 43] f36 app [230, 454, 55, 41] f34
+   moved   text «طلبك» proto [327, 596, 45, 33] f18 app [327, 514, 45, 33] f18
+   moved   text «72» proto [43, 599, 19, 23] f19 app [18, 517, 19, 23] f19
+   moved   text «توست أفوكادو» proto [167, 669, 133, 36] f19 app [178, 581, 126, 33] f18
+   moved   text «29» proto [281, 698, 19, 23] f19 app [260, 607, 19, 23] f19
+   moved   btn «طلب تعديل الطلب» proto [88, 399, 286, 62] f0 app [84, 322, 290, 58] f0
+   moved   btn «تحديث» proto [16, 399, 62, 62] f0 app [16, 322, 58, 58] f0
+   moved   img «img» proto [18, 651, 104, 96] f0 app [18, 672, 92, 84] f0
+   moved   img «img» proto [18, 767, 104, 96] f0 app [18, 776, 92, 84] f0
+   extra   text «طابور الصباح» at [163, 71, 63, 23]
+   extra   num «044» at [352, 100, 22, 23]
+   extra   text «1 أمامك» at [258, 238, 116, 58]
+   extra   text «2 د» at [355, 283, 19, 29]
+   extra   text «تذكرة مباشرة» at [297, 463, 75, 23]
+   extra   text «SAR» at [40, 520, 21, 23]
+   extra   text «1» at [318, 581, 26, 58]
+   extra   text «×» at [344, 581, 20, 58]
+   extra   text «SAR» at [283, 610, 21, 23]
+   extra   text «1» at [318, 685, 26, 58]
+   extra   text «×» at [344, 685, 20, 58]
+   extra   text «أوبرا بالفستق» at [187, 685, 117, 33]
+   extra   text «24» at [260, 711, 19, 23]
+   extra   text «SAR» at [283, 714, 21, 23]
+   extra   text «1» at [318, 789, 26, 58]
+   extra   text «×» at [344, 789, 20, 58]
+   extra   text «سموذي مانجو» at [183, 789, 121, 33]
+   extra   text «19» at [260, 815, 19, 23]
+   extra   text «SAR» at [283, 818, 21, 23]
+## 227 أنت التالي: 5% close, 19/38 found, extra 17
+   missing text «تذكرة مباشرة · طابور الصباح» at [124, 69, 142, 23] f13
+   missing text «وقت الانتظار جاهز» at [261, 354, 113, 29] f16
+   missing text «ر.س» at [18, 535, 22, 23] f12
+   missing text «1×» at [314, 600, 52, 65] f54
+   missing text «ر.س» at [255, 635, 22, 23] f12
+   missing text «1×» at [314, 716, 52, 65] f54
+   missing text «ر.س» at [255, 751, 22, 23] f12
+   missing text «الرئيسية» at [287, 794, 49, 29] f15
+   missing text «التذكرة» at [222, 794, 45, 29] f15
+   missing text «الطلب» at [161, 794, 37, 29] f15
+   missing text «المركز» at [91, 794, 38, 29] f15
+   missing btn «قهوة الركن تذكرة مباشرة · طابور الصباح» at [70, 46, 250, 44] f0
+   missing btn «خيارات الطابور» at [16, 46, 44, 44] f0
+   missing btn «044 أنت التالي وقت الانتظار جاهز في الانتظار» at [16, 98, 358, 282] f0
+   missing btn «الرئيسية» at [301, 772, 69, 52] f0
+   missing btn «التذكرة» at [232, 772, 69, 52] f0
+   missing btn «الطلب» at [163, 772, 69, 52] f0
+   missing btn «المركز» at [94, 772, 69, 52] f0
+   missing btn «انضمام للطابور» at [14, 766, 64, 64] f0
+   moved   text «044» proto [12, 65, 361, 278] f232 app [18, 454, 55, 41] f34
+   moved   text «أنت التالي» proto [224, 304, 150, 62] f33 app [233, 238, 141, 58] f31
+   moved   text «في الانتظار» proto [29, 347, 66, 29] f15 app [29, 275, 66, 29] f15
+   moved   text «طلب تعديل الطلب» proto [147, 409, 137, 32] f17 app [145, 335, 137, 32] f17
+   moved   text «تم الانضمام» proto [282, 479, 68, 23] f13 app [282, 408, 68, 23] f13
+   moved   text «انتظار» proto [178, 479, 34, 23] f13 app [179, 408, 31, 23] f13
+   moved   text «جاهز» proto [61, 479, 26, 23] f13 app [61, 408, 26, 23] f13
+   moved   text «طلبك» proto [327, 529, 45, 33] f18 app [327, 514, 45, 33] f18
+   moved   text «72» proto [43, 532, 19, 23] f19 app [18, 517, 19, 23] f19
+   moved   text «توست أفوكادو» proto [167, 602, 133, 36] f19 app [178, 581, 126, 33] f18
+   moved   text «29» proto [281, 632, 19, 23] f19 app [260, 607, 19, 23] f19
+   moved   text «أوبرا بالفستق» proto [177, 718, 123, 36] f19 app [187, 685, 117, 33] f18
+   moved   text «24» proto [281, 748, 19, 23] f19 app [260, 711, 19, 23] f19
+   moved   btn «طلب تعديل الطلب» proto [88, 394, 286, 62] f0 app [84, 322, 290, 58] f0
+   moved   btn «تحديث» proto [16, 394, 62, 62] f0 app [16, 322, 58, 58] f0
+   moved   img «img» proto [18, 585, 104, 96] f0 app [18, 568, 92, 84] f0
+   moved   img «img» proto [18, 701, 104, 96] f0 app [18, 672, 92, 84] f0
+   extra   text «طابور الصباح» at [163, 71, 63, 23]
+   extra   num «044» at [352, 100, 22, 23]
+   extra   text «0 د» at [355, 283, 19, 29]
+   extra   text «تذكرة مباشرة» at [297, 463, 75, 23]
+   extra   text «044» at [230, 454, 55, 41]
+   extra   text «SAR» at [40, 520, 21, 23]
+   extra   text «1» at [318, 581, 26, 58]
+   extra   text «×» at [344, 581, 20, 58]
+   extra   text «SAR» at [283, 610, 21, 23]
+   extra   text «1» at [318, 685, 26, 58]
+   extra   text «×» at [344, 685, 20, 58]
+   extra   text «SAR» at [283, 714, 21, 23]
+   extra   text «1» at [318, 789, 26, 58]
+   extra   text «×» at [344, 789, 20, 58]
+   extra   text «سموذي مانجو» at [183, 789, 121, 33]
+   extra   text «19» at [260, 815, 19, 23]
+   extra   text «SAR» at [283, 818, 21, 23]
+## 228 تذكرة بلا اسم: 5% close, 11/41 found, extra 26
+   missing text «تذكرة مباشرة · طابور الصباح» at [124, 69, 142, 23] f13
+   missing text «ر.س» at [255, 74, 22, 23] f12
+   missing text «1×» at [314, 155, 52, 65] f54
+   missing text «ر.س» at [255, 190, 22, 23] f12
+   missing text «1×» at [314, 271, 52, 65] f54
+   missing text «ر.س» at [255, 306, 22, 23] f12
+   missing text «الرمز» at [298, 382, 34, 30] f17
+   missing text «RB7K42» at [18, 385, 56, 23] f19
+   missing text «اسمك» at [286, 444, 47, 30] f17
+   missing text «ضيف» at [18, 444, 35, 29] f15
+   missing text «الانضمام» at [267, 506, 66, 30] f17
+   missing text «T» at [18, 509, 43, 23] f19
+   missing text «نغمة التنبيه» at [242, 568, 91, 30] f17
+   missing text «تغيير الطابور الفرعي» at [183, 621, 150, 30] f17
+   missing text «الجلسات» at [288, 645, 45, 24] f13
+   missing text «مغادرة الطابور» at [139, 687, 111, 32] f17
+   missing text «الرئيسية» at [287, 794, 49, 29] f15
+   missing text «التذكرة» at [222, 794, 45, 29] f15
+   missing text «الطلب» at [161, 794, 37, 29] f15
+   missing text «المركز» at [91, 794, 38, 29] f15
+   missing btn «قهوة الركن تذكرة مباشرة · طابور الصباح» at [70, 46, 250, 44] f0
+   missing btn «خيارات الطابور» at [16, 46, 44, 44] f0
+   missing btn «نغمة التنبيه» at [16, 552, 358, 62] f0
+   missing btn «تغيير الطابور الفرعي الجلسات» at [16, 614, 358, 62] f0
+   missing btn «مغادرة الطابور» at [16, 676, 358, 56] f0
+   missing btn «الرئيسية» at [301, 772, 69, 52] f0
+   missing btn «التذكرة» at [232, 772, 69, 52] f0
+   missing btn «الطلب» at [163, 772, 69, 52] f0
+   missing btn «المركز» at [94, 772, 69, 52] f0
+   missing btn «انضمام للطابور» at [14, 766, 64, 64] f0
+   moved   text «توست أفوكادو» proto [167, 41, 133, 36] f19 app [178, 581, 126, 33] f18
+   moved   text «29» proto [281, 71, 19, 23] f19 app [260, 607, 19, 23] f19
+   moved   text «أوبرا بالفستق» proto [177, 157, 123, 36] f19 app [187, 685, 117, 33] f18
+   moved   text «24» proto [281, 187, 19, 23] f19 app [260, 711, 19, 23] f19
+   moved   text «سموذي مانجو» proto [173, 273, 127, 36] f19 app [183, 789, 121, 33] f18
+   moved   text «19» proto [281, 303, 19, 23] f19 app [260, 815, 19, 23] f19
+   moved   img «img» proto [18, 24, 104, 96] f0 app [105, 106, 180, 136] f0
+   moved   img «img» proto [18, 140, 104, 96] f0 app [18, 568, 92, 84] f0
+   moved   img «img» proto [18, 256, 104, 96] f0 app [18, 672, 92, 84] f0
+   extra   text «طابور الصباح» at [163, 71, 63, 23]
+   extra   num «044» at [352, 100, 22, 23]
+   extra   text «1 أمامك» at [258, 238, 116, 58]
+   extra   text «2 د» at [355, 283, 19, 29]
+   extra   text «في الانتظار» at [29, 275, 66, 29]
+   extra   text «طلب تعديل الطلب» at [145, 335, 137, 32]
+   extra   text «تم الانضمام» at [282, 408, 68, 23]
+   extra   text «انتظار» at [179, 408, 31, 23]
+   extra   text «جاهز» at [61, 408, 26, 23]
+   extra   text «تذكرة مباشرة» at [297, 463, 75, 23]
+   extra   text «044» at [230, 454, 55, 41]
+   extra   text «044» at [18, 454, 55, 41]
+   extra   text «طلبك» at [327, 514, 45, 33]
+   extra   text «72» at [18, 517, 19, 23]
+   extra   text «SAR» at [40, 520, 21, 23]
+   extra   text «1» at [318, 581, 26, 58]
+   extra   text «×» at [344, 581, 20, 58]
+   extra   text «SAR» at [283, 610, 21, 23]
+   extra   text «1» at [318, 685, 26, 58]
+   extra   text «×» at [344, 685, 20, 58]
+   extra   text «SAR» at [283, 714, 21, 23]
+   extra   text «1» at [318, 789, 26, 58]
+   extra   text «×» at [344, 789, 20, 58]
+   extra   text «SAR» at [283, 818, 21, 23]
+   extra   btn «طلب تعديل الطلب» at [84, 322, 290, 58]
+   extra   btn «تحديث» at [16, 322, 58, 58]
+## 229 أُعيد فتح التذكرة: 5% close, 12/41 found, extra 25
+   missing text «تذكرة مباشرة · طابور الصباح» at [124, 69, 142, 23] f13
+   missing text «1×» at [314, 105, 52, 65] f54
+   missing text «ر.س» at [255, 140, 22, 23] f12
+   missing text «1×» at [314, 221, 52, 65] f54
+   missing text «ر.س» at [255, 256, 22, 23] f12
+   missing text «1×» at [314, 337, 52, 65] f54
+   missing text «ر.س» at [255, 372, 22, 23] f12
+   missing text «الرمز» at [298, 448, 34, 30] f17
+   missing text «RB7K42» at [18, 451, 56, 23] f19
+   missing text «اسمك» at [286, 510, 47, 30] f17
+   missing text «نورة سعد» at [18, 510, 63, 29] f15
+   missing text «الانضمام» at [267, 572, 66, 30] f17
+   missing text «T» at [18, 575, 43, 23] f19
+   missing text «نغمة التنبيه» at [242, 634, 91, 30] f17
+   missing text «تغيير الطابور الفرعي» at [183, 687, 150, 30] f17
+   missing text «الجلسات» at [288, 711, 45, 24] f13
+   missing text «الرئيسية» at [287, 794, 49, 29] f15
+   missing text «التذكرة» at [222, 794, 45, 29] f15
+   missing text «الطلب» at [161, 794, 37, 29] f15
+   missing text «المركز» at [91, 794, 38, 29] f15
+   missing btn «قهوة الركن تذكرة مباشرة · طابور الصباح» at [70, 46, 250, 44] f0
+   missing btn «خيارات الطابور» at [16, 46, 44, 44] f0
+   missing btn «نغمة التنبيه» at [16, 618, 358, 62] f0
+   missing btn «تغيير الطابور الفرعي الجلسات» at [16, 680, 358, 62] f0
+   missing btn «الرئيسية» at [301, 772, 69, 52] f0
+   missing btn «التذكرة» at [232, 772, 69, 52] f0
+   missing btn «الطلب» at [163, 772, 69, 52] f0
+   missing btn «المركز» at [94, 772, 69, 52] f0
+   missing btn «انضمام للطابور» at [14, 766, 64, 64] f0
+   moved   text «72» proto [43, 38, 19, 23] f19 app [18, 517, 19, 23] f19
+   moved   text «توست أفوكادو» proto [167, 107, 133, 36] f19 app [178, 581, 126, 33] f18
+   moved   text «29» proto [281, 137, 19, 23] f19 app [260, 607, 19, 23] f19
+   moved   text «أوبرا بالفستق» proto [177, 223, 123, 36] f19 app [187, 685, 117, 33] f18
+   moved   text «24» proto [281, 253, 19, 23] f19 app [260, 711, 19, 23] f19
+   moved   text «سموذي مانجو» proto [173, 339, 127, 36] f19 app [183, 789, 121, 33] f18
+   moved   text «19» proto [281, 369, 19, 23] f19 app [260, 815, 19, 23] f19
+   moved   img «img» proto [18, 90, 104, 96] f0 app [105, 106, 180, 136] f0
+   moved   img «img» proto [18, 206, 104, 96] f0 app [18, 568, 92, 84] f0
+   moved   img «img» proto [18, 322, 104, 96] f0 app [18, 672, 92, 84] f0
+   extra   text «طابور الصباح» at [163, 71, 63, 23]
+   extra   num «044» at [352, 100, 22, 23]
+   extra   text «1 أمامك» at [258, 238, 116, 58]
+   extra   text «2 د» at [355, 283, 19, 29]
+   extra   text «في الانتظار» at [29, 275, 66, 29]
+   extra   text «طلب تعديل الطلب» at [145, 335, 137, 32]
+   extra   text «تم الانضمام» at [282, 408, 68, 23]
+   extra   text «انتظار» at [179, 408, 31, 23]
+   extra   text «جاهز» at [61, 408, 26, 23]
+   extra   text «تذكرة مباشرة» at [297, 463, 75, 23]
+   extra   text «044» at [230, 454, 55, 41]
+   extra   text «044» at [18, 454, 55, 41]
+   extra   text «طلبك» at [327, 514, 45, 33]
+   extra   text «SAR» at [40, 520, 21, 23]
+   extra   text «1» at [318, 581, 26, 58]
+   extra   text «×» at [344, 581, 20, 58]
+   extra   text «SAR» at [283, 610, 21, 23]
+   extra   text «1» at [318, 685, 26, 58]
+   extra   text «×» at [344, 685, 20, 58]
+   extra   text «SAR» at [283, 714, 21, 23]
+   extra   text «1» at [318, 789, 26, 58]
+   extra   text «×» at [344, 789, 20, 58]
+   extra   text «SAR» at [283, 818, 21, 23]
+   extra   btn «طلب تعديل الطلب» at [84, 322, 290, 58]
+   extra   btn «تحديث» at [16, 322, 58, 58]
+## 230 تعديل الطلب: 0% close, 0/48 found, extra 8 | STEP FAILED step 1: type could not find textbox 'ABC123'
+   missing text «قهوة الركن» at [144, 40, 103, 36] f19
+   missing text «طلب تعديل الطلب» at [149, 69, 91, 23] f13
+   missing text «تُرسل التعديلات للموظفين للموافقة عليها قبل تحديث » at [34, 104, 342, 55] f16
+   missing text «الكل» at [330, 178, 31, 27] f15
+   missing text «قهوة وشاي» at [211, 178, 82, 27] f15
+   missing text «باردة» at [143, 178, 31, 27] f15
+   missing text «مخبوزات» at [50, 178, 55, 27] f15
+   missing text «فلات وايت» at [285, 361, 77, 30] f16
+   missing text «16» at [335, 392, 27, 30] f25
+   missing text «ر.س» at [310, 401, 22, 23] f12
+   missing text «ماتشا مثلجة» at [82, 361, 94, 30] f16
+   missing text «21» at [149, 392, 27, 30] f25
+   missing text «ر.س» at [124, 401, 22, 23] f12
+   missing text «كرواسون بالزبدة» at [240, 585, 122, 30] f16
+   missing text «12» at [335, 616, 27, 30] f25
+   missing text «ر.س» at [310, 625, 22, 23] f12
+   missing text «منخفض» at [315, 456, 43, 23] f12
+   missing text «توست أفوكادو» at [64, 552, 112, 30] f16
+   missing text «29» at [149, 576, 27, 30] f25
+   missing text «ر.س» at [124, 585, 22, 23] f12
+   missing text «1» at [96, 621, 12, 28] f23
+   missing text «الإجمالي الجديد» at [246, 722, 126, 33] f18
+   missing text «72» at [108, 719, 27, 32] f27
+   missing text «ر.س» at [72, 724, 31, 32] f17
+   missing text «إرسال الطلب» at [147, 779, 96, 32] f17
+   missing btn «رجوع» at [330, 46, 44, 44] f0
+   missing btn «قهوة الركن طلب تعديل الطلب» at [70, 46, 250, 44] f0
+   missing btn «الكل» at [315, 171, 61, 42] f0
+   missing btn «قهوة وشاي» at [196, 171, 112, 42] f0
+   missing btn «باردة» at [128, 171, 61, 42] f0
+   missing btn «مخبوزات» at [35, 171, 85, 42] f0
+   missing btn «فلات وايت 16 ر.س» at [200, 227, 176, 214] f0
+   missing btn «إضافة فلات وايت» at [208, 389, 44, 44] f0
+   missing btn «ماتشا مثلجة 21 ر.س» at [14, 227, 176, 214] f0
+   missing btn «إضافة ماتشا مثلجة» at [22, 389, 44, 44] f0
+   missing btn «كرواسون بالزبدة 12 ر.س منخفض» at [200, 451, 176, 214] f0
+   missing btn «إضافة كرواسون بالزبدة» at [208, 613, 44, 44] f0
+   missing btn «توست أفوكادو 29 ر.س 1» at [14, 451, 176, 214] f0
+   missing btn «إزالة قطعة توست أفوكادو» at [138, 613, 44, 44] f0
+   missing btn «إضافة توست أفوكادو» at [22, 613, 44, 44] f0
+   missing btn «مسح السلة» at [18, 716, 44, 44] f0
+   missing btn «إرسال الطلب» at [18, 768, 354, 56] f0
+   missing img «img» at [214, 239, 148, 110] f0
+   missing img «img» at [28, 239, 148, 110] f0
+   missing img «img» at [214, 463, 148, 110] f0
+   missing img «img» at [28, 463, 148, 86] f0
+   missing img «img» at [214, 687, 148, 86] f0
+   missing img «img» at [28, 687, 148, 86] f0
+   extra   text «الانضمام إلى طابور» at [158, 416, 214, 47]
+   extra   text «امسح رمز QR أو أدخل الرمز القصير لمتابعة دورك مباش» at [71, 465, 301, 55]
+   extra   text «مسح QR» at [147, 541, 65, 32]
+   extra   text «اسمك (اختياري)» at [273, 671, 97, 26]
+   extra   text «انضمام للطابور» at [138, 775, 113, 32]
+   extra   btn «مسح QR» at [18, 530, 354, 56]
+   extra   btn «اسمك (اختياري)» at [18, 698, 354, 54]
+   extra   btn «انضمام للطابور» at [18, 764, 354, 56]
+## 231 التعديل بانتظار الموافقة: 4% close, 13/46 found, extra 19
+   missing text «تذكرة مباشرة · طابور الصباح» at [124, 69, 142, 23] f13
+   missing text «تحديث» at [154, 34, 49, 32] f17
+   missing text «قيد الخدمة الآن» at [308, 151, 64, 42] f13
+   missing text «042» at [228, 151, 58, 43] f36
+   missing text «2×» at [333, 289, 31, 38] f32
+   missing text «سموذي مانجو» at [148, 280, 108, 30] f17
+   missing text «كان» at [223, 310, 24, 23] f13
+   missing text «1×» at [210, 312, 13, 17] f14
+   missing text «ر.س» at [18, 431, 22, 23] f12
+   missing text «1×» at [314, 495, 52, 65] f54
+   missing text «توست أفوكادو» at [167, 498, 133, 36] f19
+   missing text «29» at [281, 528, 19, 23] f19
+   missing text «ر.س» at [255, 531, 22, 23] f12
+   missing text «1×» at [314, 611, 52, 65] f54
+   missing text «أوبرا بالفستق» at [177, 614, 123, 36] f19
+   missing text «24» at [281, 644, 19, 23] f19
+   missing text «ر.س» at [255, 647, 22, 23] f12
+   missing text «1×» at [314, 727, 52, 65] f54
+   missing text «سموذي مانجو» at [173, 730, 127, 36] f19
+   missing text «الرئيسية» at [287, 794, 49, 29] f15
+   missing text «التذكرة» at [222, 794, 45, 29] f15
+   missing text «الطلب» at [161, 794, 37, 29] f15
+   missing text «المركز» at [91, 794, 38, 29] f15
+   missing btn «قهوة الركن تذكرة مباشرة · طابور الصباح» at [70, 46, 250, 44] f0
+   missing btn «خيارات الطابور» at [16, 46, 44, 44] f0
+   missing btn «الرئيسية» at [301, 772, 69, 52] f0
+   missing btn «التذكرة» at [232, 772, 69, 52] f0
+   missing btn «الطلب» at [163, 772, 69, 52] f0
+   missing btn «المركز» at [94, 772, 69, 52] f0
+   missing btn «انضمام للطابور» at [14, 766, 64, 64] f0
+   missing img «img» at [18, 480, 104, 96] f0
+   missing img «img» at [18, 596, 104, 96] f0
+   missing img «img» at [18, 712, 104, 96] f0
+   moved   text «تم الانضمام» proto [282, 104, 68, 23] f13 app [282, 408, 68, 23] f13
+   moved   text «انتظار» proto [178, 104, 34, 23] f13 app [179, 408, 31, 23] f13
+   moved   text «جاهز» proto [61, 104, 26, 23] f13 app [61, 408, 26, 23] f13
+   moved   text «044» proto [18, 151, 58, 43] f36 app [18, 454, 55, 41] f34
+   moved   text «طلب التعديل بانتظار الموافقة» proto [122, 216, 250, 33] f18 app [122, 517, 250, 33] f18
+   moved   text «يظل طلبك المؤكد فعالاً حتى يوافق الموظف » proto [36, 244, 336, 26] f14 app [36, 553, 336, 26] f14
+   moved   text «إلغاء الطلب» proto [150, 355, 89, 32] f17 app [150, 702, 89, 32] f17
+   moved   text «طلبك» proto [327, 425, 45, 33] f18 app [327, 770, 45, 33] f18
+   moved   text «72» proto [43, 428, 19, 23] f19 app [18, 773, 19, 23] f19
+   moved   btn «إلغاء الطلب» proto [18, 346, 354, 50] f0 app [18, 694, 354, 50] f0
+   moved   img «img» proto [268, 286, 46, 44] f0 app [105, 106, 180, 136] f0
+   extra   text «طابور الصباح» at [163, 71, 63, 23]
+   extra   num «044» at [352, 100, 22, 23]
+   extra   text «1 أمامك» at [258, 238, 116, 58]
+   extra   text «2 د» at [355, 283, 19, 29]
+   extra   text «في الانتظار» at [29, 275, 66, 29]
+   extra   text «طلب تعديل الطلب» at [145, 335, 137, 32]
+   extra   text «تذكرة مباشرة» at [297, 463, 75, 23]
+   extra   text «044» at [230, 454, 55, 41]
+   extra   text «+ أُضيف» at [324, 590, 48, 26]
+   extra   text «2× فلات وايت» at [238, 590, 79, 26]
+   extra   text «− حُذف» at [332, 614, 40, 26]
+   extra   text «1× توست أفوكادو» at [218, 614, 108, 26]
+   extra   text «− حُذف» at [332, 638, 40, 26]
+   extra   text «1× أوبرا بالفستق» at [226, 638, 100, 26]
+   extra   text «− حُذف» at [332, 663, 40, 26]
+   extra   text «1× سموذي مانجو» at [221, 663, 105, 26]
+   extra   text «SAR» at [40, 776, 21, 23]
+   extra   btn «طلب تعديل الطلب» at [84, 322, 290, 58]
+   extra   btn «تحديث» at [16, 322, 58, 58]
+## 232 تبديل الطابور الفرعي: 6% close, 4/17 found, extra 33
+   missing text «تبديل الطابور الفرعي» at [85, 88, 287, 56] f30
+   missing text «الجلسات» at [285, 243, 75, 36] f19
+   missing text «السيارة» at [108, 246, 68, 36] f19
+   missing text «متاح» at [141, 277, 26, 23] f13
+   missing text «التراس» at [300, 406, 60, 36] f19
+   missing text «ممتلئ» at [313, 437, 38, 23] f13
+   missing text «أو أدخل رمز طابور فرعي» at [232, 482, 140, 26] f14
+   missing text «تغيير الطابور الفرعي» at [117, 605, 155, 32] f17
+   missing btn «الجلسات» at [200, 166, 174, 150] f0
+   missing btn «السيارة متاح» at [16, 166, 174, 150] f0
+   missing btn «التراس ممتلئ» at [200, 325, 174, 150] f0
+   missing btn «أو أدخل رمز طابور فرعي» at [16, 510, 358, 72] f0
+   missing btn «تغيير الطابور الفرعي» at [16, 594, 358, 56] f0
+   moved   img «img» proto [268, 178, 92, 70] f0 app [105, 106, 180, 136] f0
+   moved   img «img» proto [84, 181, 92, 70] f0 app [18, 568, 92, 84] f0
+   moved   img «img» proto [268, 341, 92, 70] f0 app [18, 672, 92, 84] f0
+   extra   text «قهوة الركن» at [144, 42, 103, 36]
+   extra   text «طابور الصباح» at [163, 71, 63, 23]
+   extra   num «044» at [352, 100, 22, 23]
+   extra   text «1 أمامك» at [258, 238, 116, 58]
+   extra   text «2 د» at [355, 283, 19, 29]
+   extra   text «في الانتظار» at [29, 275, 66, 29]
+   extra   text «طلب تعديل الطلب» at [145, 335, 137, 32]
+   extra   text «تم الانضمام» at [282, 408, 68, 23]
+   extra   text «انتظار» at [179, 408, 31, 23]
+   extra   text «جاهز» at [61, 408, 26, 23]
+   extra   text «تذكرة مباشرة» at [297, 463, 75, 23]
+   extra   text «044» at [230, 454, 55, 41]
+   extra   text «044» at [18, 454, 55, 41]
+   extra   text «طلبك» at [327, 514, 45, 33]
+   extra   text «72» at [18, 517, 19, 23]
+   extra   text «SAR» at [40, 520, 21, 23]
+   extra   text «1» at [318, 581, 26, 58]
+   extra   text «×» at [344, 581, 20, 58]
+   extra   text «توست أفوكادو» at [178, 581, 126, 33]
+   extra   text «29» at [260, 607, 19, 23]
+   extra   text «SAR» at [283, 610, 21, 23]
+   extra   text «1» at [318, 685, 26, 58]
+   extra   text «×» at [344, 685, 20, 58]
+   extra   text «أوبرا بالفستق» at [187, 685, 117, 33]
+   extra   text «24» at [260, 711, 19, 23]
+   extra   text «SAR» at [283, 714, 21, 23]
+   extra   text «1» at [318, 789, 26, 58]
+   extra   text «×» at [344, 789, 20, 58]
+   extra   text «سموذي مانجو» at [183, 789, 121, 33]
+   extra   text «19» at [260, 815, 19, 23]
+   extra   text «SAR» at [283, 818, 21, 23]
+   extra   btn «طلب تعديل الطلب» at [84, 322, 290, 58]
+   extra   btn «تحديث» at [16, 322, 58, 58]
+## 233 التبديل برمز فقط: 17% close, 1/6 found, extra 33
+   missing text «تبديل الطابور الفرعي» at [85, 88, 287, 56] f30
+   missing text «أو أدخل رمز طابور فرعي» at [232, 162, 140, 26] f14
+   missing text «التبديل برمز الطابور الفرعي» at [93, 285, 203, 32] f17
+   missing btn «أو أدخل رمز طابور فرعي» at [16, 190, 358, 72] f0
+   missing btn «التبديل برمز الطابور الفرعي» at [16, 274, 358, 56] f0
+   extra   text «قهوة الركن» at [144, 42, 103, 36]
+   extra   text «طابور الصباح» at [163, 71, 63, 23]
+   extra   num «044» at [352, 100, 22, 23]
+   extra   text «1 أمامك» at [258, 238, 116, 58]
+   extra   text «2 د» at [355, 283, 19, 29]
+   extra   text «في الانتظار» at [29, 275, 66, 29]
+   extra   text «طلب تعديل الطلب» at [145, 335, 137, 32]
+   extra   text «تم الانضمام» at [282, 408, 68, 23]
+   extra   text «انتظار» at [179, 408, 31, 23]
+   extra   text «جاهز» at [61, 408, 26, 23]
+   extra   text «تذكرة مباشرة» at [297, 463, 75, 23]
+   extra   text «044» at [230, 454, 55, 41]
+   extra   text «044» at [18, 454, 55, 41]
+   extra   text «طلبك» at [327, 514, 45, 33]
+   extra   text «72» at [18, 517, 19, 23]
+   extra   text «SAR» at [40, 520, 21, 23]
+   extra   text «1» at [318, 581, 26, 58]
+   extra   text «×» at [344, 581, 20, 58]
+   extra   text «توست أفوكادو» at [178, 581, 126, 33]
+   extra   text «29» at [260, 607, 19, 23]
+   extra   text «SAR» at [283, 610, 21, 23]
+   extra   text «1» at [318, 685, 26, 58]
+   extra   text «×» at [344, 685, 20, 58]
+   extra   text «أوبرا بالفستق» at [187, 685, 117, 33]
+   extra   text «24» at [260, 711, 19, 23]
+   extra   text «SAR» at [283, 714, 21, 23]
+   extra   text «1» at [318, 789, 26, 58]
+   extra   text «×» at [344, 789, 20, 58]
+   extra   text «سموذي مانجو» at [183, 789, 121, 33]
+   extra   text «19» at [260, 815, 19, 23]
+   extra   text «SAR» at [283, 818, 21, 23]
+   extra   btn «طلب تعديل الطلب» at [84, 322, 290, 58]
+   extra   btn «تحديث» at [16, 322, 58, 58]
+## 234 تأكيد التبديل: 0% close, 0/7 found, extra 34
+   missing text «الانتقال إلى آخر الطابور؟» at [100, 650, 272, 47] f25
+   missing text «السيارة» at [317, 699, 55, 29] f16
+   missing text «— تبديل الطابور الفرعي ينقل تذكرتك إلى آخر الطابور» at [35, 699, 337, 55] f16
+   missing text «إلغاء» at [268, 777, 35, 29] f16
+   missing text «تبديل والانتقال للخلف» at [51, 768, 106, 48] f16
+   missing btn «إلغاء» at [200, 764, 172, 56] f0
+   missing btn «تبديل والانتقال للخلف» at [18, 764, 172, 56] f0
+   extra   text «قهوة الركن» at [144, 42, 103, 36]
+   extra   text «طابور الصباح» at [163, 71, 63, 23]
+   extra   num «044» at [352, 100, 22, 23]
+   extra   text «1 أمامك» at [258, 238, 116, 58]
+   extra   text «2 د» at [355, 283, 19, 29]
+   extra   text «في الانتظار» at [29, 275, 66, 29]
+   extra   text «طلب تعديل الطلب» at [145, 335, 137, 32]
+   extra   text «تم الانضمام» at [282, 408, 68, 23]
+   extra   text «انتظار» at [179, 408, 31, 23]
+   extra   text «جاهز» at [61, 408, 26, 23]
+   extra   text «تذكرة مباشرة» at [297, 463, 75, 23]
+   extra   text «044» at [230, 454, 55, 41]
+   extra   text «044» at [18, 454, 55, 41]
+   extra   text «طلبك» at [327, 514, 45, 33]
+   extra   text «72» at [18, 517, 19, 23]
+   extra   text «SAR» at [40, 520, 21, 23]
+   extra   text «1» at [318, 581, 26, 58]
+   extra   text «×» at [344, 581, 20, 58]
+   extra   text «توست أفوكادو» at [178, 581, 126, 33]
+   extra   text «29» at [260, 607, 19, 23]
+   extra   text «SAR» at [283, 610, 21, 23]
+   extra   text «1» at [318, 685, 26, 58]
+   extra   text «×» at [344, 685, 20, 58]
+   extra   text «أوبرا بالفستق» at [187, 685, 117, 33]
+   extra   text «24» at [260, 711, 19, 23]
+   extra   text «SAR» at [283, 714, 21, 23]
+   extra   text «1» at [318, 789, 26, 58]
+   extra   text «×» at [344, 789, 20, 58]
+   extra   text «سموذي مانجو» at [183, 789, 121, 33]
+   extra   text «19» at [260, 815, 19, 23]
+   extra   text «SAR» at [283, 818, 21, 23]
+   extra   btn «رجوع» at [330, 48, 44, 44]
+   extra   btn «طلب تعديل الطلب» at [84, 322, 290, 58]
+   extra   btn «تحديث» at [16, 322, 58, 58]
+## 235 مغادرة الطابور: 0% close, 6/7 found, extra 0
+   missing num «044» at [191, 503, 163, 125] f104
+   moved   text «هل تريد إلغاء تذكرتك؟» proto [95, 604, 259, 47] f25 app [113, 676, 259, 47] f25
+   moved   text «ستفقد مكانك في الطابور.» proto [206, 658, 166, 29] f16 app [206, 724, 166, 29] f16
+   moved   text «الاحتفاظ بالتذكرة» proto [128, 709, 134, 32] f17 app [225, 777, 122, 29] f16
+   moved   text «مغادرة الطابور» proto [139, 775, 111, 32] f17 app [53, 777, 101, 29] f16
+   moved   btn «الاحتفاظ بالتذكرة» proto [18, 698, 354, 56] f0 app [200, 764, 172, 56] f0
+   moved   btn «مغادرة الطابور» proto [18, 764, 354, 56] f0 app [18, 764, 172, 56] f0
+## 236 حان دورك: 0% close, 5/11 found, extra 15
+   missing text «حان دورك!» at [36, 44, 318, 131] f70
+   missing num «044» at [7, 133, 370, 283] f236
+   missing text «أنا في طريقي» at [130, 704, 131, 39] f21
+   missing btn «أنا في طريقي» at [18, 692, 354, 64] f0
+   missing img «img» at [10, 438, 142, 138] f0
+   missing img «img» at [238, 436, 142, 138] f0
+   moved   text «الكاونتر» proto [142, 570, 106, 56] f30 app [145, 639, 99, 52] f28
+   moved   text «طابور الصباح · قهوة الركن» proto [115, 613, 160, 29] f15 app [115, 681, 160, 29] f15
+   moved   text «أظهر الرمز» proto [181, 651, 65, 29] f15 app [182, 718, 61, 29] f15
+   moved   text «044» proto [145, 647, 36, 29] f24 app [146, 716, 33, 26] f22
+   moved   img «img» proto [90, 364, 218, 204] f0 app [75, 386, 240, 210] f0
+   extra   text «0» at [45, 130, 100, 230]
+   extra   text «4» at [145, 130, 100, 230]
+   extra   text «4» at [245, 130, 100, 230]
+   extra   text «الرئيسية» at [287, 794, 49, 29]
+   extra   text «التذكرة» at [222, 794, 45, 29]
+   extra   text «الأرشيف» at [146, 794, 52, 29]
+   extra   text «المركز» at [91, 794, 38, 29]
+   extra   btn «القائمة» at [340, 50, 34, 34]
+   extra   btn «ابحث في التذاكر» at [74, 57, 218, 20]
+   extra   btn «مسح QR» at [16, 49, 36, 36]
+   extra   btn «الرئيسية» at [301, 772, 69, 52]
+   extra   btn «التذكرة» at [232, 772, 69, 52]
+   extra   btn «الأرشيف» at [163, 772, 69, 52]
+   extra   btn «المركز» at [94, 772, 69, 52]
+   extra   btn «انضمام للطابور» at [14, 766, 64, 64]
+## 237 تم النداء داخل التذكرة: 24% close, 12/38 found, extra 8
+   missing text «قهوة الركن» at [144, 40, 103, 36] f19
+   missing text «تذكرة مباشرة · طابور الصباح» at [124, 69, 142, 23] f13
+   missing text «حان دورك!» at [224, 304, 150, 62] f33
+   missing text «تم الاستدعاء من» at [264, 354, 110, 29] f16
+   missing text «تم النداء» at [29, 347, 52, 29] f15
+   missing text «أنا في طريقي» at [127, 409, 103, 32] f17
+   missing text «تم الانضمام» at [282, 479, 68, 23] f13
+   missing text «انتظار» at [178, 479, 34, 23] f13
+   missing text «جاهز» at [60, 479, 27, 23] f13
+   missing text «طلبك» at [327, 529, 45, 33] f18
+   missing text «72» at [43, 532, 19, 23] f19
+   missing text «ر.س» at [18, 535, 22, 23] f12
+   missing text «1×» at [314, 600, 52, 65] f54
+   missing text «توست أفوكادو» at [167, 602, 133, 36] f19
+   missing text «29» at [281, 632, 19, 23] f19
+   missing text «ر.س» at [255, 635, 22, 23] f12
+   missing text «1×» at [314, 716, 52, 65] f54
+   missing text «أوبرا بالفستق» at [177, 718, 123, 36] f19
+   missing text «24» at [281, 748, 19, 23] f19
+   missing text «ر.س» at [255, 751, 22, 23] f12
+   missing btn «رجوع» at [330, 46, 44, 44] f0
+   missing btn «قهوة الركن تذكرة مباشرة · طابور الصباح» at [70, 46, 250, 44] f0
+   missing btn «خيارات الطابور» at [16, 46, 44, 44] f0
+   missing btn «044 حان دورك! تم الاستدعاء من الكاونتر تم النداء» at [16, 98, 358, 282] f0
+   missing btn «أنا في طريقي» at [16, 394, 358, 62] f0
+   missing img «img» at [18, 701, 104, 96] f0
+   moved   text «044» proto [12, 65, 361, 278] f232 app [146, 716, 33, 26] f22
+   moved   text «الكاونتر» proto [209, 354, 55, 29] f16 app [145, 639, 99, 52] f28
+   moved   img «img» proto [18, 585, 104, 96] f0 app [75, 386, 240, 210] f0
+   extra   text «0» at [45, 130, 100, 230]
+   extra   text «4» at [145, 130, 100, 230]
+   extra   text «4» at [245, 130, 100, 230]
+   extra   text «طابور الصباح · قهوة الركن» at [115, 681, 160, 29]
+   extra   text «أظهر الرمز» at [182, 718, 61, 29]
+   extra   btn «القائمة» at [340, 50, 34, 34]
+   extra   btn «ابحث في التذاكر» at [74, 57, 218, 20]
+   extra   btn «مسح QR» at [16, 49, 36, 36]
+## 238 في الطريق: 6% close, 15/34 found, extra 18
+   missing text «تذكرة مباشرة · طابور الصباح» at [124, 69, 142, 23] f13
+   missing text «044» at [12, 65, 361, 278] f232
+   missing text «تم الاستدعاء من» at [264, 440, 110, 29] f16
+   missing text «ر.س» at [18, 545, 22, 23] f12
+   missing text «1×» at [314, 610, 52, 65] f54
+   missing text «ر.س» at [255, 645, 22, 23] f12
+   missing text «1×» at [314, 726, 52, 65] f54
+   missing text «الرئيسية» at [287, 794, 49, 29] f15
+   missing text «التذكرة» at [222, 794, 45, 29] f15
+   missing text «الأرشيف» at [146, 794, 52, 29] f15
+   missing text «المركز» at [91, 794, 38, 29] f15
+   missing btn «قهوة الركن تذكرة مباشرة · طابور الصباح» at [70, 46, 250, 44] f0
+   missing btn «خيارات الطابور» at [16, 46, 44, 44] f0
+   missing btn «044 أنت في طريقك! توجه نحو الشباك. تم الاستدعاء من» at [16, 98, 358, 368] f0
+   missing btn «الرئيسية» at [301, 772, 69, 52] f0
+   missing btn «التذكرة» at [232, 772, 69, 52] f0
+   missing btn «الأرشيف» at [163, 772, 69, 52] f0
+   missing btn «المركز» at [94, 772, 69, 52] f0
+   missing btn «انضمام للطابور» at [14, 766, 64, 64] f0
+   moved   text «أنت في طريقك! توجه نحو الشباك.» proto [142, 304, 232, 148] f33 app [170, 345, 204, 29] f15
+   moved   text «الكاونتر» proto [209, 440, 55, 29] f16 app [219, 366, 45, 29] f15
+   moved   text «في الطريق» proto [29, 433, 67, 29] f15 app [29, 359, 67, 29] f15
+   moved   text «تم الانضمام» proto [282, 489, 68, 23] f13 app [282, 434, 68, 23] f13
+   moved   text «انتظار» proto [178, 489, 34, 23] f13 app [178, 434, 34, 23] f13
+   moved   text «جاهز» proto [60, 489, 27, 23] f13 app [61, 434, 26, 23] f13
+   moved   text «طلبك» proto [327, 539, 45, 33] f18 app [327, 482, 45, 33] f18
+   moved   text «72» proto [43, 542, 19, 23] f19 app [18, 485, 19, 23] f19
+   moved   text «توست أفوكادو» proto [167, 612, 133, 36] f19 app [178, 549, 126, 33] f18
+   moved   text «29» proto [281, 642, 19, 23] f19 app [260, 576, 19, 23] f19
+   moved   text «أوبرا بالفستق» proto [177, 728, 123, 36] f19 app [187, 653, 117, 33] f18
+   moved   img «img» proto [18, 595, 104, 96] f0 app [18, 640, 92, 84] f0
+   moved   img «img» proto [18, 711, 104, 96] f0 app [18, 744, 92, 84] f0
+   extra   text «طابور الصباح» at [163, 71, 63, 23]
+   extra   text «أنت في طريقك! توجه نحو الشباك.» at [165, 114, 195, 26]
+   extra   num «044» at [352, 162, 22, 23]
+   extra   text «في الطريق» at [219, 300, 155, 58]
+   extra   text «تم الاستدعاء من:» at [264, 366, 110, 29]
+   extra   text «SAR» at [40, 488, 21, 23]
+   extra   text «1» at [318, 549, 26, 58]
+   extra   text «×» at [344, 549, 20, 58]
+   extra   text «SAR» at [283, 579, 21, 23]
+   extra   text «1» at [318, 653, 26, 58]
+   extra   text «×» at [344, 653, 20, 58]
+   extra   text «24» at [260, 680, 19, 23]
+   extra   text «SAR» at [283, 683, 21, 23]
+   extra   text «1» at [318, 757, 26, 58]
+   extra   text «×» at [344, 757, 20, 58]
+   extra   text «سموذي مانجو» at [183, 757, 121, 33]
+   extra   text «19» at [260, 784, 19, 23]
+   extra   text «SAR» at [283, 787, 21, 23]
+## 239 اكتملت: 7% close, 12/29 found, extra 22
+   missing text «بالعافية» at [245, 304, 129, 62] f33
+   missing text «توست أفوكادو، أوبرا بالفستق، سموذي مانجو» at [180, 354, 194, 52] f16
+   missing text «الانضمام لطابور آخر» at [107, 432, 145, 32] f17
+   missing text «1×» at [314, 522, 52, 65] f54
+   missing text «ر.س» at [255, 557, 22, 23] f12
+   missing text «1×» at [314, 638, 52, 65] f54
+   missing text «ر.س» at [255, 673, 22, 23] f12
+   missing text «الرئيسية» at [275, 794, 49, 29] f15
+   missing text «الأرشيف» at [181, 794, 52, 29] f15
+   missing text «المركز» at [103, 794, 38, 29] f15
+   missing btn «قهوة الركن مكتملة» at [70, 46, 250, 44] f0
+   missing btn «044 بالعافية توست أفوكادو، أوبرا بالفستق، سموذي ما» at [16, 98, 358, 305] f0
+   missing btn «الانضمام لطابور آخر» at [16, 417, 358, 62] f0
+   missing btn «الرئيسية» at [278, 772, 92, 52] f0
+   missing btn «الأرشيف» at [186, 772, 92, 52] f0
+   missing btn «المركز» at [94, 772, 92, 52] f0
+   missing btn «انضمام للطابور» at [14, 766, 64, 64] f0
+   moved   text «مكتملة» proto [175, 69, 40, 23] f13 app [261, 238, 113, 58] f31
+   moved   text «044» proto [12, 65, 361, 278] f232 app [18, 805, 28, 23] f19
+   moved   text «مكتملة» proto [29, 370, 49, 29] f15 app [28, 309, 47, 24] f13
+   moved   text «توست أفوكادو» proto [167, 525, 133, 36] f19 app [178, 494, 126, 33] f18
+   moved   text «29» proto [281, 554, 19, 23] f19 app [260, 520, 19, 23] f19
+   moved   text «أوبرا بالفستق» proto [177, 641, 123, 36] f19 app [187, 598, 117, 33] f18
+   moved   text «24» proto [281, 670, 19, 23] f19 app [260, 624, 19, 23] f19
+   moved   img «img» proto [18, 507, 104, 96] f0 app [18, 480, 92, 84] f0
+   moved   img «img» proto [18, 623, 104, 96] f0 app [18, 584, 92, 84] f0
+   moved   img «img» proto [18, 739, 104, 96] f0 app [18, 688, 92, 84] f0
+   extra   text «طابور الصباح» at [163, 71, 63, 23]
+   extra   num «044» at [352, 100, 22, 23]
+   extra   text «طابور الصباح» at [298, 283, 76, 29]
+   extra   text «الجلسات» at [318, 313, 46, 23]
+   extra   text «تم الانضمام» at [282, 378, 68, 23]
+   extra   text «انتظار» at [178, 378, 34, 23]
+   extra   text «جاهز» at [60, 378, 27, 23]
+   extra   text «طلبك» at [327, 427, 45, 33]
+   extra   text «72» at [18, 429, 19, 23]
+   extra   text «SAR» at [40, 432, 21, 23]
+   extra   text «1» at [318, 493, 26, 58]
+   extra   text «×» at [344, 493, 20, 58]
+   extra   text «SAR» at [283, 523, 21, 23]
+   extra   text «1» at [318, 597, 26, 58]
+   extra   text «×» at [344, 597, 20, 58]
+   extra   text «SAR» at [283, 627, 21, 23]
+   extra   text «1» at [318, 701, 26, 58]
+   extra   text «×» at [344, 701, 20, 58]
+   extra   text «سموذي مانجو» at [183, 702, 121, 33]
+   extra   text «19» at [260, 728, 19, 23]
+   extra   text «SAR» at [283, 731, 21, 23]
+   extra   text «الرمز» at [299, 802, 35, 30]
+## 240 أُلغيت: 23% close, 8/30 found, extra 6 | STEP FAILED step 0: tap could not find button '044'
+   missing text «قهوة الركن» at [144, 40, 103, 36] f19
+   missing text «ملغاة» at [179, 69, 31, 23] f13
+   missing text «044» at [12, 65, 361, 278] f232
+   missing text «ملغاة» at [283, 304, 91, 62] f33
+   missing text «توست أفوكادو، أوبرا بالفستق، سموذي مانجو» at [81, 354, 293, 29] f16
+   missing text «الانضمام لطابور آخر» at [107, 409, 145, 32] f17
+   missing text «1×» at [314, 499, 52, 65] f54
+   missing text «توست أفوكادو» at [167, 502, 133, 36] f19
+   missing text «29» at [281, 531, 19, 23] f19
+   missing text «ر.س» at [255, 534, 22, 23] f12
+   missing text «1×» at [314, 615, 52, 65] f54
+   missing text «أوبرا بالفستق» at [177, 618, 123, 36] f19
+   missing text «24» at [281, 647, 19, 23] f19
+   missing text «ر.س» at [255, 650, 22, 23] f12
+   missing text «1×» at [314, 731, 52, 65] f54
+   missing text «سموذي مانجو» at [173, 734, 127, 36] f19
+   missing btn «رجوع» at [330, 46, 44, 44] f0
+   missing btn «قهوة الركن ملغاة» at [70, 46, 250, 44] f0
+   missing btn «044 ملغاة توست أفوكادو، أوبرا بالفستق، سموذي مانجو» at [16, 98, 358, 282] f0
+   missing btn «الانضمام لطابور آخر» at [16, 394, 358, 62] f0
+   missing img «img» at [18, 600, 104, 96] f0
+   missing img «img» at [18, 716, 104, 96] f0
+   moved   img «img» proto [18, 484, 104, 96] f0 app [80, 162, 230, 190] f0
+   extra   text «Qalart» at [270, 53, 57, 24]
+   extra   text «لا توجد تذاكر نشطة» at [84, 359, 222, 47]
+   extra   text «انضمام للطابور» at [122, 411, 113, 32]
+   extra   btn «القائمة» at [340, 49, 34, 34]
+   extra   btn «مسح QR» at [16, 48, 36, 36]
+   extra   btn «انضمام للطابور» at [34, 400, 322, 56]
+## 241 لا تذكرة نشطة: 47% close, 10/17 found, extra 3
+   missing text «التذكرة» at [162, 40, 66, 36] f19
+   missing text «000» at [12, 65, 361, 278] f232
+   missing text «لا توجد تذكرة نشطة» at [71, 304, 303, 62] f33
+   missing text «امسح رمز QR أو أدخل الرمز القصير لمتابعة دورك مباش» at [20, 354, 354, 29] f16
+   missing btn «رجوع» at [330, 46, 44, 44] f0
+   missing btn «التذكرة Qalart» at [70, 46, 250, 44] f0
+   missing btn «000 لا توجد تذكرة نشطة امسح رمز QR أو أدخل الرمز ا» at [16, 98, 358, 282] f0
+   moved   text «Qalart» proto [179, 69, 33, 23] f13 app [270, 53, 57, 24] f19
+   moved   btn «انضمام للطابور» proto [16, 394, 358, 62] f0 app [34, 400, 322, 56] f0
+   extra   text «لا توجد تذاكر نشطة» at [84, 359, 222, 47]
+   extra   btn «القائمة» at [340, 49, 34, 34]
+   extra   btn «مسح QR» at [16, 48, 36, 36]
+## 242 إضافة أصناف لتذكرة فارغة: 5% close, 16/40 found, extra 13
+   missing text «تذكرة مباشرة · طابور الصباح» at [124, 69, 142, 23] f13
+   missing text «أمامك» at [268, 88, 106, 62] f33
+   missing text «2» at [246, 89, 23, 50] f42
+   missing text «وقت الانتظار 4 دقائق» at [239, 138, 135, 29] f16
+   missing text «قيد الخدمة الآن» at [308, 310, 64, 42] f13
+   missing text «042» at [228, 310, 58, 43] f36
+   missing text «RB7K42» at [18, 385, 56, 23] f19
+   missing text «اسمك» at [286, 444, 47, 30] f17
+   missing text «تغيير الطابور الفرعي» at [183, 621, 150, 30] f17
+   missing text «الجلسات» at [288, 645, 45, 24] f13
+   missing text «مغادرة الطابور» at [139, 687, 111, 32] f17
+   missing text «الرئيسية» at [287, 794, 49, 29] f15
+   missing text «التذكرة» at [222, 794, 45, 29] f15
+   missing text «الطلب» at [161, 794, 37, 29] f15
+   missing text «المركز» at [91, 794, 38, 29] f15
+   missing btn «قهوة الركن تذكرة مباشرة · طابور الصباح» at [70, 46, 250, 44] f0
+   missing btn «خيارات الطابور» at [16, 46, 44, 44] f0
+   missing btn «تغيير الطابور الفرعي الجلسات» at [16, 614, 358, 62] f0
+   missing btn «مغادرة الطابور» at [16, 676, 358, 56] f0
+   missing btn «الرئيسية» at [301, 772, 69, 52] f0
+   missing btn «التذكرة» at [232, 772, 69, 52] f0
+   missing btn «الطلب» at [163, 772, 69, 52] f0
+   missing btn «المركز» at [94, 772, 69, 52] f0
+   missing btn «انضمام للطابور» at [14, 766, 64, 64] f0
+   moved   text «في الانتظار» proto [29, 131, 66, 29] f15 app [29, 275, 66, 29] f15
+   moved   text «طلب إضافة أصناف» proto [145, 193, 141, 32] f17 app [143, 335, 141, 32] f17
+   moved   text «تم الانضمام» proto [282, 263, 68, 23] f13 app [282, 408, 68, 23] f13
+   moved   text «انتظار» proto [178, 263, 34, 23] f13 app [179, 408, 31, 23] f13
+   moved   text «جاهز» proto [61, 263, 26, 23] f13 app [61, 408, 26, 23] f13
+   moved   text «044» proto [18, 310, 58, 43] f36 app [18, 454, 55, 41] f34
+   moved   text «الرمز» proto [298, 382, 34, 30] f17 app [299, 577, 35, 30] f17
+   moved   text «نورة سعد» proto [18, 444, 63, 29] f15 app [18, 640, 63, 29] f15
+   moved   text «الانضمام» proto [267, 506, 66, 30] f17 app [267, 701, 66, 30] f17
+   moved   text «T» proto [18, 509, 43, 23] f19 app [18, 705, 43, 23] f19
+   moved   text «نغمة التنبيه» proto [242, 568, 91, 30] f17 app [242, 763, 91, 30] f17
+   moved   btn «طلب إضافة أصناف» proto [88, 178, 286, 62] f0 app [84, 322, 290, 58] f0
+   moved   btn «تحديث» proto [16, 178, 62, 62] f0 app [16, 322, 58, 58] f0
+   moved   btn «نغمة التنبيه» proto [16, 552, 358, 62] f0 app [16, 748, 358, 62] f0
+   extra   text «طابور الصباح» at [163, 71, 63, 23]
+   extra   num «044» at [352, 100, 22, 23]
+   extra   text «1 أمامك» at [258, 238, 116, 58]
+   extra   text «2 د» at [355, 283, 19, 29]
+   extra   text «تذكرة مباشرة» at [297, 463, 75, 23]
+   extra   text «044» at [230, 454, 55, 41]
+   extra   text «طلبك» at [327, 514, 45, 33]
+   extra   text «0» at [18, 517, 10, 23]
+   extra   text «SAR» at [31, 520, 21, 23]
+   extra   text «044» at [18, 580, 28, 23]
+   extra   text «اسمك (اختياري)» at [215, 639, 118, 30]
+   extra   text «التبديل برمز الطابور الفرعي» at [136, 825, 198, 30]
+   extra   btn «التبديل برمز الطابور الفرعي» at [16, 810, 358, 62]
+## 243 جارٍ الإرسال: 0% close, 5/11 found, extra 15
+   missing text «حان دورك!» at [36, 44, 318, 131] f70
+   missing num «044» at [7, 133, 370, 283] f236
+   missing text «جارٍ الإرسال...» at [134, 704, 122, 39] f21
+   missing btn «جارٍ الإرسال...» at [18, 692, 354, 64] f0
+   missing img «img» at [10, 438, 142, 138] f0
+   missing img «img» at [238, 436, 142, 138] f0
+   moved   text «الكاونتر» proto [142, 570, 106, 56] f30 app [145, 639, 99, 52] f28
+   moved   text «طابور الصباح · قهوة الركن» proto [115, 613, 160, 29] f15 app [115, 681, 160, 29] f15
+   moved   text «أظهر الرمز» proto [181, 651, 65, 29] f15 app [182, 718, 61, 29] f15
+   moved   text «044» proto [145, 647, 36, 29] f24 app [146, 716, 33, 26] f22
+   moved   img «img» proto [90, 364, 218, 204] f0 app [75, 386, 240, 210] f0
+   extra   text «0» at [45, 130, 100, 230]
+   extra   text «4» at [145, 130, 100, 230]
+   extra   text «4» at [245, 130, 100, 230]
+   extra   text «الرئيسية» at [287, 794, 49, 29]
+   extra   text «التذكرة» at [222, 794, 45, 29]
+   extra   text «الأرشيف» at [146, 794, 52, 29]
+   extra   text «المركز» at [91, 794, 38, 29]
+   extra   btn «القائمة» at [340, 50, 34, 34]
+   extra   btn «ابحث في التذاكر» at [74, 57, 218, 20]
+   extra   btn «مسح QR» at [16, 49, 36, 36]
+   extra   btn «الرئيسية» at [301, 772, 69, 52]
+   extra   btn «التذكرة» at [232, 772, 69, 52]
+   extra   btn «الأرشيف» at [163, 772, 69, 52]
+   extra   btn «المركز» at [94, 772, 69, 52]
+   extra   btn «انضمام للطابور» at [14, 766, 64, 64]
+## 244 البحث في التذاكر: 29% close, 14/31 found, extra 5
+   missing text «2» at [18, 116, 12, 29] f24
+   missing text «في الانتظار · الجلسات» at [253, 187, 119, 24] f13
+   missing text «قهوة الركن» at [248, 202, 124, 43] f23
+   missing text «أمامك» at [324, 246, 48, 29] f16
+   missing text «2» at [310, 239, 15, 32] f27
+   missing text «عيادات الشفاء» at [295, 329, 77, 73] f23
+   missing text «أمامك» at [324, 403, 48, 29] f16
+   missing text «4» at [310, 396, 15, 32] f27
+   missing num «012» at [18, 297, 198, 151] f126
+   missing text «مكتملة» at [306, 456, 66, 33] f18
+   missing text «مكتملة» at [327, 524, 45, 24] f13
+   missing text «صالون ليلك» at [279, 540, 93, 33] f18
+   missing num «073» at [18, 495, 140, 106] f88
+   missing btn «إغلاق البحث» at [16, 47, 44, 44] f0
+   missing btn «في الانتظار · الجلسات قهوة الركن أمامك 2 044» at [0, 160, 390, 142] f0
+   missing btn «في الانتظار عيادات الشفاء أمامك 4 012» at [0, 302, 390, 142] f0
+   missing btn «مكتملة صالون ليلك 073» at [0, 502, 390, 92] f0
+   moved   text «التذاكر النشطة» proto [247, 115, 125, 33] f18 app [247, 104, 125, 33] f18
+   moved   num «044» proto [18, 155, 198, 151] f126 app [18, 153, 171, 131] f109
+   moved   text «في الانتظار» proto [310, 314, 62, 24] f13 app [310, 166, 62, 24] f13
+   moved   text «1» proto [18, 458, 12, 29] f24 app [18, 108, 11, 26] f22
+   moved   btn «ابحث في التذاكر» proto [86, 47, 240, 44] f0 app [74, 57, 218, 20] f0
+   extra   text «قهوة الركن · طابور الصباح» at [243, 181, 130, 71]
+   extra   text «1 أمامك» at [318, 244, 54, 29]
+   extra   btn «القائمة» at [340, 50, 34, 34]
+   extra   btn «مسح QR» at [16, 49, 36, 36]
+   extra   btn «في الانتظار قهوة الركن · طابور الصباح 1 أمامك 044» at [0, 148, 390, 142]
+## 245 مركز الضيف: 0% close, 8/9 found, extra 3
+   missing btn «الإعدادات» at [16, 257, 358, 62] f0
+   moved   text «المركز» proto [271, 86, 101, 66] f35 app [248, 58, 56, 25] f20
+   moved   text «وضع الضيف» proto [299, 139, 73, 27] f15 app [225, 145, 67, 17] f13
+   moved   text «الأرشيف» proto [269, 211, 64, 30] f17 app [252, 222, 56, 18] f15
+   moved   text «الإعدادات» proto [264, 273, 69, 30] f17 app [247, 280, 61, 18] f15
+   moved   text «تسجيل الدخول» proto [225, 335, 108, 30] f17 app [213, 356, 95, 18] f15
+   moved   btn «رجوع» proto [328, 46, 44, 44] f0 app [324, 53, 34, 34] f0
+   moved   btn «الأرشيف» proto [16, 196, 358, 62] f0 app [16, 198, 358, 67] f0
+   moved   btn «تسجيل الدخول» proto [16, 319, 358, 62] f0 app [16, 332, 358, 66] f0
+   extra   text «ضيف» at [249, 120, 43, 23]
+   extra   text «العربية» at [274, 299, 34, 17]
+   extra   btn «الإعدادات العربية» at [16, 265, 358, 67]
+## 246 قائمة الضيف: 82% close, 14/17 found, extra 2
+   missing text «مرحباً، ضيف» at [301, 55, 71, 26] f14
+   missing btn «تواصل معنا» at [303, 786, 69, 44] f0
+   missing img «img» at [66, 62, 138, 128] f0
+   extra   text «مرحباً،» at [337, 55, 35, 26]
+   extra   text «ضيف» at [301, 55, 33, 26]
+## 247 مشغّل يتصفح كضيف: 0% close, 0/11 found, extra 15 | STEP FAILED step 1: tap could not find button 'المركز'
+   missing text «المركز» at [271, 86, 101, 66] f35
+   missing text «قهوة الركن» at [301, 139, 71, 27] f15
+   missing text «العودة إلى متجري» at [199, 211, 134, 30] f17
+   missing text «الأرشيف» at [269, 273, 64, 30] f17
+   missing text «الإعدادات» at [264, 335, 69, 30] f17
+   missing text «تسجيل الخروج» at [229, 397, 104, 30] f17
+   missing btn «رجوع» at [328, 46, 44, 44] f0
+   missing btn «العودة إلى متجري» at [16, 196, 358, 62] f0
+   missing btn «الأرشيف» at [16, 257, 358, 62] f0
+   missing btn «الإعدادات» at [16, 319, 358, 62] f0
+   missing btn «تسجيل الخروج» at [16, 381, 358, 62] f0
+   extra   text «انضمام» at [265, 53, 62, 24]
+   extra   text «لا توجد تذاكر نشطة» at [84, 359, 222, 47]
+   extra   text «انضمام للطابور» at [122, 411, 113, 32]
+   extra   text «الرئيسية» at [287, 794, 49, 29]
+   extra   text «انضمام» at [221, 794, 46, 29]
+   extra   text «المتجر» at [160, 794, 38, 29]
+   extra   text «التقارير» at [87, 794, 42, 29]
+   extra   btn «القائمة» at [340, 49, 34, 34]
+   extra   btn «مسح QR» at [16, 48, 36, 36]
+   extra   btn «انضمام للطابور» at [34, 400, 322, 56]
+   extra   btn «الرئيسية» at [301, 772, 69, 52]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+   extra   btn «المتجر» at [163, 772, 69, 52]
+   extra   btn «التقارير» at [94, 772, 69, 52]
+   extra   btn «إدخال الرمز» at [14, 766, 64, 64]
+## 248 انضمام المشغّل لطابور آخر: 33% close, 13/21 found, extra 3
+   missing text «وضع الضيف» at [163, 69, 63, 23] f13
+   missing text «امسح رمز QR أو أدخل الرمز القصير لمتابعة دورك مباش» at [50, 366, 291, 51] f15
+   missing text «مسح QR» at [147, 442, 65, 32] f17
+   missing text «إدخال الرمز» at [154, 508, 81, 32] f17
+   missing btn «انضمام وضع الضيف» at [70, 46, 250, 44] f0
+   missing btn «مسح QR» at [28, 431, 334, 56] f0
+   missing btn «انضمام» at [232, 772, 69, 52] f0
+   missing btn «إدخال الرمز» at [14, 766, 64, 64] f0
+   moved   text «انضمام» proto [163, 40, 64, 36] f19 app [265, 53, 62, 24] f19
+   moved   text «لا توجد تذاكر نشطة» proto [84, 325, 222, 47] f25 app [84, 359, 222, 47] f25
+   moved   btn «القائمة» proto [330, 46, 44, 44] f0 app [340, 49, 34, 34] f0
+   moved   btn «مسح QR» proto [16, 46, 44, 44] f0 app [16, 48, 36, 36] f0
+   moved   btn «إدخال الرمز» proto [28, 497, 334, 56] f0 app [14, 766, 64, 64] f0
+   moved   img «img» proto [80, 128, 230, 190] f0 app [80, 162, 230, 190] f0
+   extra   text «انضمام للطابور» at [122, 411, 113, 32]
+   extra   btn «انضمام للطابور» at [34, 400, 322, 56]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+TOTAL 162/1042 close = 16%, 427/1042 found

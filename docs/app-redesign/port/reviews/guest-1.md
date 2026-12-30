@@ -2,6 +2,13 @@
 
 Checked by the supervisor with parity-shots.py, cafe/ar/light/390x844, lines 0..17 and 206..248: 41 pictures compared by eye, 20 lines FAILED to open. Typecheck and 209 tests pass. Onboarding, sign-in and the ticket bands are close to the prototype. Keep them. Fix the rest, in this order.
 
+## Measured on 2026-12-30: 16% close, this is not accepted
+`feat/v3-operator-home` is merged into this branch: v3 header, tab bar, drawer, sheets and plus menu now come from the shell. Sheets render above the tab bar by themselves (`useOverlayRoot`), a long press no longer clicks what opens under the finger. Read "Fixed by the reviewer" in `operator-1.md` and do not touch those parts.
+
+Measure every line with `apps/mobile/scripts/measure-parity.py --repo . --app_url http://127.0.0.1:PORT/demo/ --lines 206..248 --out DIR` on a production demo build. It looks up every text, button and number of the prototype in the app and prints missing, moved and extra ones, plus side by side pictures. Baseline: `guest-measured.txt`. Target per line: at least 95% close (4 px), nothing missing except the clock. Paste the summary lines in your report; no table, no review.
+
+Work in this order: 226 first until it is at 95%, because 227 to 243 are the same page. Then 236, 209 to 216, 217 to 219, 220 and 232 to 234, 221 to 225, 206 and 244 to 248, 0 to 12. Use the prototype's own classes and rules (`v3.css`), not new ones: most differences are your extra CSS (smaller number, picture, paddings) and different markup.
+
 ## Must fix
 1. **The giant number is gone from the pass** (#226 to #242). Only a tiny "044" of about 14 px stands in the corner. It must be the full-width photo number behind the picture, as in the prototype. This is the signature of the whole design.
 2. **Full-screen layers are trapped inside the old shell** (#209, #217 to #219, #236, #243). The old header cuts off "حان دورك!" and the old tab bar covers the join button and "أنا في طريقي". Render sheets, turn screen and scanner through one portal on `document.body` with its own `.v3` root, above both shells.
