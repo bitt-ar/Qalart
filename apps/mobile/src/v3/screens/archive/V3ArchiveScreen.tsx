@@ -11,10 +11,10 @@ import {
   type ThemePalette,
 } from '@qalart/shared';
 import { useCallback, useEffect, useRef } from 'react';
-import { formatMoneyText } from '@/lib/printer';
+import { formatMoneyParts } from '@/v3/screens/store/v3Root';
+import { getLibraryEntriesByBusiness, lookForItem } from '@/v3/look';
 import { buildJoinQrPayload } from '@/lib/qr-encode';
 import { RealQrCode } from '@/components/RealQrCode';
-import { lookForItem } from '@/v3/look';
 import { Sheet, triggerHaptic, useFlip, type StackPageEntry } from '@/v3/motion';
 import { V3BackSwipeHost } from '@/v3/screens/settings';
 import {
@@ -50,7 +50,7 @@ function formatShortStamp(ms: number | null | undefined): string {
   const d = new Date(ms);
   if (Number.isNaN(d.getTime())) return '—';
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 function statusKey(status: string): 'archive.statusCompleted' | 'archive.statusCancelled' | 'archive.statusClosed' {
@@ -168,6 +168,7 @@ export function V3ArchiveScreen({
   onPrintGuestPass,
 }: V3ArchiveScreenProps) {
   const isGuest = role === 'guest';
+  const emptyCutout = getLibraryEntriesByBusiness(specialty)[0]?.cutout ?? undefined;
   const listRef = useRef<HTMLDivElement | null>(null);
   const flipKey = visibleListIds.join('|');
   useFlip(listRef, flipKey, 280);
@@ -425,15 +426,16 @@ export function V3ArchiveScreen({
         )}
 
         {!loading && currentListCount > 0 && (
-          <p className="hint l" id="archiveCount">
+          <span className="vh" id="archiveCount">
             {visibleListIds.length} {itemWord}
-          </p>
+          </span>
         )}
 
         {loading ? (
           <Skeleton variant="list" lines={4} />
         ) : currentListCount === 0 && !debouncedSearch ? (
           <Empty
+            imageSrc={emptyCutout}
             title={
               isGuest
                 ? t(locale, 'archive.emptyPassesTitle')
@@ -495,13 +497,14 @@ export function V3ArchiveScreen({
                         </p>
                       </span>
                       <span className="lre">
-                        {pass.orderTotalMinor > 0 ? (
-                          <bdi className="mny">
-                            <span className="num">
-                              {formatMoneyText(pass.orderTotalMinor, pass.currency || currency)}
-                            </span>
-                          </bdi>
-                        ) : null}
+                        {pass.orderTotalMinor > 0 ? (() => {
+                          const mp = formatMoneyParts(pass.orderTotalMinor, pass.currency || currency, locale);
+                          return (
+                            <bdi className="mny">
+                              <span className="num">{mp.num}</span> <small>{mp.cur}</small>
+                            </bdi>
+                          );
+                        })() : null}
                         <small className="num">{formatShortStamp(pass.endedAtMs)}</small>
                       </span>
                       {selecting ? (
@@ -561,11 +564,14 @@ export function V3ArchiveScreen({
                           </p>
                         </span>
                         <span className="lre">
-                          <bdi className="mny">
-                            <span className="num">
-                              {formatMoneyText(tk.orderTotalMinor, currency)}
-                            </span>
-                          </bdi>
+                          {(() => {
+                            const mp = formatMoneyParts(tk.orderTotalMinor, currency, locale);
+                            return (
+                              <bdi className="mny">
+                                <span className="num">{mp.num}</span> <small>{mp.cur}</small>
+                              </bdi>
+                            );
+                          })()}
                           <small className="num">
                             {formatShortStamp(tk.completedAtMs ?? tk.cancelledAtMs ?? tk.createdAtMs)}
                           </small>
@@ -670,7 +676,7 @@ export function V3ArchiveScreen({
       key: `archive-q-${q.id}`,
       render: () => (
         <div
-          className="vw pg arv k-t"
+          className="vw pg k-t"
           data-testid="archive-queue-sheet"
           style={{ position: 'absolute', inset: 0 }}
         >
@@ -786,14 +792,6 @@ export function V3ArchiveScreen({
                 title={t(locale, 'archive.subQueueLabel')}
                 end={tk.subQueueName || '—'}
               />
-              <Row
-                title={t(locale, 'archive.closedLabel')}
-                end={
-                  <bdi className="num">
-                    {formatShortStamp(tk.completedAtMs ?? tk.cancelledAtMs ?? tk.createdAtMs)}
-                  </bdi>
-                }
-              />
             </div>
             <Section title={t(locale, 'archive.itemsLabel')} />
             {tk.orderItems.length > 0 ? (
@@ -802,6 +800,7 @@ export function V3ArchiveScreen({
                   { id: it.itemId, name: it.name, imagePath: it.imagePath },
                   specialty,
                 );
+                const mp = formatMoneyParts(it.lineTotalMinor, currency, locale);
                 return (
                   <div className="tln" key={`${it.itemId}_${it.variantId ?? 'base'}_${idx}`}>
                     {itLook.cutout ? <Cut src={itLook.cutout} alt="" /> : null}
@@ -813,7 +812,7 @@ export function V3ArchiveScreen({
                       <small className="num">{it.qty}×</small>
                     </span>
                     <bdi className="mny">
-                      <span className="num">{formatMoneyText(it.lineTotalMinor, currency)}</span>
+                      <span className="num">{mp.num}</span> <small>{mp.cur}</small>
                     </bdi>
                   </div>
                 );
@@ -823,9 +822,14 @@ export function V3ArchiveScreen({
             )}
             <div className="tft">
               <span>{t(locale, 'archive.totalLabel')}</span>
-              <bdi className="mny">
-                <span className="num">{formatMoneyText(tk.orderTotalMinor, currency)}</span>
-              </bdi>
+              {(() => {
+                const mp = formatMoneyParts(tk.orderTotalMinor, currency, locale);
+                return (
+                  <bdi className="mny">
+                    <span className="num">{mp.num}</span> <small>{mp.cur}</small>
+                  </bdi>
+                );
+              })()}
             </div>
           </div>
           {!isGuest && (
@@ -901,6 +905,7 @@ export function V3ArchiveScreen({
                     { id: it.itemId, name: it.name, imagePath: it.imagePath },
                     specialty,
                   );
+                  const mp = formatMoneyParts(it.lineTotalMinor, pass.currency || currency, locale);
                   return (
                     <div className="tln" key={`${it.itemId}_${idx}`}>
                       {itLook.cutout ? <Cut src={itLook.cutout} alt="" /> : null}
@@ -909,20 +914,21 @@ export function V3ArchiveScreen({
                         <small className="num">{it.qty}×</small>
                       </span>
                       <bdi className="mny">
-                        <span className="num">
-                          {formatMoneyText(it.lineTotalMinor, pass.currency || currency)}
-                        </span>
+                        <span className="num">{mp.num}</span> <small>{mp.cur}</small>
                       </bdi>
                     </div>
                   );
                 })}
                 <div className="tft">
                   <span>{t(locale, 'archive.totalLabel')}</span>
-                  <bdi className="mny">
-                    <span className="num">
-                      {formatMoneyText(pass.orderTotalMinor, pass.currency || currency)}
-                    </span>
-                  </bdi>
+                  {(() => {
+                    const mp = formatMoneyParts(pass.orderTotalMinor, pass.currency || currency, locale);
+                    return (
+                      <bdi className="mny">
+                        <span className="num">{mp.num}</span> <small>{mp.cur}</small>
+                      </bdi>
+                    );
+                  })()}
                 </div>
               </>
             ) : (

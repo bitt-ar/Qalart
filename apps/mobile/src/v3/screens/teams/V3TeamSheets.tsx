@@ -143,7 +143,7 @@ export function V3TeamFormSheet({
         )}
 
         <Button type="submit" variant="p" disabled={busy || !name.trim()}>
-          {mode === 'edit' ? t(locale, 'teams.saveChanges') : t(locale, 'teams.createBtn')}
+          {mode === 'edit' ? t(locale, 'teams.saveChanges') : t(locale, 'teams.createShort')}
         </Button>
       </form>
     </Sheet>

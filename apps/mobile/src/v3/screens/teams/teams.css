@@ -2,61 +2,67 @@
  * Prototype geometry (.tmc, .pvs, .pav, .invc, .ics, .tmq, .tsb, .tmn, .inl, .dgr)
  * lives in src/v3/v3.css. */
 
-.v3 .v3-teams-host .tmc {
+.v3.v3-teams-host .tmc {
   text-align: start;
 }
 
-.v3 .v3-teams-host .tmc p {
+.v3.v3-teams-host .tmc p {
   font-weight: 700;
   font-size: 14.5px;
   line-height: 1.45;
 }
 
-.v3 .v3-teams-host .invc small {
+.v3.v3-teams-host .invc small {
   display: block;
   font-weight: 800;
   font-size: 13px;
   margin-bottom: 2px;
 }
 
-.v3 .v3-teams-host .invc .b2 {
+.v3.v3-teams-host .invc small .num {
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: inherit;
+}
+
+.v3.v3-teams-host .invc .b2 {
   margin-top: 8px;
 }
 
-.v3 .v3-teams-host .pvs .pav {
+.v3.v3-teams-host .pvs .pav {
   --pb: var(--b);
 }
 
-.v3 .v3-teams-host .tmq {
+.v3.v3-teams-host .tmq {
   text-align: start;
 }
 
-.v3 .v3-teams-host .tsb button {
+.v3.v3-teams-host .tsb button {
   text-align: start;
 }
 
-.v3 .v3-teams-host .tsb button .av {
+.v3.v3-teams-host .tsb button .av {
   margin-top: 4px;
 }
 
-.v3 .v3-teams-host .tsb button.ad {
+.v3.v3-teams-host .tsb button.ad {
   text-align: start;
 }
 
-.v3 .v3-teams-host .tmn p {
+.v3.v3-teams-host .tmn p {
   max-width: 280px;
   line-height: 1.5;
 }
 
-.v3 .v3-teams-host .inl {
+.v3.v3-teams-host .inl {
   margin-bottom: 8px;
 }
 
-.v3 .v3-teams-host .inl .fd input {
+.v3.v3-teams-host .inl .fd input {
   width: 100%;
 }
 
-.v3 .v3-teams-host .v3-tm-desc {
+.v3.v3-teams-host .v3-tm-desc {
   width: 100%;
   min-height: 82px;
   border-radius: 18px;
@@ -71,47 +77,47 @@
   user-select: text;
 }
 
-.v3 .v3-teams-host .v3-tm-desc::placeholder {
+.v3.v3-teams-host .v3-tm-desc::placeholder {
   color: var(--mu);
   opacity: 1;
   font-weight: 600;
 }
 
-.v3 .v3-teams-host .v3-tm-counter {
+.v3.v3-teams-host .v3-tm-counter {
   font-size: 12.5px;
   font-weight: 700;
   color: var(--mu);
 }
 
-.v3 .v3-teams-host .v3-tm-lbl-row {
+.v3.v3-teams-host .v3-tm-lbl-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin: 0 2px 4px;
 }
 
-.v3 .v3-teams-host .v3-tm-lbl-row span:first-child {
+.v3.v3-teams-host .v3-tm-lbl-row span:first-child {
   font-size: 13.5px;
   font-weight: 800;
 }
 
-.v3 .v3-teams-host .v3-tm-member-note {
+.v3.v3-teams-host .v3-tm-member-note {
   margin-bottom: 10px;
 }
 
-.v3 .v3-teams-host .sheet .bt + .bt {
+.v3.v3-teams-host .sheet .bt + .bt {
   margin-top: 8px;
 }
 
-.v3 .v3-teams-host .v3-tm-inv-desc {
+.v3.v3-teams-host .v3-tm-inv-desc {
   font-size: 13.5px;
   line-height: 1.45;
   margin-bottom: 8px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .v3 .v3-teams-host .tmc,
-  .v3 .v3-teams-host .ics button {
+  .v3.v3-teams-host .tmc,
+  .v3.v3-teams-host .ics button {
     transition-duration: 120ms !important;
   }
 }

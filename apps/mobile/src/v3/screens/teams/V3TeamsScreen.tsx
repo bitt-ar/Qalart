@@ -8,6 +8,7 @@ import {
   type Team,
   type TeamInvitation,
 } from '@qalart/shared';
+import { getLibraryEntriesByBusiness } from '@/v3/look';
 import { Chips, Empty, Icon, IconButton, Page, Skeleton, Button } from '@/v3/ui';
 import { V3BackSwipeHost } from '@/v3/screens/settings';
 import { V3TeamFormSheet, resolveV3TeamIcon } from './V3TeamSheets';
@@ -66,6 +67,7 @@ export function V3TeamsScreen({
 }: V3TeamsScreenProps) {
   const canCreate = ownedCount < maxOwned;
   const isInvites = activeTab === 'invites';
+  const emptyCutout = getLibraryEntriesByBusiness('cafe_bakery')[0]?.cutout ?? undefined;
 
   return (
     <V3BackSwipeHost
@@ -121,7 +123,7 @@ export function V3TeamsScreen({
                   items={[
                     {
                       id: 'teams',
-                      label: t(locale, 'teams.title'),
+                      label: t(locale, 'teams.yourTeams'),
                       count: teams.length,
                     },
                     {
@@ -145,6 +147,7 @@ export function V3TeamsScreen({
                 invitations.length === 0 ? (
                   <div data-testid="team-invitations-empty">
                     <Empty
+                      imageSrc={emptyCutout}
                       title={t(locale, 'teams.emptyInvitesTitle')}
                       body={t(locale, 'teams.emptyInvitesBody')}
                     />
@@ -197,6 +200,7 @@ export function V3TeamsScreen({
                 )
               ) : teams.length === 0 ? (
                 <Empty
+                  imageSrc={emptyCutout}
                   title={t(locale, 'teams.emptyTitle')}
                   body={t(locale, 'teams.emptyBody')}
                 />

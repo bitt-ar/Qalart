@@ -127,7 +127,11 @@ export function V3StoreIdentityPage({
   const previewParts = formatMoneyParts(125050, currency, locale);
   const productMenuEnabled = store?.queueMode === 'product_menu';
 
-  const filteredCurrencies = SUPPORTED_CURRENCIES.filter((code) => {
+  const orderedCurrencies = [
+    'SAR' as CurrencyCode,
+    ...SUPPORTED_CURRENCIES.filter((c) => c !== 'SAR'),
+  ];
+  const filteredCurrencies = orderedCurrencies.filter((code) => {
     const needle = hcSearch.trim().toLowerCase();
     if (!needle) return true;
     const localizedName = getCurrencyDisplayName(code, locale);
@@ -222,6 +226,7 @@ export function V3StoreIdentityPage({
               id="storeOpenTimeInput"
               type="time"
               dir="ltr"
+              aria-label={hcLabels.openTime}
               value={openingHoursOpen}
               onChange={(e) => onFieldChange('openTime', e.target.value)}
               onBlur={onFieldBlur}
@@ -233,6 +238,7 @@ export function V3StoreIdentityPage({
               id="storeCloseTimeInput"
               type="time"
               dir="ltr"
+              aria-label={hcLabels.closeTime}
               value={openingHoursClose}
               onChange={(e) => onFieldChange('closeTime', e.target.value)}
               onBlur={onFieldBlur}
@@ -318,6 +324,7 @@ export function V3StoreIdentityPage({
               data-testid="printer-ip-input"
               inputMode="decimal"
               dir="ltr"
+              aria-label={t(locale, 'printer.ipLabel')}
               placeholder={t(locale, 'printer.ipPlaceholder')}
               value={printerIp}
               onChange={(e) => onFieldChange('printerIp', e.target.value)}
@@ -331,6 +338,7 @@ export function V3StoreIdentityPage({
               data-testid="printer-port-input"
               inputMode="numeric"
               dir="ltr"
+              aria-label={t(locale, 'printer.portLabel')}
               value={printerPort}
               onChange={(e) =>
                 onFieldChange(
