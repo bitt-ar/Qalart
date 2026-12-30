@@ -147,6 +147,17 @@ object PosterColorPalette {
     const val DARK_INK = "#1C130C"
     const val LIGHT_INK = "#FFFFFF"
 
+    /** Exact approved surface/ink pairs from the v3 LIBRARY palette. */
+    private val LIBRARY_PAIRS: Map<String, String> = mapOf(
+        "#F6E4C8" to "#2A1608",
+        "#F9C6D0" to "#3A0E1B",
+        "#45132C" to "#FFE9CF",
+        "#FF6A3A" to "#2A0C02",
+        "#BDE4C6" to "#0F2E19",
+        "#2340E8" to "#FFFFFF",
+        "#FFC73A" to "#40140A",
+    )
+
     private val HEX_6_RE = Regex("^#[0-9A-Fa-f]{6}$")
     private val HEX_3_RE = Regex("^#([0-9A-Fa-f])([0-9A-Fa-f])([0-9A-Fa-f])$")
 
@@ -180,8 +191,10 @@ object PosterColorPalette {
     }
 
     fun bestInkFor(bgHex: String): String {
-        val darkRatio = contrastRatio(bgHex, DARK_INK)
-        val lightRatio = contrastRatio(bgHex, LIGHT_INK)
+        val normalized = normalizeHex(bgHex) ?: return DARK_INK
+        LIBRARY_PAIRS[normalized]?.let { return it }
+        val darkRatio = contrastRatio(normalized, DARK_INK)
+        val lightRatio = contrastRatio(normalized, LIGHT_INK)
         return if (darkRatio >= lightRatio) DARK_INK else LIGHT_INK
     }
 

@@ -31,6 +31,8 @@ import kotlin.math.min
 class ReceiptRenderer(private val context: Context) {
     private val cairoRegular: Typeface = loadAssetFont("fonts/Cairo-Regular.ttf", Typeface.DEFAULT)
     private val cairoBold: Typeface = loadAssetFont("fonts/Cairo-Bold.ttf", Typeface.DEFAULT_BOLD)
+    private val cairoBlack: Typeface = loadAssetFont("fonts/Cairo-Black.ttf", cairoBold)
+    private val barlowBlack: Typeface = loadAssetFont("fonts/BarlowCondensed-Black.ttf", cairoBlack)
     private val jakartaRegular: Typeface = loadAssetFont("fonts/PlusJakartaSans-Regular.ttf", cairoRegular)
     private val jakartaBold: Typeface = loadAssetFont("fonts/PlusJakartaSans-Bold.ttf", cairoBold)
 
@@ -40,7 +42,8 @@ class ReceiptRenderer(private val context: Context) {
         fallback
     }
 
-    private fun pickTypeface(isRtlOrArabic: Boolean, bold: Boolean): Typeface = when {
+    private fun pickTypeface(isRtlOrArabic: Boolean, bold: Boolean, black: Boolean = false): Typeface = when {
+        black -> cairoBlack
         isRtlOrArabic && bold -> cairoBold
         isRtlOrArabic -> cairoRegular
         bold -> jakartaBold
@@ -53,14 +56,34 @@ class ReceiptRenderer(private val context: Context) {
         isArabic: Boolean,
         color: Int = Color.BLACK,
         strikeThrough: Boolean = false,
+        black: Boolean = false,
+        typefaceOverride: Typeface? = null,
     ): TextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
         textSize = sizePx
-        typeface = pickTypeface(isArabic, bold)
+        typeface = typefaceOverride ?: pickTypeface(isArabic, bold, black)
         isSubpixelText = true
         if (strikeThrough) {
             flags = flags or Paint.STRIKE_THRU_TEXT_FLAG
         }
+    }
+
+    private fun fitTextSize(
+        text: String,
+        targetWidth: Float,
+        typeface: Typeface,
+        letterSpacing: Float = 0f,
+        minSize: Float = 18f,
+        maxSize: Float = 320f,
+    ): Float {
+        if (text.isEmpty()) return minSize
+        val probe = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.typeface = typeface
+            this.letterSpacing = letterSpacing
+            this.textSize = 100f
+        }
+        val measured = probe.measureText(text).coerceAtLeast(1f)
+        return (100f * targetWidth / measured).coerceIn(minSize, maxSize)
     }
 
     private fun buildLayout(
@@ -88,6 +111,7 @@ class ReceiptRenderer(private val context: Context) {
         val ticket: String,
         val testTitle: String,
         val scanToJoin: String,
+        val joinCodeHint: String,
         val added: String,
         val removed: String,
         val was: String,
@@ -102,6 +126,7 @@ class ReceiptRenderer(private val context: Context) {
             ticket = "تذكرة",
             testTitle = "طباعة تجريبية",
             scanToJoin = "امسح الرمز للانضمام",
+            joinCodeHint = "شارك الرمز المكوّن من 6 أحرف لينضم الضيوف فوراً.",
             added = "أُضيف",
             removed = "حُذف",
             was = "كان",
@@ -114,6 +139,7 @@ class ReceiptRenderer(private val context: Context) {
             ticket = "Ticket",
             testTitle = "TEST D'IMPRESSION",
             scanToJoin = "Scannez pour rejoindre",
+            joinCodeHint = "Partagez votre code à 6 caractères pour rejoindre la file.",
             added = "Ajouté",
             removed = "Retiré",
             was = "Avant",
@@ -126,6 +152,7 @@ class ReceiptRenderer(private val context: Context) {
             ticket = "Ticket",
             testTitle = "IMPRESIÓN DE PRUEBA",
             scanToJoin = "Escanea para unirte",
+            joinCodeHint = "Comparte el código de 6 caracteres para que se unan.",
             added = "Añadido",
             removed = "Quitado",
             was = "Antes",
@@ -138,6 +165,7 @@ class ReceiptRenderer(private val context: Context) {
             ticket = "Ticket",
             testTitle = "TESTDRUCK",
             scanToJoin = "Zum Beitreten scannen",
+            joinCodeHint = "Teile deinen 6-stelligen Code für den schnellen Beitritt.",
             added = "Neu",
             removed = "Entfernt",
             was = "Vorher",
@@ -150,6 +178,7 @@ class ReceiptRenderer(private val context: Context) {
             ticket = "Bilet",
             testTitle = "TEST BASKISI",
             scanToJoin = "Katılmak için tara",
+            joinCodeHint = "Misafirlerin katılması için 6 karakterli kodu paylaşın.",
             added = "Eklendi",
             removed = "Çıkarıldı",
             was = "Önceki",
@@ -162,6 +191,7 @@ class ReceiptRenderer(private val context: Context) {
             ticket = "Ticket",
             testTitle = "TEST PRINT",
             scanToJoin = "Scan to join queue",
+            joinCodeHint = "Share your 6-character code so guests can join right away.",
             added = "Added",
             removed = "Removed",
             was = "Was",
@@ -501,9 +531,17 @@ class ReceiptRenderer(private val context: Context) {
             bold: Boolean,
             gapAfter: Float,
             forceRtl: Boolean = isRtl || ReceiptDocument.containsArabic(text),
+            black: Boolean = false,
+            typefaceOverride: Typeface? = null,
         ) {
             if (text.isBlank()) return
-            val paint = buildTextPaint(sizePx, bold, forceRtl)
+            val paint = buildTextPaint(
+                sizePx = sizePx,
+                bold = bold,
+                isArabic = forceRtl,
+                black = black,
+                typefaceOverride = typefaceOverride,
+            )
             val layout = buildLayout(text, paint, contentW, Layout.Alignment.ALIGN_CENTER, forceRtl)
             if (draw) {
                 canvas.save()
@@ -524,48 +562,58 @@ class ReceiptRenderer(private val context: Context) {
 
         // Business + Queue / Sub-queue
         if (doc.storeName.isNotBlank()) {
-            emitCenterText(doc.storeName, 28f, bold = true, gapAfter = 2f)
+            emitCenterText(doc.storeName, 30f, bold = true, gapAfter = 2f, black = true)
         }
         val queueMeta = listOfNotNull(
             doc.queueName?.takeIf { it.isNotBlank() },
             doc.subQueueName?.takeIf { it.isNotBlank() },
         ).joinToString(" · ")
         if (queueMeta.isNotBlank()) {
-            emitCenterText(queueMeta, 24f, bold = false, gapAfter = 4f)
+            emitCenterText(queueMeta, 24f, bold = true, gapAfter = 2f)
         }
 
-        // Very large ticket number (matches .KT > b { font-size: 132px } scaled to 576px width)
+        // Hero ticket number in Barlow Condensed 900 filling printable paper width.
         val displayCode = doc.ticketCode.ifBlank { "000" }
-        val heroSize = when {
-            displayCode.length <= 3 -> 178f
-            displayCode.length <= 5 -> 132f
-            else -> 92f
-        }
-        val heroPaint = buildTextPaint(heroSize, bold = true, isArabic = false)
-        val heroLayout = buildLayout(displayCode, heroPaint, contentW, Layout.Alignment.ALIGN_CENTER, rtl = false)
+        val heroSize = fitTextSize(
+            text = displayCode,
+            targetWidth = contentW * 0.94f,
+            typeface = barlowBlack,
+            letterSpacing = -0.02f,
+            minSize = 110f,
+            maxSize = 310f,
+        )
+        val heroPaint = buildTextPaint(
+            sizePx = heroSize,
+            bold = true,
+            isArabic = false,
+            typefaceOverride = barlowBlack,
+        )
+        heroPaint.letterSpacing = -0.02f
+        val heroBounds = android.graphics.Rect()
+        heroPaint.getTextBounds(displayCode, 0, displayCode.length, heroBounds)
+        val heroTightH = heroBounds.height().coerceAtLeast((heroSize * 0.72f).toInt())
         if (draw) {
-            canvas.save()
-            canvas.translate(pad.toFloat(), y)
-            heroLayout.draw(canvas)
-            canvas.restore()
+            heroPaint.textAlign = Paint.Align.CENTER
+            val baselineY = y - heroBounds.top
+            canvas.drawText(displayCode, widthPx / 2f, baselineY, heroPaint)
         }
-        y += heroLayout.height + 2f
+        y += heroTightH + 14f
 
         // Optional guest name
         if (!doc.guestName.isNullOrBlank()) {
-            emitCenterText(doc.guestName, 36f, bold = true, gapAfter = 4f)
+            emitCenterText(doc.guestName, 40f, bold = true, gapAfter = 4f, black = true)
         }
 
         // Timestamp (LTR)
         if (doc.timestampText.isNotBlank()) {
-            emitCenterText(doc.timestampText, 24f, bold = false, gapAfter = 6f, forceRtl = false)
+            emitCenterText(doc.timestampText, 23f, bold = true, gapAfter = 4f, forceRtl = false)
         }
 
         emitDashedRule(gapBefore = 10f, gapAfter = 10f)
 
-        // Line items (large quantities, variants, change badges, NO prices)
-        val qtyColW = 108
-        val colGap = 20
+        // Line items (large Barlow Condensed 900 quantities, Cairo-Black names, variants, change badges, NO prices)
+        val qtyColW = 106
+        val colGap = 18
         val nameColW = (contentW - qtyColW - colGap).coerceAtLeast(120)
 
         for ((index, item) in doc.items.withIndex()) {
@@ -573,16 +621,28 @@ class ReceiptRenderer(private val context: Context) {
             val shownQty = if (isRemoved) (item.previousQty ?: item.qty).coerceAtLeast(1) else item.qty.coerceAtLeast(1)
             val qtyText = "${shownQty}×"
 
-            val qtyPaint = buildTextPaint(54f, bold = true, isArabic = false, strikeThrough = isRemoved)
+            val qtyPaint = buildTextPaint(
+                sizePx = 68f,
+                bold = true,
+                isArabic = false,
+                strikeThrough = isRemoved,
+                typefaceOverride = barlowBlack,
+            )
             val qtyLayout = buildLayout(qtyText, qtyPaint, qtyColW, Layout.Alignment.ALIGN_CENTER, rtl = false)
 
             val itemIsAr = isRtl || ReceiptDocument.containsArabic(item.name)
-            val namePaint = buildTextPaint(36f, bold = true, isArabic = itemIsAr, strikeThrough = isRemoved)
+            val namePaint = buildTextPaint(
+                sizePx = 36f,
+                bold = true,
+                isArabic = itemIsAr,
+                strikeThrough = isRemoved,
+                black = true,
+            )
             val nameLayout = buildLayout(item.name, namePaint, nameColW, Layout.Alignment.ALIGN_NORMAL, itemIsAr)
 
             val variantLayout = if (!item.variantLabel.isNullOrBlank()) {
                 val varIsAr = isRtl || ReceiptDocument.containsArabic(item.variantLabel)
-                val varPaint = buildTextPaint(26f, bold = false, isArabic = varIsAr, strikeThrough = isRemoved)
+                val varPaint = buildTextPaint(26f, bold = true, isArabic = varIsAr, strikeThrough = isRemoved)
                 buildLayout(item.variantLabel, varPaint, nameColW, Layout.Alignment.ALIGN_NORMAL, varIsAr)
             } else {
                 null
@@ -609,7 +669,7 @@ class ReceiptRenderer(private val context: Context) {
             var tagLayout: StaticLayout? = null
             if (!changeTag.isNullOrBlank()) {
                 val tagIsAr = isRtl || ReceiptDocument.containsArabic(changeTag)
-                val tagPaint = buildTextPaint(23f, bold = true, isArabic = tagIsAr)
+                val tagPaint = buildTextPaint(22f, bold = true, isArabic = tagIsAr, black = true)
                 val measured = ceil(tagPaint.measureText(changeTag)).toInt()
                 val padX = 14
                 val padY = 5
@@ -625,7 +685,7 @@ class ReceiptRenderer(private val context: Context) {
                 val nameX = if (isRtl) pad.toFloat() else (pad + qtyColW + colGap).toFloat()
 
                 canvas.save()
-                canvas.translate(qtyX, rowStartY)
+                canvas.translate(qtyX, rowStartY - 4f)
                 qtyLayout.draw(canvas)
                 canvas.restore()
 
@@ -667,9 +727,32 @@ class ReceiptRenderer(private val context: Context) {
 
         emitDashedRule(gapBefore = 8f, gapAfter = 14f)
 
-        // Total item count (NO price!)
+        // Total item count (NO price!) with Barlow Condensed 900 number + Cairo-Black label
         val totalText = "${doc.totalPieces} ${labels.pieces}"
-        emitCenterText(totalText, 38f, bold = true, gapAfter = 32f, forceRtl = isRtl)
+        val totalSpan = android.text.SpannableString(totalText).apply {
+            val numLen = doc.totalPieces.toString().length
+            setSpan(
+                android.text.style.TypefaceSpan(barlowBlack),
+                0,
+                numLen,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+            setSpan(
+                android.text.style.RelativeSizeSpan(1.22f),
+                0,
+                numLen,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
+        val totalPaint = buildTextPaint(36f, bold = true, isArabic = isRtl, black = true)
+        val totalLayout = buildLayout(totalSpan, totalPaint, contentW, Layout.Alignment.ALIGN_CENTER, isRtl)
+        if (draw) {
+            canvas.save()
+            canvas.translate(pad.toFloat(), y)
+            totalLayout.draw(canvas)
+            canvas.restore()
+        }
+        y += totalLayout.height + 32f
         return ceil(y).toInt()
     }
 
@@ -697,6 +780,7 @@ class ReceiptRenderer(private val context: Context) {
                 val halfH = doc.size.heightPt / 2f
                 // Top half rotated 180 degrees so folding along the dashed midline makes a two-sided tent.
                 canvas.save()
+                canvas.clipRect(0f, 0f, doc.size.widthPt.toFloat(), halfH)
                 canvas.translate(doc.size.widthPt.toFloat(), halfH)
                 canvas.rotate(180f)
                 if (useThemedStyle) {
@@ -723,6 +807,7 @@ class ReceiptRenderer(private val context: Context) {
 
                 // Bottom half upright
                 canvas.save()
+                canvas.clipRect(0f, halfH, doc.size.widthPt.toFloat(), doc.size.heightPt.toFloat())
                 canvas.translate(0f, halfH)
                 if (useThemedStyle) {
                     drawThemedPosterFace(canvas, doc, doc.size.widthPt.toFloat(), halfH, compact = true, baseBgHex, decodedPicture)
@@ -774,30 +859,38 @@ class ReceiptRenderer(private val context: Context) {
         val isRtl = doc.isRtl || ReceiptDocument.containsArabic(doc.storeName) || ReceiptDocument.containsArabic(doc.queueName)
 
         val margin = when {
-            compact -> 20f
-            isA4 -> 40f
-            else -> 28f
+            compact -> 18f
+            isA4 -> 36f
+            else -> 26f
         }
         val innerW = (widthPt - margin * 2).toInt().coerceAtLeast(100)
         var y = when {
-            compact -> 18f
-            isA4 -> 46f
-            else -> 28f
+            compact -> 12f
+            isA4 -> 28f
+            else -> 18f
         }
 
-        // Store name
-        val storeSize = when {
-            compact -> 20f
-            isA4 -> 44f
-            else -> 32f
+        // Heavy Cairo-Black business name (matches .PST h1 { font-size: 62px / 42px; font-weight: 900 })
+        val maxStoreSize = when {
+            compact -> 24f
+            isA4 -> 62f
+            else -> 42f
         }
-        val storePaint = buildTextPaint(storeSize, bold = true, isArabic = isRtl, color = inkColor)
-        val storeLayout = buildLayout(doc.storeName.ifBlank { "Qalart" }, storePaint, innerW, Layout.Alignment.ALIGN_CENTER, isRtl)
+        val storeNameText = doc.storeName.ifBlank { "Qalart" }
+        val storeSize = fitTextSize(
+            text = storeNameText,
+            targetWidth = innerW * 0.96f,
+            typeface = cairoBlack,
+            minSize = if (compact) 16f else 28f,
+            maxSize = maxStoreSize,
+        )
+        val storePaint = buildTextPaint(storeSize, bold = true, isArabic = isRtl, color = inkColor, black = true)
+        val storeLayout = buildLayout(storeNameText, storePaint, innerW, Layout.Alignment.ALIGN_CENTER, isRtl)
         canvas.save()
         canvas.translate(margin, y)
         storeLayout.draw(canvas)
         canvas.restore()
-        y += storeLayout.height + (if (compact) 2f else 6f)
+        y += storeLayout.height + (if (compact) 1f else 2f)
 
         // Subtitle: scan hint + queue name (matches .PST p)
         val subText = if (doc.queueName.isNotBlank()) {
@@ -806,44 +899,39 @@ class ReceiptRenderer(private val context: Context) {
             labels.scanToJoin
         }
         val subSize = when {
-            compact -> 9.5f
-            isA4 -> 20f
-            else -> 14.5f
+            compact -> 10f
+            isA4 -> 23f
+            else -> 16f
         }
-        val subPaint = buildTextPaint(subSize, bold = true, isArabic = isRtl, color = inkColor)
+        val subPaint = buildTextPaint(subSize, bold = true, isArabic = isRtl, color = inkColor, black = true)
         val subLayout = buildLayout(subText, subPaint, innerW, Layout.Alignment.ALIGN_CENTER, isRtl)
         canvas.save()
         canvas.translate(margin, y)
         subLayout.draw(canvas)
         canvas.restore()
         y += subLayout.height + when {
-            compact -> 10f
-            isA4 -> 24f
-            else -> 14f
+            compact -> 8f
+            isA4 -> 18f
+            else -> 11f
         }
 
-        // Solid WHITE rounded quiet-zone card containing black ZXing QR modules.
-        // ISO/IEC 18004 quiet zone of 4 modules guarantees decoding on EVERY background colour.
+        // Solid WHITE rounded quiet-zone card. ZXing matrix uses margin=0 and we allocate
+        // EXACTLY 4 modules of white quiet zone on every side so modules fill the card maximally.
         val reservedBottom = when {
             compact -> 60f
-            isA4 -> 180f
-            else -> 130f
+            isA4 -> 238f
+            else -> 170f
         }
         val maxCardSize = when {
-            compact -> 150f
-            isA4 -> 356f
-            else -> 248f
+            compact -> 154f
+            isA4 -> 364f
+            else -> 250f
         }
-        val cardSize = minOf(widthPt - margin * 2.2f, heightPt - y - reservedBottom, maxCardSize).coerceAtLeast(96f)
-        val cardPad = when {
-            compact -> 11f
-            isA4 -> 26f
-            else -> 18f
-        }
+        val cardSize = minOf(widthPt - margin * 2f, heightPt - y - reservedBottom, maxCardSize).coerceAtLeast(100f)
         val cardRadius = when {
-            compact -> 14f
-            isA4 -> 34f
-            else -> 24f
+            compact -> 18f
+            isA4 -> 40f
+            else -> 28f
         }
         val cardLeft = (widthPt - cardSize) / 2f
         val cardRect = RectF(cardLeft, y, cardLeft + cardSize, y + cardSize)
@@ -853,11 +941,12 @@ class ReceiptRenderer(private val context: Context) {
         }
         canvas.drawRoundRect(cardRect, cardRadius, cardRadius, cardPaint)
 
-        val qrSize = (cardSize - cardPad * 2f).coerceAtLeast(48f)
-        val qrLeft = cardLeft + cardPad
-        val qrTop = y + cardPad
-        val matrix = QrCodeMatrix.encodeMatrix(doc.joinPayload, margin = 4)
-        val cell = qrSize / matrix.width.toFloat()
+        val matrix = QrCodeMatrix.encodeMatrix(doc.joinPayload, margin = 0)
+        val quietModules = 4
+        val totalModules = matrix.width + quietModules * 2
+        val cell = cardSize / totalModules.toFloat()
+        val qrLeft = cardLeft + quietModules * cell
+        val qrTop = y + quietModules * cell
         val qrFg = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL }
         for (row in 0 until matrix.height) {
             for (col in 0 until matrix.width) {
@@ -865,8 +954,8 @@ class ReceiptRenderer(private val context: Context) {
                     canvas.drawRect(
                         qrLeft + col * cell,
                         qrTop + row * cell,
-                        qrLeft + (col + 1) * cell + 0.15f,
-                        qrTop + (row + 1) * cell + 0.15f,
+                        qrLeft + (col + 1) * cell + 0.12f,
+                        qrTop + (row + 1) * cell + 0.12f,
                         qrFg,
                     )
                 }
@@ -874,73 +963,105 @@ class ReceiptRenderer(private val context: Context) {
         }
         y += cardSize + when {
             compact -> 6f
-            isA4 -> 18f
-            else -> 12f
+            isA4 -> 14f
+            else -> 10f
         }
 
-        // Optional picture tucked cleanly in the bottom-end corner, NEVER touching the QR card.
+        // Large Barlow Condensed 900 join code spanning the width of the QR card.
+        val codeLetterSpacing = 0.05f
+        val maxCodeSize = when {
+            compact -> 46f
+            isA4 -> 124f
+            else -> 88f
+        }
+        val codeSize = fitTextSize(
+            text = doc.code,
+            targetWidth = cardSize * 0.96f,
+            typeface = barlowBlack,
+            letterSpacing = codeLetterSpacing,
+            minSize = if (compact) 22f else 40f,
+            maxSize = maxCodeSize,
+        )
+        val codePaint = buildTextPaint(
+            sizePx = codeSize,
+            bold = true,
+            isArabic = false,
+            color = inkColor,
+            typefaceOverride = barlowBlack,
+        )
+        codePaint.letterSpacing = codeLetterSpacing
+        val codeBounds = android.graphics.Rect()
+        codePaint.getTextBounds(doc.code, 0, doc.code.length, codeBounds)
+        val codeTightH = codeBounds.height().coerceAtLeast((codeSize * 0.7f).toInt())
+        codePaint.textAlign = Paint.Align.CENTER
+        canvas.drawText(doc.code, widthPt / 2f, y - codeBounds.top, codePaint)
+        y += codeTightH + when {
+            compact -> 4f
+            isA4 -> 12f
+            else -> 8f
+        }
+
+        // One-line instruction under the code (matches prototype queue.noTicketsBody in all 6 languages).
+        val hintMaxW = when {
+            compact -> (widthPt - margin * 2 - 96f).toInt().coerceAtLeast(110)
+            isA4 -> 260
+            else -> 186
+        }
+        val hintSize = when {
+            compact -> 7.5f
+            isA4 -> 17f
+            else -> 12f
+        }
+        val hintPaint = buildTextPaint(hintSize, bold = true, isArabic = doc.isRtl, color = inkColor)
+        val hintLayout = buildLayout(labels.joinCodeHint, hintPaint, hintMaxW, Layout.Alignment.ALIGN_CENTER, doc.isRtl)
+        val hintLeft = (widthPt - hintMaxW) / 2f
+        canvas.save()
+        canvas.translate(hintLeft, y)
+        hintLayout.draw(canvas)
+        canvas.restore()
+
+        // Large product picture tucked and cropped by the poster's bottom-end corner (matches WD.a4/a5/tt).
         if (picture != null) {
             val picBoxW = when {
-                compact -> 78f
-                isA4 -> 178f
-                else -> 118f
+                compact -> 108f
+                isA4 -> 212f
+                else -> 146f
             }
             val picBoxH = when {
-                compact -> 70f
-                isA4 -> 158f
-                else -> 104f
+                compact -> 98f
+                isA4 -> 192f
+                else -> 132f
             }
             val scale = min(picBoxW / picture.width.toFloat(), picBoxH / picture.height.toFloat())
             val drawW = picture.width * scale
             val drawH = picture.height * scale
-            val dstLeft = if (isRtl) 4f else (widthPt - drawW - 4f)
-            val dstTop = heightPt - drawH - 2f
+            val overflowX = when {
+                compact -> 20f
+                isA4 -> 42f
+                else -> 28f
+            }
+            val overflowY = when {
+                compact -> 14f
+                isA4 -> 34f
+                else -> 24f
+            }
+            val dstLeft = if (isRtl) -overflowX else (widthPt - drawW + overflowX)
+            val dstTop = heightPt - drawH + overflowY
 
-            // Subtle ground shadow under cutout (matches drop-shadow)
+            // Soft ground shadow oval behind the cutout
             val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(55, 0, 0, 0)
+                color = Color.argb(65, 0, 0, 0)
                 style = Paint.Style.FILL
             }
-            val shadowY = (dstTop + drawH * 0.90f).coerceAtMost(heightPt - 4f)
+            val shadowY = (dstTop + drawH * 0.86f).coerceAtMost(heightPt + 6f)
             canvas.drawOval(
-                RectF(dstLeft + drawW * 0.14f, shadowY - 6f, dstLeft + drawW * 0.86f, shadowY + 6f),
+                RectF(dstLeft + drawW * 0.12f, shadowY - 8f, dstLeft + drawW * 0.88f, shadowY + 8f),
                 shadowPaint,
             )
 
             val picPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             canvas.drawBitmap(picture, null, RectF(dstLeft, dstTop, dstLeft + drawW, dstTop + drawH), picPaint)
         }
-
-        // Large Join Code centered on the poster axis (matches prototype WD.a4/a5/tt).
-        val codeLeft = margin
-        val codeW = innerW
-        val codeSize = when {
-            compact -> 24f
-            isA4 -> 72f
-            else -> 50f
-        }
-        val codePaint = buildTextPaint(codeSize, bold = true, isArabic = false, color = inkColor)
-        codePaint.letterSpacing = 0.06f
-        val codeLayout = buildLayout(doc.code, codePaint, codeW, Layout.Alignment.ALIGN_CENTER, rtl = false)
-        canvas.save()
-        canvas.translate(codeLeft, y)
-        codeLayout.draw(canvas)
-        canvas.restore()
-        y += codeLayout.height + (if (compact) 2f else 6f)
-
-        // Subtle Qalart footer mark
-        val footSize = when {
-            compact -> 8f
-            isA4 -> 14f
-            else -> 11f
-        }
-        val footPaint = buildTextPaint(footSize, bold = true, isArabic = false, color = inkColor)
-        footPaint.alpha = 185
-        val footLayout = buildLayout("Qalart", footPaint, codeW, Layout.Alignment.ALIGN_CENTER, rtl = false)
-        canvas.save()
-        canvas.translate(codeLeft, y)
-        footLayout.draw(canvas)
-        canvas.restore()
     }
 
     private fun drawClassicPosterFace(
