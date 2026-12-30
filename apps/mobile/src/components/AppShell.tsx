@@ -2855,6 +2855,7 @@ export function AppShell({
             theme={theme}
             bg={bg}
             queueListView={queueListView}
+            specialty={store?.specialty}
             onBack={() => popSubScreen(isGuest ? null : null)}
             onChangeLocale={onChangeLocale}
             onChangeTheme={(nextPalette) => {
@@ -3916,7 +3917,13 @@ export function AppShell({
       </div>
 
       {legalKind && (
-        <LegalModal kind={legalKind} locale={locale} onClose={() => setLegalKind(null)} />
+        <LegalModal
+          kind={legalKind}
+          locale={locale}
+          theme={theme}
+          isDark={isDarkTheme}
+          onClose={() => setLegalKind(null)}
+        />
       )}
 
       {/* Operator Queue Sheets */}
@@ -4044,6 +4051,8 @@ export function AppShell({
           alarmMode={alarmMode}
           alertSound={alertSound}
           alertsBridge={alertsBridge}
+          theme={theme}
+          isDark={isDarkTheme}
           onToggleNotifications={onToggleNotifications}
           onToggleSound={onToggleNotifSound}
           onToggleVib={onToggleNotifVib}
@@ -4059,6 +4068,8 @@ export function AppShell({
           locale={locale}
           store={store}
           printerBridge={printerBridge}
+          theme={theme}
+          isDark={isDarkTheme}
           onClose={() => setSheet(null)}
           onSave={onUpdateStore}
         />

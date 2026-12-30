@@ -147,7 +147,7 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
   it('exposes clean Product Menu Mode and Allow Join Without Ordering toggles in StoreIdentitySheet', async () => {
     const user = userEvent.setup();
     const onSave = vi.fn().mockResolvedValue(undefined);
-    render(
+    const { rerender } = render(
       <StoreIdentitySheet
         locale="en"
         store={BASE_STORE}
@@ -157,13 +157,22 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
     );
 
     const modeToggle = screen.getByTestId('toggle-product-menu-mode');
-    const emptyToggle = screen.getByTestId('toggle-allow-join-without-order');
     expect(modeToggle).not.toBeChecked();
-    expect(emptyToggle).toBeChecked();
+    expect(screen.queryByTestId('toggle-allow-join-without-order')).not.toBeInTheDocument();
 
     await user.click(modeToggle);
     expect(onSave).toHaveBeenCalledWith({ queueMode: 'product_menu' });
 
+    rerender(
+      <StoreIdentitySheet
+        locale="en"
+        store={{ ...BASE_STORE, queueMode: 'product_menu' }}
+        onClose={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+    const emptyToggle = screen.getByTestId('toggle-allow-join-without-order');
+    expect(emptyToggle).toBeChecked();
     await user.click(emptyToggle);
     expect(onSave).toHaveBeenCalledWith({ allowJoinWithoutOrdering: false });
   });

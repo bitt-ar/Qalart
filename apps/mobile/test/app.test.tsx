@@ -269,14 +269,14 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(screen.getByTestId('guest-hub-screen')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Settings/i }));
     expect(screen.getByTestId('settings-screen')).toBeInTheDocument();
-    expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+    expect(document.querySelector('.top-bar')).toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).not.toBeInTheDocument();
 
     // Open Theme full-page sheet: verify 6 themes & 12 backgrounds.
     fireEvent.click(screen.getByTestId('settings-theme-row'));
     const themeSheet = screen.getByTestId('theme-sheet');
-    expect(themeSheet.querySelectorAll('.theme-card')).toHaveLength(6);
-    expect(themeSheet.querySelectorAll('.bg-card')).toHaveLength(12);
+    expect(themeSheet.querySelectorAll('.ths button')).toHaveLength(6);
+    expect(themeSheet.querySelectorAll('.bgs button')).toHaveLength(12);
     expect(themeSheet.querySelector('[aria-label="Close"]')).toBeNull();
 
     // Switch color palette & background pattern (including a newly added pattern).
@@ -297,11 +297,11 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(aboutSheet).toHaveTextContent('Version 2.0.0');
     expect(aboutSheet).toHaveTextContent('Share App');
     expect(aboutSheet).toHaveTextContent('Rate App');
-    expect(aboutSheet).toHaveTextContent('Help');
+    expect(aboutSheet).toHaveTextContent('FAQ');
     fireEvent.click(aboutSheet.querySelector('[aria-label="Back"]')!);
 
     // Toggle Dark Mode — MUST keep data-theme="ocean" while adding .q-dark on .q-root!
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Dark Mode' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Dark Mode' }));
     const root = screen.getByTestId('qalart-root');
     expect(root.className).toContain('q-dark');
     expect(document.documentElement.getAttribute('data-theme')).toBe('ocean');
@@ -457,14 +457,16 @@ describe('Qalart v2.0 mobile client seams', () => {
   });
 
   it('uses updated v2.0 copy in LegalModal FAQ and Privacy tabs', () => {
-    render(<LegalModal kind="faq" locale="en" onClose={vi.fn()} />);
+    const { rerender } = render(<LegalModal kind="faq" locale="en" onClose={vi.fn()} />);
     const dialog = screen.getByRole('dialog', { name: 'Help' });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Do notifications and team invites sync/i }));
     expect(dialog.textContent).not.toMatch(/Bell sheet|demo session|seeded store records/i);
     expect(dialog.textContent).toMatch(/Notification Settings/i);
 
-    fireEvent.click(within(dialog).getByRole('tab', { name: 'Privacy' }));
-    expect(dialog.textContent).not.toMatch(/Bell sheet|demo session|seeded store records/i);
-    expect(dialog.textContent).toMatch(/Notification Settings/i);
+    rerender(<LegalModal kind="privacy" locale="en" onClose={vi.fn()} />);
+    const privacyDialog = screen.getByRole('dialog', { name: 'Privacy Policy' });
+    expect(privacyDialog.textContent).not.toMatch(/Bell sheet|demo session|seeded store records/i);
+    expect(privacyDialog.textContent).toMatch(/Notification Settings/i);
   });
 
   it('portals LegalModal to .q-root as a full-screen page outside .guest-login and keeps .fx-host from demoting .q-scrim', () => {
@@ -491,11 +493,11 @@ describe('Qalart v2.0 mobile client seams', () => {
     const dialog = screen.getByRole('dialog');
     expect(dialog.parentElement).toBe(root);
     expect(login.contains(dialog)).toBe(false);
-    expect(dialog.className).toContain('q-scrim');
-    expect(dialog.className).toContain('full');
+    expect(dialog.className).toContain('v3');
+    expect(dialog.style.position).toBe('fixed');
   });
 
-  it('intercepts Hardware Back inside NotificationSettingsSheet Alert Sound picker', async () => {
+  it('renders inline alert sounds in NotificationSettingsSheet and intercepts Hardware Back', async () => {
     const win = window as Window & { __QALART_HANDLE_BACK__?: () => boolean };
     const parentBack = vi.fn(() => true);
     win.__QALART_HANDLE_BACK__ = parentBack;
@@ -517,21 +519,17 @@ describe('Qalart v2.0 mobile client seams', () => {
         />,
       );
 
-      fireEvent.click(screen.getByTestId('alert-sound-picker-row'));
-      expect(await screen.findByTestId('alert-sound-sheet')).toBeInTheDocument();
+      expect(screen.getAllByRole('radio')).toHaveLength(10);
 
       let handled = false;
       act(() => {
-        handled = win.__QALART_HANDLE_BACK__?.() ?? false;
+        handled = dispatchBackHandler();
       });
       expect(handled).toBe(true);
       expect(parentBack).not.toHaveBeenCalled();
-      expect(onClose).not.toHaveBeenCalled();
       await waitFor(() => {
-        expect(screen.queryByTestId('alert-sound-sheet')).not.toBeInTheDocument();
+        expect(onClose).toHaveBeenCalledTimes(1);
       });
-      expect(screen.getByTestId('alert-sound-picker-row')).toBeInTheDocument();
-      expect(win.__QALART_HANDLE_BACK__).toBe(parentBack);
     } finally {
       delete win.__QALART_HANDLE_BACK__;
     }
@@ -624,7 +622,9 @@ describe('Qalart v2.0 mobile client seams', () => {
         handled = dispatchBackHandler();
       });
       expect(handled).toBe(true);
-      expect(screen.queryByTestId('delete-account-confirm-sheet')).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.queryByTestId('delete-account-confirm-sheet')).not.toBeInTheDocument();
+      });
 
       // Reopen, trigger failure -> inline error banner stays visible
       fireEvent.click(screen.getByTestId('settings-delete-account-row'));

@@ -325,11 +325,9 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
     await user.click(screen.getByTestId('loud-alarm-toggle'));
     expect(onToggleAlarm).toHaveBeenCalledWith(true);
 
-    // Replaces old Test Chime button with 10-sound picker sheet.
-    expect(screen.queryByTestId('test-chime-btn')).not.toBeInTheDocument();
-    await user.click(screen.getByTestId('alert-sound-picker-row'));
-    const soundSheet = await screen.findByTestId('alert-sound-sheet');
-    expect(soundSheet.querySelectorAll('[data-testid^="alert-sound-option-"]')).toHaveLength(10);
+    // Inline 10-sound radiogroup replaces the nested picker sheet.
+    const soundGroup = screen.getByRole('radiogroup', { name: 'Alert Sound' });
+    expect(soundGroup.querySelectorAll('[data-testid^="alert-sound-option-"]')).toHaveLength(10);
 
     await user.click(screen.getByTestId('alert-sound-option-qalart_sound_02_crystal_chime'));
     expect(onChangeAlertSound).toHaveBeenCalledWith('qalart_sound_02_crystal_chime');
@@ -338,8 +336,6 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
       vibration: true,
       soundId: 'qalart_sound_02_crystal_chime',
     });
-    await user.click(screen.getByTestId('alert-sound-back-btn'));
-    expect(screen.queryByTestId('alert-sound-sheet')).not.toBeInTheDocument();
     unmount();
 
     const issueAlerts = makeAlertsBridge({
@@ -416,7 +412,7 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
     await waitFor(() => expect(alerts.setStatusBarStyle).toHaveBeenCalledWith(false));
     await user.click(screen.getByRole('button', { name: 'Hub' }));
     await user.click(screen.getByRole('button', { name: /Settings/i }));
-    await user.click(screen.getByRole('checkbox', { name: 'Dark Mode' }));
+    await user.click(screen.getByRole('switch', { name: 'Dark Mode' }));
     await waitFor(() => expect(alerts.setStatusBarStyle).toHaveBeenCalledWith(true));
     unmount();
 
