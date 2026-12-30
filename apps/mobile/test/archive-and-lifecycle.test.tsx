@@ -172,7 +172,9 @@ describe('ArchiveView & Guest Local Archive (Ticket #27)', () => {
     expect(qrSheet.querySelector('svg')).not.toBeNull();
     expect(qrSheet.querySelector('.sheet-close')).toBeNull();
     await user.keyboard('{Escape}');
-    expect(screen.queryByTestId('archive-qr-sheet')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByTestId('archive-qr-sheet')).not.toBeInTheDocument();
+    });
 
     // Drill down into queue's historical tickets & reprint 80mm receipt
     await user.click(screen.getByTestId('archive-queue-row-q_arch_1'));

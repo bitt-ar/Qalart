@@ -1,0 +1,1035 @@
+'use client';
+
+import {
+  ARCHIVE_LIMITS,
+  t,
+  type ArchivedQueue,
+  type ArchivedTicket,
+  type CurrencyCode,
+  type GuestArchivedPass,
+  type LocaleCode,
+  type ThemePalette,
+} from '@qalart/shared';
+import { useCallback, useEffect, useRef } from 'react';
+import { formatMoneyText } from '@/lib/printer';
+import { buildJoinQrPayload } from '@/lib/qr-encode';
+import { RealQrCode } from '@/components/RealQrCode';
+import { lookForItem } from '@/v3/look';
+import { Sheet, triggerHaptic, useFlip, type StackPageEntry } from '@/v3/motion';
+import { V3BackSwipeHost } from '@/v3/screens/settings';
+import {
+  Button,
+  Chips,
+  Cut,
+  Empty,
+  Field,
+  Icon,
+  IconButton,
+  Page,
+  Row,
+  Section,
+  Skeleton,
+} from '@/v3/ui';
+import './archive.css';
+
+const LONG_PRESS_MS = 480;
+const QUEUE_COLOR_CYCLE = ['d', 'f', 'e', 'b'] as const;
+const TICKET_COLOR_CYCLE = ['a', 'b', 'd', 'e', 'f', 'g'] as const;
+
+export type ArchiveTab = 'queues' | 'tickets';
+
+export type V3ArchiveInspector =
+  | { kind: 'queue'; queue: ArchivedQueue }
+  | { kind: 'queue_qr'; code: string; name: string }
+  | { kind: 'ticket'; ticket: ArchivedTicket }
+  | { kind: 'guest_pass'; pass: GuestArchivedPass }
+  | null;
+
+function formatShortStamp(ms: number | null | undefined): string {
+  if (!ms || !Number.isFinite(ms)) return '—';
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return '—';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function statusKey(status: string): 'archive.statusCompleted' | 'archive.statusCancelled' | 'archive.statusClosed' {
+  if (status === 'cancelled') return 'archive.statusCancelled';
+  if (status === 'closed') return 'archive.statusClosed';
+  return 'archive.statusCompleted';
+}
+
+function padTicketDigits(code: string, seq?: number): string {
+  const digits = code.replace(/\D/g, '');
+  if (digits.length > 0) return digits.slice(-3).padStart(3, '0');
+  if (seq !== undefined) return String(seq).padStart(3, '0');
+  return code;
+}
+
+export interface V3ArchiveScreenProps {
+  role: 'operator' | 'guest';
+  locale: LocaleCode;
+  currency: CurrencyCode;
+  tab: ArchiveTab;
+  drillQueue: ArchivedQueue | null;
+  search: string;
+  debouncedSearch: string;
+  loading: boolean;
+  busy: boolean;
+  error: string | null;
+  toastMsg: { kind: 'ok' | 'err'; text: string } | null;
+  visibleQueues: ArchivedQueue[];
+  visibleTickets: ArchivedTicket[];
+  visibleGuestPasses: GuestArchivedPass[];
+  allQueuesCount: number;
+  allTicketsCount: number;
+  currentListCount: number;
+  visibleListIds: string[];
+  allVisibleSelected: boolean;
+  selecting: boolean;
+  selectedIds: string[];
+  confirmDeleteOpen: boolean;
+  inspector: V3ArchiveInspector;
+  activeDeleteKind: ArchiveTab;
+  theme?: ThemePalette;
+  isDark?: boolean;
+  specialty?: string;
+  onBack: () => void;
+  onSwitchTab: (tab: ArchiveTab) => void;
+  onSearchChange: (val: string) => void;
+  onClearSearch: () => void;
+  onEnterSelect: () => void;
+  onDoneSelect: () => void;
+  onEnterSelectWith: (id: string) => void;
+  onToggleSelectId: (id: string) => void;
+  onSetSelectedIds: (ids: string[]) => void;
+  onToggleSelectAll: () => void;
+  onOpenConfirmDelete: () => void;
+  onCloseConfirmDelete: () => void;
+  onConfirmDelete: () => void;
+  onInspect: (next: V3ArchiveInspector) => void;
+  onDrillIntoQueue: (queue: ArchivedQueue) => void;
+  onPrintTicket: (tk: ArchivedTicket) => void;
+  onPrintGuestPass: (pass: GuestArchivedPass) => void;
+}
+
+/**
+ * Exact prototype `SC.arch`, `SC.aqd`, `SC.atk`, and `SH.adel` with:
+ * - Long-press to enter selection mode + drag-across rows to multi-select
+ * - Slide-up selection dock (`.selb`)
+ * - FLIP gap closing on delete
+ * - 1:1 edge drag-back across list -> queue/ticket detail
+ * - Zero animations on identical polling data
+ */
+export function V3ArchiveScreen({
+  role,
+  locale,
+  currency,
+  tab,
+  drillQueue,
+  search,
+  debouncedSearch,
+  loading,
+  busy,
+  error,
+  toastMsg,
+  visibleQueues,
+  visibleTickets,
+  visibleGuestPasses,
+  allQueuesCount,
+  allTicketsCount,
+  currentListCount,
+  visibleListIds,
+  allVisibleSelected,
+  selecting,
+  selectedIds,
+  confirmDeleteOpen,
+  inspector,
+  activeDeleteKind,
+  theme,
+  isDark,
+  specialty = 'cafe_bakery',
+  onBack,
+  onSwitchTab,
+  onSearchChange,
+  onClearSearch,
+  onEnterSelect,
+  onDoneSelect,
+  onEnterSelectWith,
+  onToggleSelectId,
+  onSetSelectedIds,
+  onToggleSelectAll,
+  onOpenConfirmDelete,
+  onCloseConfirmDelete,
+  onConfirmDelete,
+  onInspect,
+  onDrillIntoQueue,
+  onPrintTicket,
+  onPrintGuestPass,
+}: V3ArchiveScreenProps) {
+  const isGuest = role === 'guest';
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const flipKey = visibleListIds.join('|');
+  useFlip(listRef, flipKey, 280);
+
+  // Drag-across selection refs (zero React re-renders until crossing a new row)
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dragSelectingRef = useRef(false);
+  const dragVisitedRef = useRef<Set<string>>(new Set());
+  const dragTargetStateRef = useRef(true);
+  const suppressClickRef = useRef(false);
+  const selectedIdsRef = useRef(selectedIds);
+  selectedIdsRef.current = selectedIds;
+
+  const clearHold = useCallback(() => {
+    if (holdTimerRef.current !== null) {
+      clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => clearHold(), [clearHold]);
+
+  const applyDragOverPoint = useCallback(
+    (clientX: number, clientY: number) => {
+      if (!dragSelectingRef.current || typeof document === 'undefined') return;
+      const hit = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
+      const row = hit?.closest<HTMLElement>('[data-arch-row-id]');
+      const id = row?.dataset.archRowId;
+      if (!id || dragVisitedRef.current.has(id)) return;
+      dragVisitedRef.current.add(id);
+      triggerHaptic('tick', true);
+      const cur = selectedIdsRef.current;
+      if (dragTargetStateRef.current) {
+        if (!cur.includes(id)) {
+          onSetSelectedIds([...cur, id]);
+        }
+      } else {
+        if (cur.includes(id)) {
+          onSetSelectedIds(cur.filter((x) => x !== id));
+        }
+      }
+    },
+    [onSetSelectedIds],
+  );
+
+  const bindRowPointers = (id: string) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      suppressClickRef.current = false;
+      dragVisitedRef.current = new Set();
+      clearHold();
+
+      if (selecting) {
+        dragTargetStateRef.current = !selectedIdsRef.current.includes(id);
+        holdTimerRef.current = setTimeout(() => {
+          dragSelectingRef.current = true;
+          dragVisitedRef.current.add(id);
+        }, 120);
+        return;
+      }
+
+      holdTimerRef.current = setTimeout(() => {
+        suppressClickRef.current = true;
+        dragSelectingRef.current = true;
+        dragTargetStateRef.current = true;
+        dragVisitedRef.current.add(id);
+        triggerHaptic('commit', true);
+        onEnterSelectWith(id);
+      }, LONG_PRESS_MS);
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (dragSelectingRef.current) {
+        e.preventDefault();
+        applyDragOverPoint(e.clientX, e.clientY);
+      } else if (!selecting) {
+        // Movement cancels hold timer on plain scroll
+        if (Math.abs(e.movementX) > 4 || Math.abs(e.movementY) > 4) {
+          clearHold();
+        }
+      }
+    },
+    onPointerUp: () => {
+      clearHold();
+      dragSelectingRef.current = false;
+    },
+    onPointerCancel: () => {
+      clearHold();
+      dragSelectingRef.current = false;
+    },
+    onContextMenu: (e: React.MouseEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      clearHold();
+      suppressClickRef.current = true;
+      onEnterSelectWith(id);
+    },
+  });
+
+  const handlePop = useCallback(() => {
+    if (inspector && inspector.kind !== 'queue_qr') {
+      onInspect(null);
+      return;
+    }
+    if (inspector?.kind === 'queue_qr') {
+      onInspect(null);
+      return;
+    }
+    onBack();
+  }, [inspector, onBack, onInspect]);
+
+  const isTicketList = Boolean(isGuest || drillQueue || tab === 'tickets');
+  const itemWord =
+    locale === 'en' && visibleListIds.length === 1
+      ? isTicketList
+        ? 'ticket'
+        : 'queue'
+      : isTicketList
+        ? t(locale, 'archive.tabTickets').toLowerCase()
+        : t(locale, 'archive.tabQueues').toLowerCase();
+
+  const renderMainList = () => (
+    <div className="vw pg arv k-a" style={{ position: 'absolute', inset: 0 }}>
+      <header className="ph2">
+        <div className="ph2r">
+          <IconButton icon="bk" ariaLabel={t(locale, 'common.back')} onClick={onBack} />
+          <span />
+          {selecting ? (
+            <button
+              type="button"
+              className="lk"
+              data-testid="archive-done-select"
+              onClick={onDoneSelect}
+            >
+              {t(locale, 'archive.done')}
+            </button>
+          ) : currentListCount > 0 ? (
+            <button
+              type="button"
+              className="lk"
+              data-testid="archive-enter-select"
+              onClick={onEnterSelect}
+            >
+              {t(locale, 'archive.select')}
+            </button>
+          ) : null}
+        </div>
+        <h1>{drillQueue ? drillQueue.name : t(locale, 'drawer.archive')}</h1>
+        <p>
+          {t(locale, 'archive.readOnly')} · {t(locale, 'archive.holdToSelect')}
+        </p>
+      </header>
+
+      <div className={`scroll pb${selecting ? ' v3-arch-scroll-pad' : ''}`}>
+        {!isGuest && !drillQueue && (
+          <div data-no-back="">
+            <Chips
+              ariaLabel={t(locale, 'drawer.archive')}
+              activeId={tab}
+              onChange={onSwitchTab}
+              items={[
+                {
+                  id: 'queues',
+                  label: (
+                    <span data-testid="archive-tab-queues">
+                      {t(locale, 'archive.tabQueues')}
+                    </span>
+                  ),
+                  count: allQueuesCount,
+                },
+                {
+                  id: 'tickets',
+                  label: (
+                    <span data-testid="archive-tab-tickets">
+                      {t(locale, 'archive.tabTickets')}
+                    </span>
+                  ),
+                  count: allTicketsCount,
+                },
+              ]}
+            />
+          </div>
+        )}
+
+        {drillQueue && (
+          <div className="rws" style={{ marginBottom: 10 }}>
+            <div className="qst">
+              <div>
+                <b className="num">{drillQueue.servedCount}</b>
+                <span>{t(locale, 'archive.servedLabel')}</span>
+              </div>
+              <div>
+                <b className="num">{drillQueue.issuedCount}</b>
+                <span>{t(locale, 'archive.issuedLabel')}</span>
+              </div>
+              <div>
+                <b className="num">{drillQueue.capacity ?? '∞'}</b>
+                <span>{t(locale, 'archive.capacityLabel')}</span>
+              </div>
+            </div>
+            <Row
+              icon="qr"
+              title={t(locale, 'archive.queueQr')}
+              end={<bdi className="num">{drillQueue.code}</bdi>}
+              onClick={() =>
+                onInspect({
+                  kind: 'queue_qr',
+                  code: drillQueue.code,
+                  name: drillQueue.name,
+                })
+              }
+            />
+          </div>
+        )}
+
+        <Field
+          id="archiveSearch"
+          data-testid="archive-search-input"
+          maxLength={ARCHIVE_LIMITS.maxSearchLength}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          ariaLabel={t(locale, 'archive.searchPlaceholder')}
+          placeholder={t(locale, 'archive.searchPlaceholder')}
+          value={search}
+          onValueChange={onSearchChange}
+          end={
+            search ? (
+              <button
+                type="button"
+                data-testid="archive-search-clear"
+                aria-label={t(locale, 'archive.clearSearch')}
+                onClick={onClearSearch}
+              >
+                <Icon name="x" />
+              </button>
+            ) : null
+          }
+        />
+
+        {error && (
+          <p className="errt" role="alert">
+            <Icon name="warn" />
+            {error}
+          </p>
+        )}
+
+        {toastMsg && (
+          <p
+            className={toastMsg.kind === 'ok' ? 'okt' : 'errt'}
+            role="status"
+            data-testid="archive-status-banner"
+          >
+            <Icon name={toastMsg.kind === 'ok' ? 'check' : 'warn'} />
+            {toastMsg.text}
+          </p>
+        )}
+
+        {!loading && currentListCount > 0 && (
+          <p className="hint l" id="archiveCount">
+            {visibleListIds.length} {itemWord}
+          </p>
+        )}
+
+        {loading ? (
+          <Skeleton variant="list" lines={4} />
+        ) : currentListCount === 0 && !debouncedSearch ? (
+          <Empty
+            title={
+              isGuest
+                ? t(locale, 'archive.emptyPassesTitle')
+                : drillQueue || tab === 'tickets'
+                  ? t(locale, 'archive.emptyTicketsTitle')
+                  : t(locale, 'archive.emptyTitle')
+            }
+            body={t(locale, 'archive.emptyBody')}
+          />
+        ) : visibleListIds.length === 0 ? (
+          <p className="nob" data-testid="archive-no-match">
+            {t(locale, 'archive.noMatch')}
+          </p>
+        ) : (
+          <div className="als" ref={listRef} data-no-back={selecting ? '' : undefined}>
+            {isGuest
+              ? visibleGuestPasses.map((pass, i) => {
+                  const on = selectedIds.includes(pass.id);
+                  const firstItem = pass.orderItems[0];
+                  const look = lookForItem(
+                    firstItem
+                      ? { id: firstItem.itemId, name: firstItem.name, imagePath: firstItem.imagePath }
+                      : { id: pass.id, name: pass.queueName },
+                    specialty,
+                  );
+                  const colorKey = look.colorKey ?? TICKET_COLOR_CYCLE[i % TICKET_COLOR_CYCLE.length];
+                  return (
+                    <button
+                      key={pass.id}
+                      type="button"
+                      data-flip={pass.id}
+                      data-arch-row-id={pass.id}
+                      data-testid={`archive-pass-row-${pass.id}`}
+                      className={`lr k-${colorKey}${on ? ' sld' : ''}${pass.status === 'cancelled' ? ' cn' : ''}`}
+                      {...bindRowPointers(pass.id)}
+                      onClick={() => {
+                        if (suppressClickRef.current) {
+                          suppressClickRef.current = false;
+                          return;
+                        }
+                        if (selecting) onToggleSelectId(pass.id);
+                        else onInspect({ kind: 'guest_pass', pass });
+                      }}
+                    >
+                      <b
+                        className="num dg"
+                        style={
+                          look.texture
+                            ? { backgroundImage: `url(${look.texture})` }
+                            : undefined
+                        }
+                      >
+                        {padTicketDigits(pass.ticketCode)}
+                      </b>
+                      <span className="sti">
+                        <h3>{pass.storeName || pass.queueName}</h3>
+                        <p>
+                          {t(locale, statusKey(pass.status))} · <bdi className="num">{pass.queueCode}</bdi>
+                        </p>
+                      </span>
+                      <span className="lre">
+                        {pass.orderTotalMinor > 0 ? (
+                          <bdi className="mny">
+                            <span className="num">
+                              {formatMoneyText(pass.orderTotalMinor, pass.currency || currency)}
+                            </span>
+                          </bdi>
+                        ) : null}
+                        <small className="num">{formatShortStamp(pass.endedAtMs)}</small>
+                      </span>
+                      {selecting ? (
+                        <i className="ckb" aria-hidden="true">
+                          {on ? <Icon name="check" /> : null}
+                        </i>
+                      ) : null}
+                    </button>
+                  );
+                })
+              : drillQueue || tab === 'tickets'
+                ? visibleTickets.map((tk, i) => {
+                    const on = selectedIds.includes(tk.id);
+                    const firstItem = tk.orderItems[0];
+                    const look = lookForItem(
+                      firstItem
+                        ? { id: firstItem.itemId, name: firstItem.name, imagePath: firstItem.imagePath }
+                        : { id: tk.id, name: tk.queueName },
+                      specialty,
+                    );
+                    const colorKey = look.colorKey ?? TICKET_COLOR_CYCLE[i % TICKET_COLOR_CYCLE.length];
+                    return (
+                      <button
+                        key={tk.id}
+                        type="button"
+                        data-flip={tk.id}
+                        data-arch-row-id={tk.id}
+                        data-testid={`archive-ticket-row-${tk.id}`}
+                        className={`lr k-${colorKey}${on ? ' sld' : ''}${tk.status === 'cancelled' ? ' cn' : ''}`}
+                        {...bindRowPointers(tk.id)}
+                        onClick={() => {
+                          if (suppressClickRef.current) {
+                            suppressClickRef.current = false;
+                            return;
+                          }
+                          if (selecting) onToggleSelectId(tk.id);
+                          else onInspect({ kind: 'ticket', ticket: tk });
+                        }}
+                      >
+                        <b
+                          className="num dg"
+                          style={
+                            look.texture
+                              ? { backgroundImage: `url(${look.texture})` }
+                              : undefined
+                          }
+                        >
+                          {padTicketDigits(tk.code, tk.ticketSeq)}
+                        </b>
+                        <span className="sti">
+                          <h3>{tk.guestName || t(locale, 'drawer.guest')}</h3>
+                          <p>
+                            {t(locale, statusKey(tk.status))}
+                            {tk.orderItems.length > 0
+                              ? ` · ${tk.orderItems.map((it) => (it.qty > 1 ? `${it.qty}× ${it.name}` : it.name)).join(locale === 'ar' ? '، ' : ', ')}`
+                              : ''}
+                          </p>
+                        </span>
+                        <span className="lre">
+                          <bdi className="mny">
+                            <span className="num">
+                              {formatMoneyText(tk.orderTotalMinor, currency)}
+                            </span>
+                          </bdi>
+                          <small className="num">
+                            {formatShortStamp(tk.completedAtMs ?? tk.cancelledAtMs ?? tk.createdAtMs)}
+                          </small>
+                        </span>
+                        {selecting ? (
+                          <i className="ckb" aria-hidden="true">
+                            {on ? <Icon name="check" /> : null}
+                          </i>
+                        ) : null}
+                      </button>
+                    );
+                  })
+                : visibleQueues.map((q, i) => {
+                    const on = selectedIds.includes(q.id);
+                    const colorKey = QUEUE_COLOR_CYCLE[i % QUEUE_COLOR_CYCLE.length];
+                    return (
+                      <button
+                        key={q.id}
+                        type="button"
+                        data-flip={q.id}
+                        data-arch-row-id={q.id}
+                        data-testid={`archive-queue-row-${q.id}`}
+                        className={`lr v3-arch-queue k-${colorKey}${on ? ' sld' : ''}`}
+                        {...bindRowPointers(q.id)}
+                        onClick={() => {
+                          if (suppressClickRef.current) {
+                            suppressClickRef.current = false;
+                            return;
+                          }
+                          if (selecting) onToggleSelectId(q.id);
+                          else onInspect({ kind: 'queue', queue: q });
+                        }}
+                      >
+                        <b className="num dg">{q.servedCount}</b>
+                        <span className="sti">
+                          <h3>{q.name}</h3>
+                          <p>
+                            {t(locale, 'archive.servedLabel')} · <bdi className="num">{q.code}</bdi>
+                          </p>
+                        </span>
+                        <span className="lre">
+                          <small className="num">
+                            {formatShortStamp(q.closedAtMs ?? q.createdAtMs)}
+                          </small>
+                        </span>
+                        {selecting ? (
+                          <i className="ckb" aria-hidden="true">
+                            {on ? <Icon name="check" /> : null}
+                          </i>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+          </div>
+        )}
+      </div>
+
+      <div
+        className={`v3-selb-dock${selecting ? ' is-open' : ''}`}
+        aria-hidden={!selecting}
+      >
+        <div className="selb" data-testid="archive-bulk-bar">
+          <div>
+            <b>
+              <span className="num">{selectedIds.length}</span>{' '}
+              {t(locale, 'archive.selectedLabel')}
+            </b>
+            <button
+              type="button"
+              data-testid="archive-select-all-btn"
+              onClick={onToggleSelectAll}
+            >
+              {allVisibleSelected
+                ? t(locale, 'archive.clearAll')
+                : t(locale, 'archive.selectAll')}
+            </button>
+          </div>
+          <div>
+            <button
+              type="button"
+              className="dg"
+              data-testid="archive-delete-selected-btn"
+              disabled={selectedIds.length === 0 || busy}
+              onClick={onOpenConfirmDelete}
+            >
+              <Icon name="trash" />
+              {t(locale, 'archive.deleteSelected')} ({selectedIds.length})
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  const pages: StackPageEntry[] = [
+    { key: 'archive-main', render: renderMainList },
+  ];
+
+  if (inspector?.kind === 'queue') {
+    const q = inspector.queue;
+    pages.push({
+      key: `archive-q-${q.id}`,
+      render: () => (
+        <div
+          className="vw pg arv k-t"
+          data-testid="archive-queue-sheet"
+          style={{ position: 'absolute', inset: 0 }}
+        >
+          <Page
+            title={q.name}
+            subtitle={`${t(locale, 'archive.statusClosed')} · ${t(locale, 'archive.readOnly')}`}
+            colorKey="t"
+            backLabel={t(locale, 'common.back')}
+            onBack={() => onInspect(null)}
+          >
+            <div className="qst">
+              <div>
+                <b className="num">{q.servedCount}</b>
+                <span>{t(locale, 'archive.servedLabel')}</span>
+              </div>
+              <div>
+                <b className="num">{q.issuedCount}</b>
+                <span>{t(locale, 'archive.issuedLabel')}</span>
+              </div>
+              <div>
+                <b className="num">{q.capacity ?? t(locale, 'queue.capacityPlaceholder')}</b>
+                <span>{t(locale, 'archive.capacityLabel')}</span>
+              </div>
+            </div>
+            <div className="rws">
+              <Row
+                icon="clock"
+                title={t(locale, 'archive.openedLabel')}
+                end={<bdi className="num">{formatShortStamp(q.createdAtMs)}</bdi>}
+              />
+              <Row
+                icon="clock"
+                title={t(locale, 'archive.closedLabel')}
+                end={<bdi className="num">{formatShortStamp(q.closedAtMs)}</bdi>}
+              />
+              <button
+                type="button"
+                className="rw"
+                data-testid="archive-view-tickets-btn"
+                onClick={() => onDrillIntoQueue(q)}
+              >
+                <span className="ri">
+                  <Icon name="ticket" />
+                </span>
+                <span className="rt">
+                  <b>{t(locale, 'archive.viewTickets')}</b>
+                </span>
+                <Icon name="fw" />
+              </button>
+            </div>
+            <Section
+              title={t(locale, 'archive.queueQr')}
+              end={<bdi className="num">{q.code}</bdi>}
+            />
+            <button
+              type="button"
+              className="qrs sm"
+              data-testid="archive-open-qr-btn"
+              aria-label={t(locale, 'archive.queueQr')}
+              onClick={() => onInspect({ kind: 'queue_qr', code: q.code, name: q.name })}
+            >
+              <RealQrCode
+                payload={buildJoinQrPayload(q.code)}
+                size={140}
+                label={t(locale, 'archive.queueQr')}
+              />
+            </button>
+          </Page>
+        </div>
+      ),
+    });
+  } else if (inspector?.kind === 'ticket') {
+    const tk = inspector.ticket;
+    const firstItem = tk.orderItems[0];
+    const look = lookForItem(
+      firstItem
+        ? { id: firstItem.itemId, name: firstItem.name, imagePath: firstItem.imagePath }
+        : { id: tk.id, name: tk.queueName },
+      specialty,
+    );
+    pages.push({
+      key: `archive-tk-${tk.id}`,
+      render: () => (
+        <div
+          className={`vw pg try k-${look.colorKey}`}
+          data-testid="archive-ticket-sheet"
+          style={{ position: 'absolute', inset: 0 }}
+        >
+          <header className="ph2 im">
+            <div className="ph2r">
+              <IconButton icon="bk" ariaLabel={t(locale, 'common.back')} onClick={() => onInspect(null)} />
+              <span />
+              <small>{t(locale, 'archive.archivedTicket')}</small>
+            </div>
+            <b
+              className="num dg"
+              style={look.texture ? { backgroundImage: `url(${look.texture})` } : undefined}
+            >
+              {padTicketDigits(tk.code, tk.ticketSeq)}
+            </b>
+            <p>
+              {tk.guestName || t(locale, 'drawer.guest')} · {t(locale, statusKey(tk.status))}
+            </p>
+            {look.cutout ? <Cut src={look.cutout} alt="" /> : null}
+          </header>
+          <div className="scroll pb">
+            <div className="rws">
+              <Row
+                title={t(locale, 'archive.callerLabel')}
+                end={tk.calledByIdentity || '—'}
+              />
+              <Row
+                title={t(locale, 'archive.subQueueLabel')}
+                end={tk.subQueueName || '—'}
+              />
+              <Row
+                title={t(locale, 'archive.closedLabel')}
+                end={
+                  <bdi className="num">
+                    {formatShortStamp(tk.completedAtMs ?? tk.cancelledAtMs ?? tk.createdAtMs)}
+                  </bdi>
+                }
+              />
+            </div>
+            <Section title={t(locale, 'archive.itemsLabel')} />
+            {tk.orderItems.length > 0 ? (
+              tk.orderItems.map((it, idx) => {
+                const itLook = lookForItem(
+                  { id: it.itemId, name: it.name, imagePath: it.imagePath },
+                  specialty,
+                );
+                return (
+                  <div className="tln" key={`${it.itemId}_${it.variantId ?? 'base'}_${idx}`}>
+                    {itLook.cutout ? <Cut src={itLook.cutout} alt="" /> : null}
+                    <span>
+                      <b>
+                        {it.name}
+                        {it.variantLabel ? ` (${it.variantLabel})` : ''}
+                      </b>
+                      <small className="num">{it.qty}×</small>
+                    </span>
+                    <bdi className="mny">
+                      <span className="num">{formatMoneyText(it.lineTotalMinor, currency)}</span>
+                    </bdi>
+                  </div>
+                );
+              })
+            ) : (
+              <p className="nob">{t(locale, 'archive.noItems')}</p>
+            )}
+            <div className="tft">
+              <span>{t(locale, 'archive.totalLabel')}</span>
+              <bdi className="mny">
+                <span className="num">{formatMoneyText(tk.orderTotalMinor, currency)}</span>
+              </bdi>
+            </div>
+          </div>
+          {!isGuest && (
+            <div className="foot">
+              <Button
+                variant="p"
+                icon="print"
+                data-testid="archive-print-receipt-btn"
+                disabled={busy}
+                onClick={() => onPrintTicket(tk)}
+              >
+                {t(locale, 'archive.printReceipt')}
+              </Button>
+            </div>
+          )}
+        </div>
+      ),
+    });
+  } else if (inspector?.kind === 'guest_pass') {
+    const pass = inspector.pass;
+    const firstItem = pass.orderItems[0];
+    const look = lookForItem(
+      firstItem
+        ? { id: firstItem.itemId, name: firstItem.name, imagePath: firstItem.imagePath }
+        : { id: pass.id, name: pass.queueName },
+      specialty,
+    );
+    pages.push({
+      key: `archive-gp-${pass.id}`,
+      render: () => (
+        <div
+          className={`vw pg try k-${look.colorKey}`}
+          data-testid="archive-guest-pass-sheet"
+          style={{ position: 'absolute', inset: 0 }}
+        >
+          <header className="ph2 im">
+            <div className="ph2r">
+              <IconButton icon="bk" ariaLabel={t(locale, 'common.back')} onClick={() => onInspect(null)} />
+              <span />
+              <small>{t(locale, 'archive.archivedTicket')}</small>
+            </div>
+            <b
+              className="num dg"
+              style={look.texture ? { backgroundImage: `url(${look.texture})` } : undefined}
+            >
+              {padTicketDigits(pass.ticketCode)}
+            </b>
+            <p>
+              {pass.storeName || pass.queueName} · {t(locale, statusKey(pass.status))}
+            </p>
+            {look.cutout ? <Cut src={look.cutout} alt="" /> : null}
+          </header>
+          <div className="scroll pb">
+            <div className="rws">
+              <Row
+                title={t(locale, 'archive.callerLabel')}
+                end={pass.calledByIdentity || '—'}
+              />
+              <Row
+                title={t(locale, 'archive.subQueueLabel')}
+                end={pass.subQueueName || '—'}
+              />
+              <Row
+                title={t(locale, 'archive.closedLabel')}
+                end={<bdi className="num">{formatShortStamp(pass.endedAtMs)}</bdi>}
+              />
+            </div>
+            {pass.orderItems.length > 0 ? (
+              <>
+                <Section title={t(locale, 'archive.itemsLabel')} />
+                {pass.orderItems.map((it, idx) => {
+                  const itLook = lookForItem(
+                    { id: it.itemId, name: it.name, imagePath: it.imagePath },
+                    specialty,
+                  );
+                  return (
+                    <div className="tln" key={`${it.itemId}_${idx}`}>
+                      {itLook.cutout ? <Cut src={itLook.cutout} alt="" /> : null}
+                      <span>
+                        <b>{it.name}</b>
+                        <small className="num">{it.qty}×</small>
+                      </span>
+                      <bdi className="mny">
+                        <span className="num">
+                          {formatMoneyText(it.lineTotalMinor, pass.currency || currency)}
+                        </span>
+                      </bdi>
+                    </div>
+                  );
+                })}
+                <div className="tft">
+                  <span>{t(locale, 'archive.totalLabel')}</span>
+                  <bdi className="mny">
+                    <span className="num">
+                      {formatMoneyText(pass.orderTotalMinor, pass.currency || currency)}
+                    </span>
+                  </bdi>
+                </div>
+              </>
+            ) : (
+              <p className="nob">{t(locale, 'archive.noItems')}</p>
+            )}
+          </div>
+          <div className="foot">
+            <Button
+              variant="s"
+              icon="qr"
+              data-testid="archive-guest-qr-btn"
+              onClick={() =>
+                onInspect({
+                  kind: 'queue_qr',
+                  code: pass.queueCode,
+                  name: pass.queueName,
+                })
+              }
+            >
+              {t(locale, 'archive.queueQr')}
+            </Button>
+            <Button
+              variant="p"
+              icon="print"
+              data-testid="archive-guest-print-btn"
+              disabled={busy}
+              onClick={() => onPrintGuestPass(pass)}
+            >
+              {t(locale, 'archive.printReceipt')}
+            </Button>
+          </div>
+        </div>
+      ),
+    });
+  }
+
+  return (
+    <V3BackSwipeHost
+      locale={locale}
+      theme={theme}
+      isDark={isDark}
+      id="screen-archive"
+      testId="archive-screen"
+      extraClass="v3-archive-host"
+      ariaLabel={t(locale, 'drawer.archive')}
+      pages={pages}
+      onPop={handlePop}
+      overlay={
+        <>
+          <Sheet
+            open={inspector?.kind === 'queue_qr'}
+            onClose={() => onInspect(null)}
+            ariaLabel={t(locale, 'archive.queueQr')}
+            title={t(locale, 'archive.queueQr')}
+          >
+            {inspector?.kind === 'queue_qr' && (
+              <div className="v3-arch-qr-wrap" data-testid="archive-qr-sheet">
+                <div className="qrs">
+                  <RealQrCode
+                    payload={buildJoinQrPayload(inspector.code)}
+                    size={180}
+                    label={t(locale, 'archive.queueQr')}
+                  />
+                </div>
+                <div className="v3-arch-qr-code num">{inspector.code}</div>
+                <p className="hint l">{inspector.name}</p>
+              </div>
+            )}
+          </Sheet>
+
+          <Sheet
+            open={confirmDeleteOpen}
+            onClose={() => {
+              if (!busy) onCloseConfirmDelete();
+            }}
+            ariaLabel={
+              activeDeleteKind === 'queues'
+                ? t(locale, 'archive.deleteConfirmQueuesTitle')
+                : t(locale, 'archive.deleteConfirmTicketsTitle')
+            }
+            title={
+              activeDeleteKind === 'queues'
+                ? t(locale, 'archive.deleteConfirmQueuesTitle')
+                : t(locale, 'archive.deleteConfirmTicketsTitle')
+            }
+          >
+            <div data-testid="archive-delete-confirm-sheet">
+              <p className="lead">
+                {t(locale, 'archive.deleteConfirmBody')} ({selectedIds.length})
+              </p>
+              <div className="b2">
+                <Button variant="s" disabled={busy} onClick={onCloseConfirmDelete}>
+                  {t(locale, 'common.cancel')}
+                </Button>
+                <Button
+                  variant="d"
+                  data-testid="archive-confirm-delete-btn"
+                  disabled={busy}
+                  onClick={onConfirmDelete}
+                >
+                  {t(locale, 'archive.deleteSelected')}
+                </Button>
+              </div>
+            </div>
+          </Sheet>
+        </>
+      }
+    />
+  );
+}

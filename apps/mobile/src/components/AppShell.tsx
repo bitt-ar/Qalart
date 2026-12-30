@@ -2889,6 +2889,9 @@ export function AppShell({
             archiveCacheRef={archiveCacheRef}
             cacheOwnerKey={cacheOwnerKey}
             printerBridge={printerBridge}
+            theme={theme}
+            isDark={isDarkTheme}
+            specialty={store?.specialty}
             onBack={() => popSubScreen(null)}
           />
         ) : !isGuest ? (
