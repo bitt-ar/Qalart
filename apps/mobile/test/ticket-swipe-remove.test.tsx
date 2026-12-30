@@ -228,7 +228,7 @@ describe('Queue ticket swipe-remove & plain action sheet icons', () => {
     const blockedBtn = screen.getByTestId('queue-opt-blocked-devices');
     expect(blockedBtn.querySelector('.row-ico-plain.danger')).not.toBeNull();
     expect(blockedBtn.querySelector('.tone-coral, .tone-lav, .row-sq')).toBeNull();
-    expect(blockedBtn.querySelector('svg[data-toast-art="ban"]')).not.toBeNull();
+    expect(blockedBtn.querySelector('.row-ico-plain.danger svg')).not.toBeNull();
   });
 
   it('wires AppShell swipe-remove to cancelTicket without banning or opening ConfirmBanSheet', async () => {

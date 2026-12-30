@@ -16,7 +16,7 @@ import {
   type MouseEvent,
 } from 'react';
 import { resolveSafeImageUrl } from '@/lib/images';
-import { SwipeRow, Sheet } from '@/v3/motion';
+import { PageStack, SwipeRow, type StackPageEntry } from '@/v3/motion';
 import {
   formatStageDigits,
   resolveTicketLook,
@@ -244,7 +244,7 @@ export function V3OrderTray({
   const totalParts = formatMoneyParts(totalMinor, currency, locale);
   const pdLabels = PRODUCT_DETAIL_LABELS[locale];
 
-  const inner = !ticket ? (
+  const trayPage = !ticket ? (
     <div className={embedded ? 'v3-tray-embedded' : `vw pg k-t`}>
       {!embedded && (
         <header className="ph2">
@@ -274,7 +274,7 @@ export function V3OrderTray({
       </div>
     </div>
   ) : (
-    <div className={embedded ? 'v3-tray-embedded' : `vw pg try k-${look.colorKey}`}>
+    <div className={embedded ? 'v3-tray-embedded try' : `vw pg try k-${look.colorKey}`}>
       {!embedded && (
         <header className="ph2 im">
           <div className="ph2r">
@@ -507,127 +507,153 @@ export function V3OrderTray({
         </div>
       </div>
 
-      <Sheet
-        open={variantItem !== null}
-        onClose={() => setVariantItem(null)}
-        ariaLabel={pdLabels.title}
-        title={pdLabels.title}
-      >
-        {variantItem && (() => {
-          const item = variantItem;
-          const itemLook = resolveStoreItemLook(item, specialty);
-          const uploaded = Boolean(resolveSafeImageUrl(item.imagePath));
-          const stock = item.trackStock ? Math.max(0, Math.floor(item.stock ?? 0)) : null;
-          const isOut = !item.isAvailable || (stock !== null && stock <= 0);
-          const isLow = stock !== null && stock > 0 && stock <= 3;
-          const totalInDraft = draft
-            .filter((l) => l.itemId === item.id)
-            .reduce((sum, l) => sum + l.qty, 0);
-          const priceParts = formatMoneyParts(toMinorUnits(item.price), currency, locale);
-
-          return (
-            <div data-testid="tray-variant-sheet">
-              <div className={`pdi k-${itemLook.colorKey}`}>
-                {itemLook.cutout ? (
-                  <Cut
-                    src={itemLook.cutout}
-                    alt=""
-                    className={uploaded ? 'v3-own-crop' : undefined}
-                  />
-                ) : null}
-              </div>
-              <div className="pdh">
-                <h2>{item.name}</h2>
-                <bdi className="mny">
-                  <span className="num">{priceParts.num}</span> <small>{priceParts.cur}</small>
-                </bdi>
-              </div>
-              <div className="mt l">
-                <span className="pi">
-                  {stock === null ? t(locale, 'catalog.unlimitedBadge') : pdLabels.inStock(stock)}
-                </span>
-                {isLow && <span className="pi wr">{t(locale, 'order.lowStock')}</span>}
-                {totalInDraft > 0 && (
-                  <span className="pi act">{pdLabels.inTicketCount(totalInDraft)}</span>
-                )}
-              </div>
-              <Section title={pdLabels.description} />
-              <p className="lead">{item.description?.trim() || pdLabels.noDescription}</p>
-              {item.variants.length > 0 ? (
-                <>
-                  <Section title={t(locale, 'catalog.variantsLabel')} />
-                  <div className="rws">
-                    {item.variants.map((variant) => {
-                      const vQty =
-                        draft.find((l) => lineKey(l.itemId, l.variantId) === lineKey(item.id, variant.id))
-                          ?.qty ?? 0;
-                      const vPrice = effectivePrice(item, variant);
-                      const vParts = formatMoneyParts(toMinorUnits(vPrice), currency, locale);
-                      const maxCap = stock !== null ? stock - (totalInDraft - vQty) : 99;
-                      return (
-                        <Row
-                          key={variant.id}
-                          title={variant.label}
-                          subtitle={
-                            <>
-                              {t(locale, 'catalog.priceLabel')}{' '}
-                              <bdi className="mny">
-                                <span className="num">{vParts.num}</span> <small>{vParts.cur}</small>
-                              </bdi>
-                            </>
-                          }
-                          end={
-                            <Stepper
-                              value={vQty}
-                              min={0}
-                              max={Math.max(0, maxCap)}
-                              disabled={busy || isOut}
-                              decreaseLabel={`${t(locale, 'order.removeOneAria')} ${variant.label}`}
-                              increaseLabel={`${t(locale, 'order.addOneAria')} ${variant.label}`}
-                              hapticsEnabled={hapticsEnabled}
-                              onChange={(next) => onAdjustVariant(item, variant, next - vQty)}
-                            />
-                          }
-                          showChevron={false}
-                        />
-                      );
-                    })}
-                  </div>
-                </>
-              ) : (
-                <div className="pdq" aria-label={pdLabels.ticketQtyAria}>
-                  <Stepper
-                    value={totalInDraft}
-                    min={0}
-                    max={stock !== null ? stock : 99}
-                    disabled={busy || isOut}
-                    decreaseLabel={t(locale, 'order.removeOneAria')}
-                    increaseLabel={t(locale, 'order.addOneAria')}
-                    hapticsEnabled={hapticsEnabled}
-                    onChange={(next) => onAdjustVariant(item, null, next - totalInDraft)}
-                  />
-                </div>
-              )}
-              <div style={{ marginTop: 12 }}>
-                {totalInDraft > 0 || item.variants.length > 0 ? (
-                  <Button variant="p" onClick={() => setVariantItem(null)}>
-                    {t(locale, 'common.done')}
-                  </Button>
-                ) : (
-                  <Button
-                    variant="p"
-                    disabled={busy || isOut}
-                    onClick={() => onAdjustVariant(item, null, 1)}
-                  >
-                    {pdLabels.addToTicket}
-                  </Button>
-                )}
-              </div>
-            </div>
-          );
-        })()}
-      </Sheet>
     </div>
+  );
+
+  const detailPage = variantItem ? (() => {
+    const item = variantItem;
+    const itemLook = resolveStoreItemLook(item, specialty);
+    const uploaded = Boolean(resolveSafeImageUrl(item.imagePath));
+    const stock = item.trackStock ? Math.max(0, Math.floor(item.stock ?? 0)) : null;
+    const isOut = !item.isAvailable || (stock !== null && stock <= 0);
+    const isLow = stock !== null && stock > 0 && stock <= 3;
+    const totalInDraft = draft
+      .filter((l) => l.itemId === item.id)
+      .reduce((sum, l) => sum + l.qty, 0);
+    const priceParts = formatMoneyParts(toMinorUnits(item.price), currency, locale);
+
+    return (
+      <div
+        className="vw pg pdp"
+        data-testid="tray-variant-sheet"
+        role="region"
+        aria-label={pdLabels.title}
+      >
+        <header className="ph2">
+          <div className="ph2r">
+            <IconButton
+              icon="bk"
+              ariaLabel={t(locale, 'common.back')}
+              onClick={() => setVariantItem(null)}
+            />
+            <span />
+          </div>
+          <h1>{pdLabels.title}</h1>
+        </header>
+        <div className="scroll pb">
+          <div className={`pdi k-${itemLook.colorKey}`}>
+            {itemLook.cutout ? (
+              <Cut
+                src={itemLook.cutout}
+                alt=""
+                className={uploaded ? 'v3-own-crop' : undefined}
+              />
+            ) : null}
+          </div>
+          <div className="pdh">
+            <h2>{item.name}</h2>
+            <bdi className="mny">
+              <span className="num">{priceParts.num}</span> <small>{priceParts.cur}</small>
+            </bdi>
+          </div>
+          <div className="mt l">
+            <span className="pi">
+              {stock === null ? t(locale, 'catalog.unlimitedBadge') : pdLabels.inStock(stock)}
+            </span>
+            {isLow && <span className="pi wr">{t(locale, 'order.lowStock')}</span>}
+            {totalInDraft > 0 && (
+              <span className="pi act">{pdLabels.inTicketCount(totalInDraft)}</span>
+            )}
+          </div>
+          <Section title={pdLabels.description} />
+          <p className="lead">{item.description?.trim() || pdLabels.noDescription}</p>
+          {item.variants.length > 0 ? (
+            <>
+              <Section title={t(locale, 'catalog.variantsLabel')} />
+              <div className="rws">
+                {item.variants.map((variant) => {
+                  const vQty =
+                    draft.find((l) => lineKey(l.itemId, l.variantId) === lineKey(item.id, variant.id))
+                      ?.qty ?? 0;
+                  const vPrice = effectivePrice(item, variant);
+                  const vParts = formatMoneyParts(toMinorUnits(vPrice), currency, locale);
+                  const maxCap = stock !== null ? stock - (totalInDraft - vQty) : 99;
+                  return (
+                    <Row
+                      key={variant.id}
+                      title={variant.label}
+                      subtitle={
+                        <>
+                          {t(locale, 'catalog.priceLabel')}{' '}
+                          <bdi className="mny">
+                            <span className="num">{vParts.num}</span> <small>{vParts.cur}</small>
+                          </bdi>
+                        </>
+                      }
+                      end={
+                        <Stepper
+                          value={vQty}
+                          min={0}
+                          max={Math.max(0, maxCap)}
+                          disabled={busy || isOut}
+                          decreaseLabel={`${t(locale, 'order.removeOneAria')} ${variant.label}`}
+                          increaseLabel={`${t(locale, 'order.addOneAria')} ${variant.label}`}
+                          hapticsEnabled={hapticsEnabled}
+                          onChange={(next) => onAdjustVariant(item, variant, next - vQty)}
+                        />
+                      }
+                      showChevron={false}
+                    />
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <div className="pdq" aria-label={pdLabels.ticketQtyAria}>
+              <Stepper
+                value={totalInDraft}
+                min={0}
+                max={stock !== null ? stock : 99}
+                disabled={busy || isOut}
+                decreaseLabel={t(locale, 'order.removeOneAria')}
+                increaseLabel={t(locale, 'order.addOneAria')}
+                hapticsEnabled={hapticsEnabled}
+                onChange={(next) => onAdjustVariant(item, null, next - totalInDraft)}
+              />
+            </div>
+          )}
+        </div>
+        <div className="foot">
+          {totalInDraft > 0 || item.variants.length > 0 ? (
+            <Button variant="p" onClick={() => setVariantItem(null)}>
+              {t(locale, 'common.done')}
+            </Button>
+          ) : (
+            <Button
+              variant="p"
+              disabled={busy || isOut}
+              onClick={() => onAdjustVariant(item, null, 1)}
+            >
+              {pdLabels.addToTicket}
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  })() : null;
+
+  const stackPages: StackPageEntry[] = detailPage
+    ? [
+        { key: 'tray', render: () => trayPage },
+        { key: `pd-${variantItem?.id ?? ''}`, render: () => detailPage },
+      ]
+    : [{ key: 'tray', render: () => trayPage }];
+
+  const inner = (
+    <PageStack
+      pages={stackPages}
+      onPop={() => setVariantItem(null)}
+    />
   );
 
   if (embedded) {

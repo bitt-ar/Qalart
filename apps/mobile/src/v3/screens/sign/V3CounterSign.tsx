@@ -243,13 +243,13 @@ export function V3CounterSign({
                 <div className="qrs">
                   <RealQrCode
                     payload={buildJoinQrPayload(displayCode, selectedSub ? null : queue.inviteToken)}
-                    size={168}
+                    size={196}
                     margin={4}
                     label={displayName}
                   />
                 </div>
                 <b className="num">{displayCode}</b>
-                <small className="v3-stand-hint">{t(locale, 'v3.posterHint')}</small>
+                <small>{t(locale, 'printer.standHint')}</small>
                 {activeImageSrc ? (
                   <Cut
                     src={activeImageSrc}
@@ -260,20 +260,7 @@ export function V3CounterSign({
               </button>
             </div>
 
-            <Section
-              title={t(locale, 'printer.printPosterTitle')}
-              end={
-                <button
-                  type="button"
-                  className="v3-stand-pic-btn"
-                  data-testid="counter-sign-change-pic-btn"
-                  onClick={() => setPickerOpen(true)}
-                >
-                  <Icon name="cam" />
-                  <span>{POSTER_CHANGE_PIC_LABEL[locale]}</span>
-                </button>
-              }
-            />
+            <Section title={t(locale, 'printer.printPosterTitle')} />
             <Segmented
               items={[
                 { id: 'a4', label: t(locale, 'printer.sizeA4') },
@@ -285,6 +272,19 @@ export function V3CounterSign({
               ariaLabel={t(locale, 'printer.printPosterTitle')}
               hapticsEnabled={hapticsEnabled}
             />
+
+            <div className="v3-stand-meta" style={{ marginTop: 12 }}>
+              <p className="v3-stand-hint">{t(locale, 'v3.posterHint')}</p>
+              <button
+                type="button"
+                className="v3-stand-pic-btn"
+                data-testid="counter-sign-change-pic-btn"
+                onClick={() => setPickerOpen(true)}
+              >
+                <Icon name="cam" />
+                <span>{POSTER_CHANGE_PIC_LABEL[locale]}</span>
+              </button>
+            </div>
           </>
         )}
       </Page>

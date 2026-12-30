@@ -12,6 +12,7 @@ import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.qalart.plugins.QalartQrScannerPlugin;
+import com.qalart.plugins.QalartSubjectCutoutPlugin;
 import com.qalart.plugins.alerts.AlertChannels;
 import com.qalart.plugins.alerts.QalartAlertsPlugin;
 import com.qalart.plugins.printer.QalartPrinterPlugin;
@@ -34,6 +35,7 @@ public class MainActivity extends BridgeActivity {
         SplashScreen.installSplashScreen(this);
         this.config = DemoConfigProvider.buildIfEnabled(this);
         registerPlugin(QalartQrScannerPlugin.class);
+        registerPlugin(QalartSubjectCutoutPlugin.class);
         registerPlugin(QalartAlertsPlugin.class);
         registerPlugin(QalartPrinterPlugin.class);
         registerPlugin(QalartTvBoardPlugin.class);

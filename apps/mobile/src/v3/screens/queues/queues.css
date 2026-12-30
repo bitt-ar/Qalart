@@ -1,0 +1,68 @@
+/* Minimal scoped rules for Queues Directory and Queue/Sub-Queue sheets.
+ * Prototype geometry (.qcds, .qcd, .qcm, .fan, .qcf, .av, .tvs, .code, .rws, .seg, .qrs)
+ * lives in src/v3/v3.css. */
+
+.v3 .av {
+  transition: background 240ms ease, color 240ms ease;
+}
+
+.v3 #screen-queues .ph2 h1 {
+  font-size: clamp(26px, 8.2vw, 35px);
+  overflow-wrap: anywhere;
+}
+
+.v3 .qcm h2 {
+  overflow-wrap: anywhere;
+  max-width: calc(100% - 132px);
+}
+
+.v3 .q-sheet-form {
+  display: block;
+}
+
+.v3 .q-sheet-form .fd {
+  margin-bottom: 10px;
+}
+
+.v3 .v3-subq-seg button {
+  font-size: 13px;
+  padding: 0 6px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.v3 .v3-row-collapsing {
+  overflow: hidden;
+  max-height: 140px;
+  opacity: 1;
+  transition:
+    max-height 260ms cubic-bezier(.2, .9, .25, 1),
+    opacity 200ms ease,
+    transform 240ms cubic-bezier(.2, .9, .25, 1);
+}
+
+.v3 .v3-row-collapsing.is-out {
+  max-height: 0;
+  opacity: 0;
+  transform: scale(0.96);
+  pointer-events: none;
+}
+
+.v3 .v3-q-hint-copy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--mu);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3 .av,
+  .v3 .v3-row-collapsing {
+    transition-duration: 120ms !important;
+  }
+}

@@ -39,6 +39,15 @@ import { RealQrCode } from './RealQrCode';
 import { buildJoinQrPayload } from '@/lib/qr-encode';
 import { SubQueueRowCard } from './SubQueueSheets';
 import { ChangeRequestDiffCard } from './TicketOrderTray';
+import {
+  V3ConfirmActionSheet,
+  V3CreateQueueSheet,
+  V3QueueOptionsSheet,
+  V3QueueQrSheet,
+  V3QueueSettingsSheet,
+  V3QueueTvSheet,
+  V3QueuesDirectory,
+} from '@/v3/screens/queues';
 
 const LONG_PRESS_MS = 480;
 
@@ -415,88 +424,20 @@ export interface QueuesDirectoryProps {
 }
 
 export function QueuesDirectory({
-  locale,
-  queues,
-  activeQueueId,
-  subQueuesByQueueId,
-  onSelectQueue,
-  onOpenOptions,
-  onOpenQr,
   onAddSubQueue,
   onOpenSubQueueOptions,
   onOpenSubQueueQr,
-  onOpenCreate,
-  onBack,
+  ...rest
 }: QueuesDirectoryProps) {
-  const screenRef = useRef<HTMLElement | null>(null);
   return (
-    <section ref={screenRef} className="screen" id="screen-queues" aria-label={t(locale, 'queue.directoryTitle')}>
-      <div className="sub-top" style={{ paddingInline: 0 }}>
-        {onBack ? (
-          <button
-            type="button"
-            className="icon-btn flat"
-            aria-label={t(locale, 'common.back')}
-            onClick={() => closeSubScreen(screenRef.current, onBack)}
-          >
-            <QIcon name="back" size={18} className="q-flip-rtl" />
-          </button>
-        ) : (
-          <span className="sub-spacer" />
-        )}
-        <h2 className="sub-title">{t(locale, 'queue.directoryTitle')}</h2>
-        <div className="sub-spacer" />
-      </div>
-
-      {queues.length === 0 ? (
-        <div className="empty-state aui-stagger">
-          <div className="empty-art">
-            <QScene name="empty_queues" />
-          </div>
-          <div className="empty-title">{t(locale, 'queue.noQueuesYet')}</div>
-          <p className="empty-text">{t(locale, 'queue.noQueuesBody')}</p>
-          <button
-            type="button"
-            className="btn forest aui-ripple"
-            onClick={onOpenCreate}
-          >
-            <QIcon name="plus" size={16} />
-            <span>{t(locale, 'queue.createBtn')}</span>
-          </button>
-        </div>
-      ) : (
-        <>
-          <div className="aui-stagger">
-            {queues.map((q) => (
-              <QueueDirectoryCard
-                key={q.id}
-                queue={q}
-                isSelected={q.id === activeQueueId}
-                locale={locale}
-                subQueues={subQueuesByQueueId?.[q.id] ?? []}
-                onSelect={onSelectQueue}
-                onOpenOptions={onOpenOptions}
-                onOpenQr={onOpenQr}
-                onAddSubQueue={onAddSubQueue}
-                onOpenSubQueueOptions={onOpenSubQueueOptions}
-                onOpenSubQueueQr={onOpenSubQueueQr}
-              />
-            ))}
-          </div>
-          <p className="q-hint">{t(locale, 'queue.directoryHint')}</p>
-          <div className="qs-save">
-            <button
-              type="button"
-              className="btn forest aui-ripple block"
-              onClick={onOpenCreate}
-            >
-              <QIcon name="plus" size={16} />
-              <span>{t(locale, 'queue.createBtn')}</span>
-            </button>
-          </div>
-        </>
-      )}
-    </section>
+    <V3QueuesDirectory
+      {...rest}
+      onAddSubQueue={onAddSubQueue ? (q) => onAddSubQueue(q.id) : undefined}
+      onOpenSubQueueOptions={
+        onOpenSubQueueOptions ? (q, sq) => onOpenSubQueueOptions(q.id, sq) : undefined
+      }
+      onOpenSubQueueQr={onOpenSubQueueQr ? (sq) => onOpenSubQueueQr(sq) : undefined}
+    />
   );
 }
 
@@ -1568,97 +1509,21 @@ export function ActiveQueueLivePanel({
 // Operator Queue Sheets (1:1 Qalart Soft Bottom Sheets)
 // ---------------------------------------------------------------------------
 
-export function CreateQueueSheet({
-  locale,
-  busy,
-  defaultName = '',
-  onClose,
-  onCreate,
-}: {
+export function CreateQueueSheet(props: {
   locale: LocaleCode;
   busy: boolean;
   defaultName?: string;
   onClose: () => void;
   onCreate: (input: { name: string; capacity: number | null }) => Promise<void>;
 }) {
-  const [name, setName] = useState(defaultName);
-  const [capText, setCapText] = useState('');
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    const parsedCap = capText.trim() ? parseLocalizedInt(capText) : null;
-    const capacity =
-      parsedCap && Number.isInteger(parsedCap) && parsedCap > 0 ? parsedCap : null;
-    await onCreate({ name: trimmed, capacity });
-  };
-
-  return (
-    <div
-      className="q-scrim open"
-      role="dialog"
-      aria-modal="true"
-      aria-label={t(locale, 'queue.createTitle')}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="q-sheet open">
-        <div className="sheet-grip" />
-        <div className="sheet-head">
-          <div className="sheet-head-left">
-            <h2 className="sheet-title">{t(locale, 'queue.createTitle')}</h2>
-          </div>
-        </div>
-        <form onSubmit={(e) => void handleSubmit(e)}>
-          <div className="field">
-            <label className="label" htmlFor="newQueueName">
-              {t(locale, 'queue.nameLabel')}
-            </label>
-            <ImeInput
-              id="newQueueName"
-              className="input"
-              maxLength={80}
-              required
-              placeholder={t(locale, 'queue.namePlaceholder')}
-              value={name}
-              onValueChange={(next) => setName(next)}
-            />
-          </div>
-          <div className="field">
-            <label className="label" htmlFor="newQueueCap">
-              {t(locale, 'queue.capacityLabel')}
-            </label>
-            <input
-              id="newQueueCap"
-              type="text"
-              dir="ltr"
-              inputMode="numeric"
-              className="input num"
-              placeholder={t(locale, 'queue.capacityPlaceholder')}
-              value={capText}
-              onChange={(e) =>
-                setCapText(normalizeLocalizedNumber(e.target.value, { allowDecimal: false }))
-              }
-            />
-          </div>
-          <button
-            type="submit"
-            className="btn forest sheet-full aui-ripple"
-            disabled={busy || !name.trim()}
-          >
-            {t(locale, 'queue.createBtn')}
-          </button>
-        </form>
-      </div>
-    </div>
-  );
+  return <V3CreateQueueSheet {...props} />;
 }
+
 export function QueueOptionsSheet({
   locale,
   queue,
-  showAllQueuesAction,
+  busy: _busy,
+  showAllQueuesAction = true,
   onClose,
   onQr,
   onTv,
@@ -1670,7 +1535,8 @@ export function QueueOptionsSheet({
 }: {
   locale: LocaleCode;
   queue: MainQueue;
-  showAllQueuesAction: boolean;
+  busy?: boolean;
+  showAllQueuesAction?: boolean;
   onClose: () => void;
   onQr: () => void;
   onTv: () => void;
@@ -1681,105 +1547,22 @@ export function QueueOptionsSheet({
   onCloseQueue: () => void;
 }) {
   return (
-    <div
-      className="q-scrim open"
-      role="dialog"
-      aria-modal="true"
-      aria-label={t(locale, 'queue.menuTitle')}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="q-sheet open">
-        <div className="sheet-grip" />
-        <div className="sheet-head">
-          <div className="sheet-head-left">
-            <div>
-              <h2 className="sheet-title">{queue.name}</h2>
-              <span className="code-chip num" style={{ marginTop: 4 }}>
-                {queue.code}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="card-group">
-          <button type="button" className="set-row" onClick={onQr}>
-            <span className="row-sq bg-mint">
-              <QIcon name="qr" size={18} />
-            </span>
-            <span className="row-txt">
-              <span className="row-title">{t(locale, 'queue.qrCode')}</span>
-            </span>
-          </button>
-          <button type="button" className="set-row" onClick={onTv}>
-            <span className="row-sq bg-sky">
-              <QIcon name="tv" size={18} />
-            </span>
-            <span className="row-txt">
-              <span className="row-title">{t(locale, 'queue.tvDisplay')}</span>
-            </span>
-          </button>
-          <button type="button" className="set-row" onClick={onTogglePause}>
-            <span className="row-sq bg-butter">
-              <QIcon name={queue.status === 'paused' ? 'play' : 'pause'} size={18} />
-            </span>
-            <span className="row-txt">
-              <span className="row-title">
-                {queue.status === 'paused'
-                  ? t(locale, 'queue.resume')
-                  : t(locale, 'queue.pause')}
-              </span>
-            </span>
-          </button>
-          <button type="button" className="set-row" onClick={onSettings}>
-            <span className="row-sq bg-lav">
-              <QIcon name="settings" size={18} />
-            </span>
-            <span className="row-txt">
-              <span className="row-title">{t(locale, 'common.settings')}</span>
-            </span>
-          </button>
-          {onBlockedDevices && (
-            <button
-              type="button"
-              className="set-row"
-              data-testid="queue-opt-blocked-devices"
-              onClick={onBlockedDevices}
-            >
-              <span className="row-ico-plain danger" aria-hidden="true">
-                <QToastArt kind="ban" size={20} />
-              </span>
-              <span className="row-txt">
-                <span className="row-title">{t(locale, 'queue.bannedDevices')}</span>
-              </span>
-            </button>
-          )}
-          {showAllQueuesAction && (
-            <button type="button" className="set-row" onClick={onAllQueues}>
-              <span className="row-sq bg-well">
-                <QIcon name="users" size={18} />
-              </span>
-              <span className="row-txt">
-                <span className="row-title">{t(locale, 'queue.allQueues')}</span>
-              </span>
-            </button>
-          )}
-          <button type="button" className="set-row" onClick={onCloseQueue}>
-            <span className="row-sq" style={{ background: 'var(--danger-bg)', color: 'var(--danger)' }}>
-              <QIcon name="trash" size={18} />
-            </span>
-            <span className="row-txt">
-              <span className="row-title" style={{ color: 'var(--danger)' }}>
-                {t(locale, 'queue.closeQueue')}
-              </span>
-            </span>
-          </button>
-        </div>
-      </div>
-    </div>
+    <V3QueueOptionsSheet
+      locale={locale}
+      queue={queue}
+      showAllQueuesAction={showAllQueuesAction}
+      onClose={onClose}
+      onQr={onQr}
+      onTv={onTv}
+      onTogglePause={onTogglePause}
+      onSettings={onSettings}
+      onBlockedDevices={onBlockedDevices}
+      onAllQueues={onAllQueues}
+      onCloseQueue={onCloseQueue}
+    />
   );
 }
+
 export function QueueQrSheet({
   locale,
   queue,
@@ -1798,106 +1581,27 @@ export function QueueQrSheet({
   onOpenCounterSign?: () => void;
 }) {
   return (
-    <div
-      className="q-scrim open"
-      role="dialog"
-      aria-modal="true"
-      aria-label={t(locale, 'queue.qrCode')}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="q-sheet open">
-        <div className="sheet-grip" />
-        <div className="sheet-head">
-          <div className="sheet-head-left">
-            <h2 className="sheet-title">{t(locale, 'queue.qrCode')}</h2>
-          </div>
-        </div>
-        <div className="qr-preview-box">
-          <RealQrCode
-            payload={buildJoinQrPayload(queue.code, queue.inviteToken)}
-            size={184}
-            label={t(locale, 'queue.qrCode')}
-          />
-          <span className="tk-label">{t(locale, 'queue.joinCodeLabel')}</span>
-          <div className="qr-big-code num">{queue.code}</div>
-        </div>
-        {onOpenCounterSign && (
-          <button
-            type="button"
-            className="btn forest sheet-full aui-ripple"
-            style={{ marginBottom: 8 }}
-            data-testid="open-counter-sign-btn"
-            onClick={onOpenCounterSign}
-          >
-            <QIcon name="printer" size={16} />
-            <span>{t(locale, 'printer.printStand')}</span>
-          </button>
-        )}
-        <button
-          type="button"
-          className="btn soft sheet-full aui-ripple"
-          disabled={busy}
-          onClick={onRotateInvite}
-        >
-          <QIcon name="refresh" size={16} />
-          <span>{t(locale, 'queue.rotateInvite')}</span>
-        </button>
-      </div>
-    </div>
+    <V3QueueQrSheet
+      locale={locale}
+      queue={queue}
+      busy={busy}
+      onClose={onClose}
+      onRotateInvite={onRotateInvite}
+      onOpenCounterSign={onOpenCounterSign}
+    />
   );
 }
-export function QueueTvSheet({
-  locale,
-  queue,
-  waitingCount,
-  onClose,
-}: {
+
+export function QueueTvSheet(props: {
   locale: LocaleCode;
   queue: MainQueue;
   waitingCount: number;
   onClose: () => void;
 }) {
-  return (
-    <div
-      className="q-scrim open"
-      role="dialog"
-      aria-modal="true"
-      aria-label={t(locale, 'queue.tvDisplay')}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="q-sheet open">
-        <div className="sheet-grip" />
-        <div className="sheet-head">
-          <div className="sheet-head-left">
-            <h2 className="sheet-title">{t(locale, 'queue.tvDisplay')}</h2>
-          </div>
-        </div>
-        <div className="tv-board-preview">
-          <div className="tv-board-label">{queue.name}</div>
-          <div className="tv-board-num num">
-            {queue.nowServingSeq > 0 ? formatTicketCode(queue.nowServingSeq) : '—'}
-          </div>
-          <div className="num" style={{ fontSize: 13, fontWeight: 700, color: '#CFEAD9' }}>
-            {waitingCount} {t(locale, 'operator.waitingLabel')} · {queue.code}
-          </div>
-        </div>
-        <p className="dlg-text">{t(locale, 'queue.tvPreviewHint')}</p>
-      </div>
-    </div>
-  );
+  return <V3QueueTvSheet {...props} />;
 }
-export function QueueSettingsSheet({
-  locale,
-  queue,
-  busy,
-  onClose,
-  onSave,
-  onRotateInvite,
-}: {
+
+export function QueueSettingsSheet(props: {
   locale: LocaleCode;
   queue: MainQueue;
   busy: boolean;
@@ -1905,101 +1609,10 @@ export function QueueSettingsSheet({
   onSave: (patch: { name: string; capacity: number | null }) => Promise<void>;
   onRotateInvite: () => void;
 }) {
-  const [name, setName] = useState(queue.name);
-  const [capText, setCapText] = useState(
-    queue.capacity !== null ? String(queue.capacity) : '',
-  );
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    const parsedCap = capText.trim() ? parseLocalizedInt(capText) : null;
-    const capacity =
-      parsedCap && Number.isInteger(parsedCap) && parsedCap > 0 ? parsedCap : null;
-    await onSave({ name: trimmed, capacity });
-  };
-
-  return (
-    <div
-      className="q-scrim open"
-      role="dialog"
-      aria-modal="true"
-      aria-label={t(locale, 'common.settings')}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="q-sheet open">
-        <div className="sheet-grip" />
-        <div className="sheet-head">
-          <div className="sheet-head-left">
-            <h2 className="sheet-title">{queue.name}</h2>
-          </div>
-        </div>
-        <form onSubmit={(e) => void handleSubmit(e)}>
-          <div className="field">
-            <label className="label" htmlFor="editQueueName">
-              {t(locale, 'queue.nameLabel')}
-            </label>
-            <ImeInput
-              id="editQueueName"
-              className="input"
-              maxLength={80}
-              required
-              value={name}
-              onValueChange={(next) => setName(next)}
-            />
-          </div>
-          <div className="field">
-            <label className="label" htmlFor="editQueueCap">
-              {t(locale, 'queue.capacityLabel')}
-            </label>
-            <input
-              id="editQueueCap"
-              type="text"
-              dir="ltr"
-              inputMode="numeric"
-              className="input num"
-              placeholder={t(locale, 'queue.capacityPlaceholder')}
-              value={capText}
-              onChange={(e) =>
-                setCapText(normalizeLocalizedNumber(e.target.value, { allowDecimal: false }))
-              }
-            />
-          </div>
-          <button
-            type="submit"
-            className="btn forest sheet-full aui-ripple"
-            disabled={busy || !name.trim()}
-          >
-            {t(locale, 'queue.saveChanges')}
-          </button>
-        </form>
-        <div style={{ marginTop: 10 }}>
-          <button
-            type="button"
-            className="btn soft sheet-full aui-ripple"
-            disabled={busy}
-            onClick={onRotateInvite}
-          >
-            <QIcon name="refresh" size={16} />
-            <span>{t(locale, 'queue.rotateInvite')}</span>
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+  return <V3QueueSettingsSheet {...props} />;
 }
-export function ConfirmActionSheet({
-  locale,
-  title,
-  body,
-  confirmLabel,
-  busy,
-  onClose,
-  onConfirm,
-}: {
+
+export function ConfirmActionSheet(props: {
   locale: LocaleCode;
   title: string;
   body: string;
@@ -2008,47 +1621,7 @@ export function ConfirmActionSheet({
   onClose: () => void;
   onConfirm: () => void;
 }) {
-  return (
-    <div
-      className="q-scrim open"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="q-sheet open">
-        <div className="sheet-grip" />
-        <div className="sheet-head">
-          <div className="sheet-head-left">
-            <h2 className="sheet-title">{title}</h2>
-          </div>
-        </div>
-        <p className="dlg-text" style={{ marginBottom: 14 }}>
-          {body}
-        </p>
-        <div className="btn-row">
-          <button
-            type="button"
-            className="btn well"
-            disabled={busy}
-            onClick={onClose}
-          >
-            {t(locale, 'common.cancel')}
-          </button>
-          <button
-            type="button"
-            className="btn danger aui-ripple"
-            disabled={busy}
-            onClick={onConfirm}
-          >
-            {confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+  return <V3ConfirmActionSheet {...props} />;
 }
 
 export function ConfirmBanSheet({

@@ -215,7 +215,7 @@ export function V3StoreScreen({
 
   const LOW_CHIP_ID = '__low__';
   const chipItems = [
-    { id: 'all', label: t(locale, 'catalog.all'), count: items.length },
+    { id: 'all', label: t(locale, 'catalog.all'), ...(items.length > 0 ? { count: items.length } : {}) },
     ...categories.map((cat) => ({ id: cat.id, label: cat.name })),
     { id: LOW_CHIP_ID, label: t(locale, 'catalog.lowStockLabel'), count: lowCount },
   ];

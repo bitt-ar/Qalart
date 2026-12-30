@@ -3172,6 +3172,8 @@ export function AppShell({
             <CounterSignView
               locale={locale}
               storeName={store?.displayName ?? t(locale, 'app.name')}
+              specialty={store?.specialty ?? 'cafe_bakery'}
+              catalogItems={operatorCatalog.items}
               queue={activeQueue}
               subQueues={queueState?.subQueues ?? []}
               printerBridge={printerBridge}

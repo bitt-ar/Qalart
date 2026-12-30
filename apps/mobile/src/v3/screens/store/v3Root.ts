@@ -9,6 +9,7 @@ import {
 import {
   LIBRARY_COLORS,
   LIBRARY_ENTRIES,
+  getLibraryEntriesByBusiness,
   lookForItem,
   specialtyToLibraryBusiness,
   type LibraryColorKey,
@@ -207,8 +208,21 @@ export function resolveStoreItemLook(
   specialty: string | null | undefined,
   override?: ItemLookOverride | null,
 ): ResolvedLook {
-  const base = lookForItem(item, specialty);
   const business = specialtyToLibraryBusiness(specialty);
+  const hasItemIdentity = Boolean(item && (item.id || item.name || item.imagePath));
+  const heroEntry = getLibraryEntriesByBusiness(specialty)[0] ?? LIBRARY_ENTRIES[0]!;
+  const base: ResolvedLook = hasItemIdentity
+    ? lookForItem(item, specialty)
+    : {
+        kind: 'library',
+        id: heroEntry.id,
+        business: heroEntry.business,
+        colorKey: heroEntry.colorKey,
+        colors: LIBRARY_COLORS[heroEntry.colorKey],
+        cutout: heroEntry.cutout,
+        texture: heroEntry.texture,
+        matchedBy: 'fallback',
+      };
   const chosenLib = getLibraryEntryById(override?.libId);
   const colorKey: LibraryColorKey =
     override?.colorKey ??
