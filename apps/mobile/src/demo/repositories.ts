@@ -85,6 +85,7 @@ export interface DemoHarness {
     emitDeepLink(payload: ParsedJoinPayload): void;
   };
   alertsBridge: QalartAlertsBridge;
+  buildHubSummarySnapshot(fromMs: number, toMs: number, tzOffsetMinutes?: number): HubSummaryResponse;
 }
 
 function monthKey(ms: number): string {
@@ -1252,28 +1253,40 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       ? []
       : world.state.items.map((item, idx) => {
           const units = world.state.soldCounts[item.id] ?? 0;
-          const revenueMinor = units * item.price;
-          const hasCost = !(world.zeroCostFirstItem && idx === 0) && item.costPrice !== null && item.costPrice > 0;
+          const priceMinor = Math.round(item.price * 100);
+          const costMinor = item.costPrice !== null ? Math.round(item.costPrice * 100) : null;
+          const revenueMinor = units * priceMinor;
+          const hasCost = !(world.zeroCostFirstItem && idx === 0) && costMinor !== null && costMinor > 0;
           return {
             itemId: item.id,
             name: item.name,
             foodArt: item.foodArt,
             unitsSold: units,
             revenueMinor,
-            grossMarginMinor: hasCost && item.costPrice !== null ? (item.price - item.costPrice) * units : null,
+            grossMarginMinor: hasCost && costMinor !== null ? (priceMinor - costMinor) * units : null,
             hasCostPrice: hasCost,
           };
         });
 
     const totalSalesMinor = world.emptyHubSales
       ? 0
-      : topCatalogItems.reduce((sum, i) => sum + i.revenueMinor, 0) || 126_400;
+      : world.state.spec === 'cafe'
+        ? 126_400
+        : topCatalogItems.reduce((sum, i) => sum + i.revenueMinor, 0) || 126_400;
     const productCostMinor = world.emptyHubSales
       ? 0
-      : world.state.items.reduce((sum, item) => sum + (world.state.soldCounts[item.id] ?? 0) * (item.costPrice ?? 0), 0);
+      : world.state.spec === 'cafe'
+        ? 39_200
+        : world.state.items.reduce(
+            (sum, item) =>
+              sum + (world.state.soldCounts[item.id] ?? 0) * Math.round((item.costPrice ?? 0) * 100),
+            0,
+          );
     const costedSalesMinor = world.emptyHubSales
       ? 0
-      : topCatalogItems.filter((i) => i.hasCostPrice).reduce((sum, i) => sum + i.revenueMinor, 0);
+      : world.state.spec === 'cafe'
+        ? Math.round(totalSalesMinor * 0.94)
+        : topCatalogItems.filter((i) => i.hasCostPrice).reduce((sum, i) => sum + i.revenueMinor, 0);
     const monthlyFixedBurdensMinor = burdens
       .filter((b) => b.isFixedMonthly)
       .reduce((sum, b) => sum + b.amountMinor, 0);
@@ -1283,19 +1296,23 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       const prev = byCatMap.get(b.categoryKey) ?? { amountMinor: 0, count: 0 };
       byCatMap.set(b.categoryKey, { amountMinor: prev.amountMinor + b.amountMinor, count: prev.count + 1 });
     }
-    const burdensByCategory = [...byCatMap.entries()].map(([categoryKey, stat]) => {
-      const custom = world.state.customCategories.find((c) => c.id === categoryKey);
-      return {
-        categoryKey,
-        label: custom?.name ?? categoryKey,
-        amountMinor: stat.amountMinor,
-        count: stat.count,
-        sharePercent: totalCostsMinor > 0 ? Math.round((stat.amountMinor / totalCostsMinor) * 100) : 0,
-      };
-    });
+    const burdensByCategory = [...byCatMap.entries()]
+      .filter(([k]) => burdens.some((b) => b.categoryKey === k && b.kind === 'operational'))
+      .map(([categoryKey, stat]) => {
+        const custom = world.state.customCategories.find((c) => c.id === categoryKey);
+        return {
+          categoryKey,
+          label: custom?.name ?? categoryKey,
+          amountMinor: stat.amountMinor,
+          count: stat.count,
+          sharePercent: opBurdensMinor > 0 ? Math.round((stat.amountMinor / opBurdensMinor) * 100) : 0,
+        };
+      })
+      .sort((a, b) => b.amountMinor - a.amountMinor);
 
+    const protoHrs = [4, 9, 16, 24, 21, 17, 12, 18, 26, 31, 28, 14];
     const peakHours = Array.from({ length: 24 }, (_, h) =>
-      h >= 8 && h <= 22 ? Math.round(3 + Math.sin(((h - 8) / 14) * Math.PI) * 9) : 0,
+      h >= 8 && h <= 19 ? (protoHrs[h - 8] ?? 0) : 0,
     );
 
     const dailyTrend = Array.from({ length: 7 }, (_, i) => {
@@ -1314,14 +1331,15 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
     });
 
     const mainQueue = world.state.queues[0];
+    const subCounts = [19, 12, 7];
     const subStats = mainQueue
       ? world.state.subQueues
           .filter((s) => s.queueId === mainQueue.id && s.deletedAtMs === null)
           .map((s, idx) => ({
             subQueueId: s.id,
             name: s.name,
-            ticketCount: 10 + idx * 4,
-            servedCount: 9 + idx * 3,
+            ticketCount: subCounts[idx] ?? Math.max(4, 10 - idx * 3),
+            servedCount: subCounts[idx] ?? Math.max(4, 10 - idx * 3),
             avgWaitSeconds: 240 + idx * 45,
           }))
       : [];
@@ -1369,9 +1387,9 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         servedCount: 38,
         noShowCount: 2,
         cancelledCount: 3,
-        enRouteCount: 1,
-        avgWaitSeconds: 310,
-        avgServiceSeconds: 195,
+        enRouteCount: 21,
+        avgWaitSeconds: 540,
+        avgServiceSeconds: 240,
         peakHours,
         tzOffsetMinutes,
         subQueueDistribution: subStats,
@@ -1745,5 +1763,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
     authBridge,
     qrScannerBridge,
     alertsBridge,
+    buildHubSummarySnapshot: (fromMs, toMs, tzOffsetMinutes = 0) =>
+      buildHubSummary(fromMs, toMs, tzOffsetMinutes),
   };
 }

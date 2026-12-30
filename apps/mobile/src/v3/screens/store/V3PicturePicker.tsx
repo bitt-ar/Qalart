@@ -124,6 +124,21 @@ function fallbackNoteForReason(
   return copy.fallbackUnavailable;
 }
 
+const cutoutCache = new Map<string, { cutoutDataUrl: string; colorKey: LibraryColorKey }>();
+
+/**
+ * Stores a completed on-device subject cut-out so reopening the picker for the
+ * same photo shows the `.baf` before/after view immediately without re-running ML Kit.
+ */
+export function primeCutoutCache(
+  sourceUrl: string,
+  cutoutDataUrl: string,
+  colorKey: LibraryColorKey,
+): void {
+  if (!sourceUrl || !cutoutDataUrl) return;
+  cutoutCache.set(sourceUrl, { cutoutDataUrl, colorKey });
+}
+
 export interface V3PicturePickerProps {
   locale: LocaleCode;
   specialty: string;
@@ -182,7 +197,17 @@ export function V3PicturePicker({
     sourceUrl: string | null;
     cutoutDataUrl: string | null;
     reason?: SubjectCutoutReason;
-  }>({ status: 'idle', sourceUrl: null, cutoutDataUrl: null });
+  }>(() => {
+    const cached = uploadedPhotoUrl ? cutoutCache.get(uploadedPhotoUrl) : undefined;
+    if (cached && uploadedPhotoUrl) {
+      return {
+        status: 'cutout',
+        sourceUrl: uploadedPhotoUrl,
+        cutoutDataUrl: cached.cutoutDataUrl,
+      };
+    }
+    return { status: 'idle', sourceUrl: null, cutoutDataUrl: null };
+  });
   const previewRef = useRef<HTMLDivElement | null>(null);
   const onSelectColorRef = useRef(onSelectColor);
   onSelectColorRef.current = onSelectColor;
@@ -191,7 +216,20 @@ export function V3PicturePicker({
   const copy = CUTOUT_COPY[locale];
 
   useEffect(() => {
-    if (!uploadedPhotoUrl || !uploadedPhotoUrl.startsWith('data:image/')) {
+    if (!uploadedPhotoUrl) {
+      setCutoutState({ status: 'idle', sourceUrl: null, cutoutDataUrl: null });
+      return;
+    }
+    const cached = cutoutCache.get(uploadedPhotoUrl);
+    if (cached) {
+      setCutoutState({
+        status: 'cutout',
+        sourceUrl: uploadedPhotoUrl,
+        cutoutDataUrl: cached.cutoutDataUrl,
+      });
+      return;
+    }
+    if (!uploadedPhotoUrl.startsWith('data:image/')) {
       setCutoutState({ status: 'idle', sourceUrl: uploadedPhotoUrl, cutoutDataUrl: null });
       return;
     }
@@ -215,6 +253,10 @@ export function V3PicturePicker({
     void segmentSubjectCutout(uploadedPhotoUrl).then((result) => {
       if (cancelled) return;
       if (result.ok) {
+        cutoutCache.set(uploadedPhotoUrl, {
+          cutoutDataUrl: result.cutoutDataUrl,
+          colorKey: result.colorKey,
+        });
         setCutoutState({
           status: 'cutout',
           sourceUrl: uploadedPhotoUrl,

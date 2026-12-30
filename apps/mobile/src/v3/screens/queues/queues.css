@@ -43,8 +43,14 @@
   display: block;
 }
 
-.v3 .q-sheet-form .fd {
-  margin-bottom: 10px;
+.v3 .q-sheet-form > .bt {
+  margin-top: 10px;
+}
+
+.v3 .rw .ri.row-ico-plain {
+  width: 26px;
+  height: auto;
+  flex: 0 0 26px;
 }
 
 .v3 .v3-subq-seg button {

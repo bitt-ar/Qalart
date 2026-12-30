@@ -22,6 +22,7 @@ import {
   type StoreRepository,
   type StoreUpdateInput,
   type SubQueue,
+  type SuggestedCostUpdate,
   type TeamDetailResponse,
   type TeamRepository,
   type TeamsListResponse,
@@ -136,6 +137,7 @@ import {
   type GuestNavId,
   type OperatorTabId,
 } from '@/v3/screens/shell';
+import { resolveTicketLook } from '@/v3/screens/operator/helpers';
 import { getSpecialtyMeta } from '@/lib/specialty';
 import { QBizArt, QIcon } from './QalartArt';
 import { SettingsView } from './SettingsView';
@@ -169,6 +171,14 @@ interface AppShellProps {
   queueListView?: boolean;
   initialStageIndex?: number;
   todayStatsOverride?: { servedCount: number; salesTotalMinor: number };
+  initialHubPeriod?: 'day' | '7d' | '30d' | 'month';
+  initialTvAnnouncement?: {
+    ticketCode: string;
+    calledByIdentity?: string | null;
+    subQueueName?: string | null;
+  } | null;
+  initialSuggestedCost?: SuggestedCostUpdate | null;
+  allowDemoOpenFile?: boolean;
   notificationsEnabled: boolean;
   notifSound?: boolean;
   notifVib?: boolean;
@@ -304,6 +314,10 @@ export function AppShell({
   queueListView = false,
   initialStageIndex,
   todayStatsOverride,
+  initialHubPeriod,
+  initialTvAnnouncement = null,
+  initialSuggestedCost = null,
+  allowDemoOpenFile = false,
   notificationsEnabled,
   notifSound = true,
   notifVib = true,
@@ -374,6 +388,7 @@ export function AppShell({
   );
   const [csvImportOpen, setCsvImportOpen] = useState(false);
   const [catalogEditorOpen, setCatalogEditorOpen] = useState(false);
+  const [hubOverlayOpen, setHubOverlayOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [homeSearchOpen, setHomeSearchOpen] = useState(false);
   const [isTabletSplit, setIsTabletSplit] = useState(() =>
@@ -645,6 +660,7 @@ export function AppShell({
     returnTo?: OperatorSubScreen;
   } | null>(null);
   const [blockedBans, setBlockedBans] = useState<QueueBanRecord[]>([]);
+  const [optionsBannedCount, setOptionsBannedCount] = useState<number | undefined>(undefined);
   const [blockedTruncated, setBlockedTruncated] = useState(false);
   const [blockedLoading, setBlockedLoading] = useState(false);
   const [blockedError, setBlockedError] = useState<string | null>(null);
@@ -684,6 +700,10 @@ export function AppShell({
 
   const handleCatalogEditorOpenChange = useCallback((open: boolean) => {
     setCatalogEditorOpen(open);
+  }, []);
+
+  const handleHubOverlayOpenChange = useCallback((open: boolean) => {
+    setHubOverlayOpen(open);
   }, []);
 
   const handleConsumeGuestJoin = useCallback(() => {
@@ -903,7 +923,7 @@ export function AppShell({
     ticketCode: string;
     calledByIdentity?: string | null;
     subQueueName?: string | null;
-  } | null>(null);
+  } | null>(initialTvAnnouncement);
   const [printToast, setPrintToast] = useState<string | null>(null);
   const sseRef = useRef<SseClientHandle | null>(null);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1729,6 +1749,29 @@ export function AppShell({
     [locale, queueRepository, queueState?.queue.id, queueState?.subQueues, teamDetail?.activeQueue?.id, teamDetail?.subQueues],
   );
 
+  useEffect(() => {
+    if (queueSheet?.kind !== 'options') {
+      setOptionsBannedCount(undefined);
+      return;
+    }
+    if (typeof queueRepository.listQueueBans !== 'function') {
+      setOptionsBannedCount(undefined);
+      return;
+    }
+    let cancelled = false;
+    void queueRepository
+      .listQueueBans(queueSheet.queue.id)
+      .then((res) => {
+        if (!cancelled) setOptionsBannedCount((res.bans ?? []).length);
+      })
+      .catch(() => {
+        if (!cancelled) setOptionsBannedCount(undefined);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [queueRepository, queueSheet]);
+
   const handleUnbanDevice = useCallback(
     async (queueId: string, guestDeviceId: string) => {
       if (typeof queueRepository.unbanQueueDevice !== 'function') return;
@@ -1876,6 +1919,17 @@ export function AppShell({
       );
       const serving = pickNowServingTicket(activeTickets, q.nowServingSeq);
       const waitingOnly = sortTvWaitingList(activeTickets, serving?.id);
+      const isStandard = store?.queueMode === 'standard';
+      const servingLook = serving
+        ? resolveTicketLook(serving, operatorCatalog.items, store?.specialty, isStandard, q.nowServingSeq)
+        : null;
+      const fallbackLook = resolveTicketLook(
+        waitingOnly[0] ?? null,
+        operatorCatalog.items,
+        store?.specialty,
+        isStandard,
+        q.nowServingSeq,
+      );
       return {
         storeName: store?.displayName ?? 'Qalart',
         queueName: q.name,
@@ -1885,22 +1939,35 @@ export function AppShell({
         isOffline: offline,
         isPaused: q.status === 'paused',
         voiceEnabled: tvVoiceEnabled,
+        standardMode: isStandard,
         nowServingCode: serving?.code ?? null,
         nowServingGuest: serving?.guestName || null,
         nowServingSubQueue: serving?.subQueueId
           ? (subQueueById.get(serving.subQueueId)?.name ?? null)
           : null,
+        nowServingColorKey: servingLook?.colorKey ?? null,
+        nowServingTexture: servingLook?.texture ?? null,
+        nowServingCutout: isStandard ? null : (servingLook?.cutout ?? null),
+        fallbackColorKey: fallbackLook.colorKey,
+        fallbackTexture: fallbackLook.texture,
+        fallbackCutout: isStandard ? null : fallbackLook.cutout,
         calledByIdentity: serving?.calledByIdentity ?? null,
-        waitingList: waitingOnly.map((tk) => ({
-          ticketCode: tk.code,
-          guestName: tk.guestName,
-          subQueueName: tk.subQueueId ? (subQueueById.get(tk.subQueueId)?.name ?? null) : null,
-          status: tk.status,
-        })),
+        waitingList: waitingOnly.map((tk) => {
+          const tkLook = resolveTicketLook(tk, operatorCatalog.items, store?.specialty, isStandard, tk.ticketSeq);
+          return {
+            ticketCode: tk.code,
+            guestName: tk.guestName,
+            subQueueName: tk.subQueueId ? (subQueueById.get(tk.subQueueId)?.name ?? null) : null,
+            status: tk.status,
+            colorKey: tkLook.colorKey,
+            texture: tkLook.texture,
+            cutout: isStandard ? null : tkLook.cutout,
+          };
+        }),
         version: q.version,
       };
     },
-    [locale, store?.displayName, tvVoiceEnabled],
+    [locale, operatorCatalog.items, store?.displayName, store?.queueMode, store?.specialty, tvVoiceEnabled],
   );
 
   const handleToggleTvVoice = useCallback(() => {
@@ -2098,6 +2165,7 @@ export function AppShell({
       ? guestView === 'home'
       : !mobileOrderOpen &&
         !(tab === 'store' && (csvImportOpen || catalogEditorOpen)) &&
+        !(tab === 'account' && hubOverlayOpen) &&
         !(tab === 'join' && guestView !== 'home'));
 
   useEffect(() => {
@@ -3210,6 +3278,9 @@ export function AppShell({
             <TvBoardView
               locale={locale}
               storeName={store?.displayName ?? t(locale, 'app.name')}
+              specialty={store?.specialty}
+              standardMode={standardMode}
+              catalogItems={operatorCatalog.items}
               queue={activeQueue}
               tickets={queueState?.tickets ?? []}
               subQueues={queueState?.subQueues ?? []}
@@ -3386,6 +3457,12 @@ export function AppShell({
                 locale={locale}
                 currency={store?.currency ?? 'USD'}
                 storeName={store?.displayName ?? t(locale, 'app.name')}
+                specialty={store?.specialty}
+                standardMode={standardMode}
+                hapticsEnabled={notifVib}
+                initialPeriod={initialHubPeriod}
+                initialSuggestedCost={initialSuggestedCost}
+                allowDemoOpenFile={allowDemoOpenFile}
                 ledgerRepository={ledgerRepository}
                 catalogRepository={catalogRepository}
                 catalogItems={operatorCatalog.items}
@@ -3395,6 +3472,8 @@ export function AppShell({
                 exportRequestSeq={hubExportSeq}
                 onConsumeAddCostRequest={handleConsumeHubAddCost}
                 onConsumeExportRequest={handleConsumeHubExport}
+                onOpenDrawer={() => setDrawerOpen(true)}
+                onOverlayOpenChange={handleHubOverlayOpenChange}
                 onCatalogMutated={() => {
                   void catalogRepository
                     .getCatalog()
@@ -3958,6 +4037,7 @@ export function AppShell({
           waitingCount={
             queueSheet.queue.id === activeQueue?.id ? activeQueueWaitingCount : undefined
           }
+          bannedCount={optionsBannedCount}
           subQueues={
             subScreen !== 'queues' && queueSheet.queue.id === activeQueue?.id
               ? (queueState?.subQueues ?? [])

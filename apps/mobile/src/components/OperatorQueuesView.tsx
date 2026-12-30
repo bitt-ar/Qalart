@@ -1527,6 +1527,7 @@ export function QueueOptionsSheet({
   waitingCount,
   subQueues,
   activeSubFilterId,
+  bannedCount,
   onSelectSubFilter,
   showAllQueuesAction = true,
   onClose,
@@ -1544,6 +1545,7 @@ export function QueueOptionsSheet({
   waitingCount?: number;
   subQueues?: SubQueue[];
   activeSubFilterId?: string;
+  bannedCount?: number;
   onSelectSubFilter?: (subId: string) => void;
   showAllQueuesAction?: boolean;
   onClose: () => void;
@@ -1562,6 +1564,7 @@ export function QueueOptionsSheet({
       waitingCount={waitingCount}
       subQueues={subQueues}
       activeSubFilterId={activeSubFilterId}
+      bannedCount={bannedCount}
       onSelectSubFilter={onSelectSubFilter}
       showAllQueuesAction={showAllQueuesAction}
       onClose={onClose}

@@ -6,6 +6,9 @@ export interface TvBoardWaitingEntryPayload {
   guestName?: string;
   subQueueName?: string | null;
   status?: string;
+  colorKey?: string | null;
+  texture?: string | null;
+  cutout?: string | null;
 }
 
 export interface TvBoardStatePayload {
@@ -17,9 +20,16 @@ export interface TvBoardStatePayload {
   isOffline: boolean;
   isPaused: boolean;
   voiceEnabled?: boolean;
+  standardMode?: boolean;
   nowServingCode?: string | null;
   nowServingGuest?: string | null;
   nowServingSubQueue?: string | null;
+  nowServingColorKey?: string | null;
+  nowServingTexture?: string | null;
+  nowServingCutout?: string | null;
+  fallbackColorKey?: string | null;
+  fallbackTexture?: string | null;
+  fallbackCutout?: string | null;
   calledByIdentity?: string | null;
   waitingList: TvBoardWaitingEntryPayload[];
   version?: number;

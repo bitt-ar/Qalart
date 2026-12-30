@@ -219,6 +219,15 @@ export function V3CsvImport({
                       showChevron={false}
                     />
                   ))}
+                  {errorRows.map((err, idx) => (
+                    <Row
+                      key={`err-${err.rowNumber}-${err.column}-${idx}`}
+                      title={`#${err.rowNumber} · ${err.column}`}
+                      subtitle={t(locale, 'catalog.csvErrorRows')}
+                      end={<em className="av occupied">{err.reason}</em>}
+                      showChevron={false}
+                    />
+                  ))}
                 </div>
 
                 <Section title={t(locale, 'catalog.csvDupPolicy')} />

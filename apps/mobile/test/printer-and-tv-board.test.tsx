@@ -735,12 +735,12 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
         onToggleBroadcast={() => undefined}
       />,
     );
-    expect(viewA.container.querySelector('#tvServingNum')).toHaveTextContent('#005');
+    expect(viewA.container.querySelector('.tvs .tva .dg')).toHaveTextContent('005');
     expect(
-      Array.from(viewA.container.querySelectorAll('.tv-preview-card .row-wrap .chip')).map((el) =>
+      Array.from(viewA.container.querySelectorAll('.tvs .tvb b')).map((el) =>
         el.textContent?.trim(),
       ),
-    ).toEqual(['#002', '#003', '#004', '#006', '#001 · En Route']);
+    ).toEqual(['002', '003', '004', '006', '001 · En Route']);
     viewA.unmount();
 
     // 4. #2 still called (NOT confirmed yet), operator also calls #5 -> #002 stays serving, #005 marked Called first in UP NEXT
@@ -768,13 +768,13 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
         onToggleBroadcast={() => undefined}
       />,
     );
-    expect(viewB.container.querySelector('#tvServingNum')).toHaveTextContent('#002');
+    expect(viewB.container.querySelector('.tvs .tva .dg')).toHaveTextContent('002');
     expect(viewB.getByTestId('tv-call-banner')).toHaveTextContent('#005');
     expect(
-      Array.from(viewB.container.querySelectorAll('.tv-preview-card .row-wrap .chip')).map((el) =>
+      Array.from(viewB.container.querySelectorAll('.tvs .tvb b')).map((el) =>
         el.textContent?.trim(),
       ),
-    ).toEqual(['#005 · Called', '#003', '#004']);
+    ).toEqual(['005 · Called', '003', '004']);
   });
 
   it('caps .fx-queue at 5 dots and shows +95 pill, 100 ahead, and 200 min when aheadCount = 100', () => {
@@ -876,7 +876,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     expect(page.querySelector('.chip.mint')).toBeNull();
     expect(page).toHaveTextContent(/Unrestricted/i);
     expect(page).toHaveTextContent(/background/i);
-    await user.click(screen.getByTestId('tv-info-back-btn'));
+    await user.click(page.querySelector('button[aria-label="Back"]') as HTMLElement);
     await waitFor(() => expect(screen.queryByTestId('tv-info-page')).toBeNull());
     const boardScreen = screen.getByTestId('tv-board-screen');
     expect(boardScreen).toBeInTheDocument();

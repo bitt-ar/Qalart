@@ -18,12 +18,14 @@ import {
   type Store,
   type StoreRepository,
   type StoreUpdateInput,
+  type SuggestedCostUpdate,
   type TeamRepository,
   type ThemeMode,
   type ThemePalette,
 } from '@qalart/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
+import type { QalartTvBoardBridge } from '@/lib/tv-board';
 import type { AlertSoundId } from '@/lib/alert-sounds';
 import { capacitorAuthBridge, type AuthBridge } from '@/lib/auth';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
@@ -73,6 +75,7 @@ export interface QalartAppProps {
   archiveRepository?: ArchiveRepository;
   qrScannerBridge?: QrScannerBridge;
   alertsBridge?: QalartAlertsBridge;
+  tvBoardBridge?: QalartTvBoardBridge;
   initialOnboardingDone?: boolean;
   initialNotificationsEnabled?: boolean;
   initialRole?: 'signed_out' | 'operator' | 'guest';
@@ -83,6 +86,14 @@ export interface QalartAppProps {
   initialQueueListView?: boolean;
   initialStageIndex?: number;
   todayStatsOverride?: { servedCount: number; salesTotalMinor: number };
+  initialHubPeriod?: 'day' | '7d' | '30d' | 'month';
+  initialTvAnnouncement?: {
+    ticketCode: string;
+    calledByIdentity?: string | null;
+    subQueueName?: string | null;
+  } | null;
+  initialSuggestedCost?: SuggestedCostUpdate | null;
+  allowDemoOpenFile?: boolean;
   skipPreferencesLoad?: boolean;
 }
 
@@ -105,6 +116,7 @@ export function QalartApp({
   archiveRepository,
   qrScannerBridge = capacitorQrScannerBridge,
   alertsBridge = capacitorAlertsBridge,
+  tvBoardBridge,
   initialOnboardingDone,
   initialNotificationsEnabled,
   initialRole,
@@ -115,6 +127,10 @@ export function QalartApp({
   initialQueueListView,
   initialStageIndex,
   todayStatsOverride,
+  initialHubPeriod,
+  initialTvAnnouncement,
+  initialSuggestedCost,
+  allowDemoOpenFile,
   skipPreferencesLoad = false,
 }: QalartAppProps) {
   const [ready, setReady] = useState(skipPreferencesLoad);
@@ -690,6 +706,10 @@ export function QalartApp({
           queueListView={queueListView}
           initialStageIndex={initialStageIndex}
           todayStatsOverride={todayStatsOverride}
+          initialHubPeriod={initialHubPeriod}
+          initialTvAnnouncement={initialTvAnnouncement}
+          initialSuggestedCost={initialSuggestedCost}
+          allowDemoOpenFile={allowDemoOpenFile}
           notificationsEnabled={notificationsEnabled}
           notifSound={notifSound}
           notifVib={notifVib}
@@ -706,6 +726,7 @@ export function QalartApp({
           currentUserUid={store?.ownerUid ?? null}
           qrScannerBridge={qrScannerBridge}
           alertsBridge={alertsBridge}
+          tvBoardBridge={tvBoardBridge}
           guestTicketSeed={guestTicketSeed}
           pendingDeepLinkJoin={pendingDeepLinkJoin}
           onConsumeDeepLinkJoin={handleConsumeDeepLinkJoin}

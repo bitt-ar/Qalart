@@ -26,6 +26,10 @@ class QalartTvBoardPlugin : Plugin() {
     @Volatile
     private var voiceSynthesizer: TvBoardVoiceSynthesizer? = null
 
+    private val shopImageCacheLock = Any()
+    private val shopImageRouteByUrl = LinkedHashMap<String, String>()
+    private val shopImageInFlight = HashSet<String>()
+
     override fun handleOnDestroy() {
         stopInternal()
         super.handleOnDestroy()
@@ -60,6 +64,7 @@ class QalartTvBoardPlugin : Plugin() {
                 sessionToken = token,
                 chimeMp3Bytes = chimeBytes,
                 fontAssets = fontAssets,
+                mediaAssetProvider = { fileName -> loadLibraryAsset(fileName) },
             )
             val url = instance.start()
             server = instance
@@ -78,7 +83,7 @@ class QalartTvBoardPlugin : Plugin() {
             }
 
             // Optional initial state passed to start().
-            val initialState = parseStateFromCall(call, currentVersion = 0L)
+            val initialState = parseStateFromCall(call, currentVersion = 0L, instance = instance)
             if (initialState != null) {
                 instance.pushState(initialState)
             }
@@ -141,7 +146,7 @@ class QalartTvBoardPlugin : Plugin() {
             call.resolve(JSObject().put("ok", false).put("error", "TV Board is not running."))
             return
         }
-        val state = parseStateFromCall(call, currentVersion = instance.getState().version)
+        val state = parseStateFromCall(call, currentVersion = instance.getState().version, instance = instance)
         if (state != null) {
             instance.pushState(state)
         }
@@ -216,6 +221,10 @@ class QalartTvBoardPlugin : Plugin() {
         val currentSynth = voiceSynthesizer
         voiceSynthesizer = null
         currentSynth?.shutdown()
+        synchronized(shopImageCacheLock) {
+            shopImageRouteByUrl.clear()
+            shopImageInFlight.clear()
+        }
         try {
             TvBoardForegroundService.stop(context)
         } catch (_: Exception) {
@@ -241,7 +250,105 @@ class QalartTvBoardPlugin : Plugin() {
         return loaded
     }
 
-    private fun parseStateFromCall(call: PluginCall, currentVersion: Long): TvBoardState? {
+    private fun loadLibraryAsset(fileName: String): ByteArray? {
+        if ("media/$fileName" !in TvBoardHttpServer.ALLOWED_MEDIA_ROUTES) return null
+        return try {
+            context.assets.open("public/assets/library/$fileName").use { stream ->
+                val bytes = stream.readBytes()
+                if (bytes.isNotEmpty()) bytes else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun resolveSafeColorKey(raw: String?): String? {
+        val trimmed = raw?.trim()?.lowercase().orEmpty()
+        return if (trimmed.length == 1 && trimmed[0] in 'a'..'g') trimmed else null
+    }
+
+    private fun resolveMediaRoute(raw: String?, instance: TvBoardHttpServer): String? {
+        val value = raw?.trim().orEmpty()
+        if (value.isEmpty()) return null
+        val fileName = value.substringAfterLast('/')
+        if ((value.startsWith("/assets/library/") || value == fileName) &&
+            "media/$fileName" in TvBoardHttpServer.ALLOWED_MEDIA_ROUTES
+        ) {
+            return "media/$fileName"
+        }
+        if (value.startsWith("https://")) {
+            val cached = synchronized(shopImageCacheLock) { shopImageRouteByUrl[value] }
+            if (cached != null) return cached
+            scheduleShopImageFetch(value, instance)
+        }
+        return null
+    }
+
+    private fun scheduleShopImageFetch(urlStr: String, instance: TvBoardHttpServer) {
+        val shouldStart = synchronized(shopImageCacheLock) {
+            if (urlStr in shopImageRouteByUrl || urlStr in shopImageInFlight) false
+            else {
+                shopImageInFlight.add(urlStr)
+                true
+            }
+        }
+        if (!shouldStart) return
+        Thread({
+            var registered: String? = null
+            try {
+                val conn = (java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    instanceFollowRedirects = false
+                    connectTimeout = 4_000
+                    readTimeout = 4_000
+                }
+                if (conn.responseCode == 200 && conn.url.protocol.equals("https", ignoreCase = true)) {
+                    val ct = conn.contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+                    if (ct == "image/webp" || ct == "image/png" || ct == "image/jpeg" || ct == "image/jpg") {
+                        val bytes = conn.inputStream.use { input ->
+                            val out = java.io.ByteArrayOutputStream()
+                            val buf = ByteArray(8192)
+                            var total = 0
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n == -1) break
+                                total += n
+                                if (total > TvBoardHttpServer.MAX_SHOP_IMAGE_BYTES) return@use null
+                                out.write(buf, 0, n)
+                            }
+                            out.toByteArray()
+                        }
+                        if (bytes != null && bytes.isNotEmpty()) {
+                            registered = instance.registerShopImage(ct, bytes)
+                        }
+                    }
+                }
+                conn.disconnect()
+            } catch (_: Exception) {
+                // Best-effort optional image fetch.
+            } finally {
+                synchronized(shopImageCacheLock) {
+                    shopImageInFlight.remove(urlStr)
+                    if (registered != null && server === instance && instance.isRunning) {
+                        while (shopImageRouteByUrl.size >= TvBoardHttpServer.MAX_SHOP_IMAGES) {
+                            val it = shopImageRouteByUrl.entries.iterator()
+                            if (it.hasNext()) { it.next(); it.remove() } else break
+                        }
+                        shopImageRouteByUrl[urlStr] = registered!!
+                    }
+                }
+            }
+        }, "qalart-tvboard-img").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun parseStateFromCall(
+        call: PluginCall,
+        currentVersion: Long,
+        instance: TvBoardHttpServer,
+    ): TvBoardState? {
         val storeName = call.getString("storeName")?.trim()
         val queueName = call.getString("queueName")?.trim()
         val queueCode = call.getString("queueCode")?.trim()
@@ -262,6 +369,9 @@ class QalartTvBoardPlugin : Plugin() {
                         guestName = obj.optString("guestName").trim(),
                         subQueueName = obj.optString("subQueueName").trim().ifEmpty { null },
                         status = obj.optString("status", "waiting").trim().ifEmpty { "waiting" },
+                        colorKey = resolveSafeColorKey(obj.optString("colorKey", "")),
+                        texture = resolveMediaRoute(obj.optString("texture", ""), instance),
+                        cutout = resolveMediaRoute(obj.optString("cutout", ""), instance),
                     ),
                 )
             }
@@ -288,9 +398,16 @@ class QalartTvBoardPlugin : Plugin() {
             isOffline = call.getBoolean("isOffline", false) == true,
             isPaused = call.getBoolean("isPaused", false) == true,
             voiceEnabled = call.getBoolean("voiceEnabled", true) == true,
+            standardMode = call.getBoolean("standardMode", false) == true,
             nowServingCode = call.getString("nowServingCode")?.trim()?.ifEmpty { null },
             nowServingGuest = call.getString("nowServingGuest")?.trim()?.ifEmpty { null },
             nowServingSubQueue = call.getString("nowServingSubQueue")?.trim()?.ifEmpty { null },
+            nowServingColorKey = resolveSafeColorKey(call.getString("nowServingColorKey")),
+            nowServingTexture = resolveMediaRoute(call.getString("nowServingTexture"), instance),
+            nowServingCutout = resolveMediaRoute(call.getString("nowServingCutout"), instance),
+            fallbackColorKey = resolveSafeColorKey(call.getString("fallbackColorKey")),
+            fallbackTexture = resolveMediaRoute(call.getString("fallbackTexture"), instance),
+            fallbackCutout = resolveMediaRoute(call.getString("fallbackCutout"), instance),
             calledByIdentity = call.getString("calledByIdentity")?.trim()?.ifEmpty { null },
             waitingList = waiting,
             version = call.getInt("version")?.toLong() ?: (currentVersion + 1L),
