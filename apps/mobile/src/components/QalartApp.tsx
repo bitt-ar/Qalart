@@ -79,6 +79,7 @@ export interface QalartAppProps {
   initialTheme?: ThemePalette;
   initialBg?: BgPattern;
   initialQueueListView?: boolean;
+  initialGuestPassOpen?: boolean;
   skipPreferencesLoad?: boolean;
 }
 
@@ -108,6 +109,7 @@ export function QalartApp({
   initialTheme,
   initialBg,
   initialQueueListView,
+  initialGuestPassOpen = false,
   skipPreferencesLoad = false,
 }: QalartAppProps) {
   const [ready, setReady] = useState(skipPreferencesLoad);
@@ -682,6 +684,7 @@ export function QalartApp({
           qrScannerBridge={qrScannerBridge}
           alertsBridge={alertsBridge}
           guestTicketSeed={guestTicketSeed}
+          initialGuestPassOpen={initialGuestPassOpen}
           pendingDeepLinkJoin={pendingDeepLinkJoin}
           onConsumeDeepLinkJoin={handleConsumeDeepLinkJoin}
           activeLifecyclePrompt={activeLifecyclePrompt}

@@ -92,6 +92,38 @@ function monthKey(ms: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
+function guestPublicQueue(world: DemoWorld, queue: MainQueue): PublicQueue {
+  const serving = world
+    .getActiveTickets(queue.id)
+    .find((t) => t.status === 'called' || t.status === 'en_route');
+  return { ...world.toPublicQueue(queue), nowServingSeq: serving?.ticketSeq ?? 0 };
+}
+
+function guestStateFor(
+  world: DemoWorld,
+  ticket: Ticket,
+  queue: MainQueue,
+  ticketToken: string,
+  aheadCount?: number,
+): GuestTicketStateResponse {
+  const sub = ticket.subQueueId
+    ? world.state.subQueues.find((s) => s.id === ticket.subQueueId && s.deletedAtMs === null) ?? null
+    : null;
+  return {
+    ticket: world.toPublicTicket(ticket),
+    queue: guestPublicQueue(world, queue),
+    store: world.toPublicStore(),
+    subQueue: sub ? world.toPublicSubQueue(sub) : null,
+    availableSubQueues: world.state.subQueues
+      .filter((s) => s.queueId === queue.id && s.deletedAtMs === null && s.availability !== 'hidden')
+      .map((s) => world.toPublicSubQueue(s)),
+    subQueuePickerEnabled: world.state.store.subQueuePickerEnabled,
+    aheadCount: aheadCount ?? world.aheadCountFor(ticket),
+    ticketToken,
+    reopened: world.reopenedGuestTicketId === ticket.id,
+  };
+}
+
 export function createDemoHarness(world: DemoWorld): DemoHarness {
   const deepLinkListeners = new Set<(payload: ParsedJoinPayload) => void>();
   let pendingDeepLink: ParsedJoinPayload | null = null;
@@ -557,7 +589,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       });
       return {
         ticket: world.toPublicTicket(ticket),
-        queue: world.toPublicQueue(queue),
+        queue: guestPublicQueue(world, queue),
         store: world.toPublicStore(),
         subQueue: targetSub ? world.toPublicSubQueue(targetSub) : null,
         availableSubQueues: world.state.subQueues
@@ -574,21 +606,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       if (!ticket) throw new D1AdapterError(404, 'Ticket not found.', 'not_found');
       const queue = world.recomputeCounts(ticket.queueId);
       if (!queue) throw new D1AdapterError(404, 'Queue not found.', 'not_found');
-      const sub = ticket.subQueueId
-        ? world.state.subQueues.find((s) => s.id === ticket.subQueueId && s.deletedAtMs === null) ?? null
-        : null;
-      return {
-        ticket: world.toPublicTicket(ticket),
-        queue: world.toPublicQueue(queue),
-        store: world.toPublicStore(),
-        subQueue: sub ? world.toPublicSubQueue(sub) : null,
-        availableSubQueues: world.state.subQueues
-          .filter((s) => s.queueId === queue.id && s.deletedAtMs === null && s.availability !== 'hidden')
-          .map((s) => world.toPublicSubQueue(s)),
-        subQueuePickerEnabled: world.state.store.subQueuePickerEnabled,
-        aheadCount: world.aheadCountFor(ticket),
-        ticketToken,
-      };
+      return guestStateFor(world, ticket, queue, ticketToken);
     },
     async cancelGuestTicket(ticketId: string, ticketToken: string): Promise<GuestTicketStateResponse> {
       await world.guard();
@@ -605,13 +623,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         version: queue.version,
         eventSeq: ticket.eventSeq,
       });
-      return {
-        ticket: world.toPublicTicket(ticket),
-        queue: world.toPublicQueue(queue),
-        store: world.toPublicStore(),
-        aheadCount: 0,
-        ticketToken,
-      };
+      return guestStateFor(world, ticket, queue, ticketToken, 0);
     },
     async switchTicketSubQueue(
       ticketId: string,
@@ -644,18 +656,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         version: queue.version,
         eventSeq: ticket.eventSeq,
       });
-      return {
-        ticket: world.toPublicTicket(ticket),
-        queue: world.toPublicQueue(queue),
-        store: world.toPublicStore(),
-        subQueue: world.toPublicSubQueue(target),
-        availableSubQueues: world.state.subQueues
-          .filter((s) => s.queueId === queue.id && s.deletedAtMs === null && s.availability !== 'hidden')
-          .map((s) => world.toPublicSubQueue(s)),
-        subQueuePickerEnabled: world.state.store.subQueuePickerEnabled,
-        aheadCount: world.aheadCountFor(ticket),
-        ticketToken,
-      };
+      return guestStateFor(world, ticket, queue, ticketToken);
     },
     async markTicketEnRoute(ticketId: string, ticketToken: string): Promise<GuestTicketStateResponse> {
       await world.guard();
@@ -672,13 +673,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         version: queue.version,
         eventSeq: ticket.eventSeq,
       });
-      return {
-        ticket: world.toPublicTicket(ticket),
-        queue: world.toPublicQueue(queue),
-        store: world.toPublicStore(),
-        aheadCount: 0,
-        ticketToken,
-      };
+      return guestStateFor(world, ticket, queue, ticketToken, 0);
     },
     async updateGuestAlertPrefs(
       ticketId: string,
@@ -691,13 +686,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       if (input.alarmMode !== undefined) ticket.alarmMode = input.alarmMode;
       if (input.locale) ticket.locale = input.locale;
       const queue = world.recomputeCounts(ticket.queueId)!;
-      return {
-        ticket: world.toPublicTicket(ticket),
-        queue: world.toPublicQueue(queue),
-        store: world.toPublicStore(),
-        aheadCount: world.aheadCountFor(ticket),
-        ticketToken,
-      };
+      return guestStateFor(world, ticket, queue, ticketToken);
     },
     async registerOperatorDevice(input: OperatorDeviceRegistrationInput): Promise<OperatorDevice> {
       await world.guard();
@@ -786,13 +775,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         version: queue.version,
         eventSeq: ticket.eventSeq,
       });
-      return {
-        ticket: world.toPublicTicket(ticket),
-        queue: world.toPublicQueue(queue),
-        store: world.toPublicStore(),
-        aheadCount: world.aheadCountFor(ticket),
-        ticketToken,
-      };
+      return guestStateFor(world, ticket, queue, ticketToken);
     },
     async cancelTicketChangeRequest(ticketId: string, ticketToken: string): Promise<GuestTicketStateResponse> {
       await world.guard();
@@ -808,13 +791,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         version: queue.version,
         eventSeq: ticket.eventSeq,
       });
-      return {
-        ticket: world.toPublicTicket(ticket),
-        queue: world.toPublicQueue(queue),
-        store: world.toPublicStore(),
-        aheadCount: world.aheadCountFor(ticket),
-        ticketToken,
-      };
+      return guestStateFor(world, ticket, queue, ticketToken);
     },
     async approveTicketChangeRequest(queueId: string, ticketId: string): Promise<TicketMutationResponse> {
       await world.guard();

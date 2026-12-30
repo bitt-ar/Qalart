@@ -191,9 +191,28 @@ const APPLIERS: Record<string, (world: DemoWorld) => void> = {
   },
   guestPendingChange: (w) => {
     const t = w.state.tickets.find((x) => x.queueId === DEMO_MAIN_QUEUE_ID && x.ticketSeq === 44);
-    const i0 = w.state.items[0];
-    if (t && i0) { t.pendingChange = { items: [{ itemId: i0.id, variantId: null, variantLabel: null, name: i0.name, foodArt: i0.foodArt, imagePath: i0.imagePath, qty: 2, unitPriceMinor: i0.price, lineTotalMinor: i0.price * 2, unitCostMinor: i0.costPrice }], totalMinor: i0.price * 2, submittedAtMs: Date.now() - 30_000 }; }
+    if (t) {
+      const items = (t.orderItems ?? []).map((line, idx) =>
+        idx === 2
+          ? { ...line, qty: 2, lineTotalMinor: line.unitPriceMinor * 2 }
+          : { ...line },
+      );
+      t.pendingChange = {
+        items,
+        totalMinor: items.reduce((sum, line) => sum + line.lineTotalMinor, 0),
+        submittedAtMs: Date.now() - 30_000,
+      };
+    }
     w.state.activeGuestTicketId = `${DEMO_MAIN_QUEUE_ID}-t44`;
+  },
+  guestReopened: (w) => {
+    w.state.activeGuestTicketId = `${DEMO_MAIN_QUEUE_ID}-t44`;
+    w.reopenedGuestTicketId = `${DEMO_MAIN_QUEUE_ID}-t44`;
+  },
+  guestPassEmpty: (w) => {
+    w.state.activeGuestTicketId = null;
+    w.reopenedGuestTicketId = null;
+    w.forceGuestPassOpen = true;
   },
   guestBanned: (w) => {
     w.state.bans.unshift({ queueId: DEMO_MAIN_QUEUE_ID, guestDeviceId: DEMO_GUEST_DEVICE_ID, deviceTag: 'self', guestName: '', ticketCode: '044', reason: 'Demo ban', bannedByUid: w.state.store.ownerUid, bannedAtMs: Date.now() });
@@ -443,21 +462,21 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   { index: 225, id: "p225", section: "الضيف", parityTitle: "منتج غير مضاف للضيف", component: "GuestMenuView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestMenuReady"], steps: [{"do": "tap", "name": "guest.joinBtn", "role": "button"}, {"do": "type", "name": "guest.codePlaceholder", "role": "textbox", "text": "RB7K42"}, {"do": "tap", "name": "guest.joinBtn", "role": "button"}, {"do": "tap", "name": "24", "role": "button", "literal": true}] },
   { index: 226, id: "guest-waiting", section: "الضيف", parityTitle: "الانتظار", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestHasPass"], steps: [{"do": "tap", "name": "044", "role": "button", "literal": true}] },
   { index: 227, id: "guest-next", section: "الضيف", parityTitle: "أنت التالي", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestNext"], steps: [{"do": "tap", "name": "044", "role": "button", "literal": true}] },
-  { index: 228, id: "guest-no-name", section: "الضيف", parityTitle: "تذكرة بلا اسم", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestNameless"], steps: [{"do": "tap", "name": "044", "role": "button", "literal": true}] },
-  { index: 229, id: "p229", section: "الضيف", parityTitle: "أُعيد فتح التذكرة", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestHasPass"], steps: [{"do": "tap", "name": "044", "role": "button", "literal": true}] },
+  { index: 228, id: "guest-no-name", section: "الضيف", parityTitle: "تذكرة بلا اسم", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestNameless"], steps: [{"do": "tap", "name": "044", "role": "button", "literal": true}, {"do": "scroll", "to": "guest.leaveQueue"}] },
+  { index: 229, id: "p229", section: "الضيف", parityTitle: "أُعيد فتح التذكرة", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestReopened"], steps: [{"do": "tap", "name": "044", "role": "button", "literal": true}] },
   { index: 230, id: "p230", section: "الضيف", parityTitle: "تعديل الطلب", component: "GuestMenuView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestHasPass"], steps: [{"do": "tap", "name": "044", "role": "button", "literal": true}, {"do": "tap", "name": "order.requestChange", "role": "button"}] },
-  { index: 231, id: "p231", section: "الضيف", parityTitle: "التعديل بانتظار الموافقة", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestPendingChange"], steps: [{"do": "tap", "name": "044", "role": "button", "literal": true}] },
+  { index: 231, id: "p231", section: "الضيف", parityTitle: "التعديل بانتظار الموافقة", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestPendingChange"], steps: [{"do": "tap", "name": "044", "role": "button", "literal": true}, {"do": "swipe", "from": "order.yourOrder", "dir": "up", "px": 34}] },
   { index: 232, id: "p232", section: "الضيف", parityTitle: "تبديل الطابور الفرعي", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestHasPass"], steps: [{"do": "tap", "name": "044", "role": "button", "literal": true}] },
   { index: 233, id: "p233", section: "الضيف", parityTitle: "التبديل برمز فقط", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestHasPass"], steps: [{"do": "tap", "name": "044", "role": "button", "literal": true}] },
   { index: 234, id: "p234", section: "الضيف", parityTitle: "تأكيد التبديل", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestHasPass"], steps: [{"do": "tap", "name": "044", "role": "button", "literal": true}] },
   { index: 235, id: "p235", section: "الضيف", parityTitle: "مغادرة الطابور", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestHasPass"], steps: [{"do": "tap", "name": "044", "role": "button", "literal": true}, {"do": "tap", "name": "guest.leaveQueue", "role": "button"}] },
   { index: 236, id: "guest-turn", section: "الضيف", parityTitle: "حان دورك", component: "TurnAlertOverlay", role: "guest", mode: "direct", onboardingDone: true, apply: APPLIERS["guestCalled"] },
-  { index: 237, id: "guest-called", section: "الضيف", parityTitle: "تم النداء داخل التذكرة", component: "GuestQueueView", role: "guest", mode: "direct", onboardingDone: true, apply: APPLIERS["guestCalled"] },
+  { index: 237, id: "guest-called", section: "الضيف", parityTitle: "تم النداء داخل التذكرة", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestCalled"], steps: [{"do": "back"}, {"do": "tap", "name": "044", "role": "button", "literal": true}] },
   { index: 238, id: "guest-en-route", section: "الضيف", parityTitle: "في الطريق", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestEnRoute"], steps: [{"do": "tap", "name": "044", "role": "button", "literal": true}] },
   { index: 239, id: "guest-completed", section: "الضيف", parityTitle: "اكتملت", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestCompleted"], steps: [{"do": "tap", "name": "044", "role": "button", "literal": true}] },
-  { index: 240, id: "guest-cancelled", section: "الضيف", parityTitle: "أُلغيت", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestCancelled"], steps: [{"do": "tap", "name": "044", "role": "button", "literal": true}] },
-  { index: 241, id: "p241", section: "الضيف", parityTitle: "لا تذكرة نشطة", component: "GuestQueueView", role: "guest", mode: "direct", onboardingDone: true, apply: APPLIERS["guestEmpty"] },
-  { index: 242, id: "p242", section: "الضيف", parityTitle: "إضافة أصناف لتذكرة فارغة", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestEmptyOrder"], steps: [{"do": "tap", "name": "044", "role": "button", "literal": true}] },
+  { index: 240, id: "guest-cancelled", section: "الضيف", parityTitle: "أُلغيت", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestHasPass"], steps: [{"do": "tap", "name": "044", "role": "button", "literal": true}, {"do": "tap", "name": "guest.leaveQueue", "role": "button"}, {"do": "tap", "name": "guest.leaveQueue", "role": "button", "nth": 1}, {"do": "wait", "name": "guest.statusCancelled"}] },
+  { index: 241, id: "p241", section: "الضيف", parityTitle: "لا تذكرة نشطة", component: "GuestQueueView", role: "guest", mode: "direct", onboardingDone: true, apply: APPLIERS["guestPassEmpty"] },
+  { index: 242, id: "p242", section: "الضيف", parityTitle: "إضافة أصناف لتذكرة فارغة", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestEmptyOrder"], steps: [{"do": "tap", "name": "044", "role": "button", "literal": true}, {"do": "scroll", "to": "guest.leaveQueue"}] },
   { index: 243, id: "p243", section: "الضيف", parityTitle: "جارٍ الإرسال", component: "TurnAlertOverlay", role: "guest", mode: "direct", onboardingDone: true, apply: APPLIERS["guestCalled"] },
   { index: 244, id: "p244", section: "الضيف", parityTitle: "البحث في التذاكر", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestHasPass"], steps: [{"do": "type", "name": "nav.searchPasses", "role": "textbox", "text": "044"}] },
   { index: 245, id: "p245", section: "الضيف", parityTitle: "مركز الضيف", component: "AppShell", role: "guest", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.hub", "role": "button"}] },

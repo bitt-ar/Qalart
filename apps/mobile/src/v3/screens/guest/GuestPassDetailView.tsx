@@ -48,7 +48,6 @@ export interface GuestPassDetailViewProps {
   nowServingCode?: string | null;
   callerIdentity?: string | null;
   callerLabel?: string;
-  enRouteBanner?: string | null;
   stepIndex: number; // 0..2
   stepLabels: readonly [string, string, string];
   progressAria: string;
@@ -70,6 +69,9 @@ export interface GuestPassDetailViewProps {
   errorMessage?: string | null;
   onMyWayLabel: string;
   sendingLabel: string;
+  newJoinLabel: string;
+  onNewJoin: () => void;
+  menuMode: boolean;
   requestChangeLabel: string;
   yourOrderLabel: string;
   pendingTitle?: string;
@@ -143,7 +145,6 @@ export function GuestPassDetailView({
   nowServingCode,
   callerIdentity,
   callerLabel,
-  enRouteBanner,
   stepIndex,
   stepLabels,
   progressAria,
@@ -165,6 +166,9 @@ export function GuestPassDetailView({
   errorMessage,
   onMyWayLabel,
   sendingLabel,
+  newJoinLabel,
+  onNewJoin,
+  menuMode,
   requestChangeLabel,
   yourOrderLabel,
   pendingTitle,
@@ -237,6 +241,18 @@ export function GuestPassDetailView({
     return d.kind === 'add' ? addedLabel : removedLabel;
   };
 
+  const orderBands = orderLines.map((line) => (
+    <div key={line.key} className={`obd k-${line.colorKey}`}>
+      <b className="num">{`${line.qty}×`}</b>
+      <span>
+        <strong>{line.name}</strong>
+        {line.variantLabel && <small>{line.variantLabel}</small>}
+        <Money minor={line.lineTotalMinor} currency={currency} locale={locale} />
+      </span>
+      <Cut src={line.cutoutUrl ?? undefined} alt="" />
+    </div>
+  ));
+
   return (
     <div className={className} dir={dir} lang={lang} data-testid="guest-pass-v3-root">
       <div className="v3-guest-col">
@@ -249,9 +265,13 @@ export function GuestPassDetailView({
             <IconButton icon="bk" ariaLabel={backLabel} onClick={onBack} />
             <button type="button" className="tt" tabIndex={-1}>
               <b>{storeName}</b>
-              <small>{`${livePassLabel} · ${queueName}`}</small>
+              <small>{isTerminal ? statusLabel : `${livePassLabel} · ${queueName}`}</small>
             </button>
-            <IconButton icon="more" ariaLabel={moreLabel} onClick={onOpenMenu} />
+            {isTerminal ? (
+              <span className="ib no" />
+            ) : (
+              <IconButton icon="more" ariaLabel={moreLabel} onClick={onOpenMenu} />
+            )}
           </header>
 
           <div className="scroll" data-testid="guest-order-items">
@@ -264,12 +284,6 @@ export function GuestPassDetailView({
             {errorMessage && (
               <div className="bnr er" role="alert">
                 <span>{errorMessage}</span>
-              </div>
-            )}
-
-            {enRouteBanner && statusTone === 'en_route' && (
-              <div className="bnr" role="status" data-testid="guest-en-route-banner">
-                <span>{enRouteBanner}</span>
               </div>
             )}
 
@@ -297,7 +311,8 @@ export function GuestPassDetailView({
                       <em>{subline}</em>
                     )}
                   </span>
-                  {statusTone === 'en_route' ? (
+                  {statusTone === 'cancelled' ? null : statusTone === 'en_route' ||
+                    statusTone === 'completed' ? (
                     <span className="pi act">
                       <Icon name="check" />
                       {statusLabel}
@@ -308,9 +323,18 @@ export function GuestPassDetailView({
                 </span>
               </button>
 
-              {(statusTone === 'called' || isWaiting) && (
+              {(isTerminal || statusTone === 'called' || isWaiting) && (
                 <div className="cta">
-                  {statusTone === 'called' ? (
+                  {isTerminal ? (
+                    <Button
+                      variant="p"
+                      icon="scan"
+                      data-testid="guest-new-join-btn"
+                      onClick={onNewJoin}
+                    >
+                      {newJoinLabel}
+                    </Button>
+                  ) : statusTone === 'called' ? (
                     <Button
                       variant="p"
                       icon="check"
@@ -350,7 +374,7 @@ export function GuestPassDetailView({
               )}
             </section>
 
-            {statusTone !== 'cancelled' && (
+            {!isTerminal && (
               <div className="stpb" aria-label={progressAria}>
                 {stepLabels.map((lbl, idx) => (
                   <span key={lbl} className={stepIndex >= idx ? 'on' : undefined}>
@@ -374,7 +398,7 @@ export function GuestPassDetailView({
               </div>
             )}
 
-            {pendingTitle && (
+            {!isTerminal && pendingTitle && (
               <div className="gch" data-testid="guest-pending-change-banner">
                 <b>{pendingTitle}</b>
                 {pendingBody && <p>{pendingBody}</p>}
@@ -397,74 +421,65 @@ export function GuestPassDetailView({
               </div>
             )}
 
-            {showOrderSection && orderLines.length > 0 && (
+            {!isTerminal && showOrderSection && orderLines.length > 0 && (
               <>
                 <div className="tabb plain">
                   <h2>{yourOrderLabel}</h2>
                   <Money minor={orderTotalMinor} currency={currency} locale={locale} />
                 </div>
-                {orderLines.map((line) => (
-                  <div key={line.key} className={`obd k-${line.colorKey}`}>
-                    <b className="num">{`${line.qty}×`}</b>
-                    <span>
-                      <strong>{line.name}</strong>
-                      {line.variantLabel && <small>{line.variantLabel}</small>}
-                      <Money minor={line.lineTotalMinor} currency={currency} locale={locale} />
-                    </span>
-                    <Cut src={line.cutoutUrl ?? undefined} alt="" />
-                  </div>
-                ))}
+                {orderBands}
               </>
             )}
+            {isTerminal && menuMode && orderLines.length > 0 && orderBands}
 
-            <section className="g2">
-              <h2 className="vh">{yourPassLabel}</h2>
-              <div className="rws">
-                <Row
-                  icon="qr"
-                  title={codeShortLabel}
-                  end={<bdi className="num">{queueCode}</bdi>}
-                />
-                <Row icon="users" title={nameLabel} end={guestName} />
-                <Row
-                  icon="clock"
-                  title={joinedLabel}
-                  end={<bdi className="num">{joinedTime}</bdi>}
-                />
-                {!isTerminal && showSoundToggle && (
-                  <Toggle
-                    icon="vol"
-                    label={soundChimeLabel}
-                    checked={soundChecked}
-                    onChange={onToggleSound}
+            {!isTerminal && (
+              <section className="g2">
+                <h2 className="vh">{yourPassLabel}</h2>
+                <div className="rws">
+                  <Row
+                    icon="qr"
+                    title={codeShortLabel}
+                    end={<bdi className="num">{queueCode}</bdi>}
                   />
-                )}
-                {canSwitchSubQueue && (
-                  <button
-                    type="button"
-                    className="rw"
-                    data-testid="guest-change-subq-btn"
-                    disabled={busy}
-                    onClick={onOpenSwitchSubQueue}
-                  >
-                    <span className="ri">
-                      <Icon name="door" />
-                    </span>
-                    <span className="rt">
-                      <b>{switchLabel}</b>
-                      {subQueueName && <small>{subQueueName}</small>}
-                    </span>
-                    <Icon name="fw" />
-                  </button>
-                )}
-              </div>
+                  <Row icon="users" title={nameLabel} end={guestName} />
+                  <Row
+                    icon="clock"
+                    title={joinedLabel}
+                    end={<bdi className="num">{joinedTime}</bdi>}
+                  />
+                  {showSoundToggle && (
+                    <Toggle
+                      icon="vol"
+                      label={soundChimeLabel}
+                      checked={soundChecked}
+                      onChange={onToggleSound}
+                    />
+                  )}
+                  {canSwitchSubQueue && (
+                    <button
+                      type="button"
+                      className="rw"
+                      data-testid="guest-change-subq-btn"
+                      disabled={busy}
+                      onClick={onOpenSwitchSubQueue}
+                    >
+                      <span className="ri">
+                        <Icon name="door" />
+                      </span>
+                      <span className="rt">
+                        <b>{switchLabel}</b>
+                        {subQueueName && <small>{subQueueName}</small>}
+                      </span>
+                      <Icon name="fw" />
+                    </button>
+                  )}
+                </div>
 
-              {!isTerminal && (
                 <Button variant="d" disabled={busy} onClick={onOpenLeaveConfirm}>
                   {leaveLabel}
                 </Button>
-              )}
-            </section>
+              </section>
+            )}
           </div>
 
           <Sheet
@@ -485,6 +500,78 @@ export function GuestPassDetailView({
           </Sheet>
 
           {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export interface GuestPassNoTicketViewProps {
+  locale: LocaleCode;
+  colorKey: SurfaceKey;
+  textureUrl: string;
+  backLabel: string;
+  titleLabel: string;
+  appName: string;
+  headline: string;
+  body: string;
+  joinLabel: string;
+  onBack: () => void;
+  onJoin: () => void;
+  children?: ReactNode;
+}
+
+export function GuestPassNoTicketView({
+  locale,
+  colorKey,
+  textureUrl,
+  backLabel,
+  titleLabel,
+  appName,
+  headline,
+  body,
+  joinLabel,
+  onBack,
+  onJoin,
+  children,
+}: GuestPassNoTicketViewProps) {
+  const { className, dir, lang } = useV3RootProps(locale, 'v3-guest-fixed');
+  return (
+    <div className={className} dir={dir} lang={lang} data-testid="guest-pass-v3-root">
+      <div className="v3-guest-col">
+        <div className={`pst k-${colorKey}`}>
+          <header className="hd">
+            <IconButton icon="bk" ariaLabel={backLabel} onClick={onBack} />
+            <button type="button" className="tt" tabIndex={-1}>
+              <b>{titleLabel}</b>
+              <small>{appName}</small>
+            </button>
+            <span className="ib no" />
+          </header>
+          <div className="scroll">
+            <section className="hro">
+              <button type="button" className="hrt" tabIndex={-1}>
+                <b
+                  className="num hrd"
+                  style={{ backgroundImage: textureUrl ? `url(${textureUrl})` : undefined }}
+                >
+                  000
+                </b>
+                <span className="hri">
+                  <span className="hrn">
+                    <strong>{headline}</strong>
+                    <em>{body}</em>
+                  </span>
+                </span>
+              </button>
+              <div className="cta">
+                <Button variant="p" icon="scan" onClick={onJoin}>
+                  {joinLabel}
+                </Button>
+              </div>
+            </section>
+            {children}
+          </div>
         </div>
       </div>
     </div>

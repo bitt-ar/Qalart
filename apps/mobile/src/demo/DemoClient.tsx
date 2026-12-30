@@ -275,6 +275,7 @@ export function DemoClient() {
       skipPreferencesLoad
       initialOnboardingDone={parsed.onboardingDone}
       initialRole={parsed.role}
+      initialGuestPassOpen={harness.world.forceGuestPassOpen}
       initialLocale={parsed.locale}
       initialThemeMode={parsed.themeMode}
       initialTheme={parsed.theme}

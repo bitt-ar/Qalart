@@ -37,6 +37,7 @@ import {
 } from '@/v3/screens/guest/GuestPassBandsView';
 import {
   GuestPassDetailView,
+  GuestPassNoTicketView,
   type GuestPassDiffLine,
   type GuestPassOrderLine,
 } from '@/v3/screens/guest/GuestPassDetailView';
@@ -46,8 +47,6 @@ import {
   GuestSubQueuePickerSheet,
   GuestSwitchSubQueueSheet,
 } from '@/v3/screens/guest/GuestSubSheetsView';
-import { useV3RootProps } from '@/v3/screens/entry/v3Scope';
-import { Button, Empty, Page } from '@/v3/ui';
 import { GuestMenuView } from './GuestMenuView';
 import { TurnAlertOverlay } from './TurnAlertOverlay';
 
@@ -105,6 +104,45 @@ const PASS_MENU_LABELS: Record<
     leave: 'Sıradan Ayrıl',
   },
 };
+
+function summarizeOrder(
+  items: GuestTicketStateResponse['ticket']['orderItems'],
+  locale: LocaleCode,
+  max = 3,
+): ReactNode {
+  const grouped = new Map<string, { name: string; variantLabel: string | null; qty: number }>();
+  for (const item of items ?? []) {
+    const key = item.itemId || item.name;
+    const prev = grouped.get(key);
+    if (prev) prev.qty += item.qty;
+    else
+      grouped.set(key, {
+        name: item.name,
+        variantLabel: item.variantLabel ?? null,
+        qty: item.qty,
+      });
+  }
+  const entries = Array.from(grouped.values());
+  const sep = locale === 'ar' ? '، ' : ', ';
+  const parts: ReactNode[] = [];
+  entries.slice(0, max).forEach((entry, idx) => {
+    if (idx > 0) parts.push(sep);
+    if (entry.qty > 1) {
+      parts.push(
+        <bdi key={`q-${idx}`} className="num">{`${entry.qty}×`}</bdi>,
+        ' ',
+      );
+    }
+    parts.push(entry.variantLabel ? `${entry.name} (${entry.variantLabel})` : entry.name);
+  });
+  if (entries.length > max) {
+    parts.push(
+      ' ',
+      <bdi key="more" className="num mor">{`+${entries.length - max}`}</bdi>,
+    );
+  }
+  return parts;
+}
 
 export interface GuestQueueViewProps {
   locale: LocaleCode;
@@ -239,7 +277,7 @@ export function GuestQueueView({
   backHandlerRef,
 }: GuestQueueViewProps) {
   const [view, setViewState] = useState<'home' | 'menu' | 'pass'>(
-    initialTicketState ? 'pass' : 'home',
+    initialTicketState || openPassRequestSeq > 0 ? 'pass' : 'home',
   );
   const passScreenRef = useRef<HTMLDivElement | null>(null);
   const setView = useCallback(
@@ -328,7 +366,7 @@ export function GuestQueueView({
   ticketStatesRef.current = ticketStates;
   const registeredAlertKeysRef = useRef<Map<string, string>>(new Map());
   const codeInputRef = useRef<HTMLInputElement | null>(null);
-  const v3EmptyRoot = useV3RootProps(locale, 'v3-guest-fixed');
+  
   const [pickerState, setPickerState] = useState<PublicQueueLookupResponse | null>(null);
   const [pickerInviteToken, setPickerInviteToken] = useState<string | undefined>(undefined);
   const [switchOpen, setSwitchOpen] = useState(false);
@@ -1773,34 +1811,33 @@ export function GuestQueueView({
   // ---------- GUEST PASS SUB-VIEW (v3 full-screen pass) ----------
   if (view === 'pass') {
     if (!ticketState || !activeTicket || !activeQueue) {
+      const noTicketLook = lookForTicket(null, [], null, { standard: false });
       return (
-        <div className={v3EmptyRoot.className} dir={v3EmptyRoot.dir} lang={v3EmptyRoot.lang}>
-          <div className="v3-guest-col">
-            <Page
-              title={t(locale, 'nav.pass')}
-              backLabel={t(locale, 'common.back')}
-              onBack={() => setView('home')}
-            >
-              <Empty
-                title={t(locale, 'guest.noTicketTitle')}
-                body={t(locale, 'guest.noTicketBody')}
-                imageSrc="/assets/library/c_cafe0.webp"
-                action={
-                  <Button variant="s" icon="bk" onClick={() => setView('home')}>
-                    {t(locale, 'common.back')}
-                  </Button>
-                }
-              />
-            </Page>
-          </div>
+        <GuestPassNoTicketView
+          locale={locale}
+          colorKey={noTicketLook.colorKey}
+          textureUrl={noTicketLook.texture}
+          backLabel={t(locale, 'common.back')}
+          titleLabel={t(locale, 'nav.pass')}
+          appName={t(locale, 'app.name')}
+          headline={t(locale, 'guest.noTicketTitle')}
+          body={t(locale, 'guest.noTicketBody')}
+          joinLabel={t(locale, 'guest.joinBtn')}
+          onBack={() => setView('home')}
+          onJoin={() => {
+            setError(null);
+            setJoinSheetOpen(true);
+          }}
+        >
           {renderSubQueueSheets()}
           {renderJoinSheet()}
           {renderTurnOverlay()}
-        </div>
+        </GuestPassNoTicketView>
       );
     }
 
     const isStandard = activeStore?.queueMode === 'standard';
+    const menuMode = activeStore?.queueMode === 'product_menu';
     const passLook = lookForTicket(
       {
         id: activeTicket.id,
@@ -1835,13 +1872,22 @@ export function GuestQueueView({
       String(aheadCount),
     );
 
+    const byeKey =
+      specMeta.bizKey === 'clinic'
+        ? 'guest.byeClinic'
+        : specMeta.bizKey === 'salon'
+          ? 'guest.byeSalon'
+          : specMeta.bizKey === 'office' || specMeta.bizKey === 'retail'
+            ? 'guest.byeThanks'
+            : 'guest.byeFood';
+
     const headline: ReactNode =
       statusTone === 'called'
         ? t(locale, 'turn.title')
         : statusTone === 'en_route'
           ? t(locale, 'turn.onTheWayBanner')
           : statusTone === 'completed'
-            ? t(locale, 'guest.statusCompleted')
+            ? t(locale, byeKey)
             : statusTone === 'cancelled'
               ? t(locale, 'guest.statusCancelled')
               : aheadCount === 0
@@ -1860,7 +1906,9 @@ export function GuestQueueView({
               : t(locale, 'guest.stepReady')
           }`
         : statusTone === 'completed' || statusTone === 'cancelled'
-          ? activeQueue.name
+          ? menuMode && (activeTicket.orderItems?.length ?? 0) > 0
+            ? summarizeOrder(activeTicket.orderItems, locale, 3)
+            : activeQueue.name
           : '';
 
     const orderLines: GuestPassOrderLine[] = (activeTicket.orderItems ?? []).map((it, idx) => {
@@ -1962,7 +2010,7 @@ export function GuestQueueView({
         queueCode={activeQueue.code}
         ticketId={activeTicket.id}
         ticketCode={activeTicket.code}
-        guestName={activeTicket.guestName || '—'}
+        guestName={activeTicket.guestName?.trim() || t(locale, 'drawer.guest')}
         joinedTime={formatJoinedTime(activeTicket.createdAtMs)}
         statusLabel={statusText}
         statusTone={statusTone}
@@ -1972,7 +2020,6 @@ export function GuestQueueView({
         nowServingCode={nowServingCode}
         callerIdentity={activeTicket.calledByIdentity?.trim() || null}
         callerLabel={t(locale, 'guest.calledByLabel')}
-        enRouteBanner={t(locale, 'turn.onTheWayBanner')}
         stepIndex={statusTone === 'waiting' ? 1 : 2}
         stepLabels={[
           t(locale, 'guest.stepJoined'),
@@ -1998,6 +2045,12 @@ export function GuestQueueView({
         errorMessage={error}
         onMyWayLabel={t(locale, 'turn.onMyWay')}
         sendingLabel={t(locale, 'turn.sending')}
+        newJoinLabel={t(locale, 'guest.newJoinBtn')}
+        onNewJoin={() => {
+          setError(null);
+          setJoinSheetOpen(true);
+        }}
+        menuMode={menuMode}
         requestChangeLabel={
           (activeTicket.orderItems?.length ?? 0) > 0
             ? t(locale, 'order.requestChange')

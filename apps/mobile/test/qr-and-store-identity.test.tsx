@@ -798,10 +798,14 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
       />,
     );
 
-    // Completed pass is visible on the Pass screen with "Join Another Queue" action,
-    // without replaying confetti/stamp or inflating completedTicketsCount on mount.
+    // Completed pass is visible on the Pass screen with the goodbye headline, Completed
+    // status and "Join Another Queue" action, without replaying confetti/stamp or
+    // inflating completedTicketsCount on mount.
     expect(await screen.findByTestId('guest-ticket-card')).toBeInTheDocument();
-    expect(document.querySelectorAll('.stpb > span.on').length).toBe(3);
+    expect(document.querySelector('.stpb')).toBeNull();
+    expect(document.querySelector('.hro .pi.act')?.textContent).toContain('Completed');
+    expect(screen.getByText('Enjoy')).toBeInTheDocument();
+    expect(screen.getByTestId('guest-new-join-btn')).toHaveTextContent('Join Another Queue');
     expect(onTicketCompleted).not.toHaveBeenCalled();
     expect(document.querySelector('.fx-stamp')).toBeNull();
     expect(document.querySelector('.fx-rain')).toBeNull();
@@ -819,8 +823,8 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     expect(passMenu).toHaveTextContent('Move to Archive');
     expect(passMenu).not.toHaveTextContent('Leave Queue');
     fireEvent.click(within(passMenu).getByRole('button', { name: /Open Pass/i }));
-    // Terminal pass stays clean with no redundant "Join Another Queue" pill button.
-    expect(screen.queryByRole('button', { name: 'Join Another Queue' })).not.toBeInTheDocument();
+    // Terminal pass keeps the "Join Another Queue" primary action.
+    expect(screen.getByRole('button', { name: 'Join Another Queue' })).toBeInTheDocument();
     expect(screen.getByTestId('guest-ticket-card')).toBeInTheDocument();
     // Moving to Archive explicitly clears it from Join Home back to "No active passes".
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
@@ -846,6 +850,10 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
         initialTicketState={cancelledState}
       />,
     );
+    expect(document.querySelector('.hd small')?.textContent).toBe('Cancelled');
+    expect(document.querySelector('.stpb')).toBeNull();
+    expect(document.querySelector('.hro .pi')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Join Another Queue' })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Back' }));
     expect(await screen.findByText('No active passes')).toBeInTheDocument();
   });

@@ -86,6 +86,8 @@ export class DemoWorld {
   zeroCostFirstItem = false;
   customHubError = false;
   teamAccessLostId: string | null = null;
+  reopenedGuestTicketId: string | null = null;
+  forceGuestPassOpen = false;
 
   private readonly listeners = new Set<(event: QueueDeltaEvent) => void>();
   private channel: BroadcastChannel | null = null;
@@ -319,9 +321,8 @@ export class DemoWorld {
   }
 
   aheadCountFor(ticket: Ticket): number {
-    if (ticket.status !== 'waiting') return 0;
-    const waiting = this.getActiveTickets(ticket.queueId).filter((t) => t.status === 'waiting');
-    const idx = waiting.findIndex((t) => t.id === ticket.id);
+    const active = this.getActiveTickets(ticket.queueId);
+    const idx = active.findIndex((t) => t.id === ticket.id);
     return idx >= 0 ? idx : 0;
   }
 
