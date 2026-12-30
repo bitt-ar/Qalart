@@ -52,6 +52,7 @@ export interface HubViewProps {
   specialty?: string;
   standardMode?: boolean;
   hapticsEnabled?: boolean;
+  initialPeriod?: PeriodKey;
   ledgerRepository: LedgerRepository;
   catalogRepository?: CatalogRepository;
   catalogItems?: CatalogItem[];
@@ -165,6 +166,7 @@ export function HubView({
   specialty = 'cafe_bakery',
   standardMode = false,
   hapticsEnabled = true,
+  initialPeriod = 'month',
   ledgerRepository,
   catalogRepository,
   catalogItems = [],
@@ -178,13 +180,13 @@ export function HubView({
   onOpenDrawer,
   onOverlayOpenChange,
 }: HubViewProps) {
-  const [period, setPeriod] = useState<PeriodKey>('month');
+  const [period, setPeriod] = useState<PeriodKey>(initialPeriod);
   const [customFrom, setCustomFrom] = useState(monthStartIsoDate);
   const [customTo, setCustomTo] = useState(todayIsoDate);
   const [rangeErr, setRangeErr] = useState<string | null>(null);
   const [appliedRange, setAppliedRange] = useState<{ fromMs: number; toMs: number }>(() => {
     return (
-      computeHubRangeForPeriod('month', monthStartIsoDate(), todayIsoDate()) ?? {
+      computeHubRangeForPeriod(initialPeriod, monthStartIsoDate(), todayIsoDate()) ?? {
         fromMs: Date.now() - 30 * 86_400_000,
         toMs: Date.now(),
       }
@@ -194,12 +196,12 @@ export function HubView({
   const [repPage, setRepPage] = useState<RepPageKey | null>(null);
   const [catalogSort, setCatalogSort] = useState<CatalogSortKey>('qty');
   const [ledgerFilter, setLedgerFilter] = useState<LedgerFilterKey>('all');
-  const [selectedHour, setSelectedHour] = useState<number>(12);
+  const [selectedHour, setSelectedHour] = useState<number>(17);
 
   const initialCacheEntry =
     hubCacheRef?.current.get(`${appliedRange.fromMs}:${appliedRange.toMs}`) ??
-    hubCacheRef?.current.get('period:month') ??
-    readCachedHubEntry(cacheOwnerKey, 'month') ??
+    hubCacheRef?.current.get(`period:${initialPeriod}`) ??
+    readCachedHubEntry(cacheOwnerKey, initialPeriod) ??
     readCachedHubEntry(cacheOwnerKey, `${appliedRange.fromMs}:${appliedRange.toMs}`);
   const [summary, setSummary] = useState<HubSummaryResponse | null>(
     () => initialCacheEntry?.summary ?? null,

@@ -84,6 +84,7 @@ export interface QalartAppProps {
   initialQueueListView?: boolean;
   initialStageIndex?: number;
   todayStatsOverride?: { servedCount: number; salesTotalMinor: number };
+  initialHubPeriod?: 'day' | '7d' | '30d' | 'month';
   skipPreferencesLoad?: boolean;
 }
 
@@ -116,6 +117,7 @@ export function QalartApp({
   initialQueueListView,
   initialStageIndex,
   todayStatsOverride,
+  initialHubPeriod,
   skipPreferencesLoad = false,
 }: QalartAppProps) {
   const [ready, setReady] = useState(skipPreferencesLoad);
@@ -679,6 +681,7 @@ export function QalartApp({
           queueListView={queueListView}
           initialStageIndex={initialStageIndex}
           todayStatsOverride={todayStatsOverride}
+          initialHubPeriod={initialHubPeriod}
           notificationsEnabled={notificationsEnabled}
           notifSound={notifSound}
           notifVib={notifVib}

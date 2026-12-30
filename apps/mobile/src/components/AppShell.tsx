@@ -170,6 +170,7 @@ interface AppShellProps {
   queueListView?: boolean;
   initialStageIndex?: number;
   todayStatsOverride?: { servedCount: number; salesTotalMinor: number };
+  initialHubPeriod?: 'day' | '7d' | '30d' | 'month';
   notificationsEnabled: boolean;
   notifSound?: boolean;
   notifVib?: boolean;
@@ -305,6 +306,7 @@ export function AppShell({
   queueListView = false,
   initialStageIndex,
   todayStatsOverride,
+  initialHubPeriod,
   notificationsEnabled,
   notifSound = true,
   notifVib = true,
@@ -3443,6 +3445,7 @@ export function AppShell({
                 specialty={store?.specialty}
                 standardMode={standardMode}
                 hapticsEnabled={notifVib}
+                initialPeriod={initialHubPeriod}
                 ledgerRepository={ledgerRepository}
                 catalogRepository={catalogRepository}
                 catalogItems={operatorCatalog.items}

@@ -464,6 +464,7 @@ export function DemoClient() {
       initialQueueListView={Boolean(parsed.scenario?.listView)}
       initialStageIndex={parsed.scenario?.stageIndex}
       todayStatsOverride={{ servedCount: 38, salesTotalMinor: 126400 }}
+      initialHubPeriod="day"
       authBridge={harness.authBridge}
       storeRepository={harness.storeRepository}
       queueRepository={harness.queueRepository}
