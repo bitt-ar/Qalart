@@ -219,17 +219,17 @@
 
 .v3 .v3-cost-chips > button {
   flex: none;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 14px;
   border-radius: 999px;
   border: 2px solid var(--bd);
   background: var(--cd);
   color: var(--tx);
   font-weight: 800;
-  font-size: 13.5px;
+  font-size: 15px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   white-space: nowrap;
 }
 

@@ -693,10 +693,6 @@ export function V3ExportSheet({
             </>
           ) : (
             <>
-              <div className="v3-export-prog-meta">
-                <span>{t(locale, 'export.saving')}</span>
-                <b className="num">{Math.round(progressState.progress)}%</b>
-              </div>
               <div className="prg" role="progressbar" aria-valuenow={Math.round(progressState.progress)} aria-valuemin={0} aria-valuemax={100}>
                 <i
                   className="v3-export-prog-bar"
@@ -706,6 +702,10 @@ export function V3ExportSheet({
                     transform: `scaleX(${Math.max(0.05, Math.min(1, progressState.progress / 100)).toFixed(3)})`,
                   }}
                 />
+              </div>
+              <div className="v3-export-prog-meta">
+                <span>{t(locale, 'export.saving')}</span>
+                <b className="num">{Math.round(progressState.progress)}%</b>
               </div>
             </>
           )}

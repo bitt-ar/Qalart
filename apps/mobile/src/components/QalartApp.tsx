@@ -24,6 +24,7 @@ import {
 } from '@qalart/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
+import type { QalartTvBoardBridge } from '@/lib/tv-board';
 import type { AlertSoundId } from '@/lib/alert-sounds';
 import { capacitorAuthBridge, type AuthBridge } from '@/lib/auth';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
@@ -73,6 +74,7 @@ export interface QalartAppProps {
   archiveRepository?: ArchiveRepository;
   qrScannerBridge?: QrScannerBridge;
   alertsBridge?: QalartAlertsBridge;
+  tvBoardBridge?: QalartTvBoardBridge;
   initialOnboardingDone?: boolean;
   initialRole?: 'signed_out' | 'operator' | 'guest';
   initialLocale?: LocaleCode;
@@ -104,6 +106,7 @@ export function QalartApp({
   archiveRepository,
   qrScannerBridge = capacitorQrScannerBridge,
   alertsBridge = capacitorAlertsBridge,
+  tvBoardBridge,
   initialOnboardingDone,
   initialRole,
   initialLocale,
@@ -692,6 +695,7 @@ export function QalartApp({
           currentUserUid={store?.ownerUid ?? null}
           qrScannerBridge={qrScannerBridge}
           alertsBridge={alertsBridge}
+          tvBoardBridge={tvBoardBridge}
           guestTicketSeed={guestTicketSeed}
           pendingDeepLinkJoin={pendingDeepLinkJoin}
           onConsumeDeepLinkJoin={handleConsumeDeepLinkJoin}

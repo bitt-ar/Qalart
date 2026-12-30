@@ -1278,20 +1278,25 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       const prev = byCatMap.get(b.categoryKey) ?? { amountMinor: 0, count: 0 };
       byCatMap.set(b.categoryKey, { amountMinor: prev.amountMinor + b.amountMinor, count: prev.count + 1 });
     }
-    const burdensByCategory = [...byCatMap.entries()].map(([categoryKey, stat]) => {
-      const custom = world.state.customCategories.find((c) => c.id === categoryKey);
-      return {
-        categoryKey,
-        label: custom?.name ?? categoryKey,
-        amountMinor: stat.amountMinor,
-        count: stat.count,
-        sharePercent: totalCostsMinor > 0 ? Math.round((stat.amountMinor / totalCostsMinor) * 100) : 0,
-      };
-    });
+    const burdensByCategory = [...byCatMap.entries()]
+      .filter(([k]) => burdens.some((b) => b.categoryKey === k && b.kind === 'operational'))
+      .map(([categoryKey, stat]) => {
+        const custom = world.state.customCategories.find((c) => c.id === categoryKey);
+        return {
+          categoryKey,
+          label: custom?.name ?? categoryKey,
+          amountMinor: stat.amountMinor,
+          count: stat.count,
+          sharePercent: opBurdensMinor > 0 ? Math.round((stat.amountMinor / opBurdensMinor) * 100) : 0,
+        };
+      })
+      .sort((a, b) => b.amountMinor - a.amountMinor);
 
-    const peakHours = Array.from({ length: 24 }, (_, h) =>
-      h >= 8 && h <= 22 ? Math.round(3 + Math.sin(((h - 8) / 14) * Math.PI) * 9) : 0,
-    );
+    const peakHours = Array.from({ length: 24 }, (_, h) => {
+      if (h === 17) return 31;
+      if (h >= 8 && h <= 20) return Math.round(4 + Math.sin(((h - 8) / 12) * Math.PI) * 18);
+      return 0;
+    });
 
     const dailyTrend = Array.from({ length: 7 }, (_, i) => {
       const d = new Date(toMs - (6 - i) * 86_400_000);
@@ -1364,9 +1369,9 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         servedCount: 38,
         noShowCount: 2,
         cancelledCount: 3,
-        enRouteCount: 1,
-        avgWaitSeconds: 310,
-        avgServiceSeconds: 195,
+        enRouteCount: 21,
+        avgWaitSeconds: 540,
+        avgServiceSeconds: 240,
         peakHours,
         tzOffsetMinutes,
         subQueueDistribution: subStats,

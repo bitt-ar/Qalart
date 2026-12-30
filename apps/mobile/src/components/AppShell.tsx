@@ -136,6 +136,7 @@ import {
   type GuestNavId,
   type OperatorTabId,
 } from '@/v3/screens/shell';
+import { resolveTicketLook } from '@/v3/screens/operator/helpers';
 import { getSpecialtyMeta } from '@/lib/specialty';
 import { QBizArt, QIcon } from './QalartArt';
 import { SettingsView } from './SettingsView';
@@ -1907,11 +1908,11 @@ export function AppShell({
       const waitingOnly = sortTvWaitingList(activeTickets, serving?.id);
       const isStandard = store?.queueMode === 'standard';
       const servingLook = serving
-        ? resolveTicketLook(serving, catalogItems, store?.specialty, isStandard, q.nowServingSeq)
+        ? resolveTicketLook(serving, operatorCatalog.items, store?.specialty, isStandard, q.nowServingSeq)
         : null;
       const fallbackLook = resolveTicketLook(
         waitingOnly[0] ?? null,
-        catalogItems,
+        operatorCatalog.items,
         store?.specialty,
         isStandard,
         q.nowServingSeq,
@@ -1939,7 +1940,7 @@ export function AppShell({
         fallbackCutout: isStandard ? null : fallbackLook.cutout,
         calledByIdentity: serving?.calledByIdentity ?? null,
         waitingList: waitingOnly.map((tk) => {
-          const tkLook = resolveTicketLook(tk, catalogItems, store?.specialty, isStandard, tk.ticketSeq);
+          const tkLook = resolveTicketLook(tk, operatorCatalog.items, store?.specialty, isStandard, tk.ticketSeq);
           return {
             ticketCode: tk.code,
             guestName: tk.guestName,
@@ -1953,7 +1954,7 @@ export function AppShell({
         version: q.version,
       };
     },
-    [catalogItems, locale, store?.displayName, store?.queueMode, store?.specialty, tvVoiceEnabled],
+    [locale, operatorCatalog.items, store?.displayName, store?.queueMode, store?.specialty, tvVoiceEnabled],
   );
 
   const handleToggleTvVoice = useCallback(() => {
