@@ -168,7 +168,7 @@ describe('Qalart v2.0 mobile client seams', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
     expect((await screen.findAllByText('Garden Bistro')).length).toBeGreaterThanOrEqual(1);
 
     // No-queue top bar matches the approved prototype: Menu + queues title + QR only.
@@ -406,7 +406,7 @@ describe('Qalart v2.0 mobile client seams', () => {
       />,
     );
 
-    expect(await screen.findByText('Welcome to Qalart')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Session expired' })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Your session expired. Please sign in again to continue.',
     );

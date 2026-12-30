@@ -2534,3 +2534,34 @@
     transition-duration: 120ms !important;
   }
 }
+
+
+/* ==================== Entry: sign-in single screen ==================== */
+.v3 .sgn.st0 .stg,
+.v3.dk .sgn.st0 .stg {
+  background: radial-gradient(90% 40% at 50% 34%, color-mix(in srgb, var(--b) 66%, #fff), #0000);
+}
+.v3 .sgn.st0 .pr .cut { height: 270px; width: 310px; object-position: 50% 100%; }
+
+@media (max-height: 759px) {
+  .v3 .sgn .ph2r { top: min(46px, max(calc(var(--sa-top) + 8px), 12px)); }
+  .v3 .sgn .gh { top: 9dvh; font-size: min(236px, 28dvh); line-height: min(218px, 26dvh); }
+  .v3 .sgn .pr { top: 24dvh; height: 28dvh; }
+  .v3 .sgn.st0 .pr .cut { height: 27dvh; width: 200px; }
+  .v3 .sgx { bottom: max(14px, calc(var(--sa-bottom) + 10px)); }
+  .v3 .sgx h1 { font-size: clamp(24px, 4.1dvh, 31px); line-height: 1.25; }
+  .v3 .sgn.er .sgx h1 { font-size: clamp(21px, 3.5dvh, 25px); }
+  .v3 .sgx p { font-size: clamp(13px, 2.1dvh, 15.5px); line-height: 1.45; margin: 2px auto 10px; }
+  .v3 .sgx .bt { height: 50px; border-radius: 25px; }
+  .v3 .sgx .bt + .bt { margin-top: 8px; }
+  .v3 .sgx small { margin-top: 8px; font-size: 12.5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3 .sgn { transition: none; }
+  .v3 .sgv.go .gh,
+  .v3 .sgv.go .pr { transition: none; }
+  .v3 .sgv.cm .gh,
+  .v3 .sgv.cm .pr,
+  .v3 .ld .bt.gg .i { animation: none; }
+}
