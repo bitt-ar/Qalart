@@ -1241,15 +1241,17 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       ? []
       : world.state.items.map((item, idx) => {
           const units = world.state.soldCounts[item.id] ?? 0;
-          const revenueMinor = units * item.price;
-          const hasCost = !(world.zeroCostFirstItem && idx === 0) && item.costPrice !== null && item.costPrice > 0;
+          const priceMinor = Math.round(item.price * 100);
+          const costMinor = item.costPrice !== null ? Math.round(item.costPrice * 100) : null;
+          const revenueMinor = units * priceMinor;
+          const hasCost = !(world.zeroCostFirstItem && idx === 0) && costMinor !== null && costMinor > 0;
           return {
             itemId: item.id,
             name: item.name,
             foodArt: item.foodArt,
             unitsSold: units,
             revenueMinor,
-            grossMarginMinor: hasCost && item.costPrice !== null ? (item.price - item.costPrice) * units : null,
+            grossMarginMinor: hasCost && costMinor !== null ? (priceMinor - costMinor) * units : null,
             hasCostPrice: hasCost,
           };
         });
@@ -1259,7 +1261,11 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       : topCatalogItems.reduce((sum, i) => sum + i.revenueMinor, 0) || 126_400;
     const productCostMinor = world.emptyHubSales
       ? 0
-      : world.state.items.reduce((sum, item) => sum + (world.state.soldCounts[item.id] ?? 0) * (item.costPrice ?? 0), 0);
+      : world.state.items.reduce(
+          (sum, item) =>
+            sum + (world.state.soldCounts[item.id] ?? 0) * Math.round((item.costPrice ?? 0) * 100),
+          0,
+        );
     const costedSalesMinor = world.emptyHubSales
       ? 0
       : topCatalogItems.filter((i) => i.hasCostPrice).reduce((sum, i) => sum + i.revenueMinor, 0);

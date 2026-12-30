@@ -1,0 +1,326 @@
+/* Minimal scoped rules for Reports (HubView) and charts.
+ * Prototype geometry (.rpv, .bn, .tl, .gol, .cup, .tpt, .ops, .due, .stb, .hb, .tpr, .qst, .hrs, .ctg, .lki, .amt, .prg)
+ * lives in src/v3/v3.css; do not duplicate or override it here. */
+
+.v3 .v3-bar-y {
+  transform-origin: 50% 100%;
+  transition: transform 360ms cubic-bezier(.2, .9, .25, 1), opacity 220ms ease;
+}
+
+.v3 .v3-bar-x {
+  transform-origin: 0% 50%;
+  transition: transform 380ms cubic-bezier(.2, .9, .25, 1), opacity 220ms ease;
+}
+
+.v3[dir='rtl'] .v3-bar-x {
+  transform-origin: 100% 50%;
+}
+
+.v3 .v3-bar-grow-y {
+  animation: v3GrowY 440ms cubic-bezier(.2, .9, .25, 1) backwards;
+  animation-delay: calc(var(--bar-i, 0) * 30ms);
+}
+
+.v3 .v3-bar-grow-x {
+  animation: v3GrowX 460ms cubic-bezier(.2, .9, .25, 1) backwards;
+  animation-delay: calc(var(--bar-i, 0) * 30ms);
+}
+
+@keyframes v3GrowY {
+  from {
+    transform: scaleY(0);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes v3GrowX {
+  from {
+    transform: scaleX(0);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+.v3 .v3-stb-seg {
+  height: 100%;
+  min-width: 4px;
+  transform-origin: 0% 50%;
+  transition: flex-grow 380ms cubic-bezier(.2, .9, .25, 1), transform 380ms cubic-bezier(.2, .9, .25, 1);
+}
+
+.v3[dir='rtl'] .v3-stb-seg {
+  transform-origin: 100% 50%;
+}
+
+/* Interactive Peak Hours scrub chart */
+.v3 .v3-hrs-wrap {
+  position: relative;
+  padding-top: 34px;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.v3 .v3-hrs-wrap .hrs {
+  position: relative;
+  cursor: grab;
+  touch-action: none;
+}
+
+.v3 .v3-hrs-wrap .hrs:active {
+  cursor: grabbing;
+}
+
+.v3 .v3-hrs-wrap .hrs button {
+  position: relative;
+}
+
+.v3 .v3-hrs-wrap .hrs button i {
+  height: 100% !important;
+  transform-origin: 50% 100%;
+  transition: transform 320ms cubic-bezier(.2, .9, .25, 1), opacity 180ms ease;
+}
+
+.v3 .v3-hrs-wrap .hrs button[aria-pressed='true'] i {
+  transform: scaleY(var(--bar-scale, 0.04)) translateY(-2px);
+}
+
+.v3 .v3-hrs-wrap .hrs button:not([aria-pressed='true']) i {
+  transform: scaleY(var(--bar-scale, 0.04));
+}
+
+.v3 .v3-hrs-wrap .hrs .v3-hrs-track {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  min-height: 0;
+}
+
+.v3 .v3-hrs-marker {
+  position: absolute;
+  top: 28px;
+  bottom: 22px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--tx);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, 0, 0);
+  transition: opacity 150ms ease;
+}
+
+.v3 .v3-hrs-marker.is-active {
+  opacity: 0.45;
+}
+
+.v3 .v3-hrs-tip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  background: var(--in);
+  color: var(--ip);
+  border-radius: 14px;
+  padding: 2px 10px;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(0, 0, 0);
+  transition: opacity 150ms ease;
+}
+
+.v3 .v3-hrs-tip.is-active {
+  opacity: 1;
+}
+
+/* Cup fill inside goal tile morphs smoothly with transform */
+.v3 .cup i {
+  height: 100% !important;
+  transform-origin: 50% 100%;
+  transition: transform 520ms cubic-bezier(.2, .9, .25, 1);
+}
+
+/* Subtle dot/color helpers matching prototype */
+.v3 .v3-rep-subpage {
+  background: var(--pg);
+}
+
+.v3 .v3-lki-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.v3 .v3-lki-btn .cut {
+  width: 58px;
+  height: 54px;
+}
+
+.v3 .v3-rp-err-act {
+  background: none;
+  color: inherit;
+  font-weight: 900;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 44px;
+  padding-inline: 6px;
+}
+
+.v3 .v3-neg {
+  color: var(--rd);
+}
+
+.v3 .v3-pos {
+  color: var(--gn);
+}
+
+.v3 .v3-hb-track {
+  position: relative;
+  height: 20px;
+  background: var(--cd);
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.v3 .v3-hb-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #D6285D;
+  border-radius: 0 7px 7px 0;
+  transform-origin: 0% 50%;
+  transition: transform 380ms cubic-bezier(.2, .9, .25, 1);
+}
+
+.v3[dir='rtl'] .v3-hb-fill {
+  border-radius: 7px 0 0 7px;
+  transform-origin: 100% 50%;
+}
+
+.v3 .k-c .v3-hb-fill,
+.v3 .v3-hb-fill.is-ops {
+  background: #2340E8;
+}
+
+.v3.dk .k-c .v3-hb-fill,
+.v3.dk .v3-hb-fill.is-ops {
+  background: #7C8FFF;
+}
+
+.v3 .v3-tpr-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 7px;
+  background-size: 120px;
+  transform-origin: 0% 50%;
+  transition: transform 380ms cubic-bezier(.2, .9, .25, 1);
+}
+
+.v3[dir='rtl'] .v3-tpr-fill {
+  transform-origin: 100% 50%;
+}
+
+.v3 .v3-due-card .mny.lg .num {
+  font-size: 28px;
+}
+
+/* Profit donut stays sleek beside the prototype stacked bar */
+.v3 .v3-rp-donut-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 10px;
+}
+
+.v3 .v3-rp-donut {
+  width: 84px;
+  height: 84px;
+  flex: none;
+}
+
+.v3 .v3-rp-donut circle.v3-donut-seg {
+  transition: stroke-dasharray 480ms cubic-bezier(.2, .9, .25, 1), stroke-dashoffset 480ms cubic-bezier(.2, .9, .25, 1);
+}
+
+.v3 .v3-rp-gross-card {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 22px;
+  background: var(--cd);
+}
+
+/* Keep net profit XL number readable on narrow 360px screens */
+.v3 .rpv .tl.net .mny.xl .num.v3-num-md {
+  font-size: 56px;
+}
+
+.v3 .rpv .tl.net .mny.xl .num.v3-num-sm {
+  font-size: 42px;
+}
+
+.v3 .rpv .tl .mny.lg .num.v3-num-md {
+  font-size: 34px;
+}
+
+.v3 .rpv .tl .mny.lg .num.v3-num-sm {
+  font-size: 26px;
+}
+
+.v3 .v3-export-prog-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.v3 .v3-export-prog-bar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--ac);
+  border-radius: 9px;
+  transform-origin: 0% 50%;
+  transition: transform 240ms cubic-bezier(.2, .9, .25, 1);
+}
+
+.v3[dir='rtl'] .v3-export-prog-bar {
+  transform-origin: 100% 50%;
+}
+
+/* Match prototype .tl > small & .tl.ops > div spacing cleanly */
+.v3 .rpv .tl {
+  text-align: start;
+}
+
+.v3 .v3-b2-al {
+  align-items: flex-end;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3 .v3-bar-y,
+  .v3 .v3-bar-x,
+  .v3 .v3-stb-seg,
+  .v3 .v3-hb-fill,
+  .v3 .v3-tpr-fill,
+  .v3 .cup i,
+  .v3 .v3-hrs-wrap .hrs button i,
+  .v3 .v3-hrs-marker,
+  .v3 .v3-hrs-tip,
+  .v3 .v3-export-prog-bar,
+  .v3 .v3-rp-donut circle.v3-donut-seg {
+    transition-duration: 120ms !important;
+    animation: none !important;
+  }
+}

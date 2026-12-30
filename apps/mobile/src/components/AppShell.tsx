@@ -370,6 +370,7 @@ export function AppShell({
   );
   const [csvImportOpen, setCsvImportOpen] = useState(false);
   const [catalogEditorOpen, setCatalogEditorOpen] = useState(false);
+  const [hubOverlayOpen, setHubOverlayOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [homeSearchOpen, setHomeSearchOpen] = useState(false);
   const [isTabletSplit, setIsTabletSplit] = useState(() =>
@@ -641,6 +642,7 @@ export function AppShell({
     returnTo?: OperatorSubScreen;
   } | null>(null);
   const [blockedBans, setBlockedBans] = useState<QueueBanRecord[]>([]);
+  const [optionsBannedCount, setOptionsBannedCount] = useState<number | undefined>(undefined);
   const [blockedTruncated, setBlockedTruncated] = useState(false);
   const [blockedLoading, setBlockedLoading] = useState(false);
   const [blockedError, setBlockedError] = useState<string | null>(null);
@@ -680,6 +682,10 @@ export function AppShell({
 
   const handleCatalogEditorOpenChange = useCallback((open: boolean) => {
     setCatalogEditorOpen(open);
+  }, []);
+
+  const handleHubOverlayOpenChange = useCallback((open: boolean) => {
+    setHubOverlayOpen(open);
   }, []);
 
   const handleConsumeGuestJoin = useCallback(() => {
@@ -1724,6 +1730,29 @@ export function AppShell({
     [locale, queueRepository, queueState?.queue.id, queueState?.subQueues, teamDetail?.activeQueue?.id, teamDetail?.subQueues],
   );
 
+  useEffect(() => {
+    if (queueSheet?.kind !== 'options') {
+      setOptionsBannedCount(undefined);
+      return;
+    }
+    if (typeof queueRepository.listQueueBans !== 'function') {
+      setOptionsBannedCount(undefined);
+      return;
+    }
+    let cancelled = false;
+    void queueRepository
+      .listQueueBans(queueSheet.queue.id)
+      .then((res) => {
+        if (!cancelled) setOptionsBannedCount((res.bans ?? []).length);
+      })
+      .catch(() => {
+        if (!cancelled) setOptionsBannedCount(undefined);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [queueRepository, queueSheet]);
+
   const handleUnbanDevice = useCallback(
     async (queueId: string, guestDeviceId: string) => {
       if (typeof queueRepository.unbanQueueDevice !== 'function') return;
@@ -2093,6 +2122,7 @@ export function AppShell({
       ? guestView === 'home'
       : !mobileOrderOpen &&
         !(tab === 'store' && (csvImportOpen || catalogEditorOpen)) &&
+        !(tab === 'account' && hubOverlayOpen) &&
         !(tab === 'join' && guestView !== 'home'));
 
   useEffect(() => {
@@ -3200,6 +3230,9 @@ export function AppShell({
             <TvBoardView
               locale={locale}
               storeName={store?.displayName ?? t(locale, 'app.name')}
+              specialty={store?.specialty}
+              standardMode={standardMode}
+              catalogItems={operatorCatalog.items}
               queue={activeQueue}
               tickets={queueState?.tickets ?? []}
               subQueues={queueState?.subQueues ?? []}
@@ -3376,6 +3409,9 @@ export function AppShell({
                 locale={locale}
                 currency={store?.currency ?? 'USD'}
                 storeName={store?.displayName ?? t(locale, 'app.name')}
+                specialty={store?.specialty}
+                standardMode={standardMode}
+                hapticsEnabled={notifVib}
                 ledgerRepository={ledgerRepository}
                 catalogRepository={catalogRepository}
                 catalogItems={operatorCatalog.items}
@@ -3385,6 +3421,8 @@ export function AppShell({
                 exportRequestSeq={hubExportSeq}
                 onConsumeAddCostRequest={handleConsumeHubAddCost}
                 onConsumeExportRequest={handleConsumeHubExport}
+                onOpenDrawer={() => setDrawerOpen(true)}
+                onOverlayOpenChange={handleHubOverlayOpenChange}
                 onCatalogMutated={() => {
                   void catalogRepository
                     .getCatalog()
@@ -3941,6 +3979,7 @@ export function AppShell({
           waitingCount={
             queueSheet.queue.id === activeQueue?.id ? activeQueueWaitingCount : undefined
           }
+          bannedCount={optionsBannedCount}
           subQueues={
             subScreen !== 'queues' && queueSheet.queue.id === activeQueue?.id
               ? (queueState?.subQueues ?? [])

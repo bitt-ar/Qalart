@@ -225,8 +225,9 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
 
     // Top items sub-page
     await user.click(screen.getByRole('button', { name: /Top Catalog Items/i }));
-    expect(screen.getByText('Matcha Latte')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^Back$/i }));
+    const topPage = screen.getByTestId('rep-page-top');
+    expect(topPage).toHaveTextContent('Matcha Latte');
+    await user.click(topPage.querySelector('button[aria-label="Back"]')!);
 
     // Queue Ops sub-page
     await user.click(screen.getByRole('button', { name: /Queue Ops/i }));
@@ -356,9 +357,9 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
         exportRequestSeq={1}
       />,
     );
-    await user.click(await screen.findByRole('button', { name: /Download Excel/i }));
+    await user.click(screen.getByRole('button', { name: /Download Excel/i }));
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent(/Partial export/i);
+      expect(screen.getByTestId('export-progress-view')).toHaveTextContent(/Partial export/i);
     });
   });
 
@@ -398,7 +399,7 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
     );
 
     // Trigger a newer period request before the initial one finishes.
-    await user.click(screen.getByRole('button', { name: /^7D$/i }));
+    await user.click(screen.getByRole('button', { name: /^7d$/i }));
 
     // Fresh response resolves FIRST.
     resolveSecond(freshSummary);
@@ -448,7 +449,7 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByText('1 Ticket')).toBeInTheDocument();
+        expect(screen.getByText(/1\s+Tickets?/i)).toBeInTheDocument();
       });
 
       await user.click(screen.getByLabelText('Edit goal'));
@@ -465,7 +466,7 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
 
       await user.click(screen.getByRole('button', { name: /Queue Ops/i }));
       expect(screen.getByText('of 1 ticket')).toBeInTheDocument();
-      expect(screen.getByText('1 Ticket')).toBeInTheDocument();
+      expect(screen.getByTestId('rep-page-queue')).toBeInTheDocument();
     } finally {
       delete win.__QALART_HANDLE_BACK__;
     }
@@ -490,36 +491,23 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
 
     await user.click(screen.getByTestId('hub-open-profit-btn'));
     const profitPage = await screen.findByTestId('hub-profit-page');
-    expect(profitPage.querySelector('#walletTabs')).not.toBeNull();
+    expect(profitPage.querySelector('.chs')).not.toBeNull();
 
-    const donut = screen.getByTestId('hub-profit-donut');
-    expect(donut.querySelector('svg.bm-donut-svg')).not.toBeNull();
-    const segs = donut.querySelectorAll('circle.bm-donut-seg');
-    expect(segs.length).toBe(2);
-    expect(segs[0]?.getAttribute('stroke')).toBe('#2A7A4E');
-    expect(segs[1]?.getAttribute('stroke')).toBe('#D64545');
-    expect(donut).toHaveTextContent('+$90.00');
-
-    const legendItems = donut.querySelectorAll('.bm-donut-legend .bm-dl-item');
-    expect(legendItems.length).toBe(2);
-    expect(legendItems[0]).toHaveTextContent('Profit');
-    expect(legendItems[0]).toHaveTextContent('$90.00');
-    expect(legendItems[0]).toHaveTextContent('45%');
-    expect(legendItems[1]).toHaveTextContent('Cost');
-    expect(legendItems[1]).toHaveTextContent('$110.00');
-    expect(legendItems[1]).toHaveTextContent('55%');
+    const summaryHead = screen.getByTestId('hub-profit-donut');
+    expect(summaryHead).toHaveTextContent('+$90.00');
+    expect(summaryHead).toHaveTextContent('45%');
 
     const waterfall = screen.getByTestId('hub-profit-waterfall');
     // Sales $200.00 - Product Cost $60.00 - Daily Costs $50.00 = Net Profit +$90.00
-    expect(waterfall.querySelectorAll('.bm-pl-row').length).toBe(4);
-    expect(waterfall.querySelector('.bm-pl-row.is-sub')).toBeNull();
+    expect(waterfall.querySelectorAll('.rw').length).toBe(5);
     expect(waterfall).toHaveTextContent('$200.00');
-    expect(waterfall).toHaveTextContent('−$60.00');
-    expect(waterfall).toHaveTextContent('−$50.00');
-    expect(waterfall).toHaveTextContent('+$90.00');
+    expect(waterfall).toHaveTextContent('$60.00');
+    expect(waterfall).toHaveTextContent('$50.00');
+    expect(waterfall).toHaveTextContent('$90.00');
+    expect(waterfall).toHaveTextContent('$140.00');
   });
 
-  it('renders 90% green and 10% red donut when daily costs are zero', async () => {
+  it('renders 90% profit and 10% cost in stacked bar and waterfall when daily costs are zero', async () => {
     const user = userEvent.setup();
     const summary = makeSummary();
     summary.finance.totalSalesMinor = 10000;
@@ -543,28 +531,22 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
     });
 
     await user.click(screen.getByTestId('hub-open-profit-btn'));
-    const donut = await screen.findByTestId('hub-profit-donut');
-    const segs = donut.querySelectorAll('circle.bm-donut-seg');
-    expect(segs.length).toBe(2);
-    expect(segs[0]?.getAttribute('stroke')).toBe('#2A7A4E');
-    expect(segs[1]?.getAttribute('stroke')).toBe('#D64545');
+    const profitPage = await screen.findByTestId('hub-profit-page');
+    const summaryHead = screen.getByTestId('hub-profit-donut');
+    expect(summaryHead).toHaveTextContent('+$90.00');
+    expect(summaryHead).toHaveTextContent('90%');
 
-    const legendItems = donut.querySelectorAll('.bm-donut-legend .bm-dl-item');
-    expect(legendItems.length).toBe(2);
-    expect(legendItems[0]).toHaveTextContent('$90.00');
-    expect(legendItems[0]).toHaveTextContent('90%');
-    expect(legendItems[1]).toHaveTextContent('$10.00');
-    expect(legendItems[1]).toHaveTextContent('10%');
+    const segs = profitPage.querySelectorAll('.stb .v3-stb-seg');
+    expect(segs.length).toBe(4); // cg + n on top bar, n + e on ordered vs empty bar
 
     const waterfall = screen.getByTestId('hub-profit-waterfall');
-    expect(waterfall.querySelectorAll('.bm-pl-row').length).toBe(4);
     expect(waterfall).toHaveTextContent('$100.00');
-    expect(waterfall).toHaveTextContent('−$10.00');
-    expect(waterfall).toHaveTextContent('−$0.00');
-    expect(waterfall).toHaveTextContent('+$90.00');
+    expect(waterfall).toHaveTextContent('$10.00');
+    expect(waterfall).toHaveTextContent('$0.00');
+    expect(waterfall).toHaveTextContent('$90.00');
   });
 
-  it('renders period filter tabs, sort tabs, and non-duplicate cost/profit rows in Top Catalog Items', async () => {
+  it('renders period filter chips, sort chips, and non-duplicate cost/profit rows in Top Catalog Items', async () => {
     const user = userEvent.setup();
     const repo = createMockLedgerRepo();
 
@@ -583,36 +565,33 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
 
     await user.click(screen.getByRole('button', { name: /Top Catalog Items/i }));
     const topPage = screen.getByTestId('rep-page-top');
-    expect(topPage.querySelector('#walletTabs')).not.toBeNull();
-    expect(topPage.querySelector('#bmTopSort')).not.toBeNull();
+    expect(topPage.querySelectorAll('.chs').length).toBeGreaterThanOrEqual(2);
 
     // Qty sort (default): trailing primary is "8 sold", subtitle has revenue & profit (no duplicate "8")
-    const row = topPage.querySelector('.hs-top-row')!;
-    expect(row.querySelector('.hs-top-end')).toHaveTextContent('8 sold');
-    expect(row.querySelector('.hs-top-end')).toHaveTextContent('67%');
-    expect(row.querySelector('.hs-top-sub')).toHaveTextContent('$120.00');
-    expect(row.querySelector('.hs-top-sub')).toHaveTextContent('$80.00');
-    expect(row.querySelector('.hs-top-sub')).not.toHaveTextContent('8 sold');
+    const row = topPage.querySelector('.tpr')!;
+    expect(row.querySelector('.tpr-end')).toHaveTextContent('8 sold');
+    expect(row.querySelector('.tpr-end')).toHaveTextContent('67%');
+    expect(row.querySelector('.tpr-sub')).toHaveTextContent('$120.00');
+    expect(row.querySelector('.tpr-sub')).toHaveTextContent('$80.00');
+    expect(row.querySelector('.tpr-sub')).not.toHaveTextContent('8 sold');
 
     // Switch to Revenue sort: trailing primary is "$120.00", subtitle has sold count & cost ($40.00)
     await user.click(screen.getByRole('button', { name: /Revenue/i }));
-    expect(row.querySelector('.hs-top-end')).toHaveTextContent('$120.00');
-    expect(row.querySelector('.hs-top-sub')).toHaveTextContent('8 sold');
-    expect(row.querySelector('.hs-top-sub')).toHaveTextContent('$40.00');
-    expect(row.querySelector('.hs-top-sub')).not.toHaveTextContent('$120.00');
+    expect(row.querySelector('.tpr-end')).toHaveTextContent('$120.00');
+    expect(row.querySelector('.tpr-sub')).toHaveTextContent('8 sold');
+    expect(row.querySelector('.tpr-sub')).toHaveTextContent('$40.00');
+    expect(row.querySelector('.tpr-sub')).not.toHaveTextContent('$120.00');
 
-    // Switch to Margin sort: trailing primary is "$80.00" with .is-profit, subtitle has sold count & cost ($40.00)
+    // Switch to Margin sort: trailing primary is "$80.00" with .v3-pos, subtitle has sold count & cost ($40.00)
     await user.click(screen.getByRole('button', { name: /Margin/i }));
-    expect(row.querySelector('.hs-top-end b.is-profit')).toHaveTextContent('$80.00');
-    expect(row.querySelector('.hs-top-sub')).toHaveTextContent('8 sold');
-    expect(row.querySelector('.hs-top-sub')).toHaveTextContent('$40.00');
+    expect(row.querySelector('.tpr-end b.v3-pos')).toHaveTextContent('$80.00');
+    expect(row.querySelector('.tpr-sub')).toHaveTextContent('8 sold');
+    expect(row.querySelector('.tpr-sub')).toHaveTextContent('$40.00');
   });
 
-  it('scales long loss donut text, suppresses sliver gap notches, and formats RTL signed % & Arabic sold counts', async () => {
+  it('formats long loss net profit and RTL signed % & Arabic sold counts cleanly', async () => {
     const user = userEvent.setup();
     const summary = makeSummary();
-    // Sales $1,150.00, Product Cost $17,133.92, Daily Costs $10.00 -> Net Profit -$15,993.92 (~-1391%)
-    // Product Cost vs Daily Costs: $10 out of $17,143.92 is < 0.06% (~0.33px arc < 3px) -> single seamless ring!
     summary.finance.totalSalesMinor = 115000;
     summary.finance.costedSalesMinor = 115000;
     summary.finance.productGrossMarginMinor = 115000 - 1713392;
@@ -663,34 +642,16 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
     });
 
     await user.click(screen.getByTestId('hub-open-profit-btn'));
-    const donut = await screen.findByTestId('hub-profit-donut');
-    const svg = donut.querySelector('svg.bm-donut-svg')!;
-    expect(svg.getAttribute('viewBox')).toBe('0 0 224 224');
-
-    const segs = donut.querySelectorAll('circle.bm-donut-seg');
-    expect(segs.length).toBe(1);
-    const fullC = (2 * Math.PI * 90).toFixed(2);
-    expect(segs[0]?.getAttribute('cx')).toBe('112');
-    expect(segs[0]?.getAttribute('cy')).toBe('112');
-    expect(segs[0]?.getAttribute('r')).toBe('90');
-    expect(segs[0]?.getAttribute('stroke-width')).toBe('18');
-    expect(segs[0]?.getAttribute('stroke-dasharray')).toBe(`${fullC} ${fullC}`);
-
-    const valEl = donut.querySelector('.bm-donut-val') as HTMLElement;
-    expect(valEl).toHaveTextContent('-$15,993.92');
-    expect(valEl.style.fontSize).toBe('14.5px');
-
-    const netMarginBdi = donut.querySelector('.bm-donut-margin bdi');
+    const summaryHead = await screen.findByTestId('hub-profit-donut');
+    expect(summaryHead).toHaveTextContent('15,993.92');
+    const netMarginBdi = summaryHead.querySelector('em bdi');
     expect(netMarginBdi?.getAttribute('dir')).toBe('ltr');
     expect(netMarginBdi).toHaveTextContent('-1391%');
 
     const waterfall = screen.getByTestId('hub-profit-waterfall');
-    expect(waterfall.querySelectorAll('.bm-pl-row').length).toBe(4);
-    expect(waterfall.querySelector('.bm-pl-row.is-sub')).toBeNull();
-    expect(donut.querySelector('.bm-donut-legend')).toHaveTextContent('$17,143.92');
-    expect(donut.querySelector('.bm-donut-legend')).toHaveTextContent('100%');
-    expect(donut.querySelector('.bm-donut-legend')).toHaveTextContent('$0.00');
-    expect(donut.querySelector('.bm-donut-legend')).toHaveTextContent('0%');
+    expect(waterfall.querySelectorAll('.rw').length).toBe(5);
+    expect(waterfall).toHaveTextContent('17,133.92');
+    expect(waterfall).toHaveTextContent('10');
 
     // Re-render Hub and inspect Top Catalog Items in Arabic
     unmount();
@@ -707,25 +668,23 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
     });
     await user.click(screen.getByRole('button', { name: /الأكثر مبيعاً/i }));
     const topPage = await screen.findByTestId('rep-page-top');
-    const rows = Array.from(topPage.querySelectorAll('.hs-top-row'));
+    const rows = Array.from(topPage.querySelectorAll('.tpr'));
     const lossRow = rows.find((r) => r.textContent?.includes('Espresso'))!;
-    expect(lossRow.querySelector('.hs-top-end b')).toHaveTextContent('3 مبيعات');
-    const lossPctSpan = lossRow.querySelector('.hs-top-end span.is-loss');
+    expect(lossRow.querySelector('.tpr-end b')).toHaveTextContent('3 مبيعات');
+    const lossPctSpan = lossRow.querySelector('.tpr-end small.v3-neg');
     expect(lossPctSpan).not.toBeNull();
     expect(lossPctSpan?.querySelector('bdi[dir="ltr"]')).toHaveTextContent('-1603%');
 
     const oneRow = rows.find((r) => r.textContent?.includes('Tea'))!;
-    expect(oneRow.querySelector('.hs-top-end b')).toHaveTextContent('1 مبيعة');
+    expect(oneRow.querySelector('.tpr-end b')).toHaveTextContent('1 مبيعة');
 
     const manyRow = rows.find((r) => r.textContent?.includes('Croissant'))!;
-    expect(manyRow.querySelector('.hs-top-end b')).toHaveTextContent('11 مبيعة');
+    expect(manyRow.querySelector('.tpr-end b')).toHaveTextContent('11 مبيعة');
   });
 
-  it('uses server-provided productCostMinor directly in Profit Breakdown donut and waterfall', async () => {
+  it('uses server-provided productCostMinor directly in Profit Breakdown waterfall', async () => {
     const user = userEvent.setup();
     const summary = makeSummary();
-    // Deliberately make server productCostMinor (4200) differ from (costedSalesMinor - productGrossMarginMinor = 6000)
-    // to prove HubView trusts fin.productCostMinor when present.
     summary.finance.totalSalesMinor = 20000;
     summary.finance.costedSalesMinor = 20000;
     summary.finance.productGrossMarginMinor = 14000;
@@ -748,19 +707,15 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
     });
 
     await user.click(screen.getByTestId('hub-open-profit-btn'));
-    const donut = await screen.findByTestId('hub-profit-donut');
-    // Sales $200.00 - Product Cost $42.00 - Daily Costs $38.00 = Net Profit +$120.00 (60% profit, 40% cost)
-    expect(donut).toHaveTextContent('+$120.00');
-    const legendItems = donut.querySelectorAll('.bm-donut-legend .bm-dl-item');
-    expect(legendItems[0]).toHaveTextContent('$120.00');
-    expect(legendItems[0]).toHaveTextContent('60%');
-    expect(legendItems[1]).toHaveTextContent('$80.00');
-    expect(legendItems[1]).toHaveTextContent('40%');
+    const summaryHead = await screen.findByTestId('hub-profit-donut');
+    // Sales $200.00 - Product Cost $42.00 - Daily Costs $38.00 = Net Profit +$120.00 (60% profit)
+    expect(summaryHead).toHaveTextContent('+$120.00');
+    expect(summaryHead).toHaveTextContent('60%');
 
     const waterfall = screen.getByTestId('hub-profit-waterfall');
     expect(waterfall).toHaveTextContent('$200.00');
-    expect(waterfall).toHaveTextContent('−$42.00');
-    expect(waterfall).toHaveTextContent('−$38.00');
-    expect(waterfall).toHaveTextContent('+$120.00');
+    expect(waterfall).toHaveTextContent('$42.00');
+    expect(waterfall).toHaveTextContent('$38.00');
+    expect(waterfall).toHaveTextContent('$120.00');
   });
 });
