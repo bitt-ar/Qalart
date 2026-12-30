@@ -282,7 +282,7 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
     fireEvent.click(await screen.findByRole('button', { name: /^Settings$/i }));
     fireEvent.click(await screen.findByRole('button', { name: /Store/i }));
     const storeDlg = await screen.findByRole('dialog', { name: 'Store Identity' });
-    const pickerToggle = within(storeDlg).getByRole('checkbox', { name: 'Sub-Queue Picker' });
+    const pickerToggle = within(storeDlg).getByRole('switch', { name: 'Sub-Queue Picker' });
     expect(pickerToggle).not.toBeChecked();
     await act(async () => {
       fireEvent.click(pickerToggle);

@@ -16,7 +16,7 @@ const inn=r=>{const x=r.left+r.width/2,y=r.top+r.height/2;return r.width>2&&r.he
 const ovs=[...ph.querySelectorAll('.ov,[role=dialog]')].filter(e=>vis(e)&&inn(e.getBoundingClientRect()));let root=ph;if(ovs.length)root=ovs[ovs.length-1];
 const norm=s=>s.replace(/[\\u200e\\u200f\\u2066-\\u2069]/g,'').replace(/\\d+:\\d\\d/g,'T').replace(/\\s+/g,' ').trim();const out=[];
 const top=(e,r)=>{const h=document.elementsFromPoint(r.left+r.width/2,r.top+r.height/2);const s=h.find(x=>{const c=getComputedStyle(x);return x.contains(e)||e.contains(x)||(c.backgroundColor!='rgba(0, 0, 0, 0)'&&!c.backgroundColor.endsWith(', 0)'))});return !s||s.contains(e)||e.contains(s)};
-const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const seen=new Map();
+root.normalize();const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const seen=new Map();
 while(w.nextNode()){const n=w.currentNode,t=norm(n.nodeValue);if(!t||t=='·')continue;const e=n.parentElement;if(e.closest('style,script,svg,.vh,.sr-only'))continue;const g=document.createRange();g.selectNodeContents(n);const r=g.getBoundingClientRect();if(!inn(r)||!vis(e)||!top(e,r))continue;
  const d=e.closest('.gh,.dg');if(d&&!d.matches('.rw')){if(seen.has(d))continue;seen.set(d,1);const q=document.createRange();q.selectNodeContents(d);const z=q.getBoundingClientRect();out.push(['num',norm(d.textContent),(z.left-p.left)*k,(z.top-p.top)*k,z.width*k,z.height*k,parseFloat(getComputedStyle(d.querySelector('span')||d).fontSize)]);continue}
  out.push(['text',t,(r.left-p.left)*k,(r.top-p.top)*k,r.width*k,r.height*k,parseFloat(getComputedStyle(e).fontSize)])}
@@ -41,6 +41,8 @@ with sync_playwright() as p:
         X=[x for x in P.evaluate(J,fr) if x[1] not in('T',) or x[3]>30]; X=[x for x in X if not(x[3]<34 and x[0]!='img')]; Y=q.evaluate(J,None); free=list(Y); miss=[]; bad=[]; good=0
         for x in X:
             c=[y for y in free if y[0]==x[0] and y[1]==x[1]]
+            if not c and x[0]=='btn':  # same button, other accessible name
+                c=[y for y in free if y[0]=='btn' and max(abs(y[j]-x[j]) for j in range(2,6))<=4]
             if not c: miss.append(x); continue
             y=min(c,key=lambda y:abs(y[2]-x[2])+abs(y[3]-x[3])); free.remove(y); d=[y[j]-x[j] for j in range(2,6)]; cxd=d[0]+d[2]/2; cyd=d[1]+d[3]/2
             if abs(cxd)<=4 and abs(cyd)<=4 and abs(y[6]-x[6])<=1 and (x[0]=='text' or max(abs(d[2]),abs(d[3]))<=4): good+=1

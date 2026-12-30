@@ -1,0 +1,122 @@
+/* Minimal scoped rules for Counter Sign & poster size outline morph.
+ * Prototype geometry lives in src/v3/v3.css. */
+
+.v3 .v3-stand-wrap {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.v3 .v3-stand-card {
+  position: relative;
+  width: 100%;
+  background: var(--b);
+  color: var(--k);
+  border-radius: 32px;
+  padding: 14px 16px 12px;
+  text-align: center !important;
+  overflow: hidden;
+  transform-origin: 50% 0%;
+  transition:
+    transform 360ms cubic-bezier(.2, .9, .25, 1),
+    border-radius 320ms cubic-bezier(.2, .9, .25, 1),
+    background 320ms ease,
+    color 320ms ease;
+}
+
+.v3 .v3-stand-card .qrs {
+  width: 186px;
+  padding: 14px;
+  margin: 4px auto 8px;
+}
+
+.v3 .v3-stand-card b {
+  font-size: 46px;
+  line-height: 1.05;
+}
+
+.v3 .v3-stand-card.is-a4 {
+  transform: scale(1, 1);
+  border-radius: 26px;
+}
+
+.v3 .v3-stand-card.is-a5 {
+  transform: scale(0.9, 0.88);
+  border-radius: 28px;
+}
+
+.v3 .v3-stand-card.is-table_tent {
+  transform: scale(0.84, 0.72);
+  border-radius: 20px 20px 6px 6px;
+  box-shadow: inset 0 -10px 0 color-mix(in srgb, var(--k) 18%, transparent);
+}
+
+.v3 .v3-stand-cut {
+  position: absolute;
+  inset-inline-end: -10px;
+  bottom: -8px;
+  width: 84px;
+  height: 76px;
+  pointer-events: none;
+  filter: drop-shadow(0 10px 8px #0004);
+}
+
+.v3 .v3-stand-cut.v3-own-crop {
+  border-radius: 18px;
+  object-fit: cover !important;
+  width: 76px;
+  height: 76px;
+  inset-inline-end: 8px;
+  bottom: 8px;
+}
+
+.v3 .v3-stand-hint {
+  margin: 2px auto 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  position: relative;
+  z-index: 1;
+}
+
+.v3 .v3-stand-pic-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 18px;
+  background: var(--cd);
+  color: var(--tx);
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.v3 .v3-stand-pic-btn .i {
+  width: 18px;
+  height: 18px;
+}
+
+.v3 .v3-stand-status {
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: var(--cd);
+  color: var(--tx);
+  font-weight: 800;
+  font-size: 13.5px;
+  text-align: center;
+}
+
+.v3 .v3-stand-status.is-err {
+  background: color-mix(in srgb, var(--rd) 14%, var(--pg));
+  color: var(--rd);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3 .v3-stand-card {
+    transition-duration: 120ms !important;
+  }
+}

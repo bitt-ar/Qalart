@@ -252,7 +252,7 @@ export function buildOrderLine(
   variantIndex?: number,
 ): TicketOrderItem {
   const variant = variantIndex !== undefined ? item.variants[variantIndex] ?? null : null;
-  const unitPriceMinor = variant ? variant.price : item.price;
+  const unitPriceMinor = Math.round((variant ? variant.price : item.price) * 100);
   return {
     itemId: item.id,
     variantId: variant?.id ?? null,
@@ -263,7 +263,7 @@ export function buildOrderLine(
     qty,
     unitPriceMinor,
     lineTotalMinor: unitPriceMinor * qty,
-    unitCostMinor: item.costPrice,
+    unitCostMinor: item.costPrice != null ? Math.round(item.costPrice * 100) : null,
   };
 }
 
@@ -319,8 +319,8 @@ export function createDemoSeed(
       categoryId: `cat-${specItem.catIndex}`,
       name: locale === 'ar' ? specItem.ar : specItem.en,
       description: '',
-      price: specItem.priceMinor,
-      costPrice: specItem.costMinor,
+      price: specItem.priceMinor / 100,
+      costPrice: specItem.costMinor / 100,
       trackStock: specItem.stock !== null,
       stock: specItem.stock,
       lowStockThreshold: specItem.lowStock,
@@ -328,7 +328,7 @@ export function createDemoSeed(
       variants: specItem.variants.map((v) => ({
         id: v.id,
         label: locale === 'ar' ? v.ar : v.en,
-        price: specItem.priceMinor + v.addMinor,
+        price: (specItem.priceMinor + v.addMinor) / 100,
       })),
       imagePath: null,
       foodArt: null,

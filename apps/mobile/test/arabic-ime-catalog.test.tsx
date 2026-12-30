@@ -484,7 +484,7 @@ describe('Arabic IME typing in ImeInput / ImeTextarea and CatalogView', () => {
     )) as HTMLInputElement;
     fireEvent.compositionStart(dialogCatInput);
     fireEvent.compositionUpdate(dialogCatInput, { target: { value: 'حلويات شرقية' } });
-    await user.click(screen.getByRole('button', { name: t('en', 'catalog.addItem') }));
+    await user.click(screen.getByRole('button', { name: t('en', 'catalog.addCategory') }));
 
     await waitFor(() => {
       expect(repo.categories.some((c) => c.name === 'حلويات شرقية')).toBe(true);
@@ -501,7 +501,7 @@ describe('Arabic IME typing in ImeInput / ImeTextarea and CatalogView', () => {
       />,
     );
     await screen.findByTestId('catalog-item-editor');
-    await user.click(screen.getByRole('button', { name: t('en', 'catalog.newCategoryShort') }));
+    await user.click(screen.getByRole('button', { name: `+ ${t('en', 'catalog.newCategoryShort')}` }));
 
     const inlineCatInput = screen.getByLabelText(
       t('en', 'catalog.newCategoryTitle'),
@@ -521,7 +521,7 @@ describe('Arabic IME typing in ImeInput / ImeTextarea and CatalogView', () => {
     fireEvent.compositionUpdate(nameInput, { target: { value: 'سحلب بالمكسرات' } });
     fireEvent.change(priceInput, { target: { value: '١٨' } });
 
-    await user.click(screen.getByRole('button', { name: /Item variants/i }));
+    // Variants section is directly visible in v3 SC.edit (no accordion toggle).
     await user.click(screen.getByRole('button', { name: /Add variant/i }));
 
     const variantLabelInput = screen.getByPlaceholderText(

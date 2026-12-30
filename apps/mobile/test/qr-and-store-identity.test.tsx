@@ -511,7 +511,7 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     fireEvent.click(within(dialog).getByTestId('open-biztype-row'));
     const bizSheet = await screen.findByTestId('biztype-sheet');
     const list = within(bizSheet).getByTestId('specialty-vertical-list');
-    expect(list.className).toContain('biz-list');
+    expect(list.className).toContain('bzs');
     expect(list.className).not.toContain('tile-grid');
     expect(within(list).getAllByRole('radio')).toHaveLength(6);
 

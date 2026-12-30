@@ -444,7 +444,8 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
       expect(qRepo.approveTicketChangeRequest).toHaveBeenCalledWith('q_1', 'tk_1');
     });
 
-    // Standalone TicketOrderTray clamps tracked stock (stock = 2) and saves order
+    // Standalone TicketOrderTray opens on v3 Order page; tap Edit to open the Tray,
+    // then confirm tracked stock (stock = 2) clamps and saves order.
     const onSaveOrder = vi.fn().mockResolvedValue(undefined);
     render(
       <TicketOrderTray
@@ -454,6 +455,7 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
         queueName="Espresso Bar"
         categories={CATEGORIES}
         catalogItems={CATALOG_ITEMS}
+        initialMode="tray"
         onSaveOrder={onSaveOrder}
         onApproveChange={vi.fn()}
         onDeclineChange={vi.fn()}
@@ -530,6 +532,7 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
         queueName="Pizza Bar"
         categories={CATEGORIES}
         catalogItems={[zeroVarItem]}
+        initialMode="tray"
         onSaveOrder={onSaveOrder}
         onApproveChange={vi.fn()}
         onDeclineChange={vi.fn()}
@@ -543,10 +546,10 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
     // Tap tile -> opens variant picker sheet showing base $1.00 for price-0 variant
     await user.click(screen.getByRole('button', { name: /Add House Pizza/i }));
     const sheet = await screen.findByTestId('tray-variant-sheet');
-    expect(sheet).toHaveTextContent('$1.00');
+    expect(sheet).toHaveTextContent('1 USD');
     await user.click(screen.getByRole('button', { name: /Add M/i }));
     await user.click(screen.getByRole('button', { name: 'Done' }));
-    expect(document.getElementById('trayTotal')).toHaveTextContent('$1.00');
+    expect(document.getElementById('trayTotal')).toHaveTextContent('1 USD');
   });
 
   it('consumes openJoinRequestSeq so switching back to Join never auto-opens Join a Queue', async () => {
