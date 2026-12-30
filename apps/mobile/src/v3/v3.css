@@ -195,7 +195,7 @@
 .v3 .hint { font-size:13px;color:var(--mu);text-align:center;padding:14px 18px }
 .v3 .hint.l { text-align:start;padding:0 2px 10px }
 .v3 .tdy { padding:4px 16px 110px }
-.v3 .tdy h2 { font-size:21px;font-weight:900;margin-bottom:8px }
+.v3 .tdy h2 { font-size:21px;font-weight:900;margin-bottom:8px;line-height:1.5 }
 .v3 .tdy>div { display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:8px }
 .v3 .tdy button { border-radius:22px;padding:12px 8px 10px;text-align:center;background:#BDE4C6;color:#0F2E19 }
 .v3 .tdy .w { background:#2340E8;color:#fff }
@@ -1037,7 +1037,7 @@
 .v3 .ld .bt.gg .i { animation:sp 1s linear infinite }
 @keyframes sp { to{rotate:360deg} }
 .v3 .sgt small { color:var(--mu) }
-.v3 .bnr { background:color-mix(in srgb,var(--ac) 18%,#FFF9EF);color:#1C130C;border-radius:20px;padding:10px 14px;min-height:54px }
+.v3 .bnr { background:color-mix(in srgb,var(--ac) 18%,#FFF9EF);color:#1C130C;border-radius:20px;padding:9px 12px;min-height:50px }
 .v3 .bnr .i { width:32px;height:32px;padding:6px;border-radius:11px;background:#1C130C;color:#FFF9EF }
 .v3 .bnr>span { flex:1;line-height:1.45 }
 .v3 .bnr.er { background:#FFF9EF;color:#1C130C;text-align:start }
@@ -1309,6 +1309,7 @@
   background-clip: text;
   -webkit-text-fill-color: transparent;
   color: transparent;
+  font-weight: 900;
 }
 
 /* .dg is also the danger modifier of a list row: its words must stay visible */
@@ -1919,7 +1920,7 @@
 .v3 .v3-pr-wrap {
   position: relative;
   height: 100%;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .v3 .v3-pr-head {
@@ -2099,9 +2100,9 @@
 .v3 .v3-stage-banners {
   position: relative;
   z-index: 8;
-  padding: calc(var(--sa-top) + 112px) 16px 0;
+  padding: calc(var(--sa-top) + 116px) 16px 0;
   display: grid;
-  gap: 6px;
+  gap: 2px;
 }
 
 .v3 .v3-stage-banners .bnr {

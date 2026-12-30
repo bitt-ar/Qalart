@@ -650,6 +650,43 @@ describe('Teams, Caller Identity & instant leave/kick eviction UI (Ticket #24)',
     expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).toBeNull();
   });
 
+  it('greets the owned team owner name in the operator drawer', async () => {
+    const user = userEvent.setup();
+    const repo = makeStubTeamRepo({
+      listTeams: vi.fn(async () => ({
+        teams: [makeDetail('owner').team],
+        invitations: [],
+        ownedCount: 1,
+        maxOwned: 2,
+      })),
+    });
+    render(
+      <AppShell
+        role="operator"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled={true}
+        store={makeStubStore()}
+        storeStatus="synced"
+        queueRepository={makeStubQueueRepo()}
+        catalogRepository={makeStubCatalogRepo()}
+        teamRepository={repo}
+        currentUserUid="uid-owner"
+        currentUserEmail="owner@garden.test"
+        onChangeLocale={vi.fn()}
+        onChangeTheme={vi.fn()}
+        onToggleNotifications={vi.fn()}
+        onUpdateStore={vi.fn(async () => undefined)}
+        onSwitchRole={vi.fn()}
+        onReplayOnboarding={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Menu' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('app-drawer')).toHaveTextContent('Hello, Sami');
+    });
+  });
+
   it('keeps zero dangerouslySetInnerHTML, zero hardcoded hosts, and zero /api polling in new Teams code', () => {
     const files = [
       '../src/components/TeamsView.tsx',

@@ -12,6 +12,14 @@ import {
 } from '@qalart/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { QalartApp } from '@/components/QalartApp';
+import {
+  writeCachedActiveQueueId,
+  writeCachedCatalog,
+  writeCachedQueueState,
+  writeCachedQueues,
+  writeCachedStore,
+  writeCachedTeams,
+} from '@/lib/screen-cache';
 import { createDemoHarness, type DemoHarness } from './repositories';
 import {
   DEMO_SCENARIOS,
@@ -22,7 +30,13 @@ import {
   type DemoScenario,
   type ResolvedDemoStep,
 } from './scenarios';
-import { DEMO_BUSINESS_SPECS, DEMO_GUEST_DEVICE_ID, type DemoSpec } from './seed';
+import {
+  DEMO_BUSINESS_SPECS,
+  DEMO_GUEST_DEVICE_ID,
+  DEMO_MAIN_QUEUE_ID,
+  DEMO_OPERATOR_UID,
+  type DemoSpec,
+} from './seed';
 import { DemoWorld } from './world';
 
 const DEMO_SPECS: readonly DemoSpec[] = ['cafe', 'restaurant', 'clinic', 'salon', 'office', 'retail'];
@@ -143,6 +157,46 @@ function installInMemoryStorage(seed: Record<string, string>): () => void {
   };
 }
 
+function cloneForCache<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function seedOfflineScreenCache(world: DemoWorld): void {
+  const state = world.state;
+  const ownerKey = state.store.ownerUid;
+  for (const queue of state.queues) {
+    world.recomputeCounts(queue.id);
+  }
+  const queues = cloneForCache(state.queues.filter((q) => q.status !== 'closed'));
+  const activeQueue = queues.find((q) => q.id === DEMO_MAIN_QUEUE_ID) ?? queues[0];
+  if (!activeQueue) return;
+  const tickets = cloneForCache(world.getActiveTickets(activeQueue.id));
+  const subQueues = cloneForCache(
+    state.subQueues.filter((s) => s.queueId === activeQueue.id && s.deletedAtMs === null),
+  );
+  writeCachedStore(cloneForCache(state.store));
+  writeCachedQueues(ownerKey, queues);
+  writeCachedActiveQueueId(ownerKey, activeQueue.id);
+  writeCachedQueueState(ownerKey, activeQueue.id, {
+    queue: activeQueue,
+    tickets,
+    subQueues,
+    waitingCount: tickets.filter((t) => t.status === 'waiting').length,
+    servingCount: tickets.filter((t) => t.status === 'called' || t.status === 'en_route').length,
+  });
+  writeCachedCatalog(ownerKey, cloneForCache({ categories: state.categories, items: state.items }));
+  writeCachedTeams(ownerKey, {
+    teams: cloneForCache(state.teams),
+    invitations: cloneForCache(
+      state.teamInvitations.filter(
+        (inv) => inv.status === 'pending' && inv.inviterUid !== DEMO_OPERATOR_UID,
+      ),
+    ),
+    ownedCount: state.teams.filter((t) => t.role === 'owner').length,
+    maxOwned: 2,
+  });
+}
+
 interface DemoWindowHandle {
   scenario: DemoScenario | null;
   scenarios: readonly DemoScenario[];
@@ -221,8 +275,12 @@ export function DemoClient() {
   // and never persist preferences or sessions to real localStorage.
   const restoreStorage = useMemo(() => {
     if (!mounted) return () => undefined;
-    return installInMemoryStorage(storageSeed);
-  }, [mounted, storageSeed]);
+    const restore = installInMemoryStorage(storageSeed);
+    if (parsed.scenario?.id === 'home-offline') {
+      seedOfflineScreenCache(harness.world);
+    }
+    return restore;
+  }, [harness, mounted, parsed.scenario?.id, storageSeed]);
 
   useEffect(() => {
     if (!mounted) return undefined;
@@ -279,6 +337,9 @@ export function DemoClient() {
       initialThemeMode={parsed.themeMode}
       initialTheme={parsed.theme}
       initialBg={parsed.bg}
+      initialQueueListView={Boolean(parsed.scenario?.listView)}
+      initialStageIndex={parsed.scenario?.stageIndex}
+      todayStatsOverride={{ servedCount: 38, salesTotalMinor: 126400 }}
       authBridge={harness.authBridge}
       storeRepository={harness.storeRepository}
       queueRepository={harness.queueRepository}

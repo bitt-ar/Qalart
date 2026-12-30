@@ -160,14 +160,6 @@ export const OPERATOR_LABELS = {
     de: 'Keine Bestellung · tippen zum Hinzufügen',
     tr: 'Sipariş yok · ürün eklemek için dokun',
   },
-  minuteUnit: {
-    en: 'min',
-    ar: 'د',
-    fr: 'min',
-    es: 'min',
-    de: 'min',
-    tr: 'dk',
-  },
 } as const satisfies Record<string, Record<LocaleCode, string>>;
 
 export const NO_GUESTS_IN_SUB: Record<LocaleCode, (name: string) => string> = {
@@ -209,7 +201,7 @@ export function waitMinutesLabel(createdAtMs: number, locale: LocaleCode): strin
   return new Intl.NumberFormat(locale === 'ar' ? 'ar-u-nu-latn' : locale, {
     style: 'unit',
     unit: 'minute',
-    unitDisplay: locale === 'ar' ? 'long' : 'short',
+    unitDisplay: 'long',
   }).format(mins);
 }
 

@@ -428,13 +428,13 @@ export function Stage({
           // Only a re-render (or a change behind this guest): never cut a running settle short.
         } else if (newIdx !== -1) {
           controller.stopAnimation();
-          controller.setProgress(newIdx, { notifyIndex: false });
+          controller.setProgress(newIdx);
           setLiveIndex(newIdx);
           anchoredKeyRef.current = prevKey;
         } else {
           const clampedIdx = clamp(controller.getActiveIndex(), 0, Math.max(0, slides.length - 1));
           controller.stopAnimation();
-          controller.setProgress(clampedIdx, { notifyIndex: false });
+          controller.setProgress(clampedIdx);
           setLiveIndex(clampedIdx);
           anchoredKeyRef.current = slides[clampedIdx]?.key;
           const entering = slides[clampedIdx]
@@ -785,7 +785,6 @@ export function ThumbStrip({
             btnRefs.current[i] = node;
           }}
           type="button"
-          role="tab"
           data-thumb-index={i}
           aria-selected={activeIdx === i}
           aria-label={item.ariaLabel}
