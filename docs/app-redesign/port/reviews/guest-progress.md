@@ -1,3 +1,6 @@
 Done: guest code field (209-216), menu, cart dock, product detail page, empty category, join/order flow (221-225, 230).
 Numbers: 209-216 100% at 6b222c1; 221 100%, 222 100%, 223 100%, 224 100%, 225 100%, 226 95%, 230 100% at 1643871.
 Next: ticket-page states (227-231, 237-242).
+Done: guest ticket-page states: active waiting/called/en-route, pending change, completed, cancelled, no ticket, empty order (227-231, 237-242).
+Numbers: 226 100%, 227 100%, 228 100%, 229 100%, 230 100%, 231 100%, 237 100%, 238 100%, 239 100%, 240 100%, 241 100%, 242 100% at 0bb5293.
+Next: turn screen (236, 243, 201).
