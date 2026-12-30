@@ -422,7 +422,7 @@ export function V3ReportsView({
                     currency={currency}
                     locale={locale}
                     size="xl"
-                    sign={netProfit < 0 ? '−' : ''}
+                    sign={netProfit > 0 ? '+' : netProfit < 0 ? '−' : ''}
                   />
                 </span>
                 <span className="spk" aria-hidden="true">
