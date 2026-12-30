@@ -506,7 +506,7 @@ export function createDemoSeed(
       ticketCode: '031',
       reason: locale === 'ar' ? 'طلبات وهمية متكررة' : 'Repeated fake orders',
       bannedByUid: DEMO_OPERATOR_UID,
-      bannedAtMs: nowMs - 2 * day,
+      bannedAtMs: new Date(new Date(nowMs).getFullYear(), 11, 28, 19, 40).getTime(),
       subQueueId: null,
     },
     {
@@ -517,7 +517,7 @@ export function createDemoSeed(
       ticketCode: '017',
       reason: '',
       bannedByUid: DEMO_OPERATOR_UID,
-      bannedAtMs: nowMs - 6 * day,
+      bannedAtMs: new Date(new Date(nowMs).getFullYear(), 11, 24, 13, 5).getTime(),
       subQueueId: 's0',
       subQueueName: pickLabel(def.subs[0], locale),
     },
