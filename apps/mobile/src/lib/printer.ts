@@ -1,7 +1,9 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import type { CurrencyCode, LocaleCode, Ticket } from '@qalart/shared';
+import type { CurrencyCode, LocaleCode, Ticket, TicketOrderItem } from '@qalart/shared';
 
 export type PosterSize = 'a4' | 'a5' | 'table_tent';
+
+export type KitchenItemChange = 'none' | 'added' | 'removed' | 'changed';
 
 export interface ReceiptLineItemPayload {
   name: string;
@@ -9,6 +11,28 @@ export interface ReceiptLineItemPayload {
   unitPriceText: string;
   lineTotalText: string;
   variantLabel?: string;
+}
+
+export interface KitchenTicketLineItemPayload {
+  name: string;
+  qty: number;
+  variantLabel?: string;
+  previousQty?: number;
+  change?: KitchenItemChange;
+}
+
+export interface PrintKitchenTicketOptions {
+  storeName: string;
+  queueName?: string;
+  subQueueName?: string;
+  ticketCode: string;
+  guestName?: string;
+  timestamp?: string;
+  items: KitchenTicketLineItemPayload[];
+  locale?: LocaleCode;
+  printerIp?: string;
+  printerPort?: number;
+  forcePdf?: boolean;
 }
 
 export interface PrintReceiptOptions {
@@ -45,6 +69,12 @@ export interface PrintQrPosterOptions {
   inviteToken?: string;
   size: PosterSize;
   locale?: LocaleCode;
+  /** Optional `#RGB` or `#RRGGBB` theme background colour. */
+  colorHex?: string;
+  /** Optional base64 or data-URI PNG/JPEG/WebP cutout picture (max 2 MB decoded). */
+  imageBase64?: string;
+  /** Optional MIME type hint when `imageBase64` is raw base64 without a data URI header. */
+  imageMimeType?: 'image/png' | 'image/jpeg' | 'image/webp';
 }
 
 export interface PrintResult {
@@ -91,6 +121,7 @@ export interface OpenDownloadedFileResult {
 
 interface QalartPrinterNativePlugin {
   printReceipt(options: PrintReceiptOptions): Promise<PrintResult>;
+  printKitchenTicket(options: PrintKitchenTicketOptions): Promise<PrintResult>;
   testPrint(options: TestPrintOptions): Promise<PrintResult>;
   printQrPoster(options: PrintQrPosterOptions): Promise<PrintQrPosterResult>;
   saveFileToDownloads(options: SaveFileToDownloadsOptions): Promise<SaveFileToDownloadsResult>;
@@ -113,6 +144,7 @@ export function openNativeDownloadedFile(
 
 export interface QalartPrinterBridge {
   printReceipt(options: PrintReceiptOptions): Promise<PrintResult>;
+  printKitchenTicket?(options: PrintKitchenTicketOptions): Promise<PrintResult>;
   testPrint(options: TestPrintOptions): Promise<PrintResult>;
   printQrPoster(options: PrintQrPosterOptions): Promise<PrintQrPosterResult>;
 }
@@ -179,6 +211,112 @@ export function buildReceiptOptionsFromTicket(input: {
   };
 }
 
+function lineKey(line: TicketOrderItem): string {
+  return `${line.itemId}::${line.variantId ?? ''}`;
+}
+
+export function diffKitchenOrderItems(
+  currentItems: readonly TicketOrderItem[],
+  proposedItems?: readonly TicketOrderItem[] | null,
+): KitchenTicketLineItemPayload[] {
+  if (!proposedItems) {
+    return currentItems.map((line) => ({
+      name: line.name,
+      qty: line.qty,
+      ...(line.variantLabel ? { variantLabel: line.variantLabel } : {}),
+      change: 'none',
+    }));
+  }
+
+  const prevMap = new Map<string, TicketOrderItem>();
+  for (const line of currentItems) {
+    prevMap.set(lineKey(line), line);
+  }
+  const seen = new Set<string>();
+  const result: KitchenTicketLineItemPayload[] = [];
+
+  for (const next of proposedItems) {
+    const key = lineKey(next);
+    seen.add(key);
+    const prev = prevMap.get(key);
+    if (!prev) {
+      result.push({
+        name: next.name,
+        qty: next.qty,
+        ...(next.variantLabel ? { variantLabel: next.variantLabel } : {}),
+        previousQty: 0,
+        change: 'added',
+      });
+    } else if (prev.qty !== next.qty) {
+      result.push({
+        name: next.name,
+        qty: next.qty,
+        ...(next.variantLabel ? { variantLabel: next.variantLabel } : {}),
+        previousQty: prev.qty,
+        change: 'changed',
+      });
+    } else {
+      result.push({
+        name: next.name,
+        qty: next.qty,
+        ...(next.variantLabel ? { variantLabel: next.variantLabel } : {}),
+        change: 'none',
+      });
+    }
+  }
+
+  for (const prev of currentItems) {
+    if (!seen.has(lineKey(prev))) {
+      result.push({
+        name: prev.name,
+        qty: 0,
+        ...(prev.variantLabel ? { variantLabel: prev.variantLabel } : {}),
+        previousQty: prev.qty,
+        change: 'removed',
+      });
+    }
+  }
+
+  return result;
+}
+
+export function buildKitchenTicketOptionsFromTicket(input: {
+  storeName: string;
+  queueName: string;
+  subQueueName?: string | null;
+  locale: LocaleCode;
+  ticket: Ticket;
+  printerIp?: string;
+  printerPort?: number;
+  now?: Date;
+  forcePdf?: boolean;
+}): PrintKitchenTicketOptions {
+  const { ticket } = input;
+  const items = diffKitchenOrderItems(
+    ticket.orderItems ?? [],
+    ticket.pendingChange?.items ?? null,
+  );
+  return {
+    storeName: input.storeName,
+    queueName: input.queueName,
+    ...(input.subQueueName ? { subQueueName: input.subQueueName } : {}),
+    ticketCode: ticket.code,
+    ...(ticket.guestName ? { guestName: ticket.guestName } : {}),
+    timestamp: formatLocalReceiptTimestamp(input.now),
+    items,
+    locale: input.locale,
+    ...(input.printerIp ? { printerIp: input.printerIp } : {}),
+    printerPort: input.printerPort ?? 9100,
+    ...(input.forcePdf ? { forcePdf: true } : {}),
+  };
+}
+
+export function printKitchenTicket(
+  options: PrintKitchenTicketOptions,
+): Promise<PrintResult> {
+  return capacitorPrinterBridge.printKitchenTicket!(options);
+}
+
 export const capacitorPrinterBridge: QalartPrinterBridge = {
   async printReceipt(options: PrintReceiptOptions): Promise<PrintResult> {
     if (!Capacitor.isNativePlatform()) {
@@ -191,6 +329,21 @@ export const capacitorPrinterBridge: QalartPrinterBridge = {
         ok: false,
         mode: 'pdf',
         error: err instanceof Error ? err.message : 'Print failed',
+      };
+    }
+  },
+
+  async printKitchenTicket(options: PrintKitchenTicketOptions): Promise<PrintResult> {
+    if (!Capacitor.isNativePlatform()) {
+      return { ok: true, mode: 'pdf', fallbackReason: 'web_preview' };
+    }
+    try {
+      return await NativePrinter.printKitchenTicket(options);
+    } catch (err) {
+      return {
+        ok: false,
+        mode: 'pdf',
+        error: err instanceof Error ? err.message : 'Kitchen ticket print failed',
       };
     }
   },
