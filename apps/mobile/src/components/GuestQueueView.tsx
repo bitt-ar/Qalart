@@ -361,7 +361,18 @@ export function GuestQueueView({
   const passLongPressedRef = useRef(false);
   const [turnOverlayOpen, setTurnOverlayOpen] = useState(false);
   const [turnOverlayTicketId, setTurnOverlayTicketId] = useState<string | null>(null);
+  const [turnReveal, setTurnReveal] = useState(false);
+  const turnAlertMountedRef = useRef(false);
+  const turnRevealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seenCallKeysRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    return () => {
+      if (turnRevealTimerRef.current !== null) {
+        clearTimeout(turnRevealTimerRef.current);
+        turnRevealTimerRef.current = null;
+      }
+    };
+  }, []);
   const ticketStatesRef = useRef<GuestTicketStateResponse[]>(ticketStates);
   ticketStatesRef.current = ticketStates;
   const registeredAlertKeysRef = useRef<Map<string, string>>(new Map());
@@ -1373,15 +1384,28 @@ export function GuestQueueView({
 
   // Always show the Turn Alarm popup modal + chime/vibration whenever ANY active ticket is called (H-4).
   useEffect(() => {
+    const firstEffectRun = !turnAlertMountedRef.current;
+    turnAlertMountedRef.current = true;
     const calledEntry = ticketStates.find((s) => s.ticket.status === 'called');
     if (!calledEntry) {
       setTurnOverlayOpen(false);
       setTurnOverlayTicketId(null);
+      setTurnReveal(false);
       return;
     }
     const callKey = `${calledEntry.ticket.id}|${calledEntry.ticket.eventSeq}`;
     if (seenCallKeysRef.current.has(callKey)) return;
     seenCallKeysRef.current.add(callKey);
+    if (!firstEffectRun) {
+      setTurnReveal(true);
+      if (turnRevealTimerRef.current !== null) {
+        clearTimeout(turnRevealTimerRef.current);
+      }
+      turnRevealTimerRef.current = setTimeout(() => {
+        turnRevealTimerRef.current = null;
+        setTurnReveal(false);
+      }, 1900);
+    }
     setTurnOverlayTicketId(calledEntry.ticket.id);
     setTurnOverlayOpen(true);
     if (notificationsEnabled) {
@@ -1448,6 +1472,7 @@ export function GuestQueueView({
         busy={enRouteBusy}
         specialty={st?.specialty ?? null}
         standard={st?.queueMode === 'standard'}
+        reveal={turnReveal}
         ticketId={tk.id}
         ticketSeq={tk.ticketSeq}
         orderItems={tk.orderItems ?? null}

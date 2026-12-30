@@ -343,180 +343,24 @@
   line-height: 1.3;
 }
 
-/* ---- Full-screen Turn Alert (fits ALL 6 languages at 360px & 130% font!) ---- */
-.v3 .trn {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  color: #FFF9EF;
-  background: var(--b);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  padding: calc(env(safe-area-inset-top, 0px) + 22px) 18px calc(env(safe-area-inset-bottom, 0px) + 24px);
-  text-align: center;
+/* Turn alert portal sits above both app shells. */
+.v3.v3-guest-fixed.v3-turn-overlay {
+  z-index: 600;
 }
 
-.v3 .trn .rv {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(74% 40% at 50% 48%, color-mix(in srgb, var(--b) 66%, #1a0a04), #1a0a04 92%);
-  animation: v3-turn-rv 0.72s cubic-bezier(0.5, 0, 0.1, 1) both;
-  pointer-events: none;
-}
-
-@keyframes v3-turn-rv {
-  from { clip-path: circle(0% at 50% 50%); }
-  to { clip-path: circle(100% at 50% 50%); }
-}
-
-.v3 .trn-title {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  max-width: 100%;
-  margin: 0;
-  font-weight: 900;
-  /* Guarantees "It's your turn!" and all 6 translations fit within 360px even at 130% font size */
-  font-size: clamp(24px, min(11.2vw, 2.75rem), 52px);
-  line-height: 1.15;
-  white-space: normal;
-  overflow-wrap: break-word;
-  text-wrap: balance;
-  animation: v3-turn-drop 0.6s cubic-bezier(0.2, 1.5, 0.4, 1) 0.25s both;
-}
-
-.v3 .trn-digits {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  justify-content: center;
-  direction: ltr;
-  gap: 0;
-}
-
-.v3 .trn-digits .v3-td {
-  display: inline-block;
-  font-family: 'Barlow Condensed', 'Cairo', sans-serif;
-  font-size: clamp(118px, calc(192 * var(--u, 1px)), 214px);
-  line-height: 0.92;
-  letter-spacing: -4px;
-  font-weight: 900;
-  background-size: cover;
-  background-position: center;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: v3-turn-digit-pop 0.48s cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
-  animation-delay: calc(0.38s + var(--di, 0) * 65ms);
-}
-
-@keyframes v3-turn-digit-pop {
-  from {
-    opacity: 0;
-    transform: translateY(-56px) scale(0.72);
-  }
-}
-
-@keyframes v3-turn-drop {
-  from {
-    opacity: 0;
-    transform: translateY(-38px) scale(0.86);
-  }
-}
-
-.v3 .trn-hero {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  height: clamp(120px, calc(210 * var(--u, 1px)), 230px);
-}
-
-.v3 .trn-hero .cut {
-  height: 100%;
-  width: clamp(140px, calc(240 * var(--u, 1px)), 260px);
-  object-fit: contain;
-  filter: drop-shadow(0 22px 14px #0006);
-  animation: v3-turn-pic 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) 0.56s both;
-}
-
-@keyframes v3-turn-pic {
-  from {
-    opacity: 0;
-    transform: translateY(72px) rotate(10deg);
-  }
-}
-
-.v3 .trn-foot {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  max-width: 390px;
-}
-
-.v3 .trn-foot h2 {
-  font-size: clamp(22px, 28px, 30px);
-  font-weight: 900;
-  line-height: 1.25;
-}
-
-.v3 .trn-foot p {
-  font-size: 15px;
-  font-weight: 600;
-  margin-top: 2px;
-}
-
-.v3 .trn-foot .shw {
-  margin: 6px 0 14px;
-}
-
-.v3 .trn-foot .shw b {
-  font-size: 22px;
-}
-
-.v3 .trn .bt.p {
-  background: #FFF9EF;
-  color: #1C130C;
-  height: 60px;
-  border-radius: 30px;
-  font-size: 19px !important;
-  font-weight: 900 !important;
-}
-
-.v3 .trn-check-svg {
-  width: 24px;
-  height: 24px;
-  stroke: currentColor;
-  stroke-width: 3;
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.v3 .trn-check-svg path {
-  stroke-dasharray: 28;
-  stroke-dashoffset: 28;
-  animation: v3-check-draw 0.42s var(--e-out) forwards;
-}
-
-@keyframes v3-check-draw {
-  to { stroke-dashoffset: 0; }
+.v3 .trn .bt.p:disabled {
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .v3 .gbn,
-  .v3 .trn .rv,
-  .v3 .trn-title,
-  .v3 .trn-digits .v3-td,
-  .v3 .trn-hero .cut,
   .v3 .v3-join-box.on,
   .v3 .v3-join-boxes.is-shake,
   .v3 .svn .gap i.walk-off,
-  .v3 .trn-check-svg path {
+  .v3 .trn .rv,
+  .v3 .trn .dw,
+  .v3 .trn .gh,
+  .v3 .trn .pr .cut {
     animation: none !important;
     transition: opacity 0.12s linear !important;
   }

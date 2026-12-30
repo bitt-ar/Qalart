@@ -4160,6 +4160,11 @@ export function AppShell({
           queueName={globalTurnAlertState.queue.name}
           storeName={globalTurnAlertState.store?.displayName ?? null}
           busy={globalTurnEnRouteBusy}
+          specialty={globalTurnAlertState.store?.specialty ?? null}
+          standard={globalTurnAlertState.store?.queueMode === 'standard'}
+          ticketId={globalTurnAlertState.ticket.id}
+          ticketSeq={globalTurnAlertState.ticket.ticketSeq}
+          orderItems={globalTurnAlertState.ticket.orderItems ?? null}
           onOnMyWay={async () => {
             alertsBridge.stopAlertFeedback();
             setGlobalTurnEnRouteBusy(true);

@@ -88,6 +88,7 @@ export class DemoWorld {
   teamAccessLostId: string | null = null;
   reopenedGuestTicketId: string | null = null;
   forceGuestPassOpen = false;
+  holdEnRoute = false;
 
   private readonly listeners = new Set<(event: QueueDeltaEvent) => void>();
   private channel: BroadcastChannel | null = null;

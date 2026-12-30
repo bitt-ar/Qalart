@@ -660,6 +660,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
     },
     async markTicketEnRoute(ticketId: string, ticketToken: string): Promise<GuestTicketStateResponse> {
       await world.guard();
+      if (world.holdEnRoute) await new Promise<never>(() => undefined);
       const ticket = world.state.tickets.find((t) => t.id === ticketId);
       if (!ticket) throw new D1AdapterError(404, 'Ticket not found.', 'not_found');
       ticket.status = 'en_route';
