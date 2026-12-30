@@ -1,0 +1,134 @@
+/* Minimal scoped rules for Teams and Team Detail.
+ * Prototype geometry (.tmc, .pvs, .pav, .invc, .ics, .tmq, .tsb, .tmn, .inl, .dgr)
+ * lives in src/v3/v3.css. */
+
+.v3.v3-teams-host .tmc {
+  text-align: start;
+}
+
+.v3.v3-teams-host .tmc p {
+  font-weight: 700;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+
+.v3.v3-teams-host .invc small {
+  display: block;
+  font-weight: 800;
+  font-size: 13px;
+  line-height: 1.45;
+  margin-bottom: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v3.v3-teams-host .invc small .num {
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: inherit;
+}
+
+.v3.v3-teams-host .invc h2 {
+  line-height: 1.35;
+  margin-bottom: 8px;
+}
+
+.v3.v3-teams-host .invc .b2 {
+  margin-top: 0;
+}
+
+.v3.v3-teams-host .pvs .pav {
+  --pb: var(--b);
+}
+
+.v3.v3-teams-host .tmq {
+  text-align: start;
+}
+
+.v3.v3-teams-host .tsb button {
+  text-align: start;
+}
+
+.v3.v3-teams-host .tsb button .av {
+  margin-top: 4px;
+}
+
+.v3.v3-teams-host .tsb button.ad {
+  text-align: start;
+}
+
+.v3.v3-teams-host .tmn p {
+  max-width: 280px;
+  line-height: 1.5;
+}
+
+.v3.v3-teams-host .inl {
+  margin-bottom: 8px;
+}
+
+.v3.v3-teams-host .inl .fd input {
+  width: 100%;
+}
+
+.v3.v3-teams-host .v3-tm-desc {
+  width: 100%;
+  height: 54px;
+  min-height: 54px;
+  border-radius: 18px;
+  background: var(--cd);
+  padding: 14px 16px;
+  font: inherit;
+  font-weight: 700;
+  font-size: 15.5px;
+  color: var(--tx);
+  border: 0;
+  resize: none;
+  user-select: text;
+}
+
+.v3.v3-teams-host .v3-tm-desc::placeholder {
+  color: var(--mu);
+  opacity: 1;
+  font-weight: 600;
+}
+
+.v3.v3-teams-host .v3-tm-counter {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--mu);
+}
+
+.v3.v3-teams-host .v3-tm-lbl-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 2px 6px;
+  line-height: 1.5;
+}
+
+.v3.v3-teams-host .v3-tm-lbl-row span:first-child {
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.v3.v3-teams-host .v3-tm-member-note {
+  margin-bottom: 10px;
+}
+
+.v3.v3-teams-host .sheet > form > .bt + .bt {
+  margin-top: 8px;
+}
+
+.v3.v3-teams-host .v3-tm-inv-desc {
+  font-size: 13.5px;
+  line-height: 1.45;
+  margin-bottom: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3.v3-teams-host .tmc,
+  .v3.v3-teams-host .ics button {
+    transition-duration: 120ms !important;
+  }
+}

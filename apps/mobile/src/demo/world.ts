@@ -86,6 +86,9 @@ export class DemoWorld {
   zeroCostFirstItem = false;
   customHubError = false;
   teamAccessLostId: string | null = null;
+  teamNotFoundId: string | null = null;
+  emptyGuestArchive = false;
+  deleteAccountMode: 'ok' | 'fail' | 'slow' = 'ok';
 
   private readonly listeners = new Set<(event: QueueDeltaEvent) => void>();
   private channel: BroadcastChannel | null = null;

@@ -430,9 +430,7 @@ describe('Teams, Caller Identity & instant leave/kick eviction UI (Ticket #24)',
     );
 
     expect(screen.getByTestId('team-detail-screen')).toBeInTheDocument();
-    expect(screen.getByTestId('team-crew-art')).toBeInTheDocument();
-    expect(screen.getByTestId('team-queue-card')).toHaveClass('qp-card', 'on');
-    expect(screen.getByTestId('team-queue-icon')).toBeInTheDocument();
+    expect(screen.getByTestId('team-queue-card')).toHaveClass('tmq');
     expect(screen.getByTestId('team-subq-WIN001')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /regenerate code/i })).toBeNull();
     expect(screen.queryByText(/regenerate code/i)).toBeNull();

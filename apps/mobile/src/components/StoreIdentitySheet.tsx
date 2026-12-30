@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { capacitorPrinterBridge, type QalartPrinterBridge } from '@/lib/printer';
 import { parseLocalizedInt } from '@/lib/input-utils';
 import { loadPrinterConfig, savePrinterConfig } from '@/lib/storage';
-import { V3StoreIdentity } from '@/v3/screens/store/V3StoreIdentity';
+import { V3StoreIdentityPage } from '@/v3/screens/settings';
 
 export interface StoreIdentitySheetProps {
   locale: LocaleCode;
@@ -167,6 +167,8 @@ export function StoreIdentitySheet({
   onClose,
   onSave,
   hapticsEnabled = true,
+  theme,
+  isDark,
 }: StoreIdentitySheetProps) {
   const [subPage, setSubPage] = useState<'main' | 'biztype' | 'hours'>('main');
   const [specialty, setSpecialty] = useState(() => normalizeStoreSpecialty(store?.specialty));
@@ -438,7 +440,7 @@ export function StoreIdentitySheet({
   const parsedHours = parseOpeningHours(openingHours);
 
   return (
-    <V3StoreIdentity
+    <V3StoreIdentityPage
       locale={locale}
       store={store}
       subPage={subPage}
@@ -458,6 +460,8 @@ export function StoreIdentitySheet({
       hcSearch={hcSearch}
       hcLabels={HC_LABELS[locale]}
       getCurrencyDisplayName={getCurrencyDisplayName}
+      theme={theme}
+      isDark={isDark}
       hapticsEnabled={hapticsEnabled}
       onClose={() => {
         void flushAutoSave();

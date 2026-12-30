@@ -654,6 +654,13 @@ export function createDemoSeed(
     },
   ];
 
+  const monthsAgoMs = (baseMs: number, months: number): number => {
+    const d = new Date(baseMs);
+    d.setDate(15);
+    d.setMonth(d.getMonth() - months);
+    return d.getTime();
+  };
+
   const teamMembers: Record<string, TeamMember[]> = {
     t1: [
       {
@@ -663,7 +670,7 @@ export function createDemoSeed(
         displayName: pickLabel(PEOPLE[3]!, locale),
         callerIdentity: pickLabel(def.caller, locale),
         role: 'owner',
-        joinedAtMs: nowMs - 270 * day,
+        joinedAtMs: monthsAgoMs(nowMs, 9),
       },
       {
         teamId: 't1',
@@ -672,7 +679,7 @@ export function createDemoSeed(
         displayName: pickLabel(PEOPLE[4]!, locale),
         callerIdentity: pickLabel(def.subs[1], locale),
         role: 'member',
-        joinedAtMs: nowMs - 210 * day,
+        joinedAtMs: monthsAgoMs(nowMs, 7),
       },
       {
         teamId: 't1',
@@ -681,7 +688,7 @@ export function createDemoSeed(
         displayName: pickLabel(PEOPLE[1]!, locale),
         callerIdentity: '',
         role: 'member',
-        joinedAtMs: nowMs - 30 * day,
+        joinedAtMs: monthsAgoMs(nowMs, 1),
       },
     ],
     t2: [
@@ -692,7 +699,7 @@ export function createDemoSeed(
         displayName: pickLabel(PEOPLE[8]!, locale),
         callerIdentity: '',
         role: 'owner',
-        joinedAtMs: nowMs - 360 * day,
+        joinedAtMs: monthsAgoMs(nowMs, 12),
       },
       {
         teamId: 't2',
@@ -701,7 +708,7 @@ export function createDemoSeed(
         displayName: pickLabel(PEOPLE[3]!, locale),
         callerIdentity: '',
         role: 'member',
-        joinedAtMs: nowMs - 120 * day,
+        joinedAtMs: monthsAgoMs(nowMs, 4),
       },
     ],
   };

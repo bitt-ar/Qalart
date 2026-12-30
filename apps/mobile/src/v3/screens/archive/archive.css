@@ -1,0 +1,151 @@
+/* Minimal scoped rules for Archive (shop & guest).
+ * Prototype geometry (.arv, .als, .lr, .lre, .ckb, .selb, .qst, .qrs, .try, .tln, .tft)
+ * lives in src/v3/v3.css. */
+
+.v3.v3-archive-host .ph2r .lk {
+  padding-inline: 3px;
+  min-width: 44px;
+  justify-content: center;
+}
+
+.v3.v3-archive-host .als {
+  margin: 0 -16px;
+}
+
+.v3.v3-archive-host .lr {
+  text-align: start;
+  transition: transform 220ms cubic-bezier(.2, .9, .25, 1), opacity 200ms ease, filter 160ms ease;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.v3.v3-archive-host .als.is-selecting .lr {
+  touch-action: none;
+}
+
+.v3.v3-archive-host .lr:active {
+  transform: scale(0.985);
+}
+
+.v3.v3-archive-host .lr .dg {
+  min-width: 78px;
+  text-align: center;
+  flex: none;
+  color: inherit;
+  -webkit-text-fill-color: currentColor;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+}
+
+.v3.v3-archive-host .lr:not(.v3-arch-queue) .dg {
+  font-size: 76px;
+  line-height: 84px;
+  min-width: 112px;
+}
+
+.v3.v3-archive-host .lr.v3-arch-queue .dg {
+  color: inherit;
+  -webkit-text-fill-color: currentColor;
+  font-size: 62px;
+  min-width: 70px;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+}
+
+.v3.v3-archive-host .lr .ckb .i {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.8;
+  animation: v3ArchCheckPop 180ms cubic-bezier(.2, 1.4, .4, 1) both;
+}
+
+@keyframes v3ArchCheckPop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.v3.v3-archive-host .lr.v3-arch-removing {
+  opacity: 0;
+  transform: scale(0.94);
+  pointer-events: none;
+}
+
+/* Selection bar slides up from below */
+.v3.v3-archive-host .v3-selb-dock {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 12;
+  pointer-events: none;
+  transform: translate3d(0, 120%, 0);
+  opacity: 0;
+  visibility: hidden;
+  transition: transform 280ms cubic-bezier(.2, .9, .25, 1), opacity 220ms ease, visibility 0s linear 280ms;
+}
+
+.v3.v3-archive-host .v3-selb-dock.is-open {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: transform 280ms cubic-bezier(.2, .9, .25, 1), opacity 220ms ease, visibility 0s linear 0s;
+}
+
+.v3.v3-archive-host .v3-selb-dock .selb {
+  position: static;
+  margin: 0 14px calc(14px + env(safe-area-inset-bottom, 0px));
+}
+
+.v3.v3-archive-host .v3-selb-dock .selb .dg {
+  background: #ffffff24;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  color: #FFB3A8 !important;
+  -webkit-text-fill-color: #FFB3A8 !important;
+}
+
+.v3.v3-archive-host .v3-arch-scroll-pad {
+  padding-bottom: 132px;
+}
+
+.v3.v3-archive-host .tln .cut {
+  object-fit: contain;
+}
+
+.v3.v3-archive-host .try .ph2 .dg {
+  background-size: cover;
+  background-position: center;
+}
+
+.v3.v3-archive-host .v3-arch-qr-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.v3.v3-archive-host .v3-arch-qr-code {
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 2px;
+}
+
+.v3.v3-archive-host .qrs.sm {
+  display: grid;
+  place-items: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3.v3-archive-host .lr,
+  .v3.v3-archive-host .lr .ckb .i,
+  .v3.v3-archive-host .v3-selb-dock {
+    animation-duration: 120ms !important;
+    transition-duration: 120ms !important;
+  }
+}

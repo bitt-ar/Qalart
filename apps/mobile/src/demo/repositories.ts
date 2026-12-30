@@ -121,6 +121,14 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       return world.clone(world.state.store);
     },
     async deleteAccount(): Promise<void> {
+      if (world.deleteAccountMode === 'slow') {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 10_000);
+        });
+      }
+      if (world.deleteAccountMode === 'fail') {
+        throw new D1AdapterError(500, 'Simulated account deletion failure.', 'internal_error');
+      }
       await world.guard();
       world.reset();
     },
@@ -1108,6 +1116,9 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       await world.guard();
       if (world.teamAccessLostId === teamId) {
         throw new D1AdapterError(403, 'You are no longer a member of this team.', 'forbidden');
+      }
+      if (world.teamNotFoundId === teamId) {
+        throw new D1AdapterError(404, 'Team not found.', 'not_found');
       }
       const team = world.state.teams.find((t) => t.id === teamId);
       if (!team) throw new D1AdapterError(404, 'Team not found.', 'not_found');
