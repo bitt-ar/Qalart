@@ -41,7 +41,7 @@ describe('Round 3 v3 port fixes', () => {
     expect(onOpenLegal).toHaveBeenCalledWith('page');
   });
 
-  it('formats blocked-device dates in stable LTR month/day order under Arabic', () => {
+  it('formats blocked-device dates left to right without hidden marks under Arabic', () => {
     const ms = new Date(2026, 11, 28, 19, 40, 0).getTime();
     render(
       <V3BlockedDevicesPage
@@ -67,9 +67,9 @@ describe('Round 3 v3 port fixes', () => {
       />,
     );
 
-    const bdi = screen.getByText(/12\/28 · 19:40/);
+    const bdi = screen.getByText(/28\/12 · 19:40/);
     expect(bdi).toHaveAttribute('dir', 'ltr');
-    expect(bdi.textContent).toContain('a91f-77c2 · 12/28 · 19:40');
+    expect(bdi.textContent).toContain('a91f-77c2 · 28/12 · 19:40');
   });
 
   it('shows the Create Team action in the empty Teams state', () => {

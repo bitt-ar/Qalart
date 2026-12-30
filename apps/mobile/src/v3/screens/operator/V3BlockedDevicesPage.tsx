@@ -53,11 +53,18 @@ function safeText(
   return value && value !== key ? value : fallback[locale];
 }
 
-function formatBanDate(ms: number): string {
+function formatBanDate(ms: number, locale: LocaleCode): string {
   if (!Number.isFinite(ms) || ms <= 0) return '';
+  const lang = locale === 'ar' ? 'ar-u-nu-latn' : locale;
   const d = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getMonth() + 1}/${d.getDate()} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const day = new Intl.DateTimeFormat(lang, { month: 'numeric', day: 'numeric' }).format(d);
+  const time = new Intl.DateTimeFormat(lang, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(d);
+  // Arabic dates carry invisible direction marks that scramble a left-to-right line.
+  return `${day} · ${time}`.replace(/[\u200e\u200f\u061c]/g, '');
 }
 
 export interface V3BlockedDevicesPageProps {
@@ -207,7 +214,7 @@ export function V3BlockedDevicesPage({
               const name = ban.guestName?.trim() || t(locale, 'queue.banAnonymousGuest');
               const digits = ban.ticketCode ? formatStageDigits(ban.ticketCode) : '—';
               const tag = formatShortDeviceTag(ban.guestDeviceId, ban.deviceTag);
-              const dateLabel = formatBanDate(ban.bannedAtMs);
+              const dateLabel = formatBanDate(ban.bannedAtMs, locale);
               const subName =
                 ban.subQueueName?.trim() ||
                 (ban.subQueueId ? (subNameById.get(ban.subQueueId) ?? '') : '');

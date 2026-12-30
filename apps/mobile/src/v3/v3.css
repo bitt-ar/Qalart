@@ -2513,7 +2513,7 @@
   color: var(--mu);
 }
 
-.v3 .v3-ban-sub {
+.v3 .rw .rt b > .v3-ban-sub {
   display: inline;
   font-weight: 700;
   color: var(--mu);
