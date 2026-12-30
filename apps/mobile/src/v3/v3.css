@@ -446,7 +446,7 @@
 .v3 .stt { margin-bottom:12px }
 .v3 .stt>div { background:var(--b);color:var(--k);border-radius:26px;padding:12px 16px }
 .v3 .stt b { font-size:64px;font-weight:900;line-height:1;display:block }
-.v3 .stt b .i { width:50px;height:50px }
+.v3 .stt b .i { display:inline;vertical-align:baseline;width:50px;height:50px }
 .v3 .stt span { font-weight:800 }
 .v3 .rpv .bn { display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:15px }
 .v3 .tl { position:relative;background:var(--b,var(--cd));color:var(--k,var(--tx));border-radius:28px;padding:13px 16px;min-height:132px;display:flex!important;flex-direction:column;align-items:flex-start;overflow:hidden }
@@ -1061,7 +1061,7 @@
 .v3 .ld .bt.gg .i { animation:sp 1s linear infinite }
 @keyframes sp { to{rotate:360deg} }
 .v3 .sgt small { color:var(--mu) }
-.v3 .bnr { background:color-mix(in srgb,var(--ac) 18%,#FFF9EF);color:#1C130C;border-radius:20px;padding:9px 12px;min-height:50px }
+.v3 .bnr { background:color-mix(in srgb,var(--ac) 18%,#FFF9EF);color:#1C130C;border-radius:20px;padding:10px 14px;min-height:54px }
 .v3 .bnr .i { width:32px;height:32px;padding:6px;border-radius:11px;background:#1C130C;color:#FFF9EF }
 .v3 .bnr>span { flex:1;line-height:1.45 }
 .v3 .bnr.er { background:#FFF9EF;color:#1C130C;text-align:start }

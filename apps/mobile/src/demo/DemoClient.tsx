@@ -322,7 +322,8 @@ export function DemoClient() {
     if (harness.world.guestSignedInOperator && parsed.role === 'guest') {
       writeCachedStore(cloneForCache(harness.world.state.store));
     }
-    if (parsed.scenario?.index === 119) {
+    if (parsed.scenario?.index === 119) seedOfflineScreenCache(harness.world);
+    if (parsed.scenario?.index === 119 || parsed.scenario?.index === 123) {
       const now = new Date();
       const fromMs = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
       const toMs = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
@@ -335,7 +336,9 @@ export function DemoClient() {
           burdens: cloneForCache(harness.world.state.burdens),
           customCategories: cloneForCache(harness.world.state.customCategories),
           presets: cloneForCache(harness.world.state.presets),
-          pendingReminders: [],
+          pendingReminders: cloneForCache(
+            harness.world.state.presets.filter((p) => p.isFixedMonthly && p.lastConfirmedMonth === null),
+          ),
           currentMonth: now.toISOString().slice(0, 7),
         },
         fetchedAt: Date.now() - 60_000,

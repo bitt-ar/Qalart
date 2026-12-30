@@ -217,8 +217,11 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
     expect(screen.queryByText(/Product Gross Margin/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/never deducted again/i)).not.toBeInTheDocument();
 
-    // Costs sub-page contains breakdown & analytical Product Gross Margin
+    // Profit sub-page contains the analytical Product Gross Margin; Costs keeps to costs only
     await user.click(screen.getByRole('button', { name: /Burdens/i }));
+    expect(screen.queryByText(/Product Gross Margin/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Back$/i }));
+    await user.click(screen.getByTestId('hub-open-profit-btn'));
     expect(screen.getByText(/Product Gross Margin/i)).toBeInTheDocument();
     expect(screen.getByText(/never deducted again/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^Back$/i }));
@@ -233,7 +236,7 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
     await user.click(screen.getByRole('button', { name: /Queue Ops/i }));
     expect(screen.getByText('Window A')).toBeInTheDocument();
     expect(screen.getByText('Sara')).toBeInTheDocument();
-    expect(screen.getByText('of 15 tickets')).toBeInTheDocument();
+    expect(screen.getByText('15 tickets')).toBeInTheDocument();
   });
 
   it('confirms monthly reminder without auto-logging and opens dual-mode cost sheet with zero X close button', async () => {
@@ -465,7 +468,7 @@ describe('HubView (Finance | Queue Ops, Dual-Mode Cost Sheet & Export)', () => {
       expect(win.__QALART_HANDLE_BACK__).toBe(parentBack);
 
       await user.click(screen.getByRole('button', { name: /Queue Ops/i }));
-      expect(screen.getByText('of 1 ticket')).toBeInTheDocument();
+      expect(screen.getByTestId('rep-page-queue')).toHaveTextContent('1 ticket');
       expect(screen.getByTestId('rep-page-queue')).toBeInTheDocument();
     } finally {
       delete win.__QALART_HANDLE_BACK__;

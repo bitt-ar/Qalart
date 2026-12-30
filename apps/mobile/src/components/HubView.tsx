@@ -161,6 +161,25 @@ function monthStartIsoDate(): string {
   return formatLocalIsoDate(new Date(now.getFullYear(), now.getMonth(), 1));
 }
 
+const SLOW_SYNC_MS = 900;
+const SHOW_GOAL_PROGRESS_KEY = 'qalart.v3.showGoalProgress';
+
+function readShowGoalProgress(): boolean {
+  try {
+    return window.localStorage.getItem(SHOW_GOAL_PROGRESS_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+function writeShowGoalProgress(next: boolean): void {
+  try {
+    window.localStorage.setItem(SHOW_GOAL_PROGRESS_KEY, next ? '1' : '0');
+  } catch {
+    // Restricted storage: the choice simply lasts until the app closes.
+  }
+}
+
 export function HubView({
   locale,
   currency,
@@ -226,6 +245,8 @@ export function HubView({
   const [suggestedCost, setSuggestedCost] = useState<SuggestedCostUpdate | null>(initialSuggestedCost);
   const [sheet, setSheet] = useState<HubSheet>(null);
   const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [showGoalProgress, setShowGoalProgress] = useState(readShowGoalProgress);
 
   // Dual-mode Cost Sheet draft state
   const [costMode, setCostMode] = useState<BurdenKind>('operational');
@@ -240,6 +261,7 @@ export function HubView({
   const [stockItemId, setStockItemId] = useState('');
   const [stockQty, setStockQty] = useState('1');
   const [stockUnitCost, setStockUnitCost] = useState('');
+  const [stockDirect, setStockDirect] = useState(false);
   const [replenishStock, setReplenishStock] = useState(true);
   const [updateCostPrice, setUpdateCostPrice] = useState(false);
   const [newCustomCatOpen, setNewCustomCatOpen] = useState(false);
@@ -298,6 +320,10 @@ export function HubView({
         setLoading(true);
       }
       setError(null);
+      // Numbers already on screen: only say "syncing" when the refresh is really slow.
+      const slowTimer = window.setTimeout(() => {
+        if (reqSeq === loadSeqRef.current) setSyncing(true);
+      }, SLOW_SYNC_MS);
       try {
         const rawOffset = new Date().getTimezoneOffset();
         const tzOffsetMinutes = rawOffset === 0 ? 0 : -rawOffset;
@@ -336,7 +362,9 @@ export function HubView({
         if (reqSeq !== loadSeqRef.current) return;
         setError(t(locale, 'hub.loadError'));
       } finally {
+        window.clearTimeout(slowTimer);
         if (reqSeq === loadSeqRef.current) {
+          setSyncing(false);
           setLoading(false);
         }
       }
@@ -361,6 +389,7 @@ export function HubView({
     setStockItemId('');
     setStockQty('1');
     setStockUnitCost('');
+    setStockDirect(false);
     setReplenishStock(true);
     setUpdateCostPrice(false);
     setNewCustomCatOpen(false);
@@ -557,6 +586,7 @@ export function HubView({
     setCostNote(preset.note);
     setCostErr(null);
     if (preset.kind === 'stock_purchase') {
+      setStockDirect(false);
       setStockItemId(preset.catalogItemId ?? '');
       setStockQty(String(preset.quantity ?? 1));
       setStockUnitCost(
@@ -639,6 +669,42 @@ export function HubView({
           amountMinor,
           isFixedMonthly: fixedMonthly,
           dueDay: fixedMonthly ? parsedDueDay : null,
+          incurredAtMs: safeIncurredAtMs,
+          note: costNote.trim(),
+          saveAsPreset,
+        });
+        setSheet(null);
+        setNotice(t(locale, 'hub.saved'));
+        await loadHub(appliedRange, true);
+      } catch {
+        setCostErr(t(locale, 'hub.loadError'));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    if (stockDirect) {
+      const total = parseLocalizedNumber(costAmount);
+      const totalMinor = Number.isFinite(total) ? Math.round(total * 100) : 0;
+      if (totalMinor <= 0) {
+        setCostErr(t(locale, 'burden.errAmount'));
+        return;
+      }
+      setBusy(true);
+      try {
+        // The server always stores quantity × unit cost. A typed total is one lot at that price,
+        // kept off the linked item so its stock and unit cost are never changed by a lot price.
+        await ledgerRepository.createBurden({
+          kind: 'stock_purchase',
+          title:
+            costTitle.trim() ||
+            (selectedCatalogItem
+              ? `${t(locale, 'hub.stockPurchases')} · ${selectedCatalogItem.name}`
+              : t(locale, 'hub.stockPurchases')),
+          quantity: 1,
+          unitPriceMinor: totalMinor,
+          catalogItemId: null,
           incurredAtMs: safeIncurredAtMs,
           note: costNote.trim(),
           saveAsPreset,
@@ -767,9 +833,14 @@ export function HubView({
     }
   };
 
+  const handleShowGoalProgress = (next: boolean) => {
+    setShowGoalProgress(next);
+    writeShowGoalProgress(next);
+  };
+
   const openGoalSheet = () => {
     const currentGoal = summary?.finance.monthlyGoalMinor ?? null;
-    setGoalInput(currentGoal !== null ? (currentGoal / 100).toFixed(2) : '');
+    setGoalInput(currentGoal !== null ? String(currentGoal / 100) : '');
     setGoalErr(null);
     setSheet({ kind: 'goal' });
   };
@@ -881,7 +952,7 @@ export function HubView({
   };
 
   const liveTotalMinor = useMemo(() => {
-    if (costMode === 'operational') {
+    if (costMode === 'operational' || stockDirect) {
       const a = parseLocalizedNumber(costAmount);
       return Number.isFinite(a) && a > 0 ? Math.round(a * 100) : 0;
     }
@@ -889,7 +960,7 @@ export function HubView({
     const u = parseLocalizedNumber(stockUnitCost);
     if (!Number.isFinite(q) || q <= 0 || !Number.isFinite(u) || u <= 0) return 0;
     return Math.round(q * Math.round(u * 100));
-  }, [costAmount, costMode, stockQty, stockUnitCost]);
+  }, [costAmount, costMode, stockDirect, stockQty, stockUnitCost]);
 
   const handleOpenPage = (page: RepPageKey, filter?: LedgerFilterKey) => {
     if (filter) setLedgerFilter(filter);
@@ -906,6 +977,7 @@ export function HubView({
         standardMode={standardMode}
         period={period}
         loading={loading}
+        syncing={syncing}
         error={error}
         notice={notice}
         busy={busy}
@@ -920,6 +992,7 @@ export function HubView({
         onOpenCustomRange={handleOpenCustomRange}
         onRetry={() => void loadHub(appliedRange, true)}
         onOpenExport={openExportSheet}
+        showGoalProgress={showGoalProgress}
         onOpenGoal={openGoalSheet}
         onOpenPage={handleOpenPage}
         onConfirmReminder={(id) => void handleConfirmReminder(id)}
@@ -993,6 +1066,7 @@ export function HubView({
           stockItemId={stockItemId}
           stockQty={stockQty}
           stockUnitCost={stockUnitCost}
+          stockDirect={stockDirect}
           replenishStock={replenishStock}
           updateCostPrice={updateCostPrice}
           newCustomCatOpen={newCustomCatOpen}
@@ -1020,10 +1094,14 @@ export function HubView({
             const matched = catalogItems.find((it) => it.id === nextId);
             if (matched) {
               setReplenishStock(matched.trackStock);
-              if (!stockUnitCost && matched.costPrice !== null) {
-                setStockUnitCost(matched.costPrice.toFixed(2));
+              // Values filled in from the item chosen before follow the new choice; typed ones stay.
+              const before = selectedCatalogItem;
+              const autoCost = before?.costPrice != null ? before.costPrice.toFixed(2) : '';
+              const autoTitle = before ? `${t(locale, 'hub.stockPurchases')} · ${before.name}` : '';
+              if (!stockUnitCost || stockUnitCost === autoCost) {
+                setStockUnitCost(matched.costPrice !== null ? matched.costPrice.toFixed(2) : '');
               }
-              if (!costTitle) {
+              if (!costTitle || costTitle === autoTitle) {
                 setCostTitle(`${t(locale, 'hub.stockPurchases')} · ${matched.name}`);
               }
             } else {
@@ -1033,6 +1111,10 @@ export function HubView({
           }}
           onChangeStockQty={setStockQty}
           onChangeStockUnitCost={setStockUnitCost}
+          onChangeStockDirect={(next) => {
+            setStockDirect(next);
+            setCostErr(null);
+          }}
           onChangeReplenishStock={setReplenishStock}
           onChangeUpdateCostPrice={setUpdateCostPrice}
           onToggleNewCustomCat={() => setNewCustomCatOpen((v) => !v)}
@@ -1051,7 +1133,9 @@ export function HubView({
           goalInput={goalInput}
           goalErr={goalErr}
           busy={busy}
+          showProgress={showGoalProgress}
           onChangeGoal={setGoalInput}
+          onChangeShowProgress={handleShowGoalProgress}
           onSave={() => void handleSaveGoal(false)}
           onClear={() => void handleSaveGoal(true)}
           onClose={() => setSheet(null)}

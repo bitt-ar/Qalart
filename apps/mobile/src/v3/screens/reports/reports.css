@@ -74,7 +74,6 @@
 /* Interactive Peak Hours scrub chart */
 .v3 .v3-hrs-wrap {
   position: relative;
-  padding-top: 34px;
   touch-action: pan-y;
   user-select: none;
 }
@@ -118,7 +117,7 @@
 
 .v3 .v3-hrs-marker {
   position: absolute;
-  top: 28px;
+  top: 0;
   bottom: 22px;
   left: 0;
   width: 2px;
@@ -136,7 +135,7 @@
 
 .v3 .v3-hrs-tip {
   position: absolute;
-  top: 0;
+  bottom: calc(100% + 4px);
   left: 0;
   z-index: 3;
   background: var(--in);
@@ -278,13 +277,11 @@
   transform-origin: 100% 50%;
 }
 
-.v3 .k-c .v3-hb-fill,
-.v3 .v3-hb-fill.is-ops {
+.v3 .k-c .v3-hb-fill {
   background: #2340E8;
 }
 
-.v3.dk .k-c .v3-hb-fill,
-.v3.dk .v3-hb-fill.is-ops {
+.v3.dk .k-c .v3-hb-fill {
   background: #7C8FFF;
 }
 
@@ -322,13 +319,6 @@
 
 .v3 .v3-rp-donut circle.v3-donut-seg {
   transition: stroke-dasharray 480ms cubic-bezier(.2, .9, .25, 1), stroke-dashoffset 480ms cubic-bezier(.2, .9, .25, 1);
-}
-
-.v3 .v3-rp-gross-card {
-  margin-top: 10px;
-  padding: 12px 14px;
-  border-radius: 22px;
-  background: var(--cd);
 }
 
 /* Keep net profit XL number readable on narrow 360px screens */

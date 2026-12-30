@@ -11,7 +11,7 @@ export type DemoStep =
   | { do: 'tap'; name: MessageKey | string; role?: DemoStepRole; nth?: number; exact?: boolean; literal?: boolean }
   | { do: 'hold'; name: MessageKey | string; role?: DemoStepRole; ms?: number; nth?: number; literal?: boolean }
   | { do: 'swipe'; from: MessageKey | string; dir: 'left' | 'right' | 'up' | 'down'; px?: number; role?: DemoStepRole; literal?: boolean }
-  | { do: 'type'; name: MessageKey | string; text: string; role?: DemoStepRole; literal?: boolean }
+  | { do: 'type'; name: MessageKey | string; text: string; role?: DemoStepRole; literal?: boolean; clear?: boolean }
   | { do: 'wait'; name: MessageKey | string; role?: DemoStepRole; timeoutMs?: number; literal?: boolean }
   | { do: 'back' }
   | { do: 'scroll'; to: MessageKey | string; literal?: boolean }
@@ -21,7 +21,7 @@ export type ResolvedDemoStep =
   | { do: 'tap'; name: string; role?: DemoStepRole; nth?: number; exact?: boolean }
   | { do: 'hold'; name: string; role?: DemoStepRole; ms: number; nth?: number }
   | { do: 'swipe'; from: string; dir: 'left' | 'right' | 'up' | 'down'; px: number; role?: DemoStepRole }
-  | { do: 'type'; name: string; text: string; role?: DemoStepRole }
+  | { do: 'type'; name: string; text: string; role?: DemoStepRole; clear?: boolean }
   | { do: 'wait'; name: string; role?: DemoStepRole; timeoutMs: number }
   | { do: 'back' }
   | { do: 'scroll'; to: string }
@@ -128,7 +128,13 @@ const APPLIERS: Record<string, (world: DemoWorld) => void> = {
   emptyHubBurdens: (w) => { w.emptyHubBurdens = true; },
   zeroCostFirstItem: (w) => { w.zeroCostFirstItem = true; },
   noQueuesAndTeams: (w) => { w.state.queues = []; w.state.teams = []; },
-  emptyLedger: (w) => { w.state.burdens = []; },
+  emptyLedger: (w) => { w.state.burdens = []; w.emptyHubSales = true; },
+  noDueReminder: (w) => {
+    const month = new Date().toISOString().slice(0, 7);
+    w.state.presets.forEach((p) => { p.lastConfirmedMonth = month; });
+  },
+  slowHub: (w) => { w.hubLatencyMs = 60_000; },
+  roundGoal: (w) => { w.state.store.monthlyGoalMinor = 3_000_000; },
   noGoal: (w) => { w.state.store.monthlyGoalMinor = null; },
   noInvites: (w) => { w.state.teamInvitations = []; },
   noTeams: (w) => { w.state.teams = []; w.state.teamInvitations = []; },
@@ -377,10 +383,10 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   { index: 117, id: "p117", section: "التقارير", parityTitle: "فترة مخصصة", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.periodCustom", "role": "button"}] },
   { index: 118, id: "p118", section: "التقارير", parityTitle: "فترة أطول من سنة", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.periodCustom", "role": "button"}, {"do": "type", "name": "hub.fromDate", "role": "textbox", "text": "2025-01-01"}, {"do": "tap", "name": "hub.applyRange", "role": "button"}] },
   { index: 119, id: "p119", section: "التقارير", parityTitle: "تعذر التحميل", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, offline: true, apply: APPLIERS["hubError"], steps: [{"do": "tap", "name": "nav.reports", "role": "button"}] },
-  { index: 120, id: "p120", section: "التقارير", parityTitle: "اقتراح تحديث التكلفة", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}] },
+  { index: 120, id: "p120", section: "التقارير", parityTitle: "اقتراح تحديث التكلفة", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["noDueReminder"], steps: [{"do": "tap", "name": "nav.reports", "role": "button"}] },
   { index: 121, id: "p121", section: "التقارير", parityTitle: "تحليل الأرباح", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.profitBreakdown", "role": "button"}] },
   { index: 122, id: "p122", section: "التقارير", parityTitle: "لا مبيعات في الفترة", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["emptyHubSales"], steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.profitBreakdown", "role": "button"}] },
-  { index: 123, id: "p123", section: "التقارير", parityTitle: "مزامنة ملف المتجر", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}] },
+  { index: 123, id: "p123", section: "التقارير", parityTitle: "مزامنة ملف المتجر", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["slowHub"], steps: [{"do": "tap", "name": "nav.reports", "role": "button"}] },
   { index: 124, id: "p124", section: "التقارير", parityTitle: "لا أعباء في الفترة", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["emptyHubBurdens"], steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.burdens", "role": "button"}] },
   { index: 125, id: "p125", section: "التقارير", parityTitle: "صنف بلا سعر تكلفة", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["zeroCostFirstItem"], steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.topCatalogItems", "role": "button"}] },
   { index: 126, id: "p126", section: "التقارير", parityTitle: "التكاليف", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.burdens", "role": "button"}] },
@@ -390,12 +396,12 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   { index: 130, id: "p130", section: "التقارير", parityTitle: "السجل", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.seeAll", "role": "button"}] },
   { index: 131, id: "p131", section: "التقارير", parityTitle: "سجل فارغ", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["emptyLedger"], steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.seeAll", "role": "button"}] },
   { index: 132, id: "p132", section: "التقارير", parityTitle: "تكلفة: مصروف", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.logCost", "role": "button"}] },
-  { index: 133, id: "p133", section: "التقارير", parityTitle: "تكلفة: فئة مخصصة وتكرار شهري", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.logCost", "role": "button"}, {"do": "tap", "name": "burden.addCustomCat", "role": "button"}, {"do": "tap", "name": "burden.fixedMonthlyTitle", "role": "switch"}] },
-  { index: 134, id: "p134", section: "التقارير", parityTitle: "تكلفة: مخزون", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.logCost", "role": "button"}, {"do": "tap", "name": "burden.modeStock", "role": "button"}] },
-  { index: 135, id: "p135", section: "التقارير", parityTitle: "فئة مخصصة وحذفها", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.logCost", "role": "button"}, {"do": "tap", "name": "التغليف", "role": "button", "literal": true}] },
-  { index: 136, id: "p136", section: "التقارير", parityTitle: "أخطاء التكلفة", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.logCost", "role": "button"}, {"do": "tap", "name": "burden.saveBtn", "role": "button"}] },
+  { index: 133, id: "p133", section: "التقارير", parityTitle: "تكلفة: فئة مخصصة وتكرار شهري", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.logCost", "role": "button"}, {"do": "tap", "name": "burden.addCustomCat", "role": "button", "exact": true}, {"do": "tap", "name": "burden.fixedMonthlyTitle", "role": "switch"}, {"do": "scroll", "to": "burden.modeOperational"}] },
+  { index: 134, id: "p134", section: "التقارير", parityTitle: "تكلفة: مخزون", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.logCost", "role": "button"}, {"do": "tap", "name": "burden.modeStock", "role": "button", "exact": true}, {"do": "tap", "name": "burden.updateCostTitle", "role": "switch"}, {"do": "scroll", "to": "burden.modeOperational"}] },
+  { index: 135, id: "p135", section: "التقارير", parityTitle: "فئة مخصصة وحذفها", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.logCost", "role": "button"}, {"do": "tap", "name": "التغليف", "role": "button", "literal": true}, {"do": "scroll", "to": "burden.modeOperational"}] },
+  { index: 136, id: "p136", section: "التقارير", parityTitle: "أخطاء التكلفة", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.logCost", "role": "button"}, {"do": "tap", "name": "burden.saveBtn", "role": "button", "exact": true}] },
   { index: 137, id: "p137", section: "التقارير", parityTitle: "حذف سجل", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.seeAll", "role": "button"}, {"do": "tap", "name": "إيجار ديسمبر", "role": "button", "literal": true}] },
-  { index: 138, id: "p138", section: "التقارير", parityTitle: "الهدف الشهري", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "goal.editAria", "role": "button"}] },
+  { index: 138, id: "p138", section: "التقارير", parityTitle: "الهدف الشهري", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["roundGoal"], steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "goal.editAria", "role": "button"}] },
   { index: 139, id: "p139", section: "التقارير", parityTitle: "بدون هدف", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["noGoal"], steps: [{"do": "tap", "name": "nav.reports", "role": "button"}] },
   { index: 140, id: "p140", section: "التقارير", parityTitle: "تصدير Excel", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.exportXlsx", "role": "button"}] },
   { index: 141, id: "p141", section: "التقارير", parityTitle: "جارٍ التصدير", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}, {"do": "tap", "name": "hub.exportXlsx", "role": "button"}] },
@@ -550,6 +556,7 @@ export function resolveDemoSteps(
           do: 'type',
           name: resolveLabel(step.name, step.literal),
           text: step.text,
+          ...(step.clear ? { clear: true } : {}),
           ...(step.role ? { role: step.role } : {}),
         };
       case 'wait':
