@@ -627,54 +627,6 @@ export function OperatorStageHome({
     );
   }
 
-  // Solo state 3: closed queue
-  if (activeQueue.status === 'closed') {
-    const closedLook = resolveTicketLook(null, catalogItems, specialty, standardMode, activeQueue.nextTicketSeq);
-    const digits = formatStageDigits(activeQueue.nextTicketSeq);
-    return (
-      <div
-        ref={surfaceRef}
-        className={`vw st0 k-${closedLook.colorKey}${standardMode ? ' ns' : ''} psd v3-stage-surface`}
-        id="screen-home"
-        data-tour="operator-stage"
-        data-specialty={specId}
-        data-testid="operator-hero-card"
-      >
-        <div className="stg" aria-hidden="true" />
-        {renderHeader()}
-        {renderQueueChips()}
-        <PullRefresh onRefresh={onRefresh} ariaLabel={t(locale, 'queue.refreshBtn')} hapticsEnabled={hapticsEnabled}>
-          <div className="v3-solo-body">
-            {renderStageBanners({ locale, offline, errorMessage, onRefresh: () => void onRefresh() })}
-            <Digits
-              value={digits}
-              variant="gh"
-              textureUrl={closedLook.texture}
-              rolling={false}
-              className={stageDigitScaleClass(digits)}
-            />
-            {!standardMode && closedLook.cutout ? (
-              <div className="pr n1">
-                <Cut src={closedLook.cutout} />
-              </div>
-            ) : null}
-            <div className="tx">
-              <h2>{t(locale, 'queue.statusClosed')}</h2>
-              <p>
-                {t(locale, 'operator.waitingLabel')} <b className="num">{waitingCount}</b>
-              </p>
-              <div className="cta">
-                <Button variant="p" icon="plus" onClick={onOpenCreateQueue}>
-                  {t(locale, 'queue.createBtn')}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </PullRefresh>
-      </div>
-    );
-  }
-
   // Solo state 4: open queue with no tickets waiting (or none in selected sub-queue)
   if (stageTickets.length === 0) {
     const emptyLook = resolveTicketLook(null, catalogItems, specialty, standardMode, 0);

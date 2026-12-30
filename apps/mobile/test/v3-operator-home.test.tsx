@@ -461,4 +461,54 @@ describe('V3TicketOptionsSheet, V3ConfirmBanSheet, V3BlockedDevicesPage', () => 
     fireEvent.click(screen.getByTestId('unban-device-dev-1'));
     expect(onUnban).toHaveBeenCalledWith(bans[0]);
   });
+
+  it('renders a closed queue as the live stage instead of skipping to the next queue', () => {
+    const closed = makeQueue({ status: 'closed' });
+    const called = makeTicket(42, { status: 'called', guestName: 'Layan' });
+    render(
+      <div className="v3 th-clay">
+        <OperatorStageHome
+          locale="en"
+          storeName="Corner Coffee"
+          queues={[closed, makeQueue({ id: 'q2', name: 'Next queue' })]}
+          activeQueue={closed}
+          queueState={{ queue: closed, tickets: [called], subQueues: [], waitingCount: 0, servingCount: 1 }}
+          catalogItems={SAMPLE_ITEMS}
+          currency="USD"
+          standardMode={false}
+          offline={false}
+          errorMessage={null}
+          busy={false}
+          subFilterId="all"
+          searchOpen={false}
+          searchQuery=""
+          onOpenDrawer={vi.fn()}
+          onOpenDirectory={vi.fn()}
+          onOpenSearch={vi.fn()}
+          onCloseSearch={vi.fn()}
+          onSearchChange={vi.fn()}
+          onOpenQr={vi.fn()}
+          onSelectQueue={vi.fn()}
+          onOpenQueueMenu={vi.fn()}
+          onResumeQueue={vi.fn()}
+          onOpenCreateQueue={vi.fn()}
+          onRefresh={vi.fn()}
+          onCallTicket={vi.fn()}
+          onRingTicket={vi.fn()}
+          onCompleteTicket={vi.fn()}
+          onMoveBackTicket={vi.fn()}
+          onOpenTicket={vi.fn()}
+          onOpenTicketOptions={vi.fn()}
+        />
+      </div>,
+    );
+    expect(screen.getByRole('button', { name: t('en', 'queue.allQueues') })).toHaveTextContent(
+      t('en', 'queue.statusClosed'),
+    );
+    expect(screen.getByText('Layan')).toBeInTheDocument();
+    expect(screen.getByText('Next queue').closest('[role="tab"]')).toHaveAttribute(
+      'aria-selected',
+      'false',
+    );
+  });
 });
