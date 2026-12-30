@@ -257,7 +257,6 @@ export function V3TvBoardView({
               className="rw tg"
               role="switch"
               aria-checked={session.broadcasting}
-              aria-label={t(locale, 'tv.broadcast')}
               data-testid="tv-broadcast-toggle"
               onClick={onToggleBroadcast}
             >

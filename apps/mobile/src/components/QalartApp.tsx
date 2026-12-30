@@ -96,6 +96,8 @@ export interface QalartAppProps {
   allowDemoOpenFile?: boolean;
   initialGuestPassOpen?: boolean;
   initialTab?: 'home' | 'counter_sign';
+  initialMobileOrderOpen?: boolean;
+  initialOrderCategoryId?: string | null;
   skipPreferencesLoad?: boolean;
 }
 
@@ -135,6 +137,8 @@ export function QalartApp({
   allowDemoOpenFile,
   initialGuestPassOpen = false,
   initialTab = 'home',
+  initialMobileOrderOpen = false,
+  initialOrderCategoryId = null,
   skipPreferencesLoad = false,
 }: QalartAppProps) {
   const [ready, setReady] = useState(skipPreferencesLoad);
@@ -734,6 +738,8 @@ export function QalartApp({
           tvBoardBridge={tvBoardBridge}
           guestTicketSeed={guestTicketSeed}
           initialGuestPassOpen={initialGuestPassOpen}
+          initialMobileOrderOpen={initialMobileOrderOpen}
+          initialOrderCategoryId={initialOrderCategoryId}
           pendingDeepLinkJoin={pendingDeepLinkJoin}
           onConsumeDeepLinkJoin={handleConsumeDeepLinkJoin}
           activeLifecyclePrompt={activeLifecyclePrompt}

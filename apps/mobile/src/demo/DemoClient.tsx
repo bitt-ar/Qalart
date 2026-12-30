@@ -600,9 +600,9 @@ export function DemoClient() {
         return {
           ok: true,
           ip: '192.168.1.24',
-          port: 2000,
+          port: 8080,
           token: 'demo',
-          url: 'http://192.168.1.24:2000/board/demo/',
+          url: 'http://192.168.1.24:8080',
           detectedIps: ['192.168.1.24', '10.0.0.12'],
         };
       },
@@ -658,6 +658,8 @@ export function DemoClient() {
       initialRole={parsed.role}
       initialGuestPassOpen={harness.world.forceGuestPassOpen}
       initialTab={parsed.scenario?.index === 82 ? 'counter_sign' : 'home'}
+      initialMobileOrderOpen={harness.world.forceMobileOrderOpen}
+      initialOrderCategoryId={harness.world.forceOrderCategoryId}
       initialLocale={parsed.locale}
       initialThemeMode={parsed.themeMode}
       initialTheme={parsed.theme}

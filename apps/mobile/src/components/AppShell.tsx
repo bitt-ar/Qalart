@@ -204,6 +204,8 @@ interface AppShellProps {
   tvBoardBridge?: QalartTvBoardBridge;
   guestTicketSeed?: GuestTicketStateResponse | null;
   initialGuestPassOpen?: boolean;
+  initialMobileOrderOpen?: boolean;
+  initialOrderCategoryId?: string | null;
   pendingDeepLinkJoin?: {
     details: PublicQueueLookupResponse;
     inviteToken?: string;
@@ -344,6 +346,8 @@ export function AppShell({
   tvBoardBridge = capacitorTvBoardBridge,
   guestTicketSeed,
   initialGuestPassOpen = false,
+  initialMobileOrderOpen = false,
+  initialOrderCategoryId = null,
   pendingDeepLinkJoin = null,
   onConsumeDeepLinkJoin,
   onChangeLocale,
@@ -910,7 +914,7 @@ export function AppShell({
     }
   }, [cacheOwnerKey, role]);
   const [selectedOrderTicketId, setSelectedOrderTicketId] = useState<string | null>(null);
-  const [mobileOrderOpen, setMobileOrderOpen] = useState(false);
+  const [mobileOrderOpen, setMobileOrderOpen] = useState(initialMobileOrderOpen);
   const [sseOffline, setSseOffline] = useState(false);
   const [tvSession, setTvSession] = useState<TvBoardSessionInfo>({
     broadcasting: false,
@@ -3183,6 +3187,7 @@ export function AppShell({
               locale={locale}
               currency={store?.currency ?? 'USD'}
               ticket={selectedOrderTicket}
+              initialActiveCatId={initialOrderCategoryId ?? undefined}
               queueName={activeQueue.name}
               subQueueName={selectedOrderSubQueueName}
               categories={operatorCatalog.categories}
@@ -3560,14 +3565,11 @@ export function AppShell({
 
               {/* 1100px Landscape Tablet Split-Pane POS Order Tray (hidden below 1100px) */}
               <div className="proto-pane-right" data-testid="operator-split-pane-right">
-                <div className="proto-pane-head">
-                  <span className="proto-pane-title">{t(locale, 'order.splitPaneTitle')}</span>
-                  <span className="chip mint">{t(locale, 'order.splitPaneBadge')}</span>
-                </div>
                 <TicketOrderTray
                   embedded
                   locale={locale}
                   currency={store?.currency ?? 'USD'}
+                  initialActiveCatId={initialOrderCategoryId ?? undefined}
                   specialty={store?.specialty ?? 'cafe_bakery'}
                   ticket={selectedOrderTicket}
                   queueName={activeQueue?.name ?? ''}

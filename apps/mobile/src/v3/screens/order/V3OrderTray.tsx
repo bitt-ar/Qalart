@@ -275,7 +275,16 @@ export function V3OrderTray({
       </div>
     </div>
   ) : (
-    <div className={embedded ? 'v3-tray-embedded try' : `vw pg try k-${look.colorKey}`}>
+    <div className={embedded ? 'v3-tray-embedded try tbr' : `vw pg try k-${look.colorKey}`}>
+      {embedded && (
+        <header>
+          <h2>
+            {t(locale, 'order.splitPaneTitle')}{' '}
+            <bdi className="num">{formatStageDigits(ticket.code)}</bdi>
+          </h2>
+          <em>{t(locale, 'order.splitPaneBadge')}</em>
+        </header>
+      )}
       {!embedded && (
         <header className="ph2 im">
           <div className="ph2r">

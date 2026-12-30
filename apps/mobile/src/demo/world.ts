@@ -94,6 +94,8 @@ export class DemoWorld {
   deleteAccountMode: 'ok' | 'fail' | 'slow' = 'ok';
   reopenedGuestTicketId: string | null = null;
   forceGuestPassOpen = false;
+  forceMobileOrderOpen = false;
+  forceOrderCategoryId: string | null = null;
   holdEnRoute = false;
   extraGuestStates: GuestTicketStateResponse[] = [];
   guestSignedInOperator = false;
