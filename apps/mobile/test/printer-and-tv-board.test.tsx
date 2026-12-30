@@ -364,12 +364,10 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     );
     expect(screen.queryByText('{{CODE}}')).toBeNull();
 
-    await user.click(screen.getByTestId('open-poster-dialog-btn'));
-    const dialog = screen.getByRole('dialog');
-    // Strict qalart-app.html invariant: ZERO website × close buttons on bottom sheets!
-    expect(dialog.querySelector('button[aria-label="Close"]')).toBeNull();
-
-    await user.click(screen.getByTestId('poster-size-table_tent'));
+    // v3 SC.sign keeps A4 / A5 / Table Tent selector inline with zero × close buttons
+    const signScreen = screen.getByTestId('counter-sign-screen');
+    expect(signScreen.querySelector('button[aria-label="Close"]')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Table Tent' }));
     await user.click(screen.getByTestId('confirm-print-poster-btn'));
 
     await waitFor(() => {
