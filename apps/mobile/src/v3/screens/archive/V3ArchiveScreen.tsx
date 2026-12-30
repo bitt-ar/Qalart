@@ -203,16 +203,42 @@ export function V3ArchiveScreen({
       const cur = selectedIdsRef.current;
       if (dragTargetStateRef.current) {
         if (!cur.includes(id)) {
-          onSetSelectedIds([...cur, id]);
+          const next = [...cur, id];
+          selectedIdsRef.current = next;
+          onSetSelectedIds(next);
         }
       } else {
         if (cur.includes(id)) {
-          onSetSelectedIds(cur.filter((x) => x !== id));
+          const next = cur.filter((x) => x !== id);
+          selectedIdsRef.current = next;
+          onSetSelectedIds(next);
         }
       }
     },
     [onSetSelectedIds],
   );
+
+  // Keep touch drag-selection alive even if the finger crosses rows or starts before re-render
+  useEffect(() => {
+    const onWinTouchMove = (e: TouchEvent) => {
+      if (!dragSelectingRef.current || e.touches.length === 0) return;
+      const pt = e.touches[0]!;
+      e.preventDefault();
+      applyDragOverPoint(pt.clientX, pt.clientY);
+    };
+    const onWinTouchEnd = () => {
+      clearHold();
+      dragSelectingRef.current = false;
+    };
+    window.addEventListener('touchmove', onWinTouchMove, { passive: false });
+    window.addEventListener('touchend', onWinTouchEnd);
+    window.addEventListener('touchcancel', onWinTouchEnd);
+    return () => {
+      window.removeEventListener('touchmove', onWinTouchMove);
+      window.removeEventListener('touchend', onWinTouchEnd);
+      window.removeEventListener('touchcancel', onWinTouchEnd);
+    };
+  }, [applyDragOverPoint, clearHold]);
 
   const bindRowPointers = (id: string) => ({
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -450,7 +476,7 @@ export function V3ArchiveScreen({
             {t(locale, 'archive.noMatch')}
           </p>
         ) : (
-          <div className="als" ref={listRef} data-no-back={selecting ? '' : undefined}>
+          <div className={`als${selecting ? ' is-selecting' : ''}`} ref={listRef} data-no-back={selecting ? '' : undefined}>
             {isGuest
               ? visibleGuestPasses.map((pass, i) => {
                   const on = selectedIds.includes(pass.id);

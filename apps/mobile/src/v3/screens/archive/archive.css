@@ -20,6 +20,10 @@
   -webkit-touch-callout: none;
 }
 
+.v3.v3-archive-host .als.is-selecting .lr {
+  touch-action: none;
+}
+
 .v3.v3-archive-host .lr:active {
   transform: scale(0.985);
 }
@@ -32,6 +36,7 @@
 
 .v3.v3-archive-host .lr.v3-arch-queue .dg {
   color: inherit;
+  -webkit-text-fill-color: currentColor;
   font-size: 62px;
   min-width: 70px;
   -webkit-background-clip: border-box;
@@ -97,6 +102,7 @@
   -webkit-background-clip: border-box;
   background-clip: border-box;
   color: #FFB3A8 !important;
+  -webkit-text-fill-color: #FFB3A8 !important;
 }
 
 .v3.v3-archive-host .v3-arch-scroll-pad {

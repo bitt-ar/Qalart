@@ -240,10 +240,11 @@ export function V3TeamsScreen({
                               i === 0
                                 ? [...(team.ownerName || team.name || 'T')][0] ?? 'T'
                                 : String(i + 1);
+                            const palette = AVATAR_COLORS.filter((c) => c !== colorKey);
                             return (
                               <span
                                 key={i}
-                                className={`pav k-${AVATAR_COLORS[(idx + i) % AVATAR_COLORS.length]}`}
+                                className={`pav k-${palette[i % palette.length]}`}
                               >
                                 {letter}
                               </span>
