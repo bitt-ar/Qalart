@@ -284,14 +284,12 @@ const FALLBACK_HEIGHT = 844;
 const STEP_TARGETS: Record<string, TargetSpec> = {
   g1: { selectors: ['.v3 .nb.gn .add', '.v3 .nb .add', '[data-tour="fab-add"]'], pad: 7 },
   g2: {
-    selectors: ['.guest-home .aui-stagger', '.guest-home .ticket-card', '[data-tour="guest-join-area"]'],
+    selectors: ['#screen-guest-home .pss', '.pss', '.guest-home .aui-stagger', '.guest-home .ticket-card', '[data-tour="guest-join-area"]'],
     pad: 7,
-    minH: 306,
   },
   g3: {
-    selectors: ['.guest-home .aui-stagger', '.guest-home .ticket-card', '[data-tour="guest-join-area"]'],
+    selectors: ['#screen-guest-home .pss', '.pss', '.guest-home .aui-stagger', '.guest-home .ticket-card', '[data-tour="guest-join-area"]'],
     pad: 7,
-    minH: 306,
   },
   g4: { selectors: ['.top-bar [data-tour="drawer-btn"]', '[data-tour="drawer-btn"]'], pad: 13 },
   g5: { selectors: ['.top-bar [data-tour="drawer-btn"]', '[data-tour="drawer-btn"]'], pad: 13 },
