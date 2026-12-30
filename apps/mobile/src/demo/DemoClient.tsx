@@ -17,6 +17,7 @@ import type { QalartTvBoardBridge } from '@/lib/tv-board';
 import {
   writeCachedActiveQueueId,
   writeCachedCatalog,
+  writeCachedHubEntry,
   writeCachedQueueState,
   writeCachedQueues,
   writeCachedStore,
@@ -281,8 +282,27 @@ export function DemoClient() {
     if (parsed.scenario?.id === 'home-offline') {
       seedOfflineScreenCache(harness.world);
     }
+    if (parsed.scenario?.index === 119) {
+      const now = new Date();
+      const fromMs = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
+      const toMs = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
+      const rawOffset = now.getTimezoneOffset();
+      const tzOffsetMinutes = rawOffset === 0 ? 0 : -rawOffset;
+      const summary = harness.buildHubSummarySnapshot(fromMs, toMs, tzOffsetMinutes);
+      writeCachedHubEntry(harness.world.state.store.ownerUid, 'day', {
+        summary,
+        burdensData: {
+          burdens: cloneForCache(harness.world.state.burdens),
+          customCategories: cloneForCache(harness.world.state.customCategories),
+          presets: cloneForCache(harness.world.state.presets),
+          pendingReminders: [],
+          currentMonth: now.toISOString().slice(0, 7),
+        },
+        fetchedAt: Date.now() - 60_000,
+      });
+    }
     return restore;
-  }, [harness, mounted, parsed.scenario?.id, storageSeed]);
+  }, [harness, mounted, parsed.scenario?.id, parsed.scenario?.index, storageSeed]);
 
   useEffect(() => {
     if (!mounted) return undefined;
@@ -319,6 +339,9 @@ export function DemoClient() {
     }
 
     const scIdx = parsed.scenario?.index;
+    if (scIdx === 123) {
+      harness.world.latencyMs = 5000;
+    }
     if (scIdx === 86 || scIdx === 89) {
       let toggled = false;
       const runTvDemo = () => {
@@ -340,9 +363,12 @@ export function DemoClient() {
         if (!input || typeof DataTransfer === 'undefined') return;
         triggered = true;
         observer?.disconnect();
+        const escCsv = (val: string) => (/[",\r\n]/.test(val) ? `"${val.replace(/"/g, '""')}"` : val);
         const catName = (id: string) => harness.world.state.categories.find((c) => c.id === id)?.name ?? 'Cafe';
+        // Exact 10-column schema: Category,Name,Price,Track Stock,Stock,Low Stock Threshold,Cost Price,Variants,Available,Description
         const existingRows = harness.world.state.items.slice(0, 5).map(
-          (it) => `${catName(it.categoryId)},${it.name},${it.price},${it.costPrice ?? ''},true,${it.stock ?? ''},`,
+          (it) =>
+            `${escCsv(catName(it.categoryId))},${escCsv(it.name)},${it.price},${it.trackStock ? 'yes' : 'no'},${it.trackStock ? (it.stock ?? 0) : ''},${it.trackStock ? (it.lowStockThreshold ?? '') : ''},${it.costPrice ?? ''},,yes,`,
         );
         const newNames =
           parsed.locale === 'ar'
@@ -368,13 +394,13 @@ export function DemoClient() {
                 ['Sweets', 'San Sebastian', '28', '10'],
                 ['Sweets', 'Choco Cookie', '11', '3'],
               ];
-        const newRows = newNames.map(([c, n, p, cost]) => `${c},${n},${p},${cost},true,,`);
+        const newRows = newNames.map(([c, n, p, cost]) => `${c},${n},${p},no,,,${cost},,yes,`);
         const errorRows = [
-          'Bakery,Overpriced,999999999,,true,5,',
-          'Cold,,18,,true,,',
+          'Bakery,Overpriced,999999999,no,,,,,yes,',
+          'Cold,,18,no,,,,,yes,',
         ];
-        const header = generateSampleCsv().split('\n')[0]!;
-        const csvText = [header, ...existingRows, ...newRows, ...errorRows].join('\n');
+        const header = generateSampleCsv().split('\n')[0]!.replace(/\r$/, '');
+        const csvText = [header, ...existingRows, ...newRows, ...errorRows].join('\r\n');
         const file = new File([csvText], 'menu-demo.csv', { type: 'text/csv' });
         const dt = new DataTransfer();
         dt.items.add(file);
@@ -391,6 +417,57 @@ export function DemoClient() {
       observer = new MutationObserver(runCsvDemo);
       observer.observe(document.body, { childList: true, subtree: true });
       runCsvDemo();
+    } else if (scIdx === 118) {
+      let setDone = false;
+      const runRangeDemo = () => {
+        if (setDone) return;
+        const fromInput = document.querySelector<HTMLInputElement>(
+          `input[type="date"][aria-label="${t(parsed.locale, 'hub.fromDate')}"]`,
+        );
+        if (!fromInput) return;
+        setDone = true;
+        observer?.disconnect();
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(fromInput, '2025-01-01');
+        fromInput.dispatchEvent(new Event('input', { bubbles: true }));
+        fromInput.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      observer = new MutationObserver(runRangeDemo);
+      observer.observe(document.body, { childList: true, subtree: true });
+      runRangeDemo();
+    } else if (scIdx === 134) {
+      let picked = false;
+      const runStockDemo = () => {
+        if (picked) return;
+        const itemBtns = document.querySelectorAll<HTMLButtonElement>('.v3-lki-btn');
+        if (itemBtns.length === 0) return;
+        picked = true;
+        observer?.disconnect();
+        const targetBtn = itemBtns[Math.min(2, itemBtns.length - 1)];
+        targetBtn?.click();
+        timer = setTimeout(() => {
+          const qtyInput = document.querySelector<HTMLInputElement>(
+            `input[aria-label="${t(parsed.locale, 'burden.quantityLabel')}"]`,
+          );
+          const unitInput = document.querySelector<HTMLInputElement>(
+            `input[aria-label="${t(parsed.locale, 'burden.unitPriceLabel')}"]`,
+          );
+          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+          if (qtyInput && setter) {
+            setter.call(qtyInput, '20');
+            qtyInput.dispatchEvent(new Event('input', { bubbles: true }));
+            qtyInput.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          if (unitInput && setter) {
+            setter.call(unitInput, '9');
+            unitInput.dispatchEvent(new Event('input', { bubbles: true }));
+            unitInput.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        }, 80);
+      };
+      observer = new MutationObserver(runStockDemo);
+      observer.observe(document.body, { childList: true, subtree: true });
+      runStockDemo();
     } else if (scIdx === 141 || scIdx === 142) {
       let triggered = false;
       const runExportDemo = () => {
@@ -447,6 +524,29 @@ export function DemoClient() {
     [],
   );
 
+  const demoTvAnnouncement = useMemo(() => {
+    if (parsed.scenario?.index !== 89) return null;
+    const caller = DEMO_BUSINESS_SPECS[parsed.spec].caller;
+    const sub = harness.world.state.subQueues[0];
+    return {
+      ticketCode: '043',
+      calledByIdentity: parsed.locale === 'ar' ? caller[0] : caller[1],
+      subQueueName: sub?.name ?? null,
+    };
+  }, [harness.world.state.subQueues, parsed.locale, parsed.scenario?.index, parsed.spec]);
+
+  const demoSuggestedCost = useMemo(() => {
+    if (parsed.scenario?.index !== 120) return null;
+    const firstItem = harness.world.state.items[0];
+    if (!firstItem) return null;
+    return {
+      catalogItemId: firstItem.id,
+      itemName: firstItem.name,
+      currentCostPriceMinor: firstItem.costPrice !== null ? Math.round(firstItem.costPrice * 100) : null,
+      suggestedCostPriceMinor: 600,
+    };
+  }, [harness.world.state.items, parsed.scenario?.index]);
+
   if (!mounted) {
     return null;
   }
@@ -465,6 +565,9 @@ export function DemoClient() {
       initialStageIndex={parsed.scenario?.stageIndex}
       todayStatsOverride={{ servedCount: 38, salesTotalMinor: 126400 }}
       initialHubPeriod="day"
+      initialTvAnnouncement={demoTvAnnouncement}
+      initialSuggestedCost={demoSuggestedCost}
+      allowDemoOpenFile={parsed.scenario?.index === 142}
       authBridge={harness.authBridge}
       storeRepository={harness.storeRepository}
       queueRepository={harness.queueRepository}
