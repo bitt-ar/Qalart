@@ -158,18 +158,21 @@ function formatJoinedTime(ms: number): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-const MINUTE_UNIT: Record<LocaleCode, string> = {
-  en: 'min',
-  ar: 'د',
-  fr: 'min',
-  es: 'min',
-  de: 'min',
-  tr: 'dk',
-};
-
-function formatWaitEstimate(aheadCount: number, locale: LocaleCode): string {
-  const mins = aheadCount <= 0 ? 0 : aheadCount * 2;
-  return `${mins} ${MINUTE_UNIT[locale]}`;
+function waitMinutesLabel(minutes: number, locale: LocaleCode): string {
+  const category = new Intl.PluralRules(locale).select(minutes);
+  const key =
+    category === 'zero'
+      ? 'guest.waitMinutesZero'
+      : category === 'one'
+        ? 'guest.waitMinutesOne'
+        : category === 'two'
+          ? 'guest.waitMinutesTwo'
+          : category === 'few'
+            ? 'guest.waitMinutesFew'
+            : category === 'many'
+              ? 'guest.waitMinutesMany'
+              : 'guest.waitMinutesOther';
+  return t(locale, key).replace('{count}', String(minutes));
 }
 
 function mapGuestError(locale: LocaleCode, err: unknown): string {
@@ -1506,13 +1509,6 @@ export function GuestQueueView({
             : t(locale, 'guest.statusWaiting')
     : '';
 
-  const stepIndex =
-    activeTicket?.status === 'completed'
-      ? 3
-      : activeTicket?.status === 'called' || activeTicket?.status === 'en_route'
-        ? 2
-        : 1;
-
   const aheadCount = ticketState?.aheadCount ?? 0;
   const shownPeople = Math.min(aheadCount, 5);
 
@@ -1629,6 +1625,63 @@ export function GuestQueueView({
       </>
     );
   };
+
+  const renderPassMenuSheet = () => (
+    <GuestPassMenuSheet
+      open={Boolean(passMenuOpen && ticketState && activeTicket && activeQueue)}
+      locale={locale}
+      title={activeTicket ? PASS_MENU_LABELS[locale].title(activeTicket.code) : ''}
+      queueName={activeQueue?.name ?? ''}
+      ticketCode={activeTicket?.code ?? ''}
+      openLabel={PASS_MENU_LABELS[locale].open}
+      archiveLabel={PASS_MENU_LABELS[locale].archive}
+      leaveLabel={PASS_MENU_LABELS[locale].leave}
+      showLeave={!isTerminal}
+      onOpen={() => {
+        setPassMenuOpen(false);
+        setView('pass');
+      }}
+      onArchive={() => {
+        if (!activeTicket || !activeQueue) return;
+        setPassMenuOpen(false);
+        const archivedStatus: 'completed' | 'cancelled' | 'closed' =
+          activeTicket.status === 'completed'
+            ? 'completed'
+            : activeTicket.status === 'cancelled'
+              ? 'cancelled'
+              : 'closed';
+        void saveGuestArchivedPass({
+          id: activeTicket.id,
+          ticketCode: activeTicket.code,
+          queueCode: activeQueue.code,
+          queueName: activeQueue.name,
+          storeName: activeStore?.displayName ?? activeQueue.name,
+          subQueueName: activeSubQueue?.name ?? null,
+          guestName: activeTicket.guestName,
+          status: archivedStatus,
+          calledByIdentity: activeTicket.calledByIdentity ?? null,
+          orderItems: activeTicket.orderItems ?? [],
+          orderTotalMinor: activeTicket.orderTotalMinor ?? 0,
+          currency: activeStore?.currency ?? 'USD',
+          createdAtMs: activeTicket.createdAtMs,
+          endedAtMs:
+            activeTicket.completedAtMs ??
+            activeTicket.cancelledAtMs ??
+            Date.now(),
+        });
+        removeTicketState(activeTicket.id);
+        setCode('');
+        setView('home');
+        void removeGuestTicketSession(activeTicket.id);
+      }}
+      onLeave={() => {
+        setPassMenuOpen(false);
+        setView('pass');
+        setConfirmCancel(true);
+      }}
+      onClose={() => setPassMenuOpen(false)}
+    />
+  );
 
   // ---------- GUEST MENU SUB-VIEW (1:1 renderGuestMenu, ZERO ghost tickets) ----------
   if (view === 'menu' && pendingMenu) {
@@ -1764,27 +1817,38 @@ export function GuestQueueView({
               ? 'cancelled'
               : 'waiting';
 
-    const headline =
+    const peopleAheadAria = t(locale, 'guest.peopleAheadAria').replace(
+      '{count}',
+      String(aheadCount),
+    );
+
+    const headline: ReactNode =
       statusTone === 'called'
         ? t(locale, 'turn.title')
         : statusTone === 'en_route'
-          ? t(locale, 'guest.statusEnRoute')
+          ? t(locale, 'turn.onTheWayBanner')
           : statusTone === 'completed'
             ? t(locale, 'guest.statusCompleted')
             : statusTone === 'cancelled'
               ? t(locale, 'guest.statusCancelled')
               : aheadCount === 0
                 ? t(locale, 'v3.youNext')
-                : `${aheadCount} ${t(locale, 'guest.aheadLabel')}`;
+                : (
+                    <span aria-label={peopleAheadAria}>
+                      {t(locale, 'guest.aheadLabel')} <b className="num">{aheadCount}</b>
+                    </span>
+                  );
 
     const subline =
       statusTone === 'waiting'
-        ? formatWaitEstimate(aheadCount, locale)
-        : statusTone === 'called'
-          ? t(locale, 'guest.calledBanner')
-          : statusTone === 'en_route'
-            ? t(locale, 'turn.onTheWayBanner')
-            : activeQueue.name;
+        ? `${t(locale, 'guest.waitTimeLabel')} ${
+            aheadCount > 0
+              ? waitMinutesLabel(aheadCount * 2, locale)
+              : t(locale, 'guest.stepReady')
+          }`
+        : statusTone === 'completed' || statusTone === 'cancelled'
+          ? activeQueue.name
+          : '';
 
     const orderLines: GuestPassOrderLine[] = (activeTicket.orderItems ?? []).map((it, idx) => {
       const itemLook = lookForItem(
@@ -1796,7 +1860,7 @@ export function GuestQueueView({
         qty: it.qty,
         name: it.name,
         variantLabel: it.variantLabel ?? null,
-        lineTotalMajor: it.lineTotalMinor / 100,
+        lineTotalMinor: it.lineTotalMinor,
         colorKey: itemLook.colorKey,
         cutoutUrl: itemLook.cutout,
       };
@@ -1816,30 +1880,54 @@ export function GuestQueueView({
           it,
         ]),
       );
-      for (const [k, next] of newMap) {
-        const prev = oldMap.get(k);
-        if (!prev) {
+      for (const [k, prev] of oldMap) {
+        const next = newMap.get(k);
+        if (!next) {
+          const look = lookForItem(
+            { id: prev.itemId, name: prev.name, foodArt: prev.foodArt },
+            activeStore?.specialty ?? null,
+          );
           pendingDiffLines.push({
-            key: `add-${k}`,
-            tag: `+ ${t(locale, 'v3.added')}`,
-            text: `${next.qty}× ${next.name}`,
+            key: `del-${k}`,
+            qtyLabel: `${prev.qty}×`,
+            name: prev.name,
+            variantLabel: prev.variantLabel ?? null,
+            colorKey: look.colorKey,
+            cutoutUrl: look.cutout,
+            kind: 'del',
           });
         } else if (prev.qty !== next.qty) {
+          const look = lookForItem(
+            { id: next.itemId, name: next.name, foodArt: next.foodArt },
+            activeStore?.specialty ?? null,
+          );
           pendingDiffLines.push({
-            key: `chg-${k}`,
-            tag: `${t(locale, 'v3.was')} ${prev.qty}`,
-            text: `${next.qty}× ${next.name}`,
+            key: `upd-${k}`,
+            qtyLabel: `${next.qty}×`,
+            name: next.name,
+            variantLabel: next.variantLabel ?? null,
+            colorKey: look.colorKey,
+            cutoutUrl: look.cutout,
+            kind: 'upd',
+            wasQty: prev.qty,
           });
         }
       }
-      for (const [k, prev] of oldMap) {
-        if (!newMap.has(k)) {
-          pendingDiffLines.push({
-            key: `rem-${k}`,
-            tag: `− ${t(locale, 'v3.removed')}`,
-            text: `${prev.qty}× ${prev.name}`,
-          });
-        }
+      for (const [k, next] of newMap) {
+        if (oldMap.has(k)) continue;
+        const look = lookForItem(
+          { id: next.itemId, name: next.name, foodArt: next.foodArt },
+          activeStore?.specialty ?? null,
+        );
+        pendingDiffLines.push({
+          key: `add-${k}`,
+          qtyLabel: `${next.qty}×`,
+          name: next.name,
+          variantLabel: next.variantLabel ?? null,
+          colorKey: look.colorKey,
+          cutoutUrl: look.cutout,
+          kind: 'add',
+        });
       }
     }
 
@@ -1849,18 +1937,16 @@ export function GuestQueueView({
       (activeTicket.status === 'waiting' && activeStore?.queueMode === 'product_menu');
 
     const nowServingCode =
-      (activeQueue as { currentTicketCode?: string | null }).currentTicketCode ??
-      activeTicket.code;
+      activeQueue.nowServingSeq > 0 ? String(activeQueue.nowServingSeq).padStart(3, '0') : null;
 
     return (
       <GuestPassDetailView
         locale={locale}
         colorKey={passLook.colorKey}
         textureUrl={passLook.texture}
-        cutoutUrl={passLook.cutout}
         storeName={activeStore?.displayName ?? activeQueue.name}
         queueName={activeQueue.name}
-        queueCode={activeTicket.code}
+        queueCode={activeQueue.code}
         ticketId={activeTicket.id}
         ticketCode={activeTicket.code}
         guestName={activeTicket.guestName || '—'}
@@ -1874,20 +1960,23 @@ export function GuestQueueView({
         callerIdentity={activeTicket.calledByIdentity?.trim() || null}
         callerLabel={t(locale, 'guest.calledByLabel')}
         enRouteBanner={t(locale, 'turn.onTheWayBanner')}
-        stepIndex={stepIndex - 1}
+        stepIndex={statusTone === 'waiting' ? 1 : 2}
         stepLabels={[
           t(locale, 'guest.stepJoined'),
           t(locale, 'guest.stepWaiting'),
           t(locale, 'guest.stepReady'),
         ]}
         progressAria={t(locale, 'guest.progressAria')}
-        peopleAheadAria={t(locale, 'guest.peopleAheadAria').replace('{count}', String(aheadCount))}
+        peopleAheadAria={peopleAheadAria}
         specialtyId={specMeta.id}
-        nowServingLabel={t(locale, 'guest.livePass')}
+        nowServingLabel={t(locale, 'guest.nowServingLabel')}
         backLabel={t(locale, 'common.back')}
+        moreLabel={t(locale, 'queue.menuTitle')}
+        livePassLabel={t(locale, 'guest.livePass')}
+        yourPassLabel={t(locale, 'guest.yourPass')}
         refreshLabel={t(locale, 'queue.refreshBtn')}
         codeShortLabel={t(locale, 'guest.codeShort')}
-        nameLabel={t(locale, 'guest.nameLabel')}
+        nameLabel={t(locale, 'guest.nameLabel').replace(/\s*\(.*/, '')}
         joinedLabel={t(locale, 'guest.joinedLabel')}
         soundChimeLabel={t(locale, 'guest.soundChime')}
         soundChecked={soundChecked}
@@ -1910,8 +1999,11 @@ export function GuestQueueView({
         }
         pendingDiffLines={pendingDiffLines}
         cancelRequestLabel={t(locale, 'order.cancelRequest')}
+        wasLabel={t(locale, 'v3.was')}
+        addedLabel={t(locale, 'v3.added')}
+        removedLabel={t(locale, 'v3.removed')}
         currency={activeStore?.currency ?? 'USD'}
-        orderTotalMajor={(activeTicket.orderTotalMinor ?? 0) / 100}
+        orderTotalMinor={activeTicket.orderTotalMinor ?? 0}
         orderLines={orderLines}
         showOrderSection={showOrderSection}
         showEditOrderBtn={activeTicket.status === 'waiting' && activeStore?.queueMode === 'product_menu'}
@@ -1928,6 +2020,7 @@ export function GuestQueueView({
         busy={busy}
         enRouteBusy={enRouteBusy}
         onBack={() => setView('home')}
+        onOpenMenu={() => setPassMenuOpen(true)}
         onRefresh={() => void handleRefresh()}
         onOnMyWay={() => void handleOnMyWay()}
         onToggleSound={handleSoundToggle}
@@ -1941,6 +2034,7 @@ export function GuestQueueView({
         onCloseLeaveConfirm={() => setConfirmCancel(false)}
         onConfirmLeave={() => void handleConfirmCancel()}
       >
+        {renderPassMenuSheet()}
         {renderSubQueueSheets()}
         {renderJoinSheet()}
         {renderTurnOverlay()}
@@ -2036,60 +2130,7 @@ export function GuestQueueView({
       }}
       lifecycleSlot={lifecycleSlot}
     >
-      <GuestPassMenuSheet
-        open={Boolean(passMenuOpen && ticketState && activeTicket && activeQueue)}
-        locale={locale}
-        title={activeTicket ? PASS_MENU_LABELS[locale].title(activeTicket.code) : ''}
-        queueName={activeQueue?.name ?? ''}
-        ticketCode={activeTicket?.code ?? ''}
-        openLabel={PASS_MENU_LABELS[locale].open}
-        archiveLabel={PASS_MENU_LABELS[locale].archive}
-        leaveLabel={PASS_MENU_LABELS[locale].leave}
-        showLeave={!isTerminal}
-        onOpen={() => {
-          setPassMenuOpen(false);
-          setView('pass');
-        }}
-        onArchive={() => {
-          if (!activeTicket || !activeQueue) return;
-          setPassMenuOpen(false);
-          const archivedStatus: 'completed' | 'cancelled' | 'closed' =
-            activeTicket.status === 'completed'
-              ? 'completed'
-              : activeTicket.status === 'cancelled'
-                ? 'cancelled'
-                : 'closed';
-          void saveGuestArchivedPass({
-            id: activeTicket.id,
-            ticketCode: activeTicket.code,
-            queueCode: activeQueue.code,
-            queueName: activeQueue.name,
-            storeName: activeStore?.displayName ?? activeQueue.name,
-            subQueueName: activeSubQueue?.name ?? null,
-            guestName: activeTicket.guestName,
-            status: archivedStatus,
-            calledByIdentity: activeTicket.calledByIdentity ?? null,
-            orderItems: activeTicket.orderItems ?? [],
-            orderTotalMinor: activeTicket.orderTotalMinor ?? 0,
-            currency: activeStore?.currency ?? 'USD',
-            createdAtMs: activeTicket.createdAtMs,
-            endedAtMs:
-              activeTicket.completedAtMs ??
-              activeTicket.cancelledAtMs ??
-              Date.now(),
-          });
-          removeTicketState(activeTicket.id);
-          setCode('');
-          setView('home');
-          void removeGuestTicketSession(activeTicket.id);
-        }}
-        onLeave={() => {
-          setPassMenuOpen(false);
-          setView('pass');
-          setConfirmCancel(true);
-        }}
-        onClose={() => setPassMenuOpen(false)}
-      />
+      {renderPassMenuSheet()}
 
       {renderSubQueueSheets()}
       {renderJoinSheet()}

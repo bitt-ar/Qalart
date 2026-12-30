@@ -1,9 +1,10 @@
 'use client';
 
 import type { LocaleCode, CurrencyCode } from '@qalart/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Sheet, type SurfaceKey } from '@/v3/motion';
-import { Button, CountUp, Cut, Digits, Header, Icon, IconButton, Pill, Row, Toggle } from '@/v3/ui';
+import { Button, Cut, Icon, IconButton, Row, Toggle } from '@/v3/ui';
+import { formatMoneyParts } from '../operator/helpers';
 import { useV3RootProps } from '../entry/v3Scope';
 import './guest.css';
 
@@ -12,22 +13,26 @@ export interface GuestPassOrderLine {
   qty: number;
   name: string;
   variantLabel?: string | null;
-  lineTotalMajor: number;
+  lineTotalMinor: number;
   colorKey: SurfaceKey;
   cutoutUrl: string | null;
 }
 
 export interface GuestPassDiffLine {
   key: string;
-  tag: string;
-  text: string;
+  qtyLabel: string;
+  name: string;
+  variantLabel?: string | null;
+  colorKey: SurfaceKey;
+  cutoutUrl: string | null;
+  kind: 'add' | 'del' | 'upd';
+  wasQty?: number;
 }
 
 export interface GuestPassDetailViewProps {
   locale: LocaleCode;
   colorKey: SurfaceKey;
   textureUrl: string;
-  cutoutUrl: string | null;
   storeName: string;
   queueName: string;
   queueCode: string;
@@ -37,8 +42,8 @@ export interface GuestPassDetailViewProps {
   joinedTime: string;
   statusLabel: string;
   statusTone: 'waiting' | 'called' | 'en_route' | 'completed' | 'cancelled';
-  headline: string;
-  subline: string;
+  headline: ReactNode;
+  subline: ReactNode;
   aheadCount: number;
   nowServingCode?: string | null;
   callerIdentity?: string | null;
@@ -51,7 +56,9 @@ export interface GuestPassDetailViewProps {
   specialtyId?: string;
   nowServingLabel: string;
   backLabel: string;
-  moreLabel?: string;
+  moreLabel: string;
+  livePassLabel: string;
+  yourPassLabel: string;
   refreshLabel: string;
   codeShortLabel: string;
   nameLabel: string;
@@ -69,8 +76,11 @@ export interface GuestPassDetailViewProps {
   pendingBody?: string;
   pendingDiffLines?: readonly GuestPassDiffLine[];
   cancelRequestLabel?: string;
+  wasLabel: string;
+  addedLabel: string;
+  removedLabel: string;
   currency: CurrencyCode;
-  orderTotalMajor: number;
+  orderTotalMinor: number;
   orderLines: readonly GuestPassOrderLine[];
   showOrderSection: boolean;
   showEditOrderBtn: boolean;
@@ -85,6 +95,7 @@ export interface GuestPassDetailViewProps {
   busy: boolean;
   enRouteBusy: boolean;
   onBack: () => void;
+  onOpenMenu: () => void;
   onRefresh: () => void;
   onOnMyWay: () => void;
   onToggleSound: (checked: boolean) => void;
@@ -94,18 +105,33 @@ export interface GuestPassDetailViewProps {
   onOpenLeaveConfirm: () => void;
   onCloseLeaveConfirm: () => void;
   onConfirmLeave: () => void;
-  children?: React.ReactNode;
+  children?: ReactNode;
+}
+
+function Money({
+  minor,
+  currency,
+  locale,
+}: {
+  minor: number;
+  currency: CurrencyCode;
+  locale: LocaleCode;
+}) {
+  const { num, cur } = formatMoneyParts(minor, currency, locale);
+  return (
+    <bdi className="mny">
+      <span className="num">{num}</span> <small>{cur}</small>
+    </bdi>
+  );
 }
 
 export function GuestPassDetailView({
   locale,
   colorKey,
   textureUrl,
-  cutoutUrl,
   storeName,
   queueName,
   queueCode,
-  ticketId,
   ticketCode,
   guestName,
   joinedTime,
@@ -125,6 +151,9 @@ export function GuestPassDetailView({
   specialtyId,
   nowServingLabel,
   backLabel,
+  moreLabel,
+  livePassLabel,
+  yourPassLabel,
   refreshLabel,
   codeShortLabel,
   nameLabel,
@@ -142,8 +171,11 @@ export function GuestPassDetailView({
   pendingBody,
   pendingDiffLines,
   cancelRequestLabel,
+  wasLabel,
+  addedLabel,
+  removedLabel,
   currency,
-  orderTotalMajor,
+  orderTotalMinor,
   orderLines,
   showOrderSection,
   showEditOrderBtn,
@@ -158,6 +190,7 @@ export function GuestPassDetailView({
   busy,
   enRouteBusy,
   onBack,
+  onOpenMenu,
   onRefresh,
   onOnMyWay,
   onToggleSound,
@@ -187,135 +220,134 @@ export function GuestPassDetailView({
 
   const isTerminal = statusTone === 'completed' || statusTone === 'cancelled';
   const isWaiting = statusTone === 'waiting';
-  const dotCount = Math.min(aheadCount, 5);
+  const showCallerIdentity = statusTone === 'called' || statusTone === 'en_route';
+  const displayCode = ticketCode.replace(/^#/, '').padStart(3, '0');
+  const ownCode = displayCode;
+  const showServing = isWaiting && Boolean(nowServingCode) && nowServingCode !== ownCode;
+  const dotCount = Math.min(aheadCount, 6);
+
+  const diffStatus = (d: GuestPassDiffLine) => {
+    if (d.kind === 'upd') {
+      return (
+        <>
+          {wasLabel} <bdi className="num">{d.wasQty}×</bdi>
+        </>
+      );
+    }
+    return d.kind === 'add' ? addedLabel : removedLabel;
+  };
 
   return (
-    <div
-      className={className}
-      dir={dir}
-      lang={lang}
-      style={{ '--b': undefined } as React.CSSProperties}
-      data-testid="guest-pass-v3-root"
-    >
+    <div className={className} dir={dir} lang={lang} data-testid="guest-pass-v3-root">
       <div className="v3-guest-col">
         <div
           className={`pst k-${colorKey}`}
           data-testid="guest-ticket-card"
           data-specialty={specialtyId}
         >
-          <Header
-            left={<IconButton icon="bk" ariaLabel={backLabel} onClick={onBack} />}
-            title={storeName}
-            subtitle={queueName}
-            right={<span className="ib no" aria-hidden="true" />}
-          />
+          <header className="hd">
+            <IconButton icon="bk" ariaLabel={backLabel} onClick={onBack} />
+            <button type="button" className="tt" tabIndex={-1}>
+              <b>{storeName}</b>
+              <small>{`${livePassLabel} · ${queueName}`}</small>
+            </button>
+            <IconButton icon="more" ariaLabel={moreLabel} onClick={onOpenMenu} />
+          </header>
 
-          <div className="pst-scroll">
+          <div className="scroll" data-testid="guest-order-items">
             {reopenedBanner && !isTerminal && (
-              <div className="bnr" style={{ margin: '0 16px 8px', width: 'auto' }}>
+              <div className="bnr">
+                <Icon name="check" />
                 <span>{reopenedBanner}</span>
               </div>
             )}
             {errorMessage && (
-              <div className="bnr er" role="alert" style={{ margin: '0 16px 8px', width: 'auto' }}>
+              <div className="bnr er" role="alert">
                 <span>{errorMessage}</span>
               </div>
             )}
 
             {enRouteBanner && statusTone === 'en_route' && (
-              <div
-                className="bnr"
-                role="status"
-                data-testid="guest-en-route-banner"
-                style={{ margin: '0 16px 8px', width: 'auto' }}
-              >
+              <div className="bnr" role="status" data-testid="guest-en-route-banner">
                 <span>{enRouteBanner}</span>
               </div>
             )}
 
             <section className="hro">
-              <div data-shared={`pass-num-${ticketId}`}>
-                <Digits value={ticketCode} variant="dg" textureUrl={textureUrl} rolling />
-              </div>
-
-              {cutoutUrl && (
-                <div className="pst-cut-wrap" aria-hidden="true">
-                  <Cut src={cutoutUrl} alt="" />
-                </div>
-              )}
-
-              <div className="hri">
-                <div className="hrn">
-                  <strong>{headline}</strong>
-                  <em>{subline}</em>
-                  {callerIdentity && (statusTone === 'called' || statusTone === 'en_route') && (
-                    <em data-testid="guest-caller-identity">
-                      {callerLabel ? `${callerLabel}: ` : ''}
-                      {callerIdentity}
-                    </em>
-                  )}
-                  {subQueueName && (
-                    <span className="hri-subq" data-testid="guest-subqueue-badge">
-                      {subQueueName}
-                    </span>
-                  )}
-                </div>
-                {statusTone === 'completed' ? (
-                  <span className="done-stamp" data-testid="guest-pass-done-stamp">
-                    <Icon name="check" />
-                    <span>{statusLabel}</span>
+              <button type="button" className="hrt" tabIndex={-1}>
+                <b
+                  className="num hrd"
+                  style={{ backgroundImage: textureUrl ? `url(${textureUrl})` : undefined }}
+                >
+                  {displayCode}
+                </b>
+                <span className="hri">
+                  <span className="hrn">
+                    <strong>{headline}</strong>
+                    {showCallerIdentity ? (
+                      <em data-testid="guest-caller-identity">
+                        {callerIdentity ? (
+                          <>
+                            {callerLabel ? `${callerLabel} ` : ''}
+                            <b>{callerIdentity}</b>
+                          </>
+                        ) : null}
+                      </em>
+                    ) : (
+                      <em>{subline}</em>
+                    )}
                   </span>
-                ) : (
-                  <Pill variant={isWaiting ? 'default' : 'act'}>
-                    {statusLabel}
-                  </Pill>
-                )}
-              </div>
+                  {statusTone === 'en_route' ? (
+                    <span className="pi act">
+                      <Icon name="check" />
+                      {statusLabel}
+                    </span>
+                  ) : (
+                    <span className={`pi${isWaiting ? '' : ' act'}`}>{statusLabel}</span>
+                  )}
+                </span>
+              </button>
 
-              <div className="cta">
-                {statusTone === 'called' ? (
-                  <Button
-                    variant="p"
-                    icon="check"
-                    data-testid="guest-on-my-way-btn"
-                    disabled={enRouteBusy}
-                    onClick={onOnMyWay}
-                  >
-                    {enRouteBusy ? sendingLabel : onMyWayLabel}
-                  </Button>
-                ) : isWaiting && showEditOrderBtn ? (
-                  <>
+              {(statusTone === 'called' || isWaiting) && (
+                <div className="cta">
+                  {statusTone === 'called' ? (
                     <Button
                       variant="p"
-                      icon="bag"
-                      data-testid="guest-request-change-btn"
-                      disabled={busy}
-                      onClick={onOpenEditOrder}
+                      icon="check"
+                      data-testid="guest-on-my-way-btn"
+                      disabled={enRouteBusy}
+                      onClick={onOnMyWay}
                     >
-                      {requestChangeLabel}
+                      {enRouteBusy ? sendingLabel : onMyWayLabel}
                     </Button>
-                    <button
-                      type="button"
-                      className="rg"
-                      aria-label={refreshLabel}
-                      disabled={busy}
-                      onClick={onRefresh}
-                    >
-                      <Icon name="ref" />
-                    </button>
-                  </>
-                ) : isWaiting ? (
-                  <Button
-                    variant="p"
-                    icon="ref"
-                    aria-label={`${statusLabel} — ${refreshLabel}`}
-                    disabled={busy}
-                    onClick={onRefresh}
-                  >
-                    {refreshLabel}
-                  </Button>
-                ) : null}
-              </div>
+                  ) : showEditOrderBtn && !pendingTitle ? (
+                    <>
+                      <Button
+                        variant="p"
+                        icon="bag"
+                        data-testid="guest-request-change-btn"
+                        disabled={busy}
+                        onClick={onOpenEditOrder}
+                      >
+                        {requestChangeLabel}
+                      </Button>
+                      <button
+                        type="button"
+                        className="rg"
+                        aria-label={refreshLabel}
+                        disabled={busy}
+                        onClick={onRefresh}
+                      >
+                        <Icon name="ref" />
+                      </button>
+                    </>
+                  ) : (
+                    <Button variant="p" icon="ref" disabled={busy} onClick={onRefresh}>
+                      {refreshLabel}
+                    </Button>
+                  )}
+                </div>
+              )}
             </section>
 
             {statusTone !== 'cancelled' && (
@@ -328,7 +360,7 @@ export function GuestPassDetailView({
               </div>
             )}
 
-            {isWaiting && nowServingCode && (
+            {showServing && (
               <div className="svn" role="img" aria-label={peopleAheadAria}>
                 <small>{nowServingLabel}</small>
                 <b className="num">{nowServingCode}</b>
@@ -336,9 +368,9 @@ export function GuestPassDetailView({
                   {Array.from({ length: dotCount }).map((_, idx) => (
                     <i key={idx} className={walkOff && idx === 0 ? 'walk-off' : undefined} />
                   ))}
-                  {aheadCount > 5 && <u className="num">+{aheadCount - 5}</u>}
+                  {aheadCount > 6 && <u className="num">+{aheadCount - 6}</u>}
                 </span>
-                <b className="num you">{ticketCode}</b>
+                <b className="num you">{ownCode}</b>
               </div>
             )}
 
@@ -346,18 +378,17 @@ export function GuestPassDetailView({
               <div className="gch" data-testid="guest-pending-change-banner">
                 <b>{pendingTitle}</b>
                 {pendingBody && <p>{pendingBody}</p>}
-                {pendingDiffLines && pendingDiffLines.length > 0 && (
-                  <div className="gch-diffs">
-                    {pendingDiffLines.map((d) => (
-                      <div key={d.key} className="gch-diff">
-                        <span>
-                          <em>{d.tag}</em>
-                          {d.text}
-                        </span>
-                      </div>
-                    ))}
+                {pendingDiffLines?.map((d) => (
+                  <div key={d.key} className={`oln ${d.kind}`}>
+                    <b className="num oq">{d.qtyLabel}</b>
+                    <Cut src={d.cutoutUrl ?? undefined} alt="" />
+                    <span className="on">
+                      <b>{d.name}</b>
+                      {d.variantLabel && <small>{d.variantLabel}</small>}
+                      <em>{diffStatus(d)}</em>
+                    </span>
                   </div>
-                )}
+                ))}
                 {isWaiting && cancelRequestLabel && (
                   <Button variant="s" disabled={busy} onClick={onCancelChangeRequest}>
                     {cancelRequestLabel}
@@ -366,27 +397,28 @@ export function GuestPassDetailView({
               </div>
             )}
 
-            {showOrderSection && (orderLines.length > 0 || (isWaiting && showEditOrderBtn)) && (
-              <div data-testid="guest-order-items">
+            {showOrderSection && orderLines.length > 0 && (
+              <>
                 <div className="tabb plain">
                   <h2>{yourOrderLabel}</h2>
-                  <CountUp value={orderTotalMajor} currency={currency} />
+                  <Money minor={orderTotalMinor} currency={currency} locale={locale} />
                 </div>
                 {orderLines.map((line) => (
                   <div key={line.key} className={`obd k-${line.colorKey}`}>
-                    <b className="num">{line.qty}×</b>
+                    <b className="num">{`${line.qty}×`}</b>
                     <span>
                       <strong>{line.name}</strong>
                       {line.variantLabel && <small>{line.variantLabel}</small>}
-                      <CountUp value={line.lineTotalMajor} currency={currency} />
+                      <Money minor={line.lineTotalMinor} currency={currency} locale={locale} />
                     </span>
-                    {line.cutoutUrl && <Cut src={line.cutoutUrl} alt="" />}
+                    <Cut src={line.cutoutUrl ?? undefined} alt="" />
                   </div>
                 ))}
-              </div>
+              </>
             )}
 
             <section className="g2">
+              <h2 className="vh">{yourPassLabel}</h2>
               <div className="rws">
                 <Row
                   icon="qr"

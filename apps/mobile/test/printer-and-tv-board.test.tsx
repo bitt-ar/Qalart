@@ -777,7 +777,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     ).toEqual(['#005 · Called', '#003', '#004']);
   });
 
-  it('caps .fx-queue at 5 dots and shows +95 pill, 100 ahead, and 200 min when aheadCount = 100', () => {
+  it('caps .svn at 6 dots and shows +94 pill, 100 ahead, and 200 minutes when aheadCount = 100', () => {
     const queue = makeQueue({ code: 'HND100', name: 'Busy Line' });
     const { container } = render(
       <GuestQueueView
@@ -806,7 +806,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
             status: 'open',
             capacity: null,
             version: 1,
-            nowServingSeq: 0,
+            nowServingSeq: 42,
             createdAtMs: 1_700_000_000_000,
           },
           store: {
@@ -829,10 +829,10 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     );
     const rail = container.querySelector('.svn');
     expect(rail).not.toBeNull();
-    expect(rail!.querySelectorAll('i')).toHaveLength(5);
-    expect(rail!.querySelector('u')?.textContent).toBe('+95');
+    expect(rail!.querySelectorAll('i')).toHaveLength(6);
+    expect(rail!.querySelector('u')?.textContent).toBe('+94');
     expect(container.querySelector('.hro')?.textContent).toContain('100');
-    expect(container.querySelector('.hro')?.textContent).toContain('200 min');
+    expect(container.querySelector('.hro')?.textContent).toContain('200 minutes');
   });
 
   it('opens the standalone info guide page in TvBoardView with zero modal/green borders and exposes Voice/Chime controls', async () => {

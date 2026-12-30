@@ -507,9 +507,9 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
       );
     });
 
-    // Live waiting Ticket shows Sub-Queue badge and Change Sub-Queue row INSIDE .pass-ticket card
-    expect(await screen.findByTestId('guest-subqueue-badge')).toHaveTextContent('Table 1');
-    const changeBtn = screen.getByTestId('guest-change-subq-btn');
+    // Live waiting Ticket shows Change Sub-Queue row INSIDE guest-ticket-card
+    const changeBtn = await screen.findByTestId('guest-change-subq-btn');
+    expect(changeBtn).toHaveTextContent('Table 1');
     expect(screen.getByTestId('guest-ticket-card').contains(changeBtn)).toBe(true);
     fireEvent.click(changeBtn);
 
@@ -526,7 +526,7 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
         targetSubQueueId: 'sq_patio',
       });
     });
-    expect(await screen.findByTestId('guest-subqueue-badge')).toHaveTextContent('Patio');
+    expect(await screen.findByTestId('guest-change-subq-btn')).toHaveTextContent('Patio');
   });
 
   it('allows waiting Guest to switch by Sub-Queue code even when Sub-Queue Picker is OFF, including via Join sheet (F4)', async () => {
@@ -614,8 +614,8 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
     expect(within(switchDlg).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
     fireEvent.click(switchDlg);
 
-    // Guest Pass is a sub-screen: go back to Guest Home to reopen Join sheet via center + FAB.
-    expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).not.toBeInTheDocument();
+    // Guest Pass keeps the v3 bottom nav; go back to Guest Home to reopen Join sheet via center + FAB.
+    expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Join queue' }));
     const joinDlg2 = await screen.findByRole('dialog', { name: 'Join a Queue' });
@@ -634,7 +634,7 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
       });
     });
     expect(queueRepo.joinQueueAsGuest).toHaveBeenCalledTimes(1);
-    expect(await screen.findByTestId('guest-subqueue-badge')).toHaveTextContent('Patio');
+    expect(await screen.findByTestId('guest-change-subq-btn')).toHaveTextContent('Patio');
   });
 
   it('bypasses Sub-Queue Picker on direct Sub-Queue code and hides Change Sub-Queue once Ticket is called', async () => {

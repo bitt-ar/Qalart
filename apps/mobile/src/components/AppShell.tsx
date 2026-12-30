@@ -2075,7 +2075,7 @@ export function AppShell({
   const isRoot =
     subScreen === null &&
     (isGuest
-      ? guestView === 'home'
+      ? guestView === 'home' || guestView === 'pass'
       : !mobileOrderOpen &&
         !(tab === 'store' && (csvImportOpen || catalogEditorOpen)) &&
         !(tab === 'join' && guestView !== 'home'));
@@ -2326,7 +2326,7 @@ export function AppShell({
   const standardMode = store?.queueMode === 'standard';
   const [overlayRoot, setOverlayRoot] = useState<HTMLDivElement | null>(null);
   const showV3Home = !isGuest && tab === 'home' && !subScreen && !mobileOrderOpen;
-  const showLegacyTopBar = isRoot && (isGuest || tab !== 'home');
+  const showLegacyTopBar = isRoot && (isGuest ? guestView === 'home' : tab !== 'home');
 
   const activeToast: ActiveShellToast | null = banToast
     ? {

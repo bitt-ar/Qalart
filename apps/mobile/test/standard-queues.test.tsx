@@ -502,20 +502,24 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     fireEvent.click(within(joinDialog).getByRole('button', { name: 'Join Queue' }));
 
     const pass = await screen.findByTestId('guest-ticket-card');
-    // Guest pass is a sub-screen: .top-bar and .bottom-nav must be completely hidden.
+    // Guest pass replaces the legacy .top-bar and renders the v3 bottom nav.
     expect(document.querySelector('.top-bar')).toBeNull();
-    expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).not.toBeInTheDocument();
-    expect(within(pass).getAllByText('#003').length).toBeGreaterThanOrEqual(1);
-    expect(within(pass).getByText(/2\s+Ahead of you/i)).toBeInTheDocument();
-    expect(within(pass).getByText('4 min')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).toBeInTheDocument();
+    expect(within(pass).getAllByText('003').length).toBeGreaterThanOrEqual(1);
+    expect(within(pass).getByRole('img', { name: '2 people ahead of you' })).toBeInTheDocument();
+    expect(within(pass).getByText('Ahead of you')).toBeInTheDocument();
+    expect(within(pass).getByText('Wait time 4 minutes')).toBeInTheDocument();
     expect(within(pass).getByText('Sound chime')).toBeInTheDocument();
     await waitFor(() => {
       expect(window.localStorage.getItem('qalart.v2.activeTicketToken')).toBe('tok_sliding_1');
     });
 
-    // Explicit refresh via status chip rotates sliding ticketToken and shows Called banner.
-    fireEvent.click(within(pass).getByRole('button', { name: /Waiting — Refresh/i }));
-    expect(await screen.findByText('It is your turn! Please head to the counter.')).toBeInTheDocument();
+    // Explicit refresh via CTA rotates sliding ticketToken and opens the Turn alert.
+    fireEvent.click(within(pass).getByRole('button', { name: 'Refresh' }));
+    expect(
+      await screen.findByRole('alertdialog', { name: 'It is your turn' }),
+    ).toBeInTheDocument();
+    expect(within(pass).getByText('Called')).toBeInTheDocument();
     await waitFor(() => {
       expect(window.localStorage.getItem('qalart.v2.activeTicketToken')).toBe('tok_sliding_2');
     });
@@ -794,7 +798,7 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
         status: 'open',
         capacity: null,
         version: 1,
-        nowServingSeq: 0,
+        nowServingSeq: 1,
         createdAtMs: 1_766_000_000_000,
       },
       aheadCount: 2,
