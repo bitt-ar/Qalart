@@ -466,7 +466,7 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
     );
 
     await user.click(screen.getByRole('tab', { name: /Step 4/i }));
-    await user.click(screen.getByRole('button', { name: 'Enable notifications & alarm' }));
+    await user.click(screen.getByRole('switch', { name: /Enable notifications & alarm/ }));
     await waitFor(() => expect(alerts.requestNotificationPermission).toHaveBeenCalledTimes(1));
     expect(onToggle).toHaveBeenNthCalledWith(1, true);
     expect(onToggleAlarm).toHaveBeenNthCalledWith(1, true);

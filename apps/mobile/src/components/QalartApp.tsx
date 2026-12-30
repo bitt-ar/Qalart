@@ -74,6 +74,7 @@ export interface QalartAppProps {
   qrScannerBridge?: QrScannerBridge;
   alertsBridge?: QalartAlertsBridge;
   initialOnboardingDone?: boolean;
+  initialNotificationsEnabled?: boolean;
   initialRole?: 'signed_out' | 'operator' | 'guest';
   initialLocale?: LocaleCode;
   initialThemeMode?: ThemeMode;
@@ -105,6 +106,7 @@ export function QalartApp({
   qrScannerBridge = capacitorQrScannerBridge,
   alertsBridge = capacitorAlertsBridge,
   initialOnboardingDone,
+  initialNotificationsEnabled,
   initialRole,
   initialLocale,
   initialThemeMode,
@@ -125,7 +127,7 @@ export function QalartApp({
     initialOnboardingDone ?? DEFAULT_PREFERENCES.onboardingDone,
   );
   const [notificationsEnabled, setNotificationsEnabled] = useState(
-    DEFAULT_PREFERENCES.notificationsEnabled,
+    initialNotificationsEnabled ?? DEFAULT_PREFERENCES.notificationsEnabled,
   );
   const [notifSound, setNotifSound] = useState(DEFAULT_PREFERENCES.notifSound);
   const [notifVib, setNotifVib] = useState(DEFAULT_PREFERENCES.notifVib);
@@ -656,6 +658,8 @@ export function QalartApp({
           onToggleNotifications={handleToggleNotifications}
           onToggleAlarmMode={handleToggleAlarmMode}
           onComplete={handleCompleteOnboarding}
+          theme={theme}
+          isDark={isDark}
         />
       ) : role === 'signed_out' ? (
         <SignInScreen

@@ -36,6 +36,7 @@ export interface DemoScenario {
   role: DemoRole;
   mode: DemoScenarioMode;
   onboardingDone: boolean;
+  notificationsEnabled?: boolean;
   standard?: boolean;
   listView?: boolean;
   stageIndex?: number;
@@ -207,7 +208,7 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   { index: 0, id: "onboarding-1", section: "الدخول", parityTitle: "المقدمة 1: إدارة الطوابير", component: "OnboardingFlow", role: "signed_out", mode: "direct", onboardingDone: false },
   { index: 1, id: "onboarding-2", section: "الدخول", parityTitle: "المقدمة 2: الطلب بسهولة", component: "OnboardingFlow", role: "signed_out", mode: "taps", onboardingDone: false, steps: [{"do": "tap", "name": "common.next", "role": "button"}] },
   { index: 2, id: "onboarding-3", section: "الدخول", parityTitle: "المقدمة 3: الاستلام السريع", component: "OnboardingFlow", role: "signed_out", mode: "taps", onboardingDone: false, steps: [{"do": "tap", "name": "common.next", "role": "button"}, {"do": "tap", "name": "common.next", "role": "button"}] },
-  { index: 3, id: "onboarding-4", section: "الدخول", parityTitle: "المقدمة 4: تنبيهات الدور", component: "OnboardingFlow", role: "signed_out", mode: "taps", onboardingDone: false, steps: [{"do": "tap", "name": "common.next", "role": "button"}, {"do": "tap", "name": "common.next", "role": "button"}, {"do": "tap", "name": "common.next", "role": "button"}] },
+  { index: 3, id: "onboarding-4", section: "الدخول", parityTitle: "المقدمة 4: تنبيهات الدور", component: "OnboardingFlow", role: "signed_out", mode: "taps", onboardingDone: false, notificationsEnabled: true, steps: [{"do": "tap", "name": "common.next", "role": "button"}, {"do": "tap", "name": "common.next", "role": "button"}, {"do": "tap", "name": "common.next", "role": "button"}] },
   { index: 4, id: "p004", section: "الدخول", parityTitle: "المقدمة: الإشعارات غير مفعلة", component: "OnboardingFlow", role: "signed_out", mode: "taps", onboardingDone: false, steps: [{"do": "tap", "name": "common.next", "role": "button"}, {"do": "tap", "name": "common.next", "role": "button"}, {"do": "tap", "name": "common.next", "role": "button"}] },
   { index: 5, id: "p005", section: "الدخول", parityTitle: "مساعدة الجولة", component: "OnboardingFlow", role: "signed_out", mode: "taps", onboardingDone: false, steps: [{"do": "tap", "name": "common.help", "role": "button"}] },
   { index: 6, id: "signin", section: "الدخول", parityTitle: "تسجيل الدخول", component: "SignInScreen", role: "signed_out", mode: "direct", onboardingDone: true },
