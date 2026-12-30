@@ -29,6 +29,7 @@ import {
   Segmented,
 } from '@/v3/ui';
 import { triggerHaptic } from '@/v3/motion';
+import { useV3SlidePage } from './useV3SlidePage';
 import {
   OWN_PHOTO_HONEST_HINT,
   V3_ALL_COLOR_KEYS,
@@ -140,6 +141,7 @@ export function primeCutoutCache(
 }
 
 export interface V3PicturePickerProps {
+  closing?: boolean;
   locale: LocaleCode;
   specialty: string;
   itemName: string;
@@ -157,9 +159,39 @@ export interface V3PicturePickerProps {
 }
 
 function libraryEntryLabel(entry: LibraryEntry, locale: LocaleCode): string {
+  if (entry.labelKey) return t(locale, entry.labelKey as Parameters<typeof t>[1]);
   const list = entry.keywords[locale] ?? entry.keywords.en;
   return list[0] ?? entry.id;
 }
+
+type PhotoSampleId = 'p_cake' | 'p_shoe' | 'p_shampoo';
+const PHOTO_SAMPLE_ORDER: readonly PhotoSampleId[] = ['p_cake', 'p_shoe', 'p_shampoo'];
+const PHOTO_SAMPLES: Record<
+  PhotoSampleId,
+  { src: string; cutout: string; texture: string; colorKey: LibraryColorKey; labelKey: string }
+> = {
+  p_cake: {
+    src: '/assets/samples/p_cake.webp',
+    cutout: '/assets/samples/p_cake_c.webp',
+    texture: '/assets/samples/p_cake_t.webp',
+    colorKey: 'e',
+    labelKey: 'v3.sampleCake',
+  },
+  p_shoe: {
+    src: '/assets/samples/p_shoe.webp',
+    cutout: '/assets/samples/p_shoe_c.webp',
+    texture: '/assets/samples/p_shoe_t.webp',
+    colorKey: 'g',
+    labelKey: 'v3.sampleShoe',
+  },
+  p_shampoo: {
+    src: '/assets/samples/p_shampoo.webp',
+    cutout: '/assets/samples/p_shampoo_c.webp',
+    texture: '/assets/samples/p_shampoo_t.webp',
+    colorKey: 'b',
+    labelKey: 'v3.sampleShampoo',
+  },
+};
 
 /**
  * V3 Picture Picker page (`SH.photo` / `LONG` in `op2.js`).
@@ -170,6 +202,7 @@ function libraryEntryLabel(entry: LibraryEntry, locale: LocaleCode): string {
  *   failure, falls back cleanly to a rounded crop with an honest status note.
  */
 export function V3PicturePicker({
+  closing = false,
   locale,
   specialty,
   itemName,
@@ -186,6 +219,12 @@ export function V3PicturePicker({
   onClose,
 }: V3PicturePickerProps) {
   const [mode, setMode] = useState<'lib' | 'mine'>(uploadedPhotoUrl ? 'mine' : 'lib');
+  const [sample, setSample] = useState<{
+    id: PhotoSampleId;
+    src: string;
+    cutout: string;
+    texture: string;
+  } | null>(null);
   const [floodState, setFloodState] = useState<{
     id: number;
     color: string;
@@ -214,6 +253,11 @@ export function V3PicturePicker({
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
   const rootClass = useV3RootClass({ surfaceKey: 't' });
   const copy = CUTOUT_COPY[locale];
+  const slide = useV3SlidePage({ closing, onClose });
+
+  useEffect(() => {
+    if (uploadedPhotoUrl) setSample(null);
+  }, [uploadedPhotoUrl]);
 
   useEffect(() => {
     if (!uploadedPhotoUrl) {
@@ -338,17 +382,25 @@ export function V3PicturePicker({
     cutoutState.sourceUrl === uploadedPhotoUrl &&
     Boolean(cutoutState.cutoutDataUrl);
 
-  const mineLeadText = !uploadedPhotoUrl
-    ? OWN_PHOTO_HONEST_HINT[locale]
-    : cutoutState.status === 'processing'
-      ? copy.processing
-      : showCutout
-        ? copy.cutoutReady
-        : fallbackNoteForReason(locale, cutoutState.reason);
+  const baf = sample
+    ? { before: sample.src, cutout: sample.cutout, texture: sample.texture as string | null }
+    : showCutout && uploadedPhotoUrl && cutoutState.cutoutDataUrl
+      ? {
+          before: uploadedPhotoUrl,
+          cutout: cutoutState.cutoutDataUrl,
+          texture: activePreviewLib?.texture ?? null,
+        }
+      : null;
+
+  const uploadWithSampleClear = (event: ChangeEvent<HTMLInputElement>) => {
+    setSample(null);
+    onUploadFile?.(event);
+  };
 
   return (
     <div
-      className={rootClass}
+      ref={slide.ref}
+      className={`${rootClass} v3-slide-page`}
       dir={dir}
       lang={locale}
       style={buildV3FixedRootStyle(46)}
@@ -356,6 +408,8 @@ export function V3PicturePicker({
       aria-modal="true"
       aria-label={t(locale, 'v3.photo')}
       data-testid="v3-picture-picker"
+      onPointerDown={slide.handlers.onPointerDown}
+      onClickCapture={slide.handlers.onClickCapture}
     >
       <Page
         title={t(locale, 'v3.photo')}
@@ -413,49 +467,83 @@ export function V3PicturePicker({
         ) : (
           <>
             <p className="lead" role="status" aria-live="polite">
-              {mineLeadText}
+              {t(locale, 'v3.mineS')}
             </p>
-            {showCutout && uploadedPhotoUrl && cutoutState.cutoutDataUrl ? (
+            {baf ? (
               <div className="baf" ref={previewRef} data-testid="v3-cutout-compare">
                 <figure>
-                  <img src={uploadedPhotoUrl} alt={copy.before} draggable={false} />
-                  <figcaption>{copy.before}</figcaption>
+                  <img src={baf.before} alt={t(locale, 'v3.before')} draggable={false} />
+                  <figcaption>{t(locale, 'v3.before')}</figcaption>
                 </figure>
                 <figure
                   key={floodState?.id ?? 'cutout'}
                   className={`k-${colorKey} v3-picker-flood${floodState ? ' is-flooding' : ''}`}
                   style={floodStyle}
                 >
-                  <Cut src={cutoutState.cutoutDataUrl} alt={copy.after} />
-                  <figcaption>{copy.after}</figcaption>
+                  {baf.texture ? (
+                    <b
+                      className="num dg"
+                      style={{ backgroundImage: `url(${baf.texture})` }}
+                      aria-hidden="true"
+                    >
+                      07
+                    </b>
+                  ) : null}
+                  <Cut src={baf.cutout} alt={t(locale, 'v3.after')} />
+                  <figcaption>{t(locale, 'v3.after')}</figcaption>
                 </figure>
               </div>
-            ) : (
+            ) : uploadedPhotoUrl ? (
               <div
                 ref={previewRef}
                 key={floodState?.id ?? 'preview'}
                 className={`v3-photo-preview-card v3-picker-flood k-${colorKey}${floodState ? ' is-flooding' : ''}`}
                 style={floodStyle}
               >
-                {uploadedPhotoUrl ? (
-                  <img
-                    src={uploadedPhotoUrl}
-                    alt={itemName || t(locale, 'v3.photo')}
-                    className="v3-own-crop"
-                    draggable={false}
-                  />
-                ) : activePreviewLib ? (
-                  <Cut src={activePreviewLib.cutout} alt="" />
-                ) : null}
+                <img
+                  src={uploadedPhotoUrl}
+                  alt={itemName || t(locale, 'v3.photo')}
+                  className="v3-own-crop"
+                  draggable={false}
+                />
                 {(uploading || cutoutState.status === 'processing') && (
                   <span className="v3-store-upl-badge" role="status" aria-live="polite">
                     {uploading ? t(locale, 'catalog.uploadingPhoto') : copy.processing}
                   </span>
                 )}
               </div>
-            )}
+            ) : null}
+
+            {uploadedPhotoUrl && cutoutState.status === 'fallback' && !sample ? (
+              <p className="v3-photo-fallback-note" role="status" aria-live="polite">
+                {fallbackNoteForReason(locale, cutoutState.reason)}
+              </p>
+            ) : null}
 
             <div className="smp">
+              {PHOTO_SAMPLE_ORDER.map((id) => {
+                const preset = PHOTO_SAMPLES[id];
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-label={t(locale, preset.labelKey as Parameters<typeof t>[1])}
+                    aria-pressed={sample?.id === id}
+                    onClick={() => {
+                      triggerHaptic('tick', hapticsEnabled);
+                      setSample({
+                        id,
+                        src: preset.src,
+                        cutout: preset.cutout,
+                        texture: preset.texture,
+                      });
+                      onSelectColor(preset.colorKey);
+                    }}
+                  >
+                    <img src={preset.src} alt="" draggable={false} />
+                  </button>
+                );
+              })}
               <label
                 className="upl"
                 aria-label={t(locale, 'catalog.uploadPhoto')}
@@ -467,46 +555,26 @@ export function V3PicturePicker({
                   type="file"
                   accept="image/*"
                   disabled={uploading || !canUpload}
-                  onChange={onUploadFile}
+                  onChange={uploadWithSampleClear}
                   data-testid="v3-picker-file-input"
                 />
               </label>
-              {entries.slice(0, 3).map((entry) => (
-                <button
-                  key={`smp-${entry.id}`}
-                  type="button"
-                  aria-label={libraryEntryLabel(entry, locale)}
-                  aria-pressed={!uploadedPhotoUrl && (selectedLibId ?? activePreviewLib?.id) === entry.id}
-                  className={`k-${entry.colorKey}`}
-                  style={{
-                    border:
-                      !uploadedPhotoUrl && (selectedLibId ?? activePreviewLib?.id) === entry.id
-                        ? '3px solid var(--tx)'
-                        : '0',
-                    background: LIBRARY_COLORS[entry.colorKey].bg,
-                    padding: 4,
-                  }}
-                  onClick={() => {
-                    triggerHaptic('tick', hapticsEnabled);
-                    onSelectLibrary(entry);
-                  }}
-                >
-                  <img
-                    src={entry.cutout}
-                    alt=""
-                    draggable={false}
-                    style={{ objectFit: 'contain' }}
-                  />
-                </button>
-              ))}
             </div>
 
-            {uploadedPhotoUrl && onRemovePhoto && (
-              <div style={{ marginTop: 10 }}>
-                <Button variant="s" icon="trash" onClick={onRemovePhoto}>
-                  {t(locale, 'catalog.removePhoto')}
-                </Button>
-              </div>
+            {(sample || uploadedPhotoUrl) && onRemovePhoto && (
+              <Button
+                variant="s"
+                icon="trash"
+                onClick={() => {
+                  if (sample) {
+                    setSample(null);
+                    return;
+                  }
+                  onRemovePhoto();
+                }}
+              >
+                {t(locale, 'catalog.removePhoto')}
+              </Button>
             )}
           </>
         )}

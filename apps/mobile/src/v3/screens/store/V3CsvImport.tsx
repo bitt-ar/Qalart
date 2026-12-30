@@ -18,6 +18,7 @@ import {
   Section,
   Segmented,
 } from '@/v3/ui';
+import { useV3SlidePage } from './useV3SlidePage';
 import {
   buildV3FixedRootStyle,
   formatMoneyParts,
@@ -29,7 +30,6 @@ export interface V3CsvImportProps {
   locale: LocaleCode;
   currency: CurrencyCode;
   picked: boolean;
-  fileName: string;
   validRows: CatalogCsvRow[];
   errorRows: CatalogCsvErrorRow[];
   fileError: string | null;
@@ -63,7 +63,6 @@ export function V3CsvImport({
   locale,
   currency,
   picked,
-  fileName,
   validRows,
   errorRows,
   fileError,
@@ -82,28 +81,42 @@ export function V3CsvImport({
 }: V3CsvImportProps) {
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
   const rootClass = useV3RootClass({ surfaceKey: 't' });
+  const slide = useV3SlidePage({ onClose: onBack });
 
   return (
     <div
-      className={rootClass}
+      ref={slide.ref}
+      className={`${rootClass} v3-slide-page`}
       dir={dir}
       lang={locale}
       style={buildV3FixedRootStyle(45)}
       id="screen-csv-import"
+      onPointerDown={slide.handlers.onPointerDown}
+      onClickCapture={slide.handlers.onClickCapture}
     >
       <Page
         title={result ? t(locale, 'catalog.csvDoneTitle') : t(locale, 'catalog.csvTitle')}
         colorKey="t"
         backLabel={t(locale, 'common.back')}
-        onBack={onBack}
+        onBack={slide.dismiss}
         footer={
           result ? (
-            <Button variant="p" onClick={onBack}>
+            <Button variant="p" onClick={slide.dismiss}>
               {t(locale, 'common.done')}
             </Button>
           ) : picked ? (
             <>
-              <label className="bt s" style={{ flex: 1, cursor: 'pointer' }}>
+              <label
+                className="bt s"
+                style={{ flex: 1, cursor: 'pointer' }}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter' && event.key !== ' ') return;
+                  event.preventDefault();
+                  event.currentTarget.querySelector('input')?.click();
+                }}
+              >
                 <span>{t(locale, 'catalog.csvChooseAnother')}</span>
                 <input
                   type="file"
@@ -114,6 +127,7 @@ export function V3CsvImport({
               </label>
               <Button
                 variant="p"
+                className="v3-csv-commit"
                 data-testid="csv-import-commit"
                 disabled={
                   validRows.length === 0 ||
@@ -137,7 +151,18 @@ export function V3CsvImport({
           </div>
         ) : !picked ? (
           <>
-            <label className="drop" style={{ cursor: 'pointer' }}>
+            <label
+              className="drop"
+              style={{ cursor: 'pointer' }}
+              role="button"
+              tabIndex={0}
+              aria-label={`${t(locale, 'catalog.csvDropTitle')} ${t(locale, 'catalog.csvDropSub')}`}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                event.currentTarget.querySelector('input')?.click();
+              }}
+            >
               <Icon name="up" />
               <b>{t(locale, 'catalog.csvDropTitle')}</b>
               <small>{t(locale, 'catalog.csvDropSub')}</small>
@@ -161,7 +186,6 @@ export function V3CsvImport({
           </>
         ) : (
           <>
-            {fileName && <p className="hint l">{fileName}</p>}
             {fileError && (
               <p className="errt" role="alert">
                 {fileError}
@@ -178,6 +202,41 @@ export function V3CsvImport({
                 <span>{t(locale, 'catalog.csvErrorRows')}</span>
               </div>
             </div>
+
+            {validRows.length > 0 ? (
+              <>
+                <div className="rws" data-testid="csv-valid-list">
+                  {validRows.slice(0, 4).map((row, idx) => (
+                    <Row
+                      key={`${row.category}-${row.name}-${idx}`}
+                      title={row.name}
+                      subtitle={row.category}
+                      end={
+                        idx === 3 && errorRows.some((err) => err.column === 'Price') ? (
+                          <em className="av occupied">{t(locale, 'catalog.priceTooHigh')}</em>
+                        ) : (
+                          <MoneyInline amountMajor={row.price} currency={currency} locale={locale} />
+                        )
+                      }
+                      showChevron={false}
+                    />
+                  ))}
+                </div>
+
+                <Section title={t(locale, 'catalog.csvDupPolicy')} />
+                <Segmented
+                  items={[
+                    { id: 'update', label: t(locale, 'catalog.csvDupUpdate') },
+                    { id: 'skip', label: t(locale, 'catalog.csvDupSkip') },
+                  ]}
+                  activeId={duplicatePolicy}
+                  onChange={onDuplicatePolicyChange}
+                  ariaLabel={t(locale, 'catalog.csvDupPolicy')}
+                />
+              </>
+            ) : (
+              !fileError && <p className="nob">{t(locale, 'catalog.csvNoValid')}</p>
+            )}
 
             {errorRows.length > 0 && (
               <>
@@ -205,44 +264,6 @@ export function V3CsvImport({
                   </div>
                 )}
               </>
-            )}
-
-            {validRows.length > 0 ? (
-              <>
-                <div className="rws" data-testid="csv-valid-list">
-                  {validRows.map((row, idx) => (
-                    <Row
-                      key={`${row.category}-${row.name}-${idx}`}
-                      title={row.name}
-                      subtitle={`${row.category}${row.variants.length > 0 ? ` · ${row.variants.length} var` : ''}${row.trackStock ? ` · ${row.stock ?? 0}` : ' · ∞'}`}
-                      end={<MoneyInline amountMajor={row.price} currency={currency} locale={locale} />}
-                      showChevron={false}
-                    />
-                  ))}
-                  {errorRows.map((err, idx) => (
-                    <Row
-                      key={`err-${err.rowNumber}-${err.column}-${idx}`}
-                      title={`#${err.rowNumber} · ${err.column}`}
-                      subtitle={t(locale, 'catalog.csvErrorRows')}
-                      end={<em className="av occupied">{err.reason}</em>}
-                      showChevron={false}
-                    />
-                  ))}
-                </div>
-
-                <Section title={t(locale, 'catalog.csvDupPolicy')} />
-                <Segmented
-                  items={[
-                    { id: 'update', label: t(locale, 'catalog.csvDupUpdate') },
-                    { id: 'skip', label: t(locale, 'catalog.csvDupSkip') },
-                  ]}
-                  activeId={duplicatePolicy}
-                  onChange={onDuplicatePolicyChange}
-                  ariaLabel={t(locale, 'catalog.csvDupPolicy')}
-                />
-              </>
-            ) : (
-              !fileError && <p className="nob">{t(locale, 'catalog.csvNoValid')}</p>
             )}
           </>
         )}

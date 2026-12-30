@@ -27,6 +27,7 @@ export interface LibraryEntry {
   cutout: string;
   texture: string;
   keywords: Record<LocaleCode, readonly string[]>;
+  labelKey?: string;
 }
 
 export interface AbstractTextureEntry {
@@ -75,6 +76,7 @@ function makeEntry(
   business: LibraryBusiness,
   colorKey: LibraryColorKey,
   keywords: Record<LocaleCode, readonly string[]>,
+  labelKey?: string,
 ): LibraryEntry {
   return {
     id,
@@ -83,6 +85,7 @@ function makeEntry(
     cutout: `${LIB_BASE}/c_${id}.webp`,
     texture: `${LIB_BASE}/m_${id}.webp`,
     keywords,
+    ...(labelKey ? { labelKey } : {}),
   };
 }
 
@@ -95,7 +98,7 @@ export const LIBRARY_ENTRIES: readonly LibraryEntry[] = [
     es: ['café', 'cafe', 'latte', 'capuchino', 'espresso', 'americano', 'moka'],
     de: ['kaffee', 'latte', 'cappuccino', 'espresso', 'americano', 'mokka'],
     tr: ['kahve', 'latte', 'kapuçino', 'espresso', 'americano', 'türk kahvesi'],
-  }),
+  }, 'v3.libFlatWhite'),
   makeEntry('cafe1', 'cafe', 'b', {
     ar: ['ماتشا', 'شاي', 'شاي أخضر', 'اخضر', 'مثلجة'],
     en: ['matcha', 'tea', 'green tea', 'iced matcha'],
@@ -103,7 +106,7 @@ export const LIBRARY_ENTRIES: readonly LibraryEntry[] = [
     es: ['matcha', 'té', 'te', 'té verde'],
     de: ['matcha', 'tee', 'grüntee', 'grüner tee'],
     tr: ['matcha', 'çay', 'yeşil çay'],
-  }),
+  }, 'v3.libIcedMatcha'),
   makeEntry('cafe2', 'cafe', 'c', {
     ar: ['كرواسون', 'مخبوزات', 'معجنات', 'فطيرة', 'خبز', 'باتيه'],
     en: ['croissant', 'bakery', 'pastry', 'bread', 'butter croissant'],
@@ -111,7 +114,7 @@ export const LIBRARY_ENTRIES: readonly LibraryEntry[] = [
     es: ['cruasán', 'croissant', 'panadería', 'bollería', 'pan'],
     de: ['croissant', 'bäckerei', 'gebäck', 'brot'],
     tr: ['kruvasan', 'fırın', 'hamur işi', 'ekmek', 'poğaça'],
-  }),
+  }, 'v3.libButterCroissant'),
   makeEntry('cafe3', 'cafe', 'd', {
     ar: ['توست', 'أفوكادو', 'افوكادو', 'فطور', 'ساندويتش', 'شطيرة'],
     en: ['toast', 'avocado', 'breakfast', 'sandwich'],
@@ -119,7 +122,7 @@ export const LIBRARY_ENTRIES: readonly LibraryEntry[] = [
     es: ['tostada', 'aguacate', 'desayuno', 'toast'],
     de: ['toast', 'avocado', 'frühstück', 'stulle'],
     tr: ['tost', 'avokado', 'kahvaltı', 'sandviç'],
-  }),
+  }, 'v3.libAvocadoToast'),
   makeEntry('cafe4', 'cafe', 'e', {
     ar: ['كيك', 'كيكة', 'كعك', 'كعكة', 'حلى', 'حلوى', 'أوبرا', 'تورتة', 'شوكولاتة', 'تشيزكيك', 'براوني'],
     en: ['cake', 'dessert', 'opera', 'pastry', 'sweet', 'chocolate cake', 'cheesecake', 'brownie'],
@@ -127,7 +130,7 @@ export const LIBRARY_ENTRIES: readonly LibraryEntry[] = [
     es: ['pastel', 'tarta', 'postre', 'dulce', 'chocolate', 'bizcocho'],
     de: ['kuchen', 'torte', 'dessert', 'nachtisch', 'schokolade'],
     tr: ['pasta', 'kek', 'tatlı', 'çikolata', 'cheesecake'],
-  }),
+  }, 'v3.libPistachioOpera'),
   makeEntry('cafe5', 'cafe', 'f', {
     ar: ['عصير', 'مانجو', 'سموذي', 'كوكتيل', 'مشروب بارد'],
     en: ['juice', 'mango', 'smoothie', 'drink', 'shake'],
@@ -135,7 +138,7 @@ export const LIBRARY_ENTRIES: readonly LibraryEntry[] = [
     es: ['zumo', 'jugo', 'mango', 'batido', 'smoothie'],
     de: ['saft', 'mango', 'smoothie', 'getränk'],
     tr: ['meyve suyu', 'mango', 'smoothie', 'içecek'],
-  }),
+  }, 'v3.libMangoSmoothie'),
 
   // restaurant (0..5)
   makeEntry('restaurant0', 'restaurant', 'e', {

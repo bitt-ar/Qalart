@@ -63,7 +63,6 @@ export function CsvImportView({
   onImported,
 }: CsvImportViewProps) {
   const [picked, setPicked] = useState(false);
-  const [fileName, setFileName] = useState('');
   const [validRows, setValidRows] = useState<CatalogCsvRow[]>([]);
   const [errorRows, setErrorRows] = useState<CatalogCsvErrorRow[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -116,7 +115,6 @@ export function CsvImportView({
     async (event: ChangeEvent<HTMLInputElement>) => {
       const file = event.target.files?.[0];
       if (!file) return;
-      setFileName(file.name);
       setFileError(null);
       setResult(null);
       setShowErrors(false);
@@ -176,7 +174,6 @@ export function CsvImportView({
       locale={locale}
       currency={currency}
       picked={picked}
-      fileName={fileName}
       validRows={validRows}
       errorRows={errorRows}
       fileError={fileError}

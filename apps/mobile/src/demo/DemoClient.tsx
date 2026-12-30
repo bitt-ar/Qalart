@@ -398,6 +398,43 @@ export function DemoClient() {
       observer = new MutationObserver(runTvDemo);
       observer.observe(document.body, { childList: true, subtree: true });
       runTvDemo();
+    } else if (scIdx === 95) {
+      let triggered = false;
+      const lowLabel = t(parsed.locale, 'catalog.lowStockLabel');
+      const runLowDemo = () => {
+        if (triggered) return;
+        const btn = Array.from(document.querySelectorAll<HTMLButtonElement>('.chs button')).find(
+          (b) => b.textContent?.includes(lowLabel),
+        );
+        if (!btn) return;
+        triggered = true;
+        observer?.disconnect();
+        if (btn.getAttribute('aria-pressed') !== 'true') btn.click();
+      };
+      observer = new MutationObserver(runLowDemo);
+      observer.observe(document.body, { childList: true, subtree: true });
+      runLowDemo();
+    } else if (scIdx === 105) {
+      let triggered = false;
+      const runVariantDemo = () => {
+        if (triggered) return;
+        const dialog = document.querySelector<HTMLElement>('[data-testid="catalog-item-editor"]');
+        if (!dialog) return;
+        const addBtn = dialog.querySelector<HTMLButtonElement>('button.lk');
+        if (!addBtn) return;
+        triggered = true;
+        observer?.disconnect();
+        addBtn.click();
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            const scroller = dialog.querySelector<HTMLElement>('.scroll.pb');
+            if (scroller) scroller.scrollTop = 900;
+          });
+        });
+      };
+      observer = new MutationObserver(runVariantDemo);
+      observer.observe(document.body, { childList: true, subtree: true });
+      runVariantDemo();
     } else if (scIdx === 113 || scIdx === 114 || scIdx === 115) {
       let triggered = false;
       const runCsvDemo = () => {
@@ -439,7 +476,7 @@ export function DemoClient() {
               ];
         const newRows = newNames.map(([c, n, p, cost]) => `${c},${n},${p},no,,,${cost},,yes,`);
         const errorRows = [
-          'Bakery,Overpriced,999999999,no,,,,,yes,',
+          'Bakery,Overpriced,1000000000,no,,,,,yes,',
           'Cold,,18,no,,,,,yes,',
         ];
         const header = generateSampleCsv().split('\n')[0]!.replace(/\r$/, '');
@@ -450,11 +487,29 @@ export function DemoClient() {
         input.files = dt.files;
         input.dispatchEvent(new Event('change', { bubbles: true }));
         if (scIdx === 114 || scIdx === 115) {
-          timer = setTimeout(() => {
+          const tryCommit = () => {
+            const commit = document.querySelector<HTMLButtonElement>(
+              '[data-testid="csv-import-commit"]',
+            );
+            if (!commit || commit.disabled) return false;
             if (scIdx === 114) harness.world.latencyMs = 5000;
-            const commit = document.querySelector<HTMLButtonElement>('[data-testid="csv-import-commit"]');
-            commit?.click();
-          }, 180);
+            observer?.disconnect();
+            commit.click();
+            return true;
+          };
+          observer = new MutationObserver(() => {
+            tryCommit();
+          });
+          observer.observe(document.body, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['disabled'],
+            characterData: true,
+          });
+          timer = setTimeout(() => {
+            if (!tryCommit()) observer?.disconnect();
+          }, 800);
         }
       };
       observer = new MutationObserver(runCsvDemo);

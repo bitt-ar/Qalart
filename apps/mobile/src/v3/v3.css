@@ -860,7 +860,7 @@
 .v3 .baf { margin-bottom:38px }
 .v3 .baf figure { overflow:visible }
 .v3 .baf figure>img:not(.cut) { border-radius:24px }
-.v3 .baf figcaption { top:auto;bottom:-28px;inset-inline:0;background:none;color:inherit;text-align:center;font-size:14px }
+.v3 .baf figcaption { top:auto;bottom:-28px;inset-inline:0;background:none;color:inherit;text-align:center;font-size:14px;padding:0 6px 10px }
 .v3 .baf .dg { bottom:auto;top:4px }
 .v3 .baf .cut { height:140px }
 .v3 .baf figcaption { color:var(--tx) }
@@ -1879,6 +1879,16 @@
 .v3 .v3-stack-top {
   z-index: 2;
   box-shadow: -8px 0 32px rgba(0, 0, 0, 0.16);
+}
+
+.v3.v3-slide-page {
+  touch-action: pan-y;
+  will-change: transform;
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.16);
+}
+
+.v3.v3-slide-page[dir="rtl"] {
+  box-shadow: 8px 0 32px rgba(0, 0, 0, 0.16);
 }
 
 .v3[dir="rtl"] .v3-stack-top {
