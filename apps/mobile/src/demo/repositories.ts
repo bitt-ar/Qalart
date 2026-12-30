@@ -1695,7 +1695,9 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
   };
 
   const alertsBridge: QalartAlertsBridge = {
-    isNativeAndroid: () => false,
+    // Returning true lets GuestQueueView consume DemoWorld/BroadcastChannel events via
+    // alertsBridge.onTicketStreamEvent instead of trying to open a live network SSE stream.
+    isNativeAndroid: () => true,
     initChannels: async () => ['turn_alert', 'turn_alarm'],
     getFcmToken: async () => 'demo-fcm-token',
     requestNotificationPermission: async () => true,

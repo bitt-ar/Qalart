@@ -79,6 +79,7 @@ export class DemoWorld {
   };
   authMode: 'ok' | 'failed' | 'expired' | 'cancelled' = 'ok';
   scannerMode: 'valid' | 'invalid' | 'unavailable' = 'valid';
+  showRatingPrompt = false;
   pendingUndoSubQueues = new Map<string, { subQueue: SubQueue; token: string }>();
   emptyHubSales = false;
   emptyHubBurdens = false;

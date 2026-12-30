@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#236B43</color>
+    <color name="ic_launcher_background">#1A120C</color>
+    <color name="qalart_splash_background">#1A120C</color>
 </resources>

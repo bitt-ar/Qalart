@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { t, SUPPORTED_LOCALES, type MessageKey } from '@qalart/shared';
 import { NO_SHOW_LATE_MS } from '@/lib/motion';
 import { createDemoHarness } from '@/demo/repositories';
-import { DEMO_SCENARIOS, UNMAPPED_SCENARIOS, findDemoScenario } from '@/demo/scenarios';
+import { DEMO_SCENARIOS, UNMAPPED_SCENARIOS, findDemoScenario, resolveDemoSteps } from '@/demo/scenarios';
 import { DEMO_BUSINESS_SPECS, DEMO_MAIN_QUEUE_ID, type DemoSpec } from '@/demo/seed';
 import { DemoWorld, isTicketLate } from '@/demo/world';
 
@@ -126,14 +126,30 @@ describe('v3 demo harness, scenarios, and i18n wording', () => {
     world.dispose();
   });
 
-  it('maps all 249 PARITY.md lines in scenarios.ts and resolves direct scenarios', () => {
+  it('maps all 249 PARITY.md lines with typed executable steps resolved across all 6 locales', () => {
     expect(DEMO_SCENARIOS).toHaveLength(249);
     const ids = new Set(DEMO_SCENARIOS.map((s) => s.id));
     expect(ids.size).toBe(249);
-    expect(UNMAPPED_SCENARIOS.length).toBeGreaterThan(0);
+    expect(UNMAPPED_SCENARIOS).toHaveLength(13);
     expect(findDemoScenario('home-late')?.index).toBe(28);
     expect(findDemoScenario('28')?.id).toBe('home-late');
     expect(findDemoScenario('guest-turn')?.role).toBe('guest');
+    expect(findDemoScenario('home-rating')?.mode).toBe('direct');
+    expect(findDemoScenario('guest-rating')?.mode).toBe('direct');
+
+    for (const loc of SUPPORTED_LOCALES) {
+      for (const sc of DEMO_SCENARIOS) {
+        if (sc.mode === 'taps') {
+          expect(sc.steps?.length ?? 0, `missing steps for ${sc.id}`).toBeGreaterThan(0);
+          const resolved = resolveDemoSteps(sc, (key) => t(loc, key));
+          for (const step of resolved) {
+            if ('name' in step) {
+              expect(step.name, `${loc}:${sc.id}`).toBeTruthy();
+            }
+          }
+        }
+      }
+    }
   });
 
   it('ships all 27 v3.* keys in all 6 languages and updated operator tour step 4 wording', () => {
