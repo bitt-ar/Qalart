@@ -206,11 +206,11 @@ export const LIBRARY_ENTRIES: readonly LibraryEntry[] = [
   }),
   makeEntry('clinic2', 'clinic', 'a', {
     ar: ['تحليل', 'دم', 'مختبر', 'فحص دم', 'مخبري', 'أشعة'],
-    en: ['blood', 'test', 'lab', 'laboratory', 'analysis'],
+    en: ['blood', 'blood test', 'lab', 'laboratory', 'analysis'],
     fr: ['analyse', 'sang', 'laboratoire', 'prise de sang'],
     es: ['análisis', 'sangre', 'laboratorio', 'prueba'],
     de: ['blut', 'bluttest', 'labor', 'analyse'],
-    tr: ['tahlil', 'kan', 'laboratuvar', 'test'],
+    tr: ['tahlil', 'kan', 'laboratuvar', 'kan testi'],
   }),
   makeEntry('clinic3', 'clinic', 'e', {
     ar: ['دواء', 'وصفة', 'حبوب', 'صيدلية', 'علاج', 'دوائي', 'مسكن'],
@@ -221,8 +221,8 @@ export const LIBRARY_ENTRIES: readonly LibraryEntry[] = [
     tr: ['ilaç', 'reçete', 'eczane', 'hap'],
   }),
   makeEntry('clinic4', 'clinic', 'd', {
-    ar: ['نظر', 'عيون', 'عين', 'نظارة', 'عدسات', 'بصريات'],
-    en: ['eye', 'eyes', 'vision', 'glasses', 'optical', 'optometry'],
+    ar: ['نظر', 'فحص نظر', 'عيون', 'عين', 'نظارة', 'عدسات', 'بصريات'],
+    en: ['eye', 'eye exam', 'eyes', 'vision', 'glasses', 'optical', 'optometry'],
     fr: ['œil', 'yeux', 'vue', 'lunettes', 'optique'],
     es: ['ojo', 'ojos', 'vista', 'gafas', 'óptica'],
     de: ['auge', 'augen', 'sehtest', 'brille', 'optik'],
@@ -475,15 +475,91 @@ function entryToResolved(
   };
 }
 
-function getAllNormalizedKeywords(entry: LibraryEntry): string[] {
-  const result: string[] = [];
-  for (const list of Object.values(entry.keywords)) {
-    for (const raw of list) {
-      const norm = normalizeLookText(raw);
-      if (norm) result.push(norm);
+function isArabicToken(token: string): boolean {
+  return /[\u0600-\u06FF]/.test(token);
+}
+
+function stemArabicToken(token: string): string {
+  if (!isArabicToken(token) || token.length < 4) return token;
+  for (const suffix of ['ات', 'ين', 'ون', 'ان', 'يه', 'ه']) {
+    if (token.endsWith(suffix) && token.length - suffix.length >= 3) {
+      return token.slice(0, -suffix.length);
     }
   }
-  return result;
+  return token;
+}
+
+function containsWholePhrase(normName: string, kw: string): boolean {
+  return ` ${normName} `.includes(` ${kw} `);
+}
+
+function scoreEntry(
+  normName: string,
+  nameTokens: readonly string[],
+  entry: LibraryEntry,
+  isOwnBusiness: boolean,
+): number {
+  let best = 0;
+
+  for (const [locale, list] of Object.entries(entry.keywords)) {
+    const isGerman = locale === 'de';
+    for (const raw of list) {
+      const kw = normalizeLookText(raw);
+      if (!kw) continue;
+      const kwTokens = kw.split(' ');
+      const isPhrase = kwTokens.length > 1;
+
+      if (normName === kw) {
+        best = Math.max(best, (isOwnBusiness ? 400 : 180) + kw.length);
+        continue;
+      }
+
+      if (isPhrase && containsWholePhrase(normName, kw)) {
+        best = Math.max(best, (isOwnBusiness ? 360 : 160) + kw.length);
+        continue;
+      }
+
+      if (!isPhrase && nameTokens.includes(kw)) {
+        best = Math.max(best, (isOwnBusiness ? 320 : 140) + kw.length);
+        continue;
+      }
+
+      // Cross-business matches are strictly limited to exact whole words / whole phrases.
+      if (!isOwnBusiness || isPhrase) {
+        continue;
+      }
+
+      // Own business only: Arabic inflection stem match (min stem length 3)
+      if (isArabicToken(kw) && kw.length >= 3) {
+        const kwStem = stemArabicToken(kw);
+        if (
+          nameTokens.some(
+            (tok) => isArabicToken(tok) && tok.length >= 3 && stemArabicToken(tok) === kwStem,
+          )
+        ) {
+          best = Math.max(best, 290 + kwStem.length);
+          continue;
+        }
+      }
+
+      // Own business only: word-start prefix match (>= 4 chars) for inflected languages
+      if (kw.length >= 4) {
+        if (nameTokens.some((tok) => tok.length >= 4 && (tok.startsWith(kw) || kw.startsWith(tok)))) {
+          best = Math.max(best, 250 + Math.min(kw.length, 16));
+          continue;
+        }
+      }
+
+      // Own business only: German compound suffix match (>= 4 chars, e.g. Zahnreinigung / Schokoladenkuchen)
+      if (isGerman && kw.length >= 4) {
+        if (nameTokens.some((tok) => tok.length > kw.length && tok.endsWith(kw))) {
+          best = Math.max(best, 230 + kw.length);
+        }
+      }
+    }
+  }
+
+  return best;
 }
 
 export function matchLibraryByName(
@@ -495,38 +571,24 @@ export function matchLibraryByName(
   if (!normName) return null;
   const nameTokens = normName.split(' ');
 
-  let bestEntry: LibraryEntry | null = null;
-  let bestScore = 0;
+  let bestOwn: { entry: LibraryEntry; score: number } | null = null;
+  let bestCross: { entry: LibraryEntry; score: number } | null = null;
 
   for (const entry of LIBRARY_ENTRIES) {
-    const keywords = getAllNormalizedKeywords(entry);
-    let score = 0;
-    for (const kw of keywords) {
-      const kwTokens = kw.split(' ');
-      if (normName === kw) {
-        score = Math.max(score, 100 + kw.length);
-      } else if (kwTokens.length > 1 && normName.includes(kw)) {
-        score = Math.max(score, 85 + kw.length);
-      } else if (kwTokens.length === 1 && nameTokens.includes(kw)) {
-        score = Math.max(score, 70 + kw.length);
-      } else if (kw.length >= 3 && nameTokens.some((tok) => tok.includes(kw))) {
-        score = Math.max(score, 45 + kw.length);
-      } else if (kw.length >= 3 && nameTokens.some((tok) => tok.length >= 3 && kw.includes(tok))) {
-        score = Math.max(score, 25 + kw.length);
+    const isOwn = Boolean(preferredBusiness && entry.business === preferredBusiness);
+    const score = scoreEntry(normName, nameTokens, entry, isOwn);
+    if (score === 0) continue;
+
+    if (isOwn) {
+      if (!bestOwn || score > bestOwn.score) {
+        bestOwn = { entry, score };
       }
-    }
-
-    if (score > 0 && preferredBusiness && entry.business === preferredBusiness) {
-      score += 5;
-    }
-
-    if (score > bestScore) {
-      bestScore = score;
-      bestEntry = entry;
+    } else if (!bestCross || score > bestCross.score) {
+      bestCross = { entry, score };
     }
   }
 
-  return bestEntry;
+  return bestOwn?.entry ?? bestCross?.entry ?? null;
 }
 
 export function getAbstractLook(ticketSeq?: number | null): ResolvedLook {
