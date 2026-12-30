@@ -542,9 +542,9 @@ export function DemoClient() {
         return {
           ok: true,
           ip: '192.168.1.24',
-          port: 2000,
+          port: 8080,
           token: 'demo',
-          url: 'http://192.168.1.24:2000/board/demo/',
+          url: 'http://192.168.1.24:8080',
           detectedIps: ['192.168.1.24', '10.0.0.12'],
         };
       },

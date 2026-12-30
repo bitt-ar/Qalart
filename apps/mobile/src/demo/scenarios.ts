@@ -83,6 +83,13 @@ const APPLIERS: Record<string, (world: DemoWorld) => void> = {
   queuePaused: (w) => {
     const q = w.state.queues.find((x) => x.id === DEMO_MAIN_QUEUE_ID);
     if (q) q.status = 'paused';
+    w.state.store.subQueuePickerEnabled = false;
+  },
+  guestQueuePaused: (w) => {
+    const q = w.state.queues.find((x) => x.id === DEMO_MAIN_QUEUE_ID);
+    if (q) q.status = 'paused';
+    w.state.store.subQueuePickerEnabled = false;
+    w.state.activeGuestTicketId = null;
   },
   queueClosed: (w) => {
     const q = w.state.queues.find((x) => x.id === DEMO_MAIN_QUEUE_ID);
@@ -475,7 +482,7 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   { index: 209, id: "p209", section: "الضيف", parityTitle: "الانضمام بالرمز", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "guest.joinBtn", "role": "button"}] },
   { index: 210, id: "p210", section: "الضيف", parityTitle: "رمز غير صحيح", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "guest.joinBtn", "role": "button"}, {"do": "type", "name": "guest.codePlaceholder", "role": "textbox", "text": "12"}, {"do": "tap", "name": "guest.joinBtn", "role": "button"}] },
   { index: 211, id: "p211", section: "الضيف", parityTitle: "لا طابور لهذا الرمز", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "guest.joinBtn", "role": "button"}, {"do": "type", "name": "guest.codePlaceholder", "role": "textbox", "text": "ZZZZZZ"}, {"do": "tap", "name": "guest.joinBtn", "role": "button"}] },
-  { index: 212, id: "p212", section: "الضيف", parityTitle: "الطابور متوقف", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["queuePaused"], steps: [{"do": "tap", "name": "guest.joinBtn", "role": "button"}, {"do": "type", "name": "guest.codePlaceholder", "role": "textbox", "text": "RB7K42"}, {"do": "tap", "name": "guest.joinBtn", "role": "button"}] },
+  { index: 212, id: "p212", section: "الضيف", parityTitle: "الطابور متوقف", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestQueuePaused"], steps: [{"do": "tap", "name": "guest.joinBtn", "role": "button"}, {"do": "type", "name": "guest.codePlaceholder", "role": "textbox", "text": "RB7K42"}, {"do": "tap", "name": "guest.joinBtn", "role": "button"}] },
   { index: 213, id: "p213", section: "الضيف", parityTitle: "الطابور مغلق", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["queueClosed"], steps: [{"do": "tap", "name": "guest.joinBtn", "role": "button"}, {"do": "type", "name": "guest.codePlaceholder", "role": "textbox", "text": "RB7K42"}, {"do": "tap", "name": "guest.joinBtn", "role": "button"}] },
   { index: 214, id: "p214", section: "الضيف", parityTitle: "الطابور ممتلئ", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["queueFull"], steps: [{"do": "tap", "name": "guest.joinBtn", "role": "button"}, {"do": "type", "name": "guest.codePlaceholder", "role": "textbox", "text": "RB7K42"}, {"do": "tap", "name": "guest.joinBtn", "role": "button"}] },
   { index: 215, id: "p215", section: "الضيف", parityTitle: "الجهاز محظور", component: "GuestQueueView", role: "guest", mode: "taps", onboardingDone: true, apply: APPLIERS["guestBanned"], steps: [{"do": "tap", "name": "guest.joinBtn", "role": "button"}, {"do": "type", "name": "guest.codePlaceholder", "role": "textbox", "text": "RB7K42"}, {"do": "tap", "name": "guest.joinBtn", "role": "button"}] },

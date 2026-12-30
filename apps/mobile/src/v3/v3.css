@@ -1062,6 +1062,7 @@
 @keyframes sp { to{rotate:360deg} }
 .v3 .sgt small { color:var(--mu) }
 .v3 .bnr { background:color-mix(in srgb,var(--ac) 18%,#FFF9EF);color:#1C130C;border-radius:20px;padding:9px 12px;min-height:50px }
+.v3 .tvp .bnr { padding:10px 14px;min-height:54px }
 .v3 .bnr .i { width:32px;height:32px;padding:6px;border-radius:11px;background:#1C130C;color:#FFF9EF }
 .v3 .bnr>span { flex:1;line-height:1.45 }
 .v3 .bnr.er { background:#FFF9EF;color:#1C130C;text-align:start }
