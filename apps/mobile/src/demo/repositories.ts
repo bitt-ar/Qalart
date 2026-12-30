@@ -1108,6 +1108,9 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       if (world.teamAccessLostId === teamId) {
         throw new D1AdapterError(403, 'You are no longer a member of this team.', 'forbidden');
       }
+      if (world.teamNotFoundId === teamId) {
+        throw new D1AdapterError(404, 'Team not found.', 'not_found');
+      }
       const team = world.state.teams.find((t) => t.id === teamId);
       if (!team) throw new D1AdapterError(404, 'Team not found.', 'not_found');
       const members = world.state.teamMembers[teamId] ?? [];

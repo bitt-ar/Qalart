@@ -158,6 +158,7 @@ export function V3TeamDetailScreen({
                   </div>
                 ) : (
                   <Empty
+                    imageSrc={getLibraryEntriesByBusiness('cafe_bakery')[0]?.cutout ?? undefined}
                     title={t(locale, 'teams.notFound')}
                     body={t(locale, 'teams.evictedNotice')}
                     action={
@@ -461,7 +462,7 @@ export function V3TeamDetailScreen({
               {isOwner ? (
                 <>
                   <Section title={t(locale, 'teams.inviteTitle')} />
-                  <form className="inl" onSubmit={onInviteSubmit}>
+                  <form className="inl" noValidate onSubmit={onInviteSubmit}>
                     <Field
                       id="teamInviteEmail"
                       type="email"

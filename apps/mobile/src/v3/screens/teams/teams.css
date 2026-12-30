@@ -16,7 +16,11 @@
   display: block;
   font-weight: 800;
   font-size: 13px;
-  margin-bottom: 2px;
+  line-height: 1.45;
+  margin-bottom: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .v3.v3-teams-host .invc small .num {
@@ -25,8 +29,13 @@
   font-weight: inherit;
 }
 
+.v3.v3-teams-host .invc h2 {
+  line-height: 1.35;
+  margin-bottom: 8px;
+}
+
 .v3.v3-teams-host .invc .b2 {
-  margin-top: 8px;
+  margin-top: 0;
 }
 
 .v3.v3-teams-host .pvs .pav {
@@ -93,8 +102,9 @@
 .v3.v3-teams-host .v3-tm-lbl-row {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: baseline;
   margin: 0 2px 4px;
+  line-height: 1.4;
 }
 
 .v3.v3-teams-host .v3-tm-lbl-row span:first-child {

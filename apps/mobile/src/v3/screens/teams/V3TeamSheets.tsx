@@ -99,9 +99,11 @@ export function V3TeamFormSheet({
         <div className="fd">
           <div className="v3-tm-lbl-row">
             <span>{t(locale, 'teams.descLabel')}</span>
-            <span className="v3-tm-counter num" data-testid="team-desc-counter">
-              {description.length}/{TEAM_LIMITS.maxDescription}
-            </span>
+            {description.length >= 100 && (
+              <span className="v3-tm-counter num" data-testid="team-desc-counter">
+                {description.length}/{TEAM_LIMITS.maxDescription}
+              </span>
+            )}
           </div>
           <textarea
             id="tmDesc"
@@ -142,7 +144,7 @@ export function V3TeamFormSheet({
           </p>
         )}
 
-        <Button type="submit" variant="p" disabled={busy || !name.trim()}>
+        <Button type="submit" variant="p" disabled={busy}>
           {mode === 'edit' ? t(locale, 'teams.saveChanges') : t(locale, 'teams.createShort')}
         </Button>
       </form>

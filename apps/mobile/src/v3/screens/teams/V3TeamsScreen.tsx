@@ -215,7 +215,6 @@ export function V3TeamsScreen({
                     const isOwner = team.role === 'owner';
                     const isActive = activeTeamId === team.id;
                     const colorKey = TEAM_CARD_COLORS[idx % TEAM_CARD_COLORS.length];
-                    const avatarCount = Math.min(4, Math.max(1, team.memberCount));
                     return (
                       <button
                         key={team.id}
@@ -228,28 +227,27 @@ export function V3TeamsScreen({
                         <Icon name={resolveV3TeamIcon(team.logoKey)} />
                         <h2>{team.name}</h2>
                         <p>
-                          {isOwner
-                            ? t(locale, 'teams.roleOwner')
-                            : team.ownerName || t(locale, 'teams.roleMember')}
+                          {isOwner ? t(locale, 'teams.roleOwner') : t(locale, 'teams.roleMember')}
                           {` · ${team.memberCount} ${t(locale, 'teams.crewSuffix')}`}
                           {team.activeQueue?.code ? ` · ${t(locale, 'teams.active')}` : ''}
                         </p>
                         <span className="pvs" aria-hidden="true">
-                          {Array.from({ length: avatarCount }, (_, i) => {
-                            const letter =
-                              i === 0
-                                ? [...(team.ownerName || team.name || 'T')][0] ?? 'T'
-                                : String(i + 1);
+                          {(() => {
                             const palette = AVATAR_COLORS.filter((c) => c !== colorKey);
+                            const ownerLetter =
+                              [...(team.ownerName || team.name || 'T')][0] ?? 'T';
+                            const extraCount = Math.max(0, team.memberCount - 1);
                             return (
-                              <span
-                                key={i}
-                                className={`pav k-${palette[i % palette.length]}`}
-                              >
-                                {letter}
-                              </span>
+                              <>
+                                <span className={`pav k-${palette[0]}`}>{ownerLetter}</span>
+                                {extraCount > 0 ? (
+                                  <span className={`pav k-${palette[1]} num`}>
+                                    +{extraCount}
+                                  </span>
+                                ) : null}
+                              </>
                             );
-                          })}
+                          })()}
                         </span>
                       </button>
                     );
