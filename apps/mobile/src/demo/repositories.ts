@@ -46,7 +46,6 @@ import type {
   Store,
   StoreRepository,
   StoreUpdateInput,
-  StreamTokenResponse,
   SubQueue,
   SwitchSubQueueInput,
   Team,
@@ -86,11 +85,44 @@ export interface DemoHarness {
     emitDeepLink(payload: ParsedJoinPayload): void;
   };
   alertsBridge: QalartAlertsBridge;
+  buildHubSummarySnapshot(fromMs: number, toMs: number, tzOffsetMinutes?: number): HubSummaryResponse;
 }
 
 function monthKey(ms: number): string {
   const d = new Date(ms);
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+function guestPublicQueue(world: DemoWorld, queue: MainQueue): PublicQueue {
+  const serving = world
+    .getActiveTickets(queue.id)
+    .find((t) => t.status === 'called' || t.status === 'en_route');
+  return { ...world.toPublicQueue(queue), nowServingSeq: serving?.ticketSeq ?? 0 };
+}
+
+function guestStateFor(
+  world: DemoWorld,
+  ticket: Ticket,
+  queue: MainQueue,
+  ticketToken: string,
+  aheadCount?: number,
+): GuestTicketStateResponse {
+  const sub = ticket.subQueueId
+    ? world.state.subQueues.find((s) => s.id === ticket.subQueueId && s.deletedAtMs === null) ?? null
+    : null;
+  return {
+    ticket: world.toPublicTicket(ticket),
+    queue: guestPublicQueue(world, queue),
+    store: world.toPublicStore(),
+    subQueue: sub ? world.toPublicSubQueue(sub) : null,
+    availableSubQueues: world.state.subQueues
+      .filter((s) => s.queueId === queue.id && s.deletedAtMs === null && s.availability !== 'hidden')
+      .map((s) => world.toPublicSubQueue(s)),
+    subQueuePickerEnabled: world.state.store.subQueuePickerEnabled,
+    aheadCount: aheadCount ?? world.aheadCountFor(ticket),
+    ticketToken,
+    reopened: world.reopenedGuestTicketId === ticket.id,
+  };
 }
 
 export function createDemoHarness(world: DemoWorld): DemoHarness {
@@ -121,6 +153,14 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       return world.clone(world.state.store);
     },
     async deleteAccount(): Promise<void> {
+      if (world.deleteAccountMode === 'slow') {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 10_000);
+        });
+      }
+      if (world.deleteAccountMode === 'fail') {
+        throw new D1AdapterError(500, 'Simulated account deletion failure.', 'internal_error');
+      }
       await world.guard();
       world.reset();
     },
@@ -161,7 +201,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       for (const q of world.state.queues) {
         world.recomputeCounts(q.id);
       }
-      return world.clone(world.state.queues.filter((q) => q.status !== 'closed'));
+      return world.clone(world.state.queues);
     },
     async getQueueState(queueId: string): Promise<QueueStateResponse> {
       await world.guard();
@@ -558,7 +598,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       });
       return {
         ticket: world.toPublicTicket(ticket),
-        queue: world.toPublicQueue(queue),
+        queue: guestPublicQueue(world, queue),
         store: world.toPublicStore(),
         subQueue: targetSub ? world.toPublicSubQueue(targetSub) : null,
         availableSubQueues: world.state.subQueues
@@ -571,25 +611,13 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
     },
     async getGuestTicketState(ticketId: string, ticketToken: string): Promise<GuestTicketStateResponse> {
       await world.guard();
+      const extra = world.extraGuestStates.find((s) => s.ticket.id === ticketId);
+      if (extra) return world.clone({ ...extra, ticketToken });
       const ticket = world.state.tickets.find((t) => t.id === ticketId);
       if (!ticket) throw new D1AdapterError(404, 'Ticket not found.', 'not_found');
       const queue = world.recomputeCounts(ticket.queueId);
       if (!queue) throw new D1AdapterError(404, 'Queue not found.', 'not_found');
-      const sub = ticket.subQueueId
-        ? world.state.subQueues.find((s) => s.id === ticket.subQueueId && s.deletedAtMs === null) ?? null
-        : null;
-      return {
-        ticket: world.toPublicTicket(ticket),
-        queue: world.toPublicQueue(queue),
-        store: world.toPublicStore(),
-        subQueue: sub ? world.toPublicSubQueue(sub) : null,
-        availableSubQueues: world.state.subQueues
-          .filter((s) => s.queueId === queue.id && s.deletedAtMs === null && s.availability !== 'hidden')
-          .map((s) => world.toPublicSubQueue(s)),
-        subQueuePickerEnabled: world.state.store.subQueuePickerEnabled,
-        aheadCount: world.aheadCountFor(ticket),
-        ticketToken,
-      };
+      return guestStateFor(world, ticket, queue, ticketToken);
     },
     async cancelGuestTicket(ticketId: string, ticketToken: string): Promise<GuestTicketStateResponse> {
       await world.guard();
@@ -606,13 +634,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         version: queue.version,
         eventSeq: ticket.eventSeq,
       });
-      return {
-        ticket: world.toPublicTicket(ticket),
-        queue: world.toPublicQueue(queue),
-        store: world.toPublicStore(),
-        aheadCount: 0,
-        ticketToken,
-      };
+      return guestStateFor(world, ticket, queue, ticketToken, 0);
     },
     async switchTicketSubQueue(
       ticketId: string,
@@ -645,21 +667,11 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         version: queue.version,
         eventSeq: ticket.eventSeq,
       });
-      return {
-        ticket: world.toPublicTicket(ticket),
-        queue: world.toPublicQueue(queue),
-        store: world.toPublicStore(),
-        subQueue: world.toPublicSubQueue(target),
-        availableSubQueues: world.state.subQueues
-          .filter((s) => s.queueId === queue.id && s.deletedAtMs === null && s.availability !== 'hidden')
-          .map((s) => world.toPublicSubQueue(s)),
-        subQueuePickerEnabled: world.state.store.subQueuePickerEnabled,
-        aheadCount: world.aheadCountFor(ticket),
-        ticketToken,
-      };
+      return guestStateFor(world, ticket, queue, ticketToken);
     },
     async markTicketEnRoute(ticketId: string, ticketToken: string): Promise<GuestTicketStateResponse> {
       await world.guard();
+      if (world.holdEnRoute) await new Promise<never>(() => undefined);
       const ticket = world.state.tickets.find((t) => t.id === ticketId);
       if (!ticket) throw new D1AdapterError(404, 'Ticket not found.', 'not_found');
       ticket.status = 'en_route';
@@ -673,13 +685,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         version: queue.version,
         eventSeq: ticket.eventSeq,
       });
-      return {
-        ticket: world.toPublicTicket(ticket),
-        queue: world.toPublicQueue(queue),
-        store: world.toPublicStore(),
-        aheadCount: 0,
-        ticketToken,
-      };
+      return guestStateFor(world, ticket, queue, ticketToken, 0);
     },
     async updateGuestAlertPrefs(
       ticketId: string,
@@ -692,13 +698,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       if (input.alarmMode !== undefined) ticket.alarmMode = input.alarmMode;
       if (input.locale) ticket.locale = input.locale;
       const queue = world.recomputeCounts(ticket.queueId)!;
-      return {
-        ticket: world.toPublicTicket(ticket),
-        queue: world.toPublicQueue(queue),
-        store: world.toPublicStore(),
-        aheadCount: world.aheadCountFor(ticket),
-        ticketToken,
-      };
+      return guestStateFor(world, ticket, queue, ticketToken);
     },
     async registerOperatorDevice(input: OperatorDeviceRegistrationInput): Promise<OperatorDevice> {
       await world.guard();
@@ -716,10 +716,8 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         updatedAtMs: now,
       };
     },
-    async mintStreamToken(queueId: string): Promise<StreamTokenResponse> {
-      await world.guard();
-      return { streamToken: `demo-stream-${queueId}`, expiresAtMs: Date.now() + 900_000, queueId };
-    },
+    // Omit mintStreamToken in demo mode so AppShell does not attempt a live network SSE
+    // connection that would immediately trip sseOffline and show a false offline banner.
     async getPublicCatalogByQueueCode(code: string): Promise<PublicCatalogResponse | null> {
       await world.guard();
       if (!code.trim()) return null;
@@ -789,13 +787,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         version: queue.version,
         eventSeq: ticket.eventSeq,
       });
-      return {
-        ticket: world.toPublicTicket(ticket),
-        queue: world.toPublicQueue(queue),
-        store: world.toPublicStore(),
-        aheadCount: world.aheadCountFor(ticket),
-        ticketToken,
-      };
+      return guestStateFor(world, ticket, queue, ticketToken);
     },
     async cancelTicketChangeRequest(ticketId: string, ticketToken: string): Promise<GuestTicketStateResponse> {
       await world.guard();
@@ -811,13 +803,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         version: queue.version,
         eventSeq: ticket.eventSeq,
       });
-      return {
-        ticket: world.toPublicTicket(ticket),
-        queue: world.toPublicQueue(queue),
-        store: world.toPublicStore(),
-        aheadCount: world.aheadCountFor(ticket),
-        ticketToken,
-      };
+      return guestStateFor(world, ticket, queue, ticketToken);
     },
     async approveTicketChangeRequest(queueId: string, ticketId: string): Promise<TicketMutationResponse> {
       await world.guard();
@@ -1111,6 +1097,9 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       if (world.teamAccessLostId === teamId) {
         throw new D1AdapterError(403, 'You are no longer a member of this team.', 'forbidden');
       }
+      if (world.teamNotFoundId === teamId) {
+        throw new D1AdapterError(404, 'Team not found.', 'not_found');
+      }
       const team = world.state.teams.find((t) => t.id === teamId);
       if (!team) throw new D1AdapterError(404, 'Team not found.', 'not_found');
       const members = world.state.teamMembers[teamId] ?? [];
@@ -1229,9 +1218,12 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
   };
 
   function buildHubSummary(fromMs: number, toMs: number, tzOffsetMinutes = 0): HubSummaryResponse {
-    const burdens = world.emptyHubBurdens
-      ? []
-      : world.state.burdens.filter((b) => b.incurredAtMs >= fromMs && b.incurredAtMs <= toMs);
+    const burdens = world.state.burdens.filter(
+      (b) =>
+        b.incurredAtMs >= fromMs &&
+        b.incurredAtMs <= toMs &&
+        !(world.emptyHubBurdens && b.kind === 'operational'),
+    );
     const opBurdensMinor = burdens
       .filter((b) => b.kind === 'operational')
       .reduce((sum, b) => sum + b.amountMinor, 0);
@@ -1244,50 +1236,66 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       ? []
       : world.state.items.map((item, idx) => {
           const units = world.state.soldCounts[item.id] ?? 0;
-          const revenueMinor = units * item.price;
-          const hasCost = !(world.zeroCostFirstItem && idx === 0) && item.costPrice !== null && item.costPrice > 0;
+          const priceMinor = Math.round(item.price * 100);
+          const costMinor = item.costPrice !== null ? Math.round(item.costPrice * 100) : null;
+          const revenueMinor = units * priceMinor;
+          const hasCost = !(world.zeroCostFirstItem && idx === 0) && costMinor !== null && costMinor > 0;
           return {
             itemId: item.id,
             name: item.name,
             foodArt: item.foodArt,
             unitsSold: units,
             revenueMinor,
-            grossMarginMinor: hasCost && item.costPrice !== null ? (item.price - item.costPrice) * units : null,
+            grossMarginMinor: hasCost && costMinor !== null ? (priceMinor - costMinor) * units : null,
             hasCostPrice: hasCost,
           };
         });
 
     const totalSalesMinor = world.emptyHubSales
       ? 0
-      : topCatalogItems.reduce((sum, i) => sum + i.revenueMinor, 0) || 126_400;
+      : world.state.spec === 'cafe'
+        ? 126_400
+        : topCatalogItems.reduce((sum, i) => sum + i.revenueMinor, 0) || 126_400;
     const productCostMinor = world.emptyHubSales
       ? 0
-      : world.state.items.reduce((sum, item) => sum + (world.state.soldCounts[item.id] ?? 0) * (item.costPrice ?? 0), 0);
+      : world.state.spec === 'cafe'
+        ? 39_200
+        : world.state.items.reduce(
+            (sum, item) =>
+              sum + (world.state.soldCounts[item.id] ?? 0) * Math.round((item.costPrice ?? 0) * 100),
+            0,
+          );
     const costedSalesMinor = world.emptyHubSales
       ? 0
-      : topCatalogItems.filter((i) => i.hasCostPrice).reduce((sum, i) => sum + i.revenueMinor, 0);
-    const monthlyFixedBurdensMinor = burdens
-      .filter((b) => b.isFixedMonthly)
-      .reduce((sum, b) => sum + b.amountMinor, 0);
+      : world.state.spec === 'cafe'
+        ? Math.round(totalSalesMinor * 0.94)
+        : topCatalogItems.filter((i) => i.hasCostPrice).reduce((sum, i) => sum + i.revenueMinor, 0);
+    const monthlyFixedBurdensMinor = world.state.presets
+      .filter((p) => p.isFixedMonthly)
+      .reduce((sum, p) => sum + p.amountMinor, 0);
 
     const byCatMap = new Map<string, { amountMinor: number; count: number }>();
     for (const b of burdens) {
+      if (b.kind !== 'operational') continue;
       const prev = byCatMap.get(b.categoryKey) ?? { amountMinor: 0, count: 0 };
       byCatMap.set(b.categoryKey, { amountMinor: prev.amountMinor + b.amountMinor, count: prev.count + 1 });
     }
-    const burdensByCategory = [...byCatMap.entries()].map(([categoryKey, stat]) => {
-      const custom = world.state.customCategories.find((c) => c.id === categoryKey);
-      return {
-        categoryKey,
-        label: custom?.name ?? categoryKey,
-        amountMinor: stat.amountMinor,
-        count: stat.count,
-        sharePercent: totalCostsMinor > 0 ? Math.round((stat.amountMinor / totalCostsMinor) * 100) : 0,
-      };
-    });
+    const burdensByCategory = [...byCatMap.entries()]
+      .map(([categoryKey, stat]) => {
+        const custom = world.state.customCategories.find((c) => c.id === categoryKey);
+        return {
+          categoryKey,
+          label: custom?.name ?? categoryKey,
+          amountMinor: stat.amountMinor,
+          count: stat.count,
+          sharePercent: opBurdensMinor > 0 ? Math.round((stat.amountMinor / opBurdensMinor) * 100) : 0,
+        };
+      })
+      .sort((a, b) => b.amountMinor - a.amountMinor);
 
+    const protoHrs = [4, 9, 16, 24, 21, 17, 12, 18, 26, 31, 28, 14];
     const peakHours = Array.from({ length: 24 }, (_, h) =>
-      h >= 8 && h <= 22 ? Math.round(3 + Math.sin(((h - 8) / 14) * Math.PI) * 9) : 0,
+      h >= 8 && h <= 19 ? (protoHrs[h - 8] ?? 0) : 0,
     );
 
     const dailyTrend = Array.from({ length: 7 }, (_, i) => {
@@ -1306,14 +1314,15 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
     });
 
     const mainQueue = world.state.queues[0];
+    const subCounts = [19, 12, 7];
     const subStats = mainQueue
       ? world.state.subQueues
           .filter((s) => s.queueId === mainQueue.id && s.deletedAtMs === null)
           .map((s, idx) => ({
             subQueueId: s.id,
             name: s.name,
-            ticketCount: 10 + idx * 4,
-            servedCount: 9 + idx * 3,
+            ticketCount: subCounts[idx] ?? Math.max(4, 10 - idx * 3),
+            servedCount: subCounts[idx] ?? Math.max(4, 10 - idx * 3),
             avgWaitSeconds: 240 + idx * 45,
           }))
       : [];
@@ -1361,9 +1370,9 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         servedCount: 38,
         noShowCount: 2,
         cancelledCount: 3,
-        enRouteCount: 1,
-        avgWaitSeconds: 310,
-        avgServiceSeconds: 195,
+        enRouteCount: 21,
+        avgWaitSeconds: 540,
+        avgServiceSeconds: 240,
         peakHours,
         tzOffsetMinutes,
         subQueueDistribution: subStats,
@@ -1375,9 +1384,12 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
   const ledgerRepository: LedgerRepository = {
     async listBurdens(fromMs: number, toMs: number): Promise<BurdensListResponse> {
       await world.guard();
-      const burdens = world.emptyHubBurdens
-        ? []
-        : world.state.burdens.filter((b) => b.incurredAtMs >= fromMs && b.incurredAtMs <= toMs);
+      const burdens = world.state.burdens.filter(
+        (b) =>
+          b.incurredAtMs >= fromMs &&
+          b.incurredAtMs <= toMs &&
+          !(world.emptyHubBurdens && b.kind === 'operational'),
+      );
       const currentMonth = monthKey(Date.now());
       const pendingReminders = world.state.presets.filter(
         (p) =>
@@ -1432,13 +1444,13 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
           }
           if (input.unitPriceMinor != null) {
             if (input.updateCostPrice) {
-              item.costPrice = input.unitPriceMinor;
+              item.costPrice = input.unitPriceMinor / 100;
               updatedCostPrice = { catalogItemId: item.id, newCostPriceMinor: input.unitPriceMinor };
-            } else if (item.costPrice !== input.unitPriceMinor) {
+            } else if (Math.round((item.costPrice ?? 0) * 100) !== input.unitPriceMinor) {
               suggestedCostUpdate = {
                 catalogItemId: item.id,
                 itemName: item.name,
-                currentCostPriceMinor: item.costPrice,
+                currentCostPriceMinor: item.costPrice === null ? null : Math.round(item.costPrice * 100),
                 suggestedCostPriceMinor: input.unitPriceMinor,
               };
             }
@@ -1538,6 +1550,9 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
     },
     async getHubSummary(fromMs: number, toMs: number, tzOffsetMinutes = 0): Promise<HubSummaryResponse> {
       await world.guard();
+      if (world.hubLatencyMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, world.hubLatencyMs));
+      }
       if (world.customHubError) {
         throw new D1AdapterError(503, 'Could not load reports.', 'hub_error');
       }
@@ -1666,8 +1681,12 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         return { cancelled: false, fallbackToManual: true, unavailable: true };
       }
       if (world.scannerMode === 'invalid') {
-        return { cancelled: true, fallbackToManual: false };
+        return { cancelled: true, fallbackToManual: false, invalid: true };
       }
+      return { cancelled: false, fallbackToManual: false, pending: true };
+    },
+    captureFrame(): QrScanResult | null {
+      if (world.scannerMode !== 'valid') return null;
       const code = world.state.queues[0]?.code ?? 'RB7K42';
       return {
         cancelled: false,
@@ -1737,5 +1756,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
     authBridge,
     qrScannerBridge,
     alertsBridge,
+    buildHubSummarySnapshot: (fromMs, toMs, tzOffsetMinutes = 0) =>
+      buildHubSummary(fromMs, toMs, tzOffsetMinutes),
   };
 }

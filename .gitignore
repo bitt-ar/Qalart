@@ -45,3 +45,4 @@ apps/mobile/android/local.properties
 *.aab
 *.tsbuildinfo
 graphify-out/
+__pycache__/

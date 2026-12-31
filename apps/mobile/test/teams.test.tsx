@@ -430,9 +430,7 @@ describe('Teams, Caller Identity & instant leave/kick eviction UI (Ticket #24)',
     );
 
     expect(screen.getByTestId('team-detail-screen')).toBeInTheDocument();
-    expect(screen.getByTestId('team-crew-art')).toBeInTheDocument();
-    expect(screen.getByTestId('team-queue-card')).toHaveClass('qp-card', 'on');
-    expect(screen.getByTestId('team-queue-icon')).toBeInTheDocument();
+    expect(screen.getByTestId('team-queue-card')).toHaveClass('tmq');
     expect(screen.getByTestId('team-subq-WIN001')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /regenerate code/i })).toBeNull();
     expect(screen.queryByText(/regenerate code/i)).toBeNull();
@@ -636,9 +634,9 @@ describe('Teams, Caller Identity & instant leave/kick eviction UI (Ticket #24)',
       />,
     );
 
-    // Root screen renders top-bar and bottom-nav.
-    expect(document.querySelector('.top-bar')).toBeInTheDocument();
-    expect(document.querySelector('.bottom-nav')).toBeInTheDocument();
+    // Root screen renders header (banner) and bottom navigation.
+    expect(screen.getByRole('banner')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toBeInTheDocument();
 
     // Open drawer -> click Teams.
     await user.click(screen.getByRole('button', { name: 'Menu' }));
@@ -647,8 +645,44 @@ describe('Teams, Caller Identity & instant leave/kick eviction UI (Ticket #24)',
     await waitFor(() => {
       expect(screen.getByTestId('teams-screen')).toBeInTheDocument();
     });
-    expect(document.querySelector('.top-bar')).toBeNull();
-    expect(document.querySelector('.bottom-nav')).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).toBeNull();
+  });
+
+  it('greets the owned team owner name in the operator drawer', async () => {
+    const user = userEvent.setup();
+    const repo = makeStubTeamRepo({
+      listTeams: vi.fn(async () => ({
+        teams: [makeDetail('owner').team],
+        invitations: [],
+        ownedCount: 1,
+        maxOwned: 2,
+      })),
+    });
+    render(
+      <AppShell
+        role="operator"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled={true}
+        store={makeStubStore()}
+        storeStatus="synced"
+        queueRepository={makeStubQueueRepo()}
+        catalogRepository={makeStubCatalogRepo()}
+        teamRepository={repo}
+        currentUserUid="uid-owner"
+        currentUserEmail="owner@garden.test"
+        onChangeLocale={vi.fn()}
+        onChangeTheme={vi.fn()}
+        onToggleNotifications={vi.fn()}
+        onUpdateStore={vi.fn(async () => undefined)}
+        onSwitchRole={vi.fn()}
+        onReplayOnboarding={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Menu' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('app-drawer')).toHaveTextContent('Hello, Sami');
+    });
   });
 
   it('keeps zero dangerouslySetInnerHTML, zero hardcoded hosts, and zero /api polling in new Teams code', () => {

@@ -1,0 +1,437 @@
+/* Scoped strictly under .v3 — Guest tickets, pass, join, menu, turn alert */
+
+.v3.v3-guest-root {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  min-height: 100%;
+  margin-inline: auto;
+  background: var(--pg);
+  color: var(--tx);
+  overflow-x: hidden;
+}
+
+.v3.v3-guest-fixed {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  margin: 0;
+  display: flex;
+  justify-content: center;
+  background: var(--b, var(--pg));
+  overflow: hidden;
+}
+
+.v3.v3-guest-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 600;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  margin: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+.v3.v3-guest-overlay > .v3-guest-col {
+  pointer-events: none;
+}
+
+.v3.v3-guest-overlay .ov {
+  pointer-events: none;
+}
+
+.v3 .v3-guest-col {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The pass is one item colour from edge to edge. */
+.v3 .v3-guest-col > .pst {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The menu is a plain page; only the pass and the turn screen take the item colour. */
+.v3.v3-guest-fixed:has(> .gmn) {
+  background: var(--pg);
+}
+
+.v3.v3-guest-fixed.v3-guest-home-root {
+  z-index: 10;
+  background: var(--pg);
+}
+
+.v3.v3-guest-fixed.v3-guest-hub-overlay {
+  z-index: 80;
+}
+
+.v3 .gho > .scroll {
+  top: calc(var(--sa-top) + 66px);
+  padding: 0 0 110px;
+}
+
+.v3 .gho .hd .hr {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.v3 .gho .hd.sr .sf {
+  flex: 1;
+  height: 46px;
+  border-radius: 23px;
+  background: var(--in);
+  color: var(--ip);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 16px;
+}
+
+.v3 .gho .hd.sr .sf input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+/* ---- Guest tickets list: full-width coloured bands (no cards, no seals, no carousel) ---- */
+.v3 .gls {
+  padding-bottom: 0;
+}
+
+.v3 .gls .pss {
+  display: block;
+}
+
+.v3 .gls .tabb {
+  position: static;
+}
+
+.v3 .gls .tabb b {
+  font-size: 24px;
+}
+
+.v3 .gls .emp {
+  padding: 26px 28px;
+}
+
+.v3 .gbn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 142px;
+  padding: 10px 18px;
+  background: var(--b);
+  color: var(--k);
+  text-align: start;
+  overflow: hidden;
+  border: 0;
+  cursor: pointer;
+  transition: transform 0.14s var(--e-out), filter 0.14s var(--e-out);
+  animation: v3-band-unroll 0.36s var(--e-out) both;
+}
+
+.v3 .gbn:active {
+  transform: scale(0.985);
+  filter: brightness(0.96);
+}
+
+.v3 .gbn > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.v3 .gbn small {
+  display: block;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.v3 .v3-variant-list {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+
+.v3 .v3-variant-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  background: var(--cd);
+}
+
+.v3 .v3-variant-row > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.v3 .v3-variant-row b {
+  display: block;
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.v3 .v3-variant-row small {
+  display: block;
+  color: var(--mu);
+  font-size: 13px;
+}
+
+.v3 .gbn strong {
+  display: block;
+  font-size: 23px;
+  font-weight: 900;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.v3 .gbn em {
+  display: block;
+  font-style: normal;
+  font-weight: 700;
+  font-size: 15.5px;
+  line-height: 1.4;
+  margin-top: 3px;
+}
+
+.v3 .gbn em .num {
+  font-size: 27px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.v3 .gbn > .dg {
+  font-family: 'Barlow Condensed', 'Cairo', sans-serif;
+  font-size: min(126px, 32.3vw);
+  line-height: min(104px, 26.7vw);
+  letter-spacing: -2px;
+  font-weight: 900;
+  background-size: cover;
+  background-position: center;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  direction: ltr;
+  flex: none;
+}
+
+.v3 .gbn.dn {
+  min-height: 92px;
+  padding-block: 6px;
+}
+
+.v3 .gbn.dn strong {
+  font-size: 17.5px;
+}
+
+.v3 .gbn.dn > .dg {
+  font-size: min(88px, 22.6vw);
+  line-height: min(74px, 19vw);
+  letter-spacing: -1px;
+}
+
+@keyframes v3-band-unroll {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scaleY(0.92);
+  }
+}
+
+.v3 .svn .gap i.walk-off {
+  animation: v3-dot-walk-off 0.42s var(--e-in) forwards;
+}
+
+@keyframes v3-dot-walk-off {
+  to {
+    opacity: 0;
+    transform: translateX(-18px) scale(0.4);
+  }
+}
+
+.v3[dir='rtl'] .svn .gap i.walk-off {
+  animation-name: v3-dot-walk-off-rtl;
+}
+
+@keyframes v3-dot-walk-off-rtl {
+  to {
+    opacity: 0;
+    transform: translateX(18px) scale(0.4);
+  }
+}
+
+/* ---- Join code boxes ---- */
+.v3 .v3-join-code-wrap {
+  margin: 0 0 12px;
+}
+
+.v3 .v3-join-code-field {
+  position: relative;
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+}
+
+.v3 .v3-join-code-wrap .v3-join-code-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 72px;
+  z-index: 2;
+  cursor: text;
+  direction: ltr;
+  color: transparent;
+  caret-color: transparent;
+  background: transparent;
+  font: 900 40px/1 'Barlow Condensed';
+  letter-spacing: 8px;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.v3 .v3-join-code-wrap .v3-join-code-input::placeholder {
+  color: transparent;
+  opacity: 0;
+}
+
+.v3 .v3-join-boxes {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  direction: ltr;
+}
+
+.v3 .v3-join-boxes.is-shake {
+  animation: v3-join-shake 0.36s var(--e-out);
+}
+
+@keyframes v3-join-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  45% { transform: translateX(7px); }
+  70% { transform: translateX(-4px); }
+}
+
+.v3 .v3-join-box {
+  width: 46px;
+  height: 60px;
+  border-radius: 16px;
+  background: var(--cd);
+  color: var(--tx);
+  display: grid;
+  place-items: center;
+  font-family: 'Barlow Condensed', 'Cairo', sans-serif;
+  font-size: 32px;
+  font-weight: 900;
+  box-shadow: inset 0 0 0 2px transparent;
+  transition: box-shadow 0.16s var(--e-out), background-color 0.16s var(--e-out);
+}
+
+.v3 .v3-join-box::before {
+  content: attr(data-ch);
+}
+
+.v3 .v3-join-box.on {
+  background: var(--in);
+  color: var(--ip);
+  animation: v3-box-pop 0.2s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+.v3 .v3-join-box.next {
+  box-shadow: inset 0 0 0 2.5px var(--ac);
+}
+
+.v3 .v3-join-box.split {
+  margin-inline-start: 8px;
+}
+
+@keyframes v3-box-pop {
+  0% { transform: scale(0.84); }
+  100% { transform: scale(1); }
+}
+
+/* Prototype ticket card in cancel sheet uses the heavy digit weight. */
+.v3 .tkh .dg {
+  font-weight: 900;
+}
+
+/* Turn alert portal sits above both app shells. */
+.v3.v3-guest-fixed.v3-turn-overlay {
+  z-index: 700;
+}
+
+/* Sub-queue picker/switch pages sit above sheets and both app shells. */
+.v3.v3-guest-fixed.v3-subq-overlay {
+  z-index: 620;
+}
+
+/* Scanner portal sits above sheets and both app shells. */
+.v3.v3-guest-fixed.v3-scan-overlay {
+  z-index: 650;
+  background: #0d0906;
+}
+
+.v3 .trn .bt.p:disabled {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3 .gbn,
+  .v3 .v3-join-box.on,
+  .v3 .v3-join-boxes.is-shake,
+  .v3 .svn .gap i.walk-off,
+  .v3 .trn .rv,
+  .v3 .trn .dw,
+  .v3 .trn .gh,
+  .v3 .trn .pr .cut {
+    animation: none !important;
+    transition: opacity 0.12s linear !important;
+  }
+  .v3 .frm i {
+    animation: none !important;
+  }
+}
+/* Guest menu uses prototype card padding and scroll offset, matching the prototype's 102px scroll top at 36px safe area. */
+.v3 .gmn.v3-guest-col .it { padding-top: 0; }
+.v3 .gmn.v3-guest-col > .scroll { top: calc(var(--sa-top) + 66px); }
+
+/* Guest detail page sits above the menu; keep guest pages within the phone column. */
+.v3.v3-guest-fixed > .vw { z-index: 10; max-width: 480px; margin-inline: auto; }
+
+/* The last order row runs on under the tab bar so it can be read in full. */
+.v3 .v3-guest-col > .pst > .scroll > .obd:last-child { padding-bottom: 110px; }
+
+/* Turn screen on short phones: everything shrinks with the height, the button stays whole. */
+@media (max-height: 780px) {
+  .v3 .trn { --u: calc(100dvh / 844); }
+  .v3 .trn .dw { top: calc(66 * var(--u)); font-size: min(calc(70 * var(--u)), var(--fit, 70px)); }
+  .v3 .trn .gh { top: calc(166 * var(--u)); font-size: calc(236 * var(--u)); line-height: calc(218 * var(--u)); }
+  .v3 .trn .pr { top: calc(310 * var(--u)); height: calc(258 * var(--u)); }
+  .v3 .trn .pr .cut { height: calc(232 * var(--u)); width: calc(262 * var(--u)); }
+  .v3 .trn .pr.n3 .cut:first-child { height: calc(204 * var(--u)); width: calc(218 * var(--u)); }
+  .v3 .trn .pr.n2 .cut + .cut,
+  .v3 .trn .pr.n3 .cut + .cut { height: calc(138 * var(--u)); width: calc(142 * var(--u)); margin-inline-start: calc(-62 * var(--u)); }
+  .v3 .trn .pr.n3 .cut:nth-child(3) { margin-inline-start: 0; margin-inline-end: calc(-70 * var(--u)); }
+  .v3 .trn .tx { top: calc(580 * var(--u)); }
+  .v3 .trn.nn .dw { top: calc(150 * var(--u)); }
+  .v3 .trn.nn .gh { top: calc(262 * var(--u)); }
+  .v3 .trn.nn .tx { top: calc(500 * var(--u)); }
+}

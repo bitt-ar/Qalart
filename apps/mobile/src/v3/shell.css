@@ -1,0 +1,24 @@
+/* Rules for the app shell around the .v3 screens. */
+
+/* The canvas shows through while a page fades, so it wears the page colour. */
+.q-root, .q-root .q-app-shell { background: #FFF9EF; }
+.q-root.q-dark, .q-root.q-dark .q-app-shell { background: #17110C; }
+
+/* Still pictures of pages and overlays that are leaving or waiting underneath (v3/motion). */
+.q-stage-layer { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: #FFF9EF; }
+.q-dark .q-stage-layer { background: #17110C; }
+/* The tab bar comes up when a root page is back. */
+[data-v3-overlay-root] > .q-nav > .nb { animation: v3-bar-in 380ms cubic-bezier(.22, 1, .36, 1) backwards; }
+@keyframes v3-bar-in { from { opacity: 0; transform: translate3d(0, 90px, 0); } }
+/* While products are being selected their own bar takes its place. */
+.q-nav > .nb { transition: transform 260ms cubic-bezier(.2, .9, .25, 1), opacity 200ms ease; }
+.q-app-shell:has(.q-stage .v3-selb-wrap:not(.is-closing)) .q-nav > .nb {
+  transform: translate3d(0, 90px, 0);
+  opacity: 0;
+  pointer-events: none;
+}
+.v3-copy, .v3-copy * { animation: none !important; transition: none !important; }
+
+/* Keyboard open: the page ends above it, so its save bar and last field stay reachable. */
+.kb-open .v3 .vw:has(> .scroll) { padding-bottom: var(--kb); }
+.kb-open .v3 .vw:has(> .scroll) .scroll { scroll-padding-block: 24px; }

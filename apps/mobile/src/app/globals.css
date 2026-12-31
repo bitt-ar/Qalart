@@ -1,2 +1,4 @@
-@import '../styles/qalart-design.css';
+@import '../v3/base.css';
 @import '../v3/v3.css';
+@import '../v3/shell.css';
+@import '../v3/ui/drag.css';

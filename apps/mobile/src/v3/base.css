@@ -1,0 +1,116 @@
+/* Page basics and the frame around the .v3 screens. Everything visual lives in v3.css. */
+
+*, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: #FFF9EF; /* MainActivity copies this colour behind the web view */
+  color: #1C130C;
+  font: 600 15px/1.45 'Cairo Variable', 'Cairo', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+html:has(.q-root.q-dark), html:has(.q-root.q-dark) body { background: #17110C; color: #FFF3E0; }
+body { min-height: 100vh; }
+html, body, .q-root, button, a, label, [role="button"] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: none; background: none; padding: 0; margin: 0; }
+.q-root button:disabled { cursor: not-allowed; }
+input, select, textarea { -webkit-appearance: none; appearance: none; }
+input[type="checkbox"] { -webkit-appearance: auto; appearance: auto; }
+input, textarea, [contenteditable="true"], [data-selectable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+.q-root[dir="rtl"] input:not([type="checkbox"]):not([type="radio"]):not([type="time"]):not([type="date"]):not([dir="ltr"]),
+.q-root[dir="rtl"] textarea { text-align: right; }
+.q-root[dir="rtl"] input::placeholder,
+.q-root[dir="rtl"] textarea::placeholder { direction: rtl; text-align: right; }
+.q-root[dir="rtl"] input[type="time"] { direction: ltr; unicode-bidi: isolate; text-align: left; }
+
+a { color: inherit; }
+img, svg { display: block; }
+.q-root img { -webkit-user-drag: none; -webkit-user-select: none; user-select: none; }
+h1, h2, h3, h4, h5 { margin: 0; font-weight: 800; line-height: 1.18; }
+p { margin: 0; }
+
+.num { font-variant-numeric: tabular-nums; }
+.q-root[dir="rtl"] .num { unicode-bidi: isolate; }
+.call-clock { font-style: normal; font-variant-numeric: tabular-nums; }
+[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+
+/* ---------- shell column ---------- */
+.q-app-shell {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 430px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  overflow-x: clip;
+}
+.q-stage { min-height: 100%; }
+@media (min-width: 768px) { .q-app-shell { max-width: 1040px; } }
+@media (min-width: 1100px) { .q-app-shell { max-width: 1160px; } }
+
+/* ---------- shop home with the order beside it on wide screens ---------- */
+.proto-pane-right { display: none; }
+@media (min-width: 1100px) {
+  .q-app-shell:has(.q-stage .proto-split-wrap) { max-width: none; margin: 0; }
+  .q-app-shell:has(.q-stage .proto-split-wrap) > [data-v3-overlay-root] {
+    width: calc(100% - 440px) !important;
+    margin-inline: 0 !important;
+    inset-inline: 0 auto !important;
+  }
+  .proto-split-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 440px; height: 100dvh; overflow: hidden; }
+  .proto-pane-left { position: relative; height: 100%; min-width: 0; overflow: hidden; }
+  .proto-pane-left > .v3 {
+    position: relative !important;
+    inset: auto !important;
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+  }
+  .proto-pane-right {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    height: 100%;
+    overflow: hidden;
+    border-inline-start: 1px solid #1C130C1F;
+  }
+  .q-dark .proto-pane-right { border-color: #FFF3E026; }
+  .proto-pane-right > .v3 { flex: 1; width: 100%; min-width: 0; min-height: 0; position: relative; overflow: hidden; }
+}
+
+/* ---------- small effects built by lib/celebrate.ts and lib/motion.tsx ---------- */
+.fx-rain { position: fixed; z-index: 2000; pointer-events: none; overflow: hidden; }
+.fx-bit { position: absolute; left: 0; top: 0; }
+
+.q-theme-wave {
+  position: fixed;
+  inset: 0;
+  z-index: 990;
+  pointer-events: none;
+  background: var(--fx-color, #FFC73A);
+  animation: v3-theme-wave 460ms cubic-bezier(.22, 1, .36, 1) both;
+}
+@keyframes v3-theme-wave {
+  from { opacity: .3; clip-path: circle(0 at var(--fx-x, 50%) var(--fx-y, 50%)); }
+  to { opacity: 0; clip-path: circle(150% at var(--fx-x, 50%) var(--fx-y, 50%)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

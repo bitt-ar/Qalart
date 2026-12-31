@@ -1,5 +1,6 @@
 import type {
   AlertDiagnosticsResult,
+  GuestTicketStateResponse,
   LocaleCode,
   MainQueue,
   PublicQueue,
@@ -13,7 +14,7 @@ import type {
 } from '@qalart/shared';
 import { D1AdapterError } from '@/lib/d1-adapter';
 import { NO_SHOW_LATE_MS } from '@/lib/motion';
-import { createDemoSeed, type DemoSpec, type DemoWorldSnapshot } from './seed';
+import { createDemoSeed, createExtraGuestPassStates, type DemoSpec, type DemoWorldSnapshot } from './seed';
 
 const CHANNEL_NAME = 'qalart-demo-world-v1';
 
@@ -85,13 +86,31 @@ export class DemoWorld {
   emptyHubBurdens = false;
   zeroCostFirstItem = false;
   customHubError = false;
+  /** Extra wait for the reports only, to look at the syncing state. */
+  hubLatencyMs = 0;
   teamAccessLostId: string | null = null;
+  teamNotFoundId: string | null = null;
+  emptyGuestArchive = false;
+  deleteAccountMode: 'ok' | 'fail' | 'slow' = 'ok';
+  reopenedGuestTicketId: string | null = null;
+  forceGuestPassOpen = false;
+  forceMobileOrderOpen = false;
+  forceOrderCategoryId: string | null = null;
+  holdEnRoute = false;
+  extraGuestStates: GuestTicketStateResponse[] = [];
+  guestSignedInOperator = false;
 
   private readonly listeners = new Set<(event: QueueDeltaEvent) => void>();
   private channel: BroadcastChannel | null = null;
 
   constructor(options: DemoWorldOptions = {}) {
     this.state = createDemoSeed(
+      options.spec ?? 'cafe',
+      options.locale ?? 'en',
+      Boolean(options.standard),
+      options.nowMs ?? Date.now(),
+    );
+    this.extraGuestStates = createExtraGuestPassStates(
       options.spec ?? 'cafe',
       options.locale ?? 'en',
       Boolean(options.standard),
@@ -134,6 +153,7 @@ export class DemoWorld {
     this.emptyHubBurdens = false;
     this.zeroCostFirstItem = false;
     this.customHubError = false;
+    this.hubLatencyMs = 0;
     this.teamAccessLostId = null;
   }
 
@@ -319,9 +339,8 @@ export class DemoWorld {
   }
 
   aheadCountFor(ticket: Ticket): number {
-    if (ticket.status !== 'waiting') return 0;
-    const waiting = this.getActiveTickets(ticket.queueId).filter((t) => t.status === 'waiting');
-    const idx = waiting.findIndex((t) => t.id === ticket.id);
+    const active = this.getActiveTickets(ticket.queueId);
+    const idx = active.findIndex((t) => t.id === ticket.id);
     return idx >= 0 ? idx : 0;
   }
 
@@ -358,7 +377,7 @@ export class DemoWorld {
         const variant = entry.variantId
           ? item.variants.find((v) => v.id === entry.variantId) ?? null
           : null;
-        const unitPriceMinor = variant ? variant.price : item.price;
+        const unitPriceMinor = Math.round((variant ? variant.price : item.price) * 100);
         return {
           itemId: item.id,
           variantId: variant?.id ?? null,
@@ -369,7 +388,7 @@ export class DemoWorld {
           qty: entry.qty,
           unitPriceMinor,
           lineTotalMinor: unitPriceMinor * entry.qty,
-          unitCostMinor: item.costPrice,
+          unitCostMinor: item.costPrice != null ? Math.round(item.costPrice * 100) : null,
         };
       });
     const totalMinor = orderItems.reduce((sum, l) => sum + l.lineTotalMinor, 0);

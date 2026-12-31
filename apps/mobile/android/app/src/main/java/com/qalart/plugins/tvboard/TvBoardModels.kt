@@ -40,13 +40,19 @@ data class TvBoardWaitingEntry(
     val guestName: String = "",
     val subQueueName: String? = null,
     val status: String = "waiting",
+    val colorKey: String? = null,
+    val texture: String? = null,
+    val cutout: String? = null,
 ) {
     fun toJson(): String = buildString {
         append('{')
         append("\"ticketCode\":").append(TvBoardJson.quote(ticketCode)).append(',')
         append("\"guestName\":").append(TvBoardJson.quote(guestName)).append(',')
         append("\"subQueueName\":").append(TvBoardJson.nullableQuote(subQueueName)).append(',')
-        append("\"status\":").append(TvBoardJson.quote(status))
+        append("\"status\":").append(TvBoardJson.quote(status)).append(',')
+        append("\"colorKey\":").append(TvBoardJson.nullableQuote(colorKey)).append(',')
+        append("\"texture\":").append(TvBoardJson.nullableQuote(texture)).append(',')
+        append("\"cutout\":").append(TvBoardJson.nullableQuote(cutout))
         append('}')
     }
 }
@@ -88,9 +94,16 @@ data class TvBoardState(
     val isOffline: Boolean = false,
     val isPaused: Boolean = false,
     val voiceEnabled: Boolean = true,
+    val standardMode: Boolean = false,
     val nowServingCode: String? = null,
     val nowServingGuest: String? = null,
     val nowServingSubQueue: String? = null,
+    val nowServingColorKey: String? = null,
+    val nowServingTexture: String? = null,
+    val nowServingCutout: String? = null,
+    val fallbackColorKey: String? = null,
+    val fallbackTexture: String? = null,
+    val fallbackCutout: String? = null,
     val calledByIdentity: String? = null,
     val waitingList: List<TvBoardWaitingEntry> = emptyList(),
     val activeAnnouncement: TvBoardCallAnnouncement? = null,
@@ -108,9 +121,16 @@ data class TvBoardState(
             append("\"isOffline\":").append(isOffline).append(',')
             append("\"isPaused\":").append(isPaused).append(',')
             append("\"voiceEnabled\":").append(voiceEnabled).append(',')
+            append("\"standardMode\":").append(standardMode).append(',')
             append("\"nowServingCode\":").append(TvBoardJson.nullableQuote(nowServingCode)).append(',')
             append("\"nowServingGuest\":").append(TvBoardJson.nullableQuote(nowServingGuest)).append(',')
             append("\"nowServingSubQueue\":").append(TvBoardJson.nullableQuote(nowServingSubQueue)).append(',')
+            append("\"nowServingColorKey\":").append(TvBoardJson.nullableQuote(nowServingColorKey)).append(',')
+            append("\"nowServingTexture\":").append(TvBoardJson.nullableQuote(nowServingTexture)).append(',')
+            append("\"nowServingCutout\":").append(TvBoardJson.nullableQuote(nowServingCutout)).append(',')
+            append("\"fallbackColorKey\":").append(TvBoardJson.nullableQuote(fallbackColorKey)).append(',')
+            append("\"fallbackTexture\":").append(TvBoardJson.nullableQuote(fallbackTexture)).append(',')
+            append("\"fallbackCutout\":").append(TvBoardJson.nullableQuote(fallbackCutout)).append(',')
             append("\"calledByIdentity\":").append(TvBoardJson.nullableQuote(calledByIdentity)).append(',')
             append("\"waitingList\":[")
             waitingList.forEachIndexed { idx, entry ->

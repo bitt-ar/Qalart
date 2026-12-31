@@ -1,0 +1,257 @@
+/* Minimal scoped rules for Order page, Order Tray, and Change Request Diff.
+ * Prototype geometry lives in src/v3/v3.css. */
+
+.v3 .orp .ph2,
+.v3 .try .ph2,
+.v3 .pdp .ph2 {
+  padding-top: calc(var(--sa-top) + 10px);
+}
+
+.v3 .pdp .ph2 {
+  padding-top: calc(var(--sa-top) + 10px);
+}
+
+.v3 .pdp .ph2 h1 {
+  top: calc(var(--sa-top) + 10px);
+}
+
+.v3 .pdp .pdi {
+  height: 270px;
+  margin: -16px -16px 19px;
+}
+
+.v3 .pdp .foot .bt.p {
+  background: var(--ac);
+  color: var(--ak);
+}
+
+.v3 .orp .orh .dg,
+.v3 .try .ph2 .dg {
+  font-weight: 900;
+}
+
+.v3 .orp .on b,
+.v3 .try .tln b,
+.v3 .try .mi b {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  padding-bottom: .2em; /* keeps the dots of a final ya */
+  margin-bottom: -.2em;
+}
+
+.v3 .mny .num.v3-price-md {
+  font-size: 1.08em;
+}
+
+.v3 .mny .num.v3-price-sm {
+  font-size: 0.92em;
+}
+
+@keyframes v3OrderLineIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.v3 .v3-oln-stagger {
+  animation: v3OrderLineIn 260ms cubic-bezier(.2, .9, .25, 1) both;
+}
+
+.v3 .v3-tray-embedded {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--pg);
+  color: var(--tx);
+}
+
+.v3 .v3-tray-embedded.is-empty .scroll {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+
+.v3 .v3-tray-embedded .scroll {
+  flex: 1;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  padding: 12px 16px 20px;
+}
+
+.v3 .v3-tray-embedded .mgr {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.v3 .v3-tray-embedded.tbr {
+  display: block;
+  padding: 20px 22px;
+  overflow-y: auto; touch-action: pan-y;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+
+.v3 .v3-tray-embedded.tbr .scroll {
+  flex: none;
+  overflow: visible;
+  padding: 0;
+}
+
+.v3 .v3-tray-embedded.tbr .foot {
+  display: block;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.v3 .v3-tray-embedded.tbr .chs {
+  margin-inline: -22px;
+  padding-inline: 22px;
+}
+
+.v3 .v3-own-crop {
+  border-radius: 20px;
+  object-fit: cover !important;
+  aspect-ratio: 1;
+  width: auto !important;
+}
+
+.v3 .v3-hop-ghost {
+  position: fixed;
+  z-index: 90;
+  pointer-events: none;
+  object-fit: contain;
+  transition: transform 360ms cubic-bezier(.2, .9, .25, 1), opacity 360ms ease;
+}
+
+.v3 .v3-tray-swr {
+  border-bottom: 1px solid var(--ln);
+}
+
+.v3 .v3-tray-swr .swi {
+  background: var(--pg);
+  color: var(--tx);
+}
+
+.v3 .v3-tray-swr .tln {
+  border-bottom: 0;
+}
+
+.v3 .tbl {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--pg);
+}
+
+.v3 .tbl > * {
+  flex: none;
+}
+
+/* The bell/hold button is the drawing; the options of the guest at the counter stay one tap away. */
+.v3 .tbl .tb1 .v3-tab-more {
+  position: absolute;
+  top: 14px;
+  inset-inline-end: 16px;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--k) 12%, transparent);
+}
+
+.v3 .tbl > .uph {
+  position: relative;
+}
+
+.v3 .v3-tab-tools {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: 12px;
+  height: 44px;
+  max-width: calc(100% - 200px);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.v3 .v3-tab-tools .ib {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  background: #ffffff20;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.v3 .v3-tab-queues {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.v3 .v3-tab-queues button {
+  flex: none;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 18px;
+  background: #ffffff20;
+  color: #FFF9EF;
+  font-weight: 800;
+  font-size: 13px;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.v3 .v3-tab-queues button.on {
+  background: #FFF9EF;
+  color: #1C130C;
+}
+
+.v3 .tbl > .v3-tab-strips {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto; touch-action: pan-y;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding-bottom: calc(96px + var(--sa-bottom, 0px));
+}
+
+.v3 .v3-tab-strips .str {
+  background: var(--b);
+  color: var(--k);
+}
+
+.v3 .v3-tab-strips .str .sti {
+  text-align: start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3 .v3-oln-stagger,
+  .v3 .v3-hop-ghost {
+    animation-duration: 120ms !important;
+    transition-duration: 120ms !important;
+  }
+}

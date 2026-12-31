@@ -8,6 +8,7 @@ import {
   type CatalogCategory,
   type CatalogItem,
   type CustomBurdenCategory,
+  type GuestTicketStateResponse,
   type LocaleCode,
   type MainQueue,
   type QueueBanRecord,
@@ -252,7 +253,7 @@ export function buildOrderLine(
   variantIndex?: number,
 ): TicketOrderItem {
   const variant = variantIndex !== undefined ? item.variants[variantIndex] ?? null : null;
-  const unitPriceMinor = variant ? variant.price : item.price;
+  const unitPriceMinor = Math.round((variant ? variant.price : item.price) * 100);
   return {
     itemId: item.id,
     variantId: variant?.id ?? null,
@@ -263,7 +264,7 @@ export function buildOrderLine(
     qty,
     unitPriceMinor,
     lineTotalMinor: unitPriceMinor * qty,
-    unitCostMinor: item.costPrice,
+    unitCostMinor: item.costPrice != null ? Math.round(item.costPrice * 100) : null,
   };
 }
 
@@ -295,7 +296,7 @@ export function createDemoSeed(
     printerIp: '192.168.1.50',
     printerPort: 9100,
     receiptFooter: '',
-    monthlyGoalMinor: 3_000_000,
+    monthlyGoalMinor: 215_200,
     createdAtMs: nowMs - 90 * day,
     updatedAtMs: nowMs - 10 * min,
   };
@@ -319,8 +320,8 @@ export function createDemoSeed(
       categoryId: `cat-${specItem.catIndex}`,
       name: locale === 'ar' ? specItem.ar : specItem.en,
       description: '',
-      price: specItem.priceMinor,
-      costPrice: specItem.costMinor,
+      price: specItem.priceMinor / 100,
+      costPrice: specItem.costMinor / 100,
       trackStock: specItem.stock !== null,
       stock: specItem.stock,
       lowStockThreshold: specItem.lowStock,
@@ -328,7 +329,7 @@ export function createDemoSeed(
       variants: specItem.variants.map((v) => ({
         id: v.id,
         label: locale === 'ar' ? v.ar : v.en,
-        price: specItem.priceMinor + v.addMinor,
+        price: (specItem.priceMinor + v.addMinor) / 100,
       })),
       imagePath: null,
       foodArt: null,
@@ -506,7 +507,7 @@ export function createDemoSeed(
       ticketCode: '031',
       reason: locale === 'ar' ? 'طلبات وهمية متكررة' : 'Repeated fake orders',
       bannedByUid: DEMO_OPERATOR_UID,
-      bannedAtMs: nowMs - 2 * day,
+      bannedAtMs: new Date(new Date(nowMs).getFullYear(), 11, 28, 19, 40).getTime(),
       subQueueId: null,
     },
     {
@@ -517,7 +518,7 @@ export function createDemoSeed(
       ticketCode: '017',
       reason: '',
       bannedByUid: DEMO_OPERATOR_UID,
-      bannedAtMs: nowMs - 6 * day,
+      bannedAtMs: new Date(new Date(nowMs).getFullYear(), 11, 24, 13, 5).getTime(),
       subQueueId: 's0',
       subQueueName: pickLabel(def.subs[0], locale),
     },
@@ -654,6 +655,13 @@ export function createDemoSeed(
     },
   ];
 
+  const monthsAgoMs = (baseMs: number, months: number): number => {
+    const d = new Date(baseMs);
+    d.setDate(15);
+    d.setMonth(d.getMonth() - months);
+    return d.getTime();
+  };
+
   const teamMembers: Record<string, TeamMember[]> = {
     t1: [
       {
@@ -663,7 +671,7 @@ export function createDemoSeed(
         displayName: pickLabel(PEOPLE[3]!, locale),
         callerIdentity: pickLabel(def.caller, locale),
         role: 'owner',
-        joinedAtMs: nowMs - 270 * day,
+        joinedAtMs: monthsAgoMs(nowMs, 9),
       },
       {
         teamId: 't1',
@@ -672,7 +680,7 @@ export function createDemoSeed(
         displayName: pickLabel(PEOPLE[4]!, locale),
         callerIdentity: pickLabel(def.subs[1], locale),
         role: 'member',
-        joinedAtMs: nowMs - 210 * day,
+        joinedAtMs: monthsAgoMs(nowMs, 7),
       },
       {
         teamId: 't1',
@@ -681,7 +689,7 @@ export function createDemoSeed(
         displayName: pickLabel(PEOPLE[1]!, locale),
         callerIdentity: '',
         role: 'member',
-        joinedAtMs: nowMs - 30 * day,
+        joinedAtMs: monthsAgoMs(nowMs, 1),
       },
     ],
     t2: [
@@ -692,7 +700,7 @@ export function createDemoSeed(
         displayName: pickLabel(PEOPLE[8]!, locale),
         callerIdentity: '',
         role: 'owner',
-        joinedAtMs: nowMs - 360 * day,
+        joinedAtMs: monthsAgoMs(nowMs, 12),
       },
       {
         teamId: 't2',
@@ -701,7 +709,7 @@ export function createDemoSeed(
         displayName: pickLabel(PEOPLE[3]!, locale),
         callerIdentity: '',
         role: 'member',
-        joinedAtMs: nowMs - 120 * day,
+        joinedAtMs: monthsAgoMs(nowMs, 4),
       },
     ],
   };
@@ -745,6 +753,11 @@ export function createDemoSeed(
     },
   ];
 
+  // Shortly after midnight "three hours ago" is yesterday: keep the demo ledger inside today.
+  const dayStartMs = new Date(nowMs).setHours(0, 0, 0, 0);
+  const earlierToday = (hours: number) =>
+    Math.max(dayStartMs + (24 - hours) * 1000, nowMs - hours * 3600_000);
+
   const burdens: BurdenEntry[] = [
     {
       id: 'b-rent',
@@ -752,15 +765,15 @@ export function createDemoSeed(
       kind: 'operational',
       categoryKey: 'rent',
       title: pickLabel(['إيجار ديسمبر', 'December rent'], locale),
-      amountMinor: 450_000,
+      amountMinor: 7_500,
       quantity: null,
       unitPriceMinor: null,
       catalogItemId: null,
       isFixedMonthly: true,
-      incurredAtMs: nowMs - 2 * day,
+      incurredAtMs: earlierToday(2),
       note: '',
       presetId: 'pre-rent',
-      createdAtMs: nowMs - 2 * day,
+      createdAtMs: earlierToday(2),
     },
     {
       id: 'b-stock',
@@ -768,15 +781,31 @@ export function createDemoSeed(
       kind: 'stock_purchase',
       categoryKey: 'supplies',
       title: items[0]?.name ?? 'Stock',
-      amountMinor: 18_000,
-      quantity: 20,
-      unitPriceMinor: 900,
+      amountMinor: 9_600,
+      quantity: 12,
+      unitPriceMinor: 800,
       catalogItemId: items[0]?.id ?? null,
       isFixedMonthly: false,
-      incurredAtMs: nowMs - 3 * day,
+      incurredAtMs: earlierToday(3),
       note: '',
       presetId: null,
-      createdAtMs: nowMs - 3 * day,
+      createdAtMs: earlierToday(3),
+    },
+    {
+      id: 'b-staff',
+      operatorId: DEMO_OPERATOR_UID,
+      kind: 'operational',
+      categoryKey: 'staff',
+      title: pickLabel(['رواتب اليوم', 'Daily wages'], locale),
+      amountMinor: 5_900,
+      quantity: null,
+      unitPriceMinor: null,
+      catalogItemId: null,
+      isFixedMonthly: false,
+      incurredAtMs: earlierToday(4),
+      note: '',
+      presetId: null,
+      createdAtMs: earlierToday(4),
     },
     {
       id: 'b-util',
@@ -784,31 +813,15 @@ export function createDemoSeed(
       kind: 'operational',
       categoryKey: 'utilities',
       title: pickLabel(['الكهرباء', 'Electricity'], locale),
-      amountMinor: 62_000,
+      amountMinor: 2_700,
       quantity: null,
       unitPriceMinor: null,
       catalogItemId: null,
       isFixedMonthly: false,
-      incurredAtMs: nowMs - 4 * day,
+      incurredAtMs: earlierToday(5),
       note: '',
       presetId: null,
-      createdAtMs: nowMs - 4 * day,
-    },
-    {
-      id: 'b-staff',
-      operatorId: DEMO_OPERATOR_UID,
-      kind: 'operational',
-      categoryKey: 'staff',
-      title: pickLabel(['رواتب الأسبوع', 'Weekly wages'], locale),
-      amountMinor: 210_000,
-      quantity: null,
-      unitPriceMinor: null,
-      catalogItemId: null,
-      isFixedMonthly: false,
-      incurredAtMs: nowMs - 5 * day,
-      note: '',
-      presetId: null,
-      createdAtMs: nowMs - 5 * day,
+      createdAtMs: earlierToday(5),
     },
     {
       id: 'b-sup',
@@ -816,15 +829,15 @@ export function createDemoSeed(
       kind: 'operational',
       categoryKey: 'supplies',
       title: pickLabel(['أكياس وعلب', 'Bags and boxes'], locale),
-      amountMinor: 24_000,
+      amountMinor: 1_700,
       quantity: null,
       unitPriceMinor: null,
       catalogItemId: null,
       isFixedMonthly: false,
-      incurredAtMs: nowMs - 6 * day,
+      incurredAtMs: earlierToday(6),
       note: '',
       presetId: 'pre-sup',
-      createdAtMs: nowMs - 6 * day,
+      createdAtMs: earlierToday(6),
     },
   ];
 
@@ -909,4 +922,93 @@ export function createDemoSeed(
     lastGuestTicketId: null,
     nowBaseMs: nowMs,
   };
+}
+
+/**
+ * Extra guest tickets (other shops) matching `S.gp` in `docs/app-redesign/full-source/core.js`.
+ * Stored separately from `world.state.tickets` so operator queues and counts are unaffected.
+ */
+export function createExtraGuestPassStates(
+  spec: DemoSpec,
+  locale: LocaleCode,
+  _standard: boolean,
+  nowMs = Date.now(),
+): GuestTicketStateResponse[] {
+  const sp1: DemoSpec = spec === 'clinic' ? 'cafe' : 'clinic';
+  const sp2: DemoSpec = spec === 'salon' ? 'retail' : 'salon';
+  const meta1 = DEMO_BUSINESS_SPECS[sp1];
+  const meta2 = DEMO_BUSINESS_SPECS[sp2];
+  // Other shops in the guest's ticket list keep their own shop photo look (matching `S.gp` in core.js).
+  const mode = 'product_menu' as const;
+
+  const makeExtra = (
+    idx: number,
+    sp: DemoSpec,
+    meta: (typeof DEMO_BUSINESS_SPECS)[DemoSpec],
+    seq: number,
+    status: 'waiting' | 'completed',
+    aheadCount: number,
+  ): GuestTicketStateResponse => {
+    const code = String(seq).padStart(3, '0');
+    const storeId = `demo-ext-store-${sp}`;
+    const queueId = `demo-ext-q-${sp}`;
+    const ticketId = `demo-ext-t-${sp}-${seq}`;
+    return {
+      ticket: {
+        id: ticketId,
+        queueId,
+        subQueueId: null,
+        ticketSeq: seq,
+        code,
+        guestName: '',
+        locale,
+        status,
+        sortOrder: idx === 0 ? 1 : 2,
+        createdAtMs: nowMs - (idx === 0 ? 14 : 95) * 60_000,
+        calledAtMs: status === 'completed' ? nowMs - 80 * 60_000 : null,
+        enRouteAtMs: null,
+        completedAtMs: status === 'completed' ? nowMs - 70 * 60_000 : null,
+        cancelledAtMs: null,
+        calledByIdentity: null,
+        orderItems: [],
+        orderTotalMinor: 0,
+        pendingChange: null,
+        eventSeq: 1,
+      },
+      queue: {
+        id: queueId,
+        name: pickLabel(meta.queues[0], locale),
+        code: idx === 0 ? 'CLN012' : 'SLN073',
+        status: 'open',
+        capacity: 50,
+        nowServingSeq: Math.max(1, seq - aheadCount - 1),
+        version: 1,
+        createdAtMs: nowMs - 86_400_000,
+        subQueuePickerEnabled: false,
+      },
+      store: {
+        id: storeId,
+        displayName: pickLabel(meta.name, locale),
+        specialty: meta.specialty,
+        currency: 'SAR',
+        queueMode: mode,
+        allowGuestOrders: mode === 'product_menu',
+        allowJoinWithoutOrdering: true,
+        subQueuePickerEnabled: false,
+        locale,
+        openingHours: '',
+      },
+      subQueue: null,
+      availableSubQueues: [],
+      subQueuePickerEnabled: false,
+      aheadCount,
+      ticketToken: `demo-tok-${ticketId}`,
+      reopened: false,
+    };
+  };
+
+  return [
+    makeExtra(0, sp1, meta1, 12, 'waiting', 4),
+    makeExtra(1, sp2, meta2, 73, 'completed', 0),
+  ];
 }

@@ -10,7 +10,7 @@ import { prefersReducedMotion } from '../motion/reducedMotion';
 
 export interface DigitsProps {
   value: string | number;
-  variant?: 'dg' | 'gh';
+  variant?: 'dg' | 'gh' | 'hrd';
   textureUrl?: string;
   rolling?: boolean;
   sharedId?: string;
@@ -63,13 +63,13 @@ export function Digits({
     <b
       className={`num ${variant} v3-digits${className ? ` ${className}` : ''}`}
       data-shared={sharedId}
-      style={mergedStyle}
+      style={{ ...mergedStyle, ['--n' as string]: Array.from(str).length }}
     >
       {Array.from(str).map((ch, i) => (
         <span
           key={`${i}-${ch}`}
           className={`v3-digit-slot${dirRef.current < 0 ? ' is-down' : ' is-up'}`}
-          style={{ animationDelay: `${i * 40}ms` }}
+          style={{ animationDelay: `${i * 40}ms`, ['--i' as string]: i }}
         >
           {ch}
         </span>

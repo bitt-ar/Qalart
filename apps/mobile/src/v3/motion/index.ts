@@ -55,3 +55,7 @@ export { SwipeRow, type SwipeRowProps } from './SwipeRow';
 export { Sheet, type SheetProps } from './Sheet';
 export { Drawer, DrawerEdgeTrigger, type DrawerEdgeTriggerProps, type DrawerProps } from './Drawer';
 export { PageStack, type PageStackProps, type StackPageEntry } from './PageStack';
+export { OverlayRootContext, useOverlayRoot } from './overlayRoot';
+export { useKeyboardInset } from './keyboardInset';
+export { enterPage, leaveBehind, useLeave, type LeaveKind } from './leave';
+export { ScreenStage, type StageDirection } from './ScreenStage';

@@ -2,58 +2,15 @@
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-const COLORS = [
-  'var(--t236B43,#236B43)',
-  'var(--t639E7C,#639E7C)',
-  '#E5A23C',
-  '#D9744A',
-  '#F4CE5C',
+/** The look colours of the tickets, plus the logo's orange. */
+const COLORS = ['#FF5A26', '#FFC73A', '#F9C4D2', '#BDE5C8', '#2540E8', '#F6E3C5'] as const;
+
+/** Little tickets, dots and rounded bars like the arms of the logo. */
+const SHAPES = [
+  'M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v3a2.5 2.5 0 0 0 0 5v3a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-3a2.5 2.5 0 0 0 0-5Z',
+  'M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z',
+  'M8 6a4 4 0 0 1 8 0v12a4 4 0 0 1-8 0Z',
 ] as const;
-
-type SvgSpec = ReadonlyArray<{
-  tag: 'path' | 'ellipse' | 'circle';
-  attrs: Readonly<Record<string, string>>;
-}>;
-
-const SHAPES: ReadonlyArray<SvgSpec> = [
-  // leaf
-  [
-    { tag: 'path', attrs: { d: 'M3 21C3 9 11 3 21 3c0 10-6 18-18 18Z', fill: 'currentColor' } },
-    { tag: 'path', attrs: { d: 'M5 19 16 8', stroke: '#fff', 'stroke-width': '1.4', opacity: '.6' } },
-  ],
-  // coffee bean
-  [
-    {
-      tag: 'ellipse',
-      attrs: { cx: '12', cy: '12', rx: '7', ry: '10', fill: 'currentColor', transform: 'rotate(35 12 12)' },
-    },
-    {
-      tag: 'path',
-      attrs: { d: 'M7 18c5-3 3-9 10-12', fill: 'none', stroke: '#fff', 'stroke-width': '1.6', opacity: '.7' },
-    },
-  ],
-  // sparkle
-  [
-    {
-      tag: 'path',
-      attrs: { d: 'M12 1q1.6 9.4 11 11q-9.4 1.6-11 11q-1.6-9.4-11-11q9.4-1.6 11-11Z', fill: 'currentColor' },
-    },
-  ],
-  // ring
-  [
-    {
-      tag: 'circle',
-      attrs: { cx: '12', cy: '12', r: '7', fill: 'none', stroke: 'currentColor', 'stroke-width': '3.5' },
-    },
-  ],
-  // ribbon
-  [
-    {
-      tag: 'path',
-      attrs: { d: 'M3 15q4-9 9-3t9-3', fill: 'none', stroke: 'currentColor', 'stroke-width': '3.5', 'stroke-linecap': 'round' },
-    },
-  ],
-];
 
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -68,21 +25,14 @@ function buildShapeSvg(index: number, size: number): SVGSVGElement {
   svg.setAttribute('height', String(size));
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
-  const spec = SHAPES[index % SHAPES.length]!;
-  for (const part of spec) {
-    const node = document.createElementNS(SVG_NS, part.tag);
-    for (const [k, v] of Object.entries(part.attrs)) {
-      node.setAttribute(k, v);
-    }
-    svg.appendChild(node);
-  }
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', SHAPES[index % SHAPES.length]!);
+  path.setAttribute('fill', 'currentColor');
+  svg.appendChild(path);
   return svg;
 }
 
-/**
- * Exact 1:1 qalart-app.html confetti rain (`rain()`), built with safe DOM APIs (zero innerHTML)
- * and GPU-composited `translate3d` Web Animations.
- */
+/** Confetti over the whole app, moved only with transforms. */
 export function launchConfettiRain(count = 36): void {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
   if (prefersReducedMotion()) return;
@@ -151,54 +101,4 @@ export function launchConfettiRain(count = 36): void {
   window.setTimeout(() => {
     layer.remove();
   }, lastEnd + 120);
-}
-
-/**
- * Exact 1:1 qalart-app.html Served rubber stamp + confetti celebration (`celebrate()`).
- */
-export function celebrateServed(
-  anchorEl: Element | null | undefined,
-  ticketCode: string,
-  servedLabel = 'Served',
-): void {
-  if (typeof document === 'undefined' || typeof window === 'undefined') return;
-  if (prefersReducedMotion()) return;
-
-  launchConfettiRain(36);
-
-  const existing = document.querySelector('.fx-stamp');
-  if (existing) existing.remove();
-
-  const rootEl = document.querySelector('.q-root');
-  const isRtl = rootEl?.getAttribute('dir') === 'rtl';
-  const isDark = Boolean(rootEl?.classList.contains('q-dark'));
-  const normalizedLabel = servedLabel.trim();
-
-  const rect = anchorEl?.getBoundingClientRect();
-  const preferredX = rect ? (isRtl ? rect.left + 88 : rect.right - 88) : window.innerWidth / 2;
-  const cx = rect ? Math.min(window.innerWidth - 70, Math.max(70, preferredX)) : window.innerWidth / 2;
-  const cy = rect
-    ? rect.height < 160
-      ? Math.min(window.innerHeight - 80, Math.max(76, rect.top + rect.height / 2))
-      : Math.min(window.innerHeight - 100, Math.max(96, rect.top + 90))
-    : window.innerHeight * 0.36;
-
-  const stamp = document.createElement('div');
-  stamp.className = `fx-stamp${normalizedLabel.length > 7 ? ' is-long' : ''}${isDark ? ' is-dark' : ''}`;
-  stamp.setAttribute('aria-hidden', 'true');
-  stamp.style.left = `${cx}px`;
-  stamp.style.top = `${cy}px`;
-
-  const label = document.createElement('span');
-  label.textContent = `✓ ${normalizedLabel}`;
-  const small = document.createElement('small');
-  small.textContent = ticketCode;
-
-  stamp.appendChild(label);
-  stamp.appendChild(small);
-  document.body.appendChild(stamp);
-
-  window.setTimeout(() => {
-    stamp.remove();
-  }, 1520);
 }

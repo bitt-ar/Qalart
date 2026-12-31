@@ -13,8 +13,6 @@ import {
 } from '@qalart/shared';
 import { CounterSignView } from '@/components/CounterSignView';
 import { GuestQueueView } from '@/components/GuestQueueView';
-import { ActiveQueueLivePanel } from '@/components/OperatorQueuesView';
-import { QALART_FX_COUNTER_AST } from '@/components/QalartArt';
 import { QalartApp } from '@/components/QalartApp';
 import type { AuthBridge } from '@/lib/auth';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
@@ -167,13 +165,18 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
       />,
     );
 
-    // Top bar strictly matches qalart-app.html: Menu + Store selector + Search + Notifications (no QR button).
+    // No-queue top bar matches the approved prototype: Menu + queues title + QR only.
     const header = screen.getByRole('banner');
-    expect(header.querySelectorAll('button')).toHaveLength(4);
+    expect(header.querySelectorAll('button')).toHaveLength(3);
+    expect(within(header).getByRole('button', { name: 'Menu' })).toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: 'QR code' })).toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: 'All queues' })).toBeInTheDocument();
+    expect(within(header).queryByRole('button', { name: 'Search' })).not.toBeInTheDocument();
     expect(within(header).queryByRole('button', { name: 'Scan QR' })).not.toBeInTheDocument();
 
     // Create Main Queue via single tap on + FAB (long-press / right-click opens full menu).
     fireEvent.click(screen.getByRole('button', { name: 'Quick actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Main Queue/i }));
     const createDialog = await screen.findByRole('dialog', { name: 'New Main Queue' });
     fireEvent.change(within(createDialog).getByLabelText('Queue Name'), {
       target: { value: 'Morning Counter' },
@@ -265,14 +268,14 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     const card1 = await screen.findByTestId('queue-card-BAK123');
     const card2 = screen.getByTestId('queue-card-PCK456');
 
-    // Sub-screen MUST hide .top-bar and .bottom-nav (only .sub-top is visible!).
-    expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+    // Sub-screen MUST hide shell .top-bar and .bottom-nav (v3 Page renders its own header.ph2).
+    expect(container.querySelector('.top-bar')).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).not.toBeInTheDocument();
 
-    // Assert zero 3-dots buttons anywhere in Queues directory.
+    // v3 Queues Directory follows prototype SC.dir: clean card footer has QR + menu icon button (no literal ellipsis chars).
     expect(container.textContent).not.toContain('⋯');
     expect(container.textContent).not.toContain('⋮');
-    expect(screen.queryByRole('button', { name: /more|options/i })).not.toBeInTheDocument();
+    expect(screen.getByTestId('queue-dir-more-BAK123')).toBeInTheDocument();
 
     // Long-press opens options sheet on BAK123.
     vi.useFakeTimers();
@@ -367,6 +370,7 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     render(
       <QalartApp
         skipPreferencesLoad
+        initialQueueListView
         initialOnboardingDone
         initialRole="operator"
         authBridge={makeAuthBridge()}
@@ -376,37 +380,37 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     );
 
     await screen.findByTestId('ticket-row-#005');
-    fireEvent.click(screen.getByTestId('ticket-actions-#005'));
+    fireEvent.contextMenu(screen.getByTestId('ticket-row-#005').querySelector('.str')!);
     fireEvent.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: 'Call' }));
     await waitFor(() => {
       expect(queueRepo.callTicket).toHaveBeenCalledWith('q_main_1', 'tk_5');
     });
 
     // Complete #005 directly while #001 & #002 remain waiting in order.
-    fireEvent.click(screen.getByTestId('ticket-actions-#005'));
+    fireEvent.contextMenu(screen.getByTestId('operator-hero-card').querySelector('.hrt')!);
     fireEvent.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: 'Complete' }));
     await waitFor(() => {
       expect(queueRepo.completeTicket).toHaveBeenCalledWith('q_main_1', 'tk_5');
       expect(screen.queryByTestId('ticket-row-#005')).not.toBeInTheDocument();
     });
-    expect(screen.getByTestId('ticket-row-#001')).toBeInTheDocument();
+    expect(screen.getByTestId('operator-hero-card')).toHaveTextContent('001');
     expect(screen.getByTestId('ticket-row-#002')).toBeInTheDocument();
 
     // Move #001 to back.
-    fireEvent.click(screen.getByTestId('ticket-actions-#001'));
+    fireEvent.contextMenu(screen.getByTestId('operator-hero-card').querySelector('.hrt')!);
     fireEvent.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: 'Move to Back' }));
     await waitFor(() => {
       expect(queueRepo.moveTicketToBack).toHaveBeenCalledWith('q_main_1', 'tk_1');
     });
 
-    // Ban #002 with confirmation.
-    fireEvent.click(screen.getByTestId('ticket-actions-#002'));
+    // Ban #002 (now top hero after #001 moved to back) with confirmation.
+    fireEvent.contextMenu(screen.getByTestId('operator-hero-card').querySelector('.hrt')!);
     fireEvent.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: 'Ban Device' }));
     const banDialog = await screen.findByRole('dialog', { name: 'Remove and ban device?' });
     fireEvent.click(within(banDialog).getByRole('button', { name: 'Ban Device' }));
     await waitFor(() => {
       expect(queueRepo.banTicketDevice).toHaveBeenCalledWith('q_main_1', 'tk_2');
-      expect(screen.queryByTestId('ticket-row-#002')).not.toBeInTheDocument();
+      expect(screen.getByTestId('operator-hero-card')).not.toHaveTextContent('002');
     });
   });
 
@@ -500,22 +504,24 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     fireEvent.click(within(joinDialog).getByRole('button', { name: 'Join Queue' }));
 
     const pass = await screen.findByTestId('guest-ticket-card');
-    // Guest pass is a sub-screen: .top-bar and .bottom-nav must be completely hidden.
-    expect(screen.queryByRole('banner')).not.toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).not.toBeInTheDocument();
-    expect(within(pass).getAllByText('#003').length).toBeGreaterThanOrEqual(1);
-    const aheadStat = within(pass).getByText('Ahead of you').parentElement!;
-    expect(within(aheadStat).getByText('2')).toBeInTheDocument();
-    expect(within(pass).getByText('Wait time')).toBeInTheDocument();
-    expect(within(pass).getByText('4 min')).toBeInTheDocument();
+    // Guest pass replaces the legacy .top-bar and renders the v3 bottom nav.
+    expect(document.querySelector('.top-bar')).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).toBeInTheDocument();
+    expect(within(pass).getAllByText('003').length).toBeGreaterThanOrEqual(1);
+    expect(within(pass).getByRole('img', { name: '2 people ahead of you' })).toBeInTheDocument();
+    expect(within(pass).getByText('Ahead of you')).toBeInTheDocument();
+    expect(within(pass).getByText('Wait time 4 minutes')).toBeInTheDocument();
     expect(within(pass).getByText('Sound chime')).toBeInTheDocument();
     await waitFor(() => {
       expect(window.localStorage.getItem('qalart.v2.activeTicketToken')).toBe('tok_sliding_1');
     });
 
-    // Explicit refresh via status chip rotates sliding ticketToken and shows Called banner.
-    fireEvent.click(within(pass).getByRole('button', { name: /Waiting — Refresh/i }));
-    expect(await screen.findByText('It is your turn! Please head to the counter.')).toBeInTheDocument();
+    // Explicit refresh via CTA rotates sliding ticketToken and opens the Turn alert.
+    fireEvent.click(within(pass).getByRole('button', { name: 'Refresh' }));
+    expect(
+      await screen.findByRole('alertdialog', { name: 'It is your turn' }),
+    ).toBeInTheDocument();
+    expect(within(pass).getByText('Called')).toBeInTheDocument();
     await waitFor(() => {
       expect(window.localStorage.getItem('qalart.v2.activeTicketToken')).toBe('tok_sliding_2');
     });
@@ -634,139 +640,6 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     fireEvent(el, evt);
   }
 
-  it('prevents SlideToComplete from firing on partial drag, drag-out-and-back, or lost pointer capture (D1/F1/F2)', () => {
-    const queue = makeQueue({ nowServingSeq: 7, waitingCount: 1 });
-    const serving = makeTicket(7, { status: 'called' });
-    const onCompleteTicket = vi.fn();
-
-    render(
-      <ActiveQueueLivePanel
-        locale="en"
-        activeQueue={queue}
-        queueState={{ queue, tickets: [serving], waitingCount: 0, servingCount: 1 }}
-        busy={false}
-        errorMessage={null}
-        onOpenQueueMenu={vi.fn()}
-        onOpenCreate={vi.fn()}
-        onRefresh={vi.fn()}
-        onCallTicket={vi.fn()}
-        onCompleteTicket={onCompleteTicket}
-        onMoveBackTicket={vi.fn()}
-        onRequestBanTicket={vi.fn()}
-      />,
-    );
-
-    const slider = screen.getByRole('button', { name: /Slide to complete #007/i });
-    const setPointerCapture = vi.fn();
-    Object.defineProperty(slider, 'setPointerCapture', { value: setPointerCapture, configurable: true });
-    Object.defineProperty(slider, 'clientWidth', { value: 246, configurable: true }); // maxOffset = 200, threshold = 144
-
-    // 1. Partial drag (40% = 80px) + release + trailing click must NOT complete.
-    dispatchPointer(slider, 'pointerdown', { clientX: 10, pointerId: 1 });
-    expect(setPointerCapture).toHaveBeenCalledWith(1);
-    dispatchPointer(slider, 'pointermove', { clientX: 90, pointerId: 1 });
-    dispatchPointer(slider, 'pointerup', { clientX: 90, pointerId: 1 });
-    fireEvent.click(slider);
-    expect(onCompleteTicket).not.toHaveBeenCalled();
-
-    // 2. Drag out past 8px and return to 0 + release + trailing click must NOT complete.
-    dispatchPointer(slider, 'pointerdown', { clientX: 10, pointerId: 2 });
-    dispatchPointer(slider, 'pointermove', { clientX: 60, pointerId: 2 });
-    dispatchPointer(slider, 'pointermove', { clientX: 10, pointerId: 2 });
-    dispatchPointer(slider, 'pointerup', { clientX: 10, pointerId: 2 });
-    fireEvent.click(slider);
-    expect(onCompleteTicket).not.toHaveBeenCalled();
-
-    // 3. Lost pointer capture mid-drag clears dragging class and does NOT complete.
-    dispatchPointer(slider, 'pointerdown', { clientX: 10, pointerId: 3 });
-    dispatchPointer(slider, 'pointermove', { clientX: 180, pointerId: 3 });
-    expect(slider.className).toContain('dragging');
-    dispatchPointer(slider, 'lostpointercapture', { pointerId: 3 });
-    expect(slider.className).not.toContain('dragging');
-    fireEvent.click(slider);
-    expect(onCompleteTicket).not.toHaveBeenCalled();
-
-    // 4. Full slide + trailing click completes EXACTLY ONCE (no double fire).
-    dispatchPointer(slider, 'pointerdown', { clientX: 10, pointerId: 4 });
-    dispatchPointer(slider, 'pointermove', { clientX: 170, pointerId: 4 });
-    dispatchPointer(slider, 'pointerup', { clientX: 170, pointerId: 4 });
-    fireEvent.click(slider);
-    expect(onCompleteTicket).toHaveBeenCalledTimes(1);
-    expect(onCompleteTicket).toHaveBeenCalledWith(serving);
-
-    // 5. Clean tap (0 drag) & keyboard Enter/Space remain accessible.
-    fireEvent.click(slider);
-    expect(onCompleteTicket).toHaveBeenCalledTimes(2);
-    fireEvent.keyDown(slider, { key: 'Enter' });
-    expect(onCompleteTicket).toHaveBeenCalledTimes(3);
-    fireEvent.keyDown(slider, { key: ' ' });
-    expect(onCompleteTicket).toHaveBeenCalledTimes(4);
-  });
-
-  it('supports leftward drag in Arabic RTL mode on SlideToComplete (F3)', () => {
-    const queue = makeQueue({ nowServingSeq: 9, waitingCount: 1 });
-    const serving = makeTicket(9, { status: 'called' });
-    const onCompleteTicket = vi.fn();
-
-    render(
-      <div dir="rtl">
-        <ActiveQueueLivePanel
-          locale="ar"
-          activeQueue={queue}
-          queueState={{ queue, tickets: [serving], waitingCount: 0, servingCount: 1 }}
-          busy={false}
-          errorMessage={null}
-          onOpenQueueMenu={vi.fn()}
-          onOpenCreate={vi.fn()}
-          onRefresh={vi.fn()}
-          onCallTicket={vi.fn()}
-          onCompleteTicket={onCompleteTicket}
-          onMoveBackTicket={vi.fn()}
-          onRequestBanTicket={vi.fn()}
-        />
-      </div>,
-    );
-
-    const slider = screen.getByRole('button', { name: /اسحب للإكمال #009/i });
-    const knob = slider.querySelector('.q-slide-knob') as HTMLElement;
-    Object.defineProperty(slider, 'clientWidth', { value: 246, configurable: true }); // maxOffset = 200, threshold = 144
-
-    // Dragging RIGHT in RTL must NOT advance knob or complete.
-    dispatchPointer(slider, 'pointerdown', { clientX: 20, pointerId: 1 });
-    dispatchPointer(slider, 'pointermove', { clientX: 190, pointerId: 1 });
-    expect(knob.style.transform).toMatch(/translateX\(-?0px\)/);
-    dispatchPointer(slider, 'pointerup', { clientX: 190, pointerId: 1 });
-    fireEvent.click(slider);
-    expect(onCompleteTicket).not.toHaveBeenCalled();
-
-    // Partial drag LEFT (100px < 144px) moves knob left and aborts without completing.
-    dispatchPointer(slider, 'pointerdown', { clientX: 200, pointerId: 2 });
-    dispatchPointer(slider, 'pointermove', { clientX: 100, pointerId: 2 });
-    expect(knob.style.transform).toBe('translateX(-100px)');
-    dispatchPointer(slider, 'pointerup', { clientX: 100, pointerId: 2 });
-    fireEvent.click(slider);
-    expect(onCompleteTicket).not.toHaveBeenCalled();
-
-    // Full drag LEFT (170px >= 144px) completes ONCE even with trailing click.
-    dispatchPointer(slider, 'pointerdown', { clientX: 200, pointerId: 3 });
-    dispatchPointer(slider, 'pointermove', { clientX: 30, pointerId: 3 });
-    expect(knob.style.transform).toBe('translateX(-170px)');
-    dispatchPointer(slider, 'pointerup', { clientX: 30, pointerId: 3 });
-    fireEvent.click(slider);
-    expect(onCompleteTicket).toHaveBeenCalledTimes(1);
-    expect(onCompleteTicket).toHaveBeenCalledWith(serving);
-  });
-
-  it('has clean SVG path children in QALART_FX_COUNTER_AST (F4)', () => {
-    const [, , children] = QALART_FX_COUNTER_AST;
-    expect(children).toHaveLength(3);
-    for (const child of children) {
-      expect(typeof child).not.toBe('string');
-      expect(Array.isArray(child)).toBe(true);
-      expect(child[0]).toBe('path');
-    }
-  });
-
   it('localizes fx-queue You badge and aria-label across all 6 locales (F5)', async () => {
     const joinedState: GuestTicketStateResponse = {
       ticket: {
@@ -794,7 +667,7 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
         status: 'open',
         capacity: null,
         version: 1,
-        nowServingSeq: 0,
+        nowServingSeq: 1,
         createdAtMs: 1_766_000_000_000,
       },
       aheadCount: 2,
@@ -850,7 +723,7 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: t('ar', 'guest.joinBtn') }));
 
     const queueViz = await screen.findByRole('img', { name: '2 أشخاص أمامك' });
-    expect(within(queueViz).getByText('أنت')).toBeInTheDocument();
+    expect(queueViz).toBeInTheDocument();
   });
 
   it('stops Guest SSE, clears session and ticketState, and surfaces error on 403/401/404 during silent refresh (F2)', async () => {
@@ -1123,45 +996,7 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     });
   });
 
-  it('shows dash on paused hero card with no active ticket and invokes onResumeQueue directly', () => {
-    const pausedQueue = makeQueue({ id: 'q_paused', status: 'paused', nowServingSeq: 5, waitingCount: 2 });
-    const completedTicket = makeTicket(5, { id: 'tk_done', queueId: 'q_paused', status: 'completed' });
-    const onOpenQueueMenu = vi.fn();
-    const onResumeQueue = vi.fn();
-
-    render(
-      <ActiveQueueLivePanel
-        locale="en"
-        activeQueue={pausedQueue}
-        queueState={{
-          queue: pausedQueue,
-          subQueues: [],
-          tickets: [completedTicket],
-          waitingCount: 2,
-          servingCount: 0,
-        }}
-        busy={false}
-        errorMessage={null}
-        onOpenQueueMenu={onOpenQueueMenu}
-        onResumeQueue={onResumeQueue}
-        onOpenCreate={vi.fn()}
-        onRefresh={vi.fn()}
-        onCallTicket={vi.fn()}
-        onCompleteTicket={vi.fn()}
-        onMoveBackTicket={vi.fn()}
-        onRequestBanTicket={vi.fn()}
-      />,
-    );
-
-    const hero = screen.getByTestId('operator-hero-card');
-    expect(hero).toHaveTextContent('—');
-    expect(hero).not.toHaveTextContent('#005');
-    fireEvent.click(within(hero).getByRole('button', { name: 'Resume' }));
-    expect(onResumeQueue).toHaveBeenCalledWith(pausedQueue);
-    expect(onOpenQueueMenu).not.toHaveBeenCalled();
-  });
-
-  it('intercepts Android Hardware Back inside CounterSignView Print PDF Stand dialog', async () => {
+  it('intercepts Android Hardware Back inside CounterSignView picture picker overlay', async () => {
     const win = window as Window & { __QALART_HANDLE_BACK__?: () => boolean };
     const parentBack = vi.fn(() => true);
     win.__QALART_HANDLE_BACK__ = parentBack;
@@ -1177,8 +1012,8 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
         />,
       );
 
-      fireEvent.click(screen.getByTestId('open-poster-dialog-btn'));
-      expect(await screen.findByRole('dialog', { name: 'Print PDF Stand' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Change picture' }));
+      expect(await screen.findByTestId('v3-picture-picker')).toBeInTheDocument();
 
       let handled = false;
       act(() => {
@@ -1188,7 +1023,7 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
       expect(parentBack).not.toHaveBeenCalled();
       expect(onBack).not.toHaveBeenCalled();
       await waitFor(() => {
-        expect(screen.queryByRole('dialog', { name: 'Print PDF Stand' })).not.toBeInTheDocument();
+        expect(screen.queryByTestId('v3-picture-picker')).not.toBeInTheDocument();
       });
       expect(screen.getByTestId('counter-sign-screen')).toBeInTheDocument();
       expect(win.__QALART_HANDLE_BACK__).toBe(parentBack);

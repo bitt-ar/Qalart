@@ -4,6 +4,7 @@ import {
   BG_PATTERNS,
   SUPPORTED_LOCALES,
   THEME_PALETTES,
+  generateSampleCsv,
   t,
   type BgPattern,
   type LocaleCode,
@@ -12,6 +13,16 @@ import {
 } from '@qalart/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { QalartApp } from '@/components/QalartApp';
+import type { QalartTvBoardBridge } from '@/lib/tv-board';
+import {
+  writeCachedActiveQueueId,
+  writeCachedCatalog,
+  writeCachedHubEntry,
+  writeCachedQueueState,
+  writeCachedQueues,
+  writeCachedStore,
+  writeCachedTeams,
+} from '@/lib/screen-cache';
 import { createDemoHarness, type DemoHarness } from './repositories';
 import {
   DEMO_SCENARIOS,
@@ -22,7 +33,13 @@ import {
   type DemoScenario,
   type ResolvedDemoStep,
 } from './scenarios';
-import { DEMO_BUSINESS_SPECS, DEMO_GUEST_DEVICE_ID, type DemoSpec } from './seed';
+import {
+  DEMO_BUSINESS_SPECS,
+  DEMO_GUEST_DEVICE_ID,
+  DEMO_MAIN_QUEUE_ID,
+  DEMO_OPERATOR_UID,
+  type DemoSpec,
+} from './seed';
 import { DemoWorld } from './world';
 
 const DEMO_SPECS: readonly DemoSpec[] = ['cafe', 'restaurant', 'clinic', 'salon', 'office', 'retail'];
@@ -143,6 +160,46 @@ function installInMemoryStorage(seed: Record<string, string>): () => void {
   };
 }
 
+function cloneForCache<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function seedOfflineScreenCache(world: DemoWorld): void {
+  const state = world.state;
+  const ownerKey = state.store.ownerUid;
+  for (const queue of state.queues) {
+    world.recomputeCounts(queue.id);
+  }
+  const queues = cloneForCache(state.queues.filter((q) => q.status !== 'closed'));
+  const activeQueue = queues.find((q) => q.id === DEMO_MAIN_QUEUE_ID) ?? queues[0];
+  if (!activeQueue) return;
+  const tickets = cloneForCache(world.getActiveTickets(activeQueue.id));
+  const subQueues = cloneForCache(
+    state.subQueues.filter((s) => s.queueId === activeQueue.id && s.deletedAtMs === null),
+  );
+  writeCachedStore(cloneForCache(state.store));
+  writeCachedQueues(ownerKey, queues);
+  writeCachedActiveQueueId(ownerKey, activeQueue.id);
+  writeCachedQueueState(ownerKey, activeQueue.id, {
+    queue: activeQueue,
+    tickets,
+    subQueues,
+    waitingCount: tickets.filter((t) => t.status === 'waiting').length,
+    servingCount: tickets.filter((t) => t.status === 'called' || t.status === 'en_route').length,
+  });
+  writeCachedCatalog(ownerKey, cloneForCache({ categories: state.categories, items: state.items }));
+  writeCachedTeams(ownerKey, {
+    teams: cloneForCache(state.teams),
+    invitations: cloneForCache(
+      state.teamInvitations.filter(
+        (inv) => inv.status === 'pending' && inv.inviterUid !== DEMO_OPERATOR_UID,
+      ),
+    ),
+    ownedCount: state.teams.filter((t) => t.role === 'owner').length,
+    maxOwned: 2,
+  });
+}
+
 interface DemoWindowHandle {
   scenario: DemoScenario | null;
   scenarios: readonly DemoScenario[];
@@ -206,23 +263,89 @@ export function DemoClient() {
       });
     }
     const activeTicketId = harness.world.state.activeGuestTicketId;
-    if (parsed.role === 'guest' && activeTicketId) {
-      const token = `demo-tok-${activeTicketId}`;
-      seed['qalart.v2.guestTicketSessions'] = JSON.stringify([
-        { ticketId: activeTicketId, ticketToken: token },
-      ]);
-      seed['qalart.v2.activeTicketId'] = activeTicketId;
-      seed['qalart.v2.activeTicketToken'] = token;
+    if (parsed.role === 'guest') {
+      const sessions: { ticketId: string; ticketToken: string }[] = [];
+      if (activeTicketId) {
+        const token = `demo-tok-${activeTicketId}`;
+        sessions.push({ ticketId: activeTicketId, ticketToken: token });
+        seed['qalart.v2.activeTicketId'] = activeTicketId;
+        seed['qalart.v2.activeTicketToken'] = token;
+      }
+      for (const extra of harness.world.extraGuestStates) {
+        sessions.push({ ticketId: extra.ticket.id, ticketToken: extra.ticketToken });
+      }
+      if (sessions.length > 0) {
+        seed['qalart.v2.guestTicketSessions'] = JSON.stringify(sessions);
+      }
+    }
+    if (parsed.role === 'guest' && !harness.world.emptyGuestArchive) {
+      const passes = harness.world.state.archivedTickets
+        .filter((_, idx) => idx % 2 === 0)
+        .map((tk) => ({
+          id: `gp-${tk.id}`,
+          ticketCode: tk.code,
+          queueCode: tk.queueCode,
+          queueName: tk.queueName,
+          storeName: harness.world.state.store.displayName,
+          subQueueName: tk.subQueueName,
+          guestName: tk.guestName,
+          status: tk.status,
+          calledByIdentity: tk.calledByIdentity,
+          orderItems: tk.orderItems,
+          orderTotalMinor: tk.orderTotalMinor,
+          currency: harness.world.state.store.currency,
+          createdAtMs: tk.createdAtMs,
+          endedAtMs: tk.completedAtMs ?? tk.cancelledAtMs ?? tk.createdAtMs,
+        }));
+      seed['qalart.v2.guestArchivedPasses'] = JSON.stringify(passes);
     }
     return seed;
-  }, [harness.world.showRatingPrompt, harness.world.state.activeGuestTicketId, parsed.role]);
+  }, [
+    harness.world.emptyGuestArchive,
+    harness.world.extraGuestStates,
+    harness.world.showRatingPrompt,
+    harness.world.state.activeGuestTicketId,
+    harness.world.state.archivedTickets,
+    harness.world.state.store.currency,
+    harness.world.state.store.displayName,
+    parsed.role,
+  ]);
 
   // Install in-memory storage BEFORE QalartApp mounts so child effects read seeded ticket state
   // and never persist preferences or sessions to real localStorage.
   const restoreStorage = useMemo(() => {
     if (!mounted) return () => undefined;
-    return installInMemoryStorage(storageSeed);
-  }, [mounted, storageSeed]);
+    const restore = installInMemoryStorage(storageSeed);
+    if (parsed.scenario?.id === 'home-offline') {
+      seedOfflineScreenCache(harness.world);
+    }
+    if (harness.world.guestSignedInOperator && parsed.role === 'guest') {
+      writeCachedStore(cloneForCache(harness.world.state.store));
+    }
+    if (parsed.scenario?.index === 119) seedOfflineScreenCache(harness.world);
+    if (parsed.scenario?.index === 119 || parsed.scenario?.index === 123) {
+      const now = new Date();
+      const fromMs = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
+      const toMs = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
+      const rawOffset = now.getTimezoneOffset();
+      const tzOffsetMinutes = rawOffset === 0 ? 0 : -rawOffset;
+      const summary = harness.buildHubSummarySnapshot(fromMs, toMs, tzOffsetMinutes);
+      writeCachedHubEntry(harness.world.state.store.ownerUid, 'day', {
+        summary,
+        burdensData: {
+          burdens: cloneForCache(harness.world.state.burdens),
+          customCategories: cloneForCache(harness.world.state.customCategories),
+          presets: cloneForCache(harness.world.state.presets),
+          pendingReminders: cloneForCache(
+            harness.world.state.presets.filter((p) => p.isFixedMonthly && p.lastConfirmedMonth === null),
+          ),
+          currentMonth: now.toISOString().slice(0, 7),
+        },
+        fetchedAt: Date.now() - 60_000,
+      });
+    }
+    return restore;
+  }, [harness, mounted, parsed.role, parsed.scenario?.id, parsed.scenario?.index, storageSeed]);
 
   useEffect(() => {
     if (!mounted) return undefined;
@@ -251,19 +374,276 @@ export function DemoClient() {
     window.__QALART_DEMO__ = handle;
 
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let observer: MutationObserver | undefined;
     if (parsed.scenario?.component === 'DeepLinkConfirmModal') {
       timer = setTimeout(() => {
         handle.emitDeepLink();
       }, 60);
     }
 
+    const scIdx = parsed.scenario?.index;
+    if (scIdx === 123) {
+      harness.world.latencyMs = 5000;
+    }
+    if (scIdx === 86 || scIdx === 89) {
+      let toggled = false;
+      const runTvDemo = () => {
+        if (toggled) return;
+        const sw = document.querySelector<HTMLButtonElement>('[data-testid="tv-broadcast-toggle"]');
+        if (!sw || sw.getAttribute('aria-checked') === 'true') return;
+        toggled = true;
+        observer?.disconnect();
+        sw.click();
+      };
+      observer = new MutationObserver(runTvDemo);
+      observer.observe(document.body, { childList: true, subtree: true });
+      runTvDemo();
+    } else if (scIdx === 95) {
+      let triggered = false;
+      const lowLabel = t(parsed.locale, 'catalog.lowStockLabel');
+      const runLowDemo = () => {
+        if (triggered) return;
+        const btn = Array.from(document.querySelectorAll<HTMLButtonElement>('.chs button')).find(
+          (b) => b.textContent?.includes(lowLabel),
+        );
+        if (!btn) return;
+        triggered = true;
+        observer?.disconnect();
+        if (btn.getAttribute('aria-pressed') !== 'true') btn.click();
+      };
+      observer = new MutationObserver(runLowDemo);
+      observer.observe(document.body, { childList: true, subtree: true });
+      runLowDemo();
+    } else if (scIdx === 105) {
+      let triggered = false;
+      const runVariantDemo = () => {
+        if (triggered) return;
+        const dialog = document.querySelector<HTMLElement>('[data-testid="catalog-item-editor"]');
+        if (!dialog) return;
+        const addBtn = dialog.querySelector<HTMLButtonElement>('button.lk');
+        if (!addBtn) return;
+        triggered = true;
+        observer?.disconnect();
+        addBtn.click();
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            const scroller = dialog.querySelector<HTMLElement>('.scroll.pb');
+            if (scroller) scroller.scrollTop = 900;
+          });
+        });
+      };
+      observer = new MutationObserver(runVariantDemo);
+      observer.observe(document.body, { childList: true, subtree: true });
+      runVariantDemo();
+    } else if (scIdx === 113 || scIdx === 114 || scIdx === 115) {
+      let triggered = false;
+      const runCsvDemo = () => {
+        if (triggered) return;
+        const input = document.querySelector<HTMLInputElement>('[data-testid="csv-file-input"]');
+        if (!input || typeof DataTransfer === 'undefined') return;
+        triggered = true;
+        observer?.disconnect();
+        const escCsv = (val: string) => (/[",\r\n]/.test(val) ? `"${val.replace(/"/g, '""')}"` : val);
+        const catName = (id: string) => harness.world.state.categories.find((c) => c.id === id)?.name ?? 'Cafe';
+        // Exact 10-column schema: Category,Name,Price,Track Stock,Stock,Low Stock Threshold,Cost Price,Variants,Available,Description
+        const existingRows = harness.world.state.items.slice(0, 5).map(
+          (it) =>
+            `${escCsv(catName(it.categoryId))},${escCsv(it.name)},${it.price},${it.trackStock ? 'yes' : 'no'},${it.trackStock ? (it.stock ?? 0) : ''},${it.trackStock ? (it.lowStockThreshold ?? '') : ''},${it.costPrice ?? ''},,yes,`,
+        );
+        const newNames =
+          parsed.locale === 'ar'
+            ? [
+                ['قهوة وشاي', 'كورتادو', '15', '5'],
+                ['قهوة وشاي', 'سبانش لاتيه', '22', '7'],
+                ['قهوة وشاي', 'كيمكس', '24', '8'],
+                ['باردة', 'آيس أمريكانو', '14', '3'],
+                ['باردة', 'ليموناضة نعناع', '17', '4'],
+                ['باردة', 'كولد برو', '20', '6'],
+                ['مخبوزات', 'دانيش توت', '14', '5'],
+                ['حلويات', 'سان سيباستيان', '28', '10'],
+                ['حلويات', 'كوكي شوكولاتة', '11', '3'],
+              ]
+            : [
+                ['Coffee & tea', 'Cortado', '15', '5'],
+                ['Coffee & tea', 'Spanish Latte', '22', '7'],
+                ['Coffee & tea', 'Chemex', '24', '8'],
+                ['Cold', 'Iced Americano', '14', '3'],
+                ['Cold', 'Mint Lemonade', '17', '4'],
+                ['Cold', 'Cold Brew', '20', '6'],
+                ['Bakery', 'Berry Danish', '14', '5'],
+                ['Sweets', 'San Sebastian', '28', '10'],
+                ['Sweets', 'Choco Cookie', '11', '3'],
+              ];
+        const newRows = newNames.map(([c, n, p, cost]) => `${c},${n},${p},no,,,${cost},,yes,`);
+        const errorRows = [
+          'Bakery,Overpriced,1000000000,no,,,,,yes,',
+          'Cold,,18,no,,,,,yes,',
+        ];
+        const header = generateSampleCsv().split('\n')[0]!.replace(/\r$/, '');
+        const csvText = [header, ...existingRows, ...newRows, ...errorRows].join('\r\n');
+        const file = new File([csvText], 'menu-demo.csv', { type: 'text/csv' });
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        if (scIdx === 114 || scIdx === 115) {
+          const tryCommit = () => {
+            const commit = document.querySelector<HTMLButtonElement>(
+              '[data-testid="csv-import-commit"]',
+            );
+            if (!commit || commit.disabled) return false;
+            if (scIdx === 114) harness.world.latencyMs = 5000;
+            observer?.disconnect();
+            commit.click();
+            return true;
+          };
+          observer = new MutationObserver(() => {
+            tryCommit();
+          });
+          observer.observe(document.body, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['disabled'],
+            characterData: true,
+          });
+          timer = setTimeout(() => {
+            if (!tryCommit()) observer?.disconnect();
+          }, 800);
+        }
+      };
+      observer = new MutationObserver(runCsvDemo);
+      observer.observe(document.body, { childList: true, subtree: true });
+      runCsvDemo();
+    } else if (scIdx === 118) {
+      let setDone = false;
+      const runRangeDemo = () => {
+        if (setDone) return;
+        const fromInput = document.querySelector<HTMLInputElement>(
+          `input[type="date"][aria-label="${t(parsed.locale, 'hub.fromDate')}"]`,
+        );
+        if (!fromInput) return;
+        setDone = true;
+        observer?.disconnect();
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(fromInput, '2025-01-01');
+        fromInput.dispatchEvent(new Event('input', { bubbles: true }));
+        fromInput.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      observer = new MutationObserver(runRangeDemo);
+      observer.observe(document.body, { childList: true, subtree: true });
+      runRangeDemo();
+    } else if (scIdx === 134) {
+      let picked = false;
+      const runStockDemo = () => {
+        if (picked) return;
+        const itemBtns = document.querySelectorAll<HTMLButtonElement>('.v3-lki-btn');
+        if (itemBtns.length === 0) return;
+        picked = true;
+        observer?.disconnect();
+        const targetBtn = itemBtns[Math.min(2, itemBtns.length - 1)];
+        targetBtn?.click();
+        timer = setTimeout(() => {
+          const qtyInput = document.querySelector<HTMLInputElement>(
+            `input[aria-label="${t(parsed.locale, 'burden.quantityLabel')}"]`,
+          );
+          const unitInput = document.querySelector<HTMLInputElement>(
+            `input[aria-label="${t(parsed.locale, 'burden.unitPriceLabel')}"]`,
+          );
+          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+          if (qtyInput && setter) {
+            setter.call(qtyInput, '20');
+            qtyInput.dispatchEvent(new Event('input', { bubbles: true }));
+            qtyInput.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          if (unitInput && setter) {
+            setter.call(unitInput, '9');
+            unitInput.dispatchEvent(new Event('input', { bubbles: true }));
+            unitInput.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        }, 80);
+      };
+      observer = new MutationObserver(runStockDemo);
+      observer.observe(document.body, { childList: true, subtree: true });
+      runStockDemo();
+    } else if (scIdx === 141 || scIdx === 142) {
+      let triggered = false;
+      const runExportDemo = () => {
+        if (triggered) return;
+        const dlg = document.querySelector<HTMLElement>(
+          `[role="dialog"][aria-label="${t(parsed.locale, 'export.sheetTitle')}"]`,
+        );
+        const btn = dlg?.querySelector<HTMLButtonElement>('.foot .bt.p');
+        if (!btn) return;
+        triggered = true;
+        observer?.disconnect();
+        if (scIdx === 141) harness.world.latencyMs = 5000;
+        timer = setTimeout(() => btn.click(), 120);
+      };
+      observer = new MutationObserver(runExportDemo);
+      observer.observe(document.body, { childList: true, subtree: true });
+      runExportDemo();
+    }
+
     return () => {
       if (timer) clearTimeout(timer);
+      observer?.disconnect();
       delete window.__QALART_DEMO__;
       harness.world.dispose();
       restoreStorage();
     };
   }, [harness, mounted, parsed.scenario, restoreStorage]);
+
+  const demoTvBoardBridge = useMemo<QalartTvBoardBridge>(
+    () => ({
+      async start() {
+        return {
+          ok: true,
+          ip: '192.168.1.24',
+          port: 8080,
+          token: 'demo',
+          url: 'http://192.168.1.24:8080',
+          detectedIps: ['192.168.1.24', '10.0.0.12'],
+        };
+      },
+      async stop() {
+        return { ok: true };
+      },
+      async pushState() {
+        return { ok: true, clients: 2 };
+      },
+      async announceCall(options) {
+        return { ok: true, expiresAtMs: Date.now() + (options.durationMs ?? 10_000), clients: 2 };
+      },
+      onStopped() {
+        return () => undefined;
+      },
+    }),
+    [],
+  );
+
+  const demoTvAnnouncement = useMemo(() => {
+    if (parsed.scenario?.index !== 89) return null;
+    const caller = DEMO_BUSINESS_SPECS[parsed.spec].caller;
+    const sub = harness.world.state.subQueues[0];
+    return {
+      ticketCode: '043',
+      calledByIdentity: parsed.locale === 'ar' ? caller[0] : caller[1],
+      subQueueName: sub?.name ?? null,
+    };
+  }, [harness.world.state.subQueues, parsed.locale, parsed.scenario?.index, parsed.spec]);
+
+  const demoSuggestedCost = useMemo(() => {
+    if (parsed.scenario?.index !== 120) return null;
+    const firstItem = harness.world.state.items[0];
+    if (!firstItem) return null;
+    return {
+      catalogItemId: firstItem.id,
+      itemName: firstItem.name,
+      currentCostPriceMinor: firstItem.costPrice !== null ? Math.round(firstItem.costPrice * 100) : null,
+      suggestedCostPriceMinor: 600,
+    };
+  }, [harness.world.state.items, parsed.scenario?.index]);
 
   if (!mounted) {
     return null;
@@ -274,11 +654,23 @@ export function DemoClient() {
       key={`${parsed.role}-${parsed.spec}-${parsed.locale}-${parsed.themeMode}-${parsed.theme}-${parsed.standard ? 1 : 0}-${parsed.scenario?.id ?? 'default'}`}
       skipPreferencesLoad
       initialOnboardingDone={parsed.onboardingDone}
+      initialNotificationsEnabled={parsed.scenario?.notificationsEnabled}
       initialRole={parsed.role}
+      initialGuestPassOpen={harness.world.forceGuestPassOpen}
+      initialTab={parsed.scenario?.index === 82 ? 'counter_sign' : 'home'}
+      initialMobileOrderOpen={harness.world.forceMobileOrderOpen}
+      initialOrderCategoryId={harness.world.forceOrderCategoryId}
       initialLocale={parsed.locale}
       initialThemeMode={parsed.themeMode}
       initialTheme={parsed.theme}
       initialBg={parsed.bg}
+      initialQueueListView={Boolean(parsed.scenario?.listView)}
+      initialStageIndex={parsed.scenario?.stageIndex}
+      todayStatsOverride={{ servedCount: 38, salesTotalMinor: 126400 }}
+      initialHubPeriod="day"
+      initialTvAnnouncement={demoTvAnnouncement}
+      initialSuggestedCost={demoSuggestedCost}
+      allowDemoOpenFile={parsed.scenario?.index === 142}
       authBridge={harness.authBridge}
       storeRepository={harness.storeRepository}
       queueRepository={harness.queueRepository}
@@ -288,6 +680,7 @@ export function DemoClient() {
       archiveRepository={harness.archiveRepository}
       qrScannerBridge={harness.qrScannerBridge}
       alertsBridge={harness.alertsBridge}
+      tvBoardBridge={demoTvBoardBridge}
     />
   );
 }

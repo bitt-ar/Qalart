@@ -147,7 +147,7 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
   it('exposes clean Product Menu Mode and Allow Join Without Ordering toggles in StoreIdentitySheet', async () => {
     const user = userEvent.setup();
     const onSave = vi.fn().mockResolvedValue(undefined);
-    render(
+    const { rerender } = render(
       <StoreIdentitySheet
         locale="en"
         store={BASE_STORE}
@@ -157,13 +157,22 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
     );
 
     const modeToggle = screen.getByTestId('toggle-product-menu-mode');
-    const emptyToggle = screen.getByTestId('toggle-allow-join-without-order');
     expect(modeToggle).not.toBeChecked();
-    expect(emptyToggle).toBeChecked();
+    expect(screen.queryByTestId('toggle-allow-join-without-order')).not.toBeInTheDocument();
 
     await user.click(modeToggle);
     expect(onSave).toHaveBeenCalledWith({ queueMode: 'product_menu' });
 
+    rerender(
+      <StoreIdentitySheet
+        locale="en"
+        store={{ ...BASE_STORE, queueMode: 'product_menu' }}
+        onClose={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+    const emptyToggle = screen.getByTestId('toggle-allow-join-without-order');
+    expect(emptyToggle).toBeChecked();
     await user.click(emptyToggle);
     expect(onSave).toHaveBeenCalledWith({ allowJoinWithoutOrdering: false });
   });
@@ -292,8 +301,9 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
     await screen.findByTestId('guest-variant-sheet');
     await user.click(screen.getByTestId('variant-add-item_latte-v_lg'));
     await user.click(screen.getByRole('button', { name: 'Done' }));
-    // Blue info banner now appears because user added an item
-    expect(document.querySelector('.info-banner')).toBeInTheDocument();
+    // Cart dock updates with selected item and zero ghost ticket created
+    expect(screen.getByTestId('guest-cart-dock')).toBeInTheDocument();
+    expect(screen.getByTestId('guest-menu-confirm-btn')).toBeEnabled();
     expect(qRepo.joinQueueAsGuest).not.toHaveBeenCalled();
 
     // Confirm Order & Join -> NOW registers Ticket once with authoritative input (no price field!)
@@ -310,8 +320,9 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
     );
 
     // Lands on Guest Pass showing confirmed Order
-    await screen.findByTestId('guest-order-items');
-    expect(screen.getByText(/Matcha Latte \(Large\)/i)).toBeInTheDocument();
+    const orderEl = await screen.findByTestId('guest-order-items');
+    expect(orderEl).toHaveTextContent('Matcha Latte');
+    expect(orderEl).toHaveTextContent('Large');
   });
 
   it('renders 1100px split-pane POS tray and inline before-vs-after Change Request diff Approve/Decline', async () => {
@@ -442,7 +453,8 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
       expect(qRepo.approveTicketChangeRequest).toHaveBeenCalledWith('q_1', 'tk_1');
     });
 
-    // Standalone TicketOrderTray clamps tracked stock (stock = 2) and saves order
+    // Standalone TicketOrderTray opens on v3 Order page; tap Edit to open the Tray,
+    // then confirm tracked stock (stock = 2) clamps and saves order.
     const onSaveOrder = vi.fn().mockResolvedValue(undefined);
     render(
       <TicketOrderTray
@@ -452,6 +464,7 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
         queueName="Espresso Bar"
         categories={CATEGORIES}
         catalogItems={CATALOG_ITEMS}
+        initialMode="tray"
         onSaveOrder={onSaveOrder}
         onApproveChange={vi.fn()}
         onDeclineChange={vi.fn()}
@@ -528,6 +541,7 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
         queueName="Pizza Bar"
         categories={CATEGORIES}
         catalogItems={[zeroVarItem]}
+        initialMode="tray"
         onSaveOrder={onSaveOrder}
         onApproveChange={vi.fn()}
         onDeclineChange={vi.fn()}
@@ -541,10 +555,10 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
     // Tap tile -> opens variant picker sheet showing base $1.00 for price-0 variant
     await user.click(screen.getByRole('button', { name: /Add House Pizza/i }));
     const sheet = await screen.findByTestId('tray-variant-sheet');
-    expect(sheet).toHaveTextContent('$1.00');
+    expect(sheet).toHaveTextContent('1 USD');
     await user.click(screen.getByRole('button', { name: /Add M/i }));
     await user.click(screen.getByRole('button', { name: 'Done' }));
-    expect(document.getElementById('trayTotal')).toHaveTextContent('$1.00');
+    expect(document.getElementById('trayTotal')).toHaveTextContent('1 USD');
   });
 
   it('consumes openJoinRequestSeq so switching back to Join never auto-opens Join a Queue', async () => {
@@ -557,7 +571,7 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
         locale="en"
         themeMode="light"
         notificationsEnabled={false}
-        store={BASE_STORE}
+        store={{ ...BASE_STORE, queueMode: 'product_menu' }}
         storeStatus="synced"
         queueRepository={qRepo}
         catalogRepository={makeCatalogRepo()}
@@ -580,10 +594,44 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
     const storeFab = await screen.findByRole('button', { name: 'Add item' });
     storeFab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     const menu = await screen.findByRole('menu', { name: 'Quick actions' });
-    expect(menu.querySelectorAll('.arc-item')).toHaveLength(3);
+    expect(menu.querySelectorAll('[role="menuitem"]')).toHaveLength(3);
     expect(menu).toHaveTextContent('Add item');
     expect(menu).toHaveTextContent('+ Category');
     expect(menu).toHaveTextContent('Import CSV');
+  });
+
+  it('shows a refresh banner when queues fail to load and clears it after refresh', async () => {
+    const user = userEvent.setup();
+    const qRepo = makeQueueRepo({
+      listQueues: vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue([]),
+    });
+
+    render(
+      <AppShell
+        role="operator"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled={false}
+        store={BASE_STORE}
+        storeStatus="synced"
+        queueRepository={qRepo}
+        catalogRepository={makeCatalogRepo()}
+        onChangeLocale={vi.fn()}
+        onChangeTheme={vi.fn()}
+        onToggleNotifications={vi.fn()}
+        onUpdateStore={vi.fn()}
+        onSwitchRole={vi.fn()}
+        onReplayOnboarding={vi.fn()}
+      />,
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Could not update the queue. Please try again.');
+    await user.click(alert);
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+    expect(qRepo.listQueues).toHaveBeenCalledTimes(2);
   });
 
   it('enforces zero dangerouslySetInnerHTML, zero hardcoded hosts, and zero /api polling in Ticket #23 files', () => {

@@ -1,0 +1,16 @@
+/* Looks of the controls while a finger is dragging them. */
+
+/* Sideways drags belong to the control; the browser keeps the vertical ones. */
+.v3 .rw.tg,
+.v3 .v3-pl { touch-action: pan-y; }
+
+/* Switch: the thumb sits where the finger is. */
+.v3 .rw.tg[data-drag]:active { transform: none; }
+.v3 .rw.tg[data-drag] > .sw::after { inset-inline-start: var(--v3-thumb); transition: none; }
+
+/* Pills: the lit label is the one under the pill, not the current value. */
+.v3 .v3-seg[data-drag] > button[aria-pressed="true"] { color: inherit; }
+.v3 .v3-seg[data-drag] > button[data-hot] { color: var(--ip); }
+.v3 .v3-pl[data-drag] .t[aria-current] { color: inherit; }
+.v3 .v3-pl[data-drag] .t[data-hot] { color: #FFF9EF; }
+.v3.dk .v3-pl[data-drag] .t[data-hot] { color: #1C130C; }

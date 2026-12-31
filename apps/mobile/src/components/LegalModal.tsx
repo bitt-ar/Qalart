@@ -1,16 +1,16 @@
 'use client';
 
-import { getLocaleDirection, t, type LocaleCode } from '@qalart/shared';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { closeFullSheet } from '@/lib/motion';
-import { QalartBrandLogo, QIcon } from './QalartArt';
+import { type LocaleCode, type ThemePalette } from '@qalart/shared';
+import { useEffect } from 'react';
+import { V3LegalPage, type V3LegalKind } from '@/v3/screens/settings';
 
-export type LegalKind = 'terms' | 'privacy' | 'faq';
+export type LegalKind = 'terms' | 'privacy' | 'faq' | 'page';
 
 interface LegalModalProps {
   kind: LegalKind;
   locale: LocaleCode;
+  theme?: ThemePalette;
+  isDark?: boolean;
   onClose: () => void;
 }
 
@@ -477,211 +477,36 @@ const TAB_LABELS: Record<LocaleCode, { page: string; faq: string; terms: string;
 };
 
 /**
- * Exact 1:1 port of `buildLegalSheet` from `qalart-app.html` L3047–3087:
- * full-screen page with Back button, sliding pill tabs (FAQ / Terms / Privacy),
- * smooth auto-height accordions, and Qalart About card.
+ * Thin container keeping the app's exact word-for-word FAQS, TERMS_SECTIONS,
+ * and PRIVACY_SECTIONS; markup lives in `V3LegalPage`.
  */
-export function LegalModal({ kind, locale, onClose }: LegalModalProps) {
-  const [activeTab, setActiveTab] = useState<LegalKind>(kind);
-  const [openFaqIdx, setOpenFaqIdx] = useState<number>(0);
-  const [portalHost, setPortalHost] = useState<Element | null>(() =>
-    typeof document !== 'undefined' ? document.querySelector('.q-root') : null,
-  );
-  const tabsRef = useRef<HTMLDivElement | null>(null);
-  const thumbRef = useRef<HTMLSpanElement | null>(null);
-  const scrimRef = useRef<HTMLDivElement | null>(null);
+export function LegalModal({ kind, locale, theme, isDark, onClose }: LegalModalProps) {
   const labels = TAB_LABELS[locale] ?? TAB_LABELS.en;
   const faqs = FAQS[locale] ?? FAQS.en;
   const termsSections = TERMS_SECTIONS[locale] ?? TERMS_SECTIONS.en;
   const privacySections = PRIVACY_SECTIONS[locale] ?? PRIVACY_SECTIONS.en;
 
-  const handleClose = useCallback(() => {
-    closeFullSheet(scrimRef.current, onClose);
-  }, [onClose]);
-
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') handleClose();
+      if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleClose]);
+  }, [onClose]);
 
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    document.body.classList.add('sheet-open');
-    const win = window as Window & { __QALART_HANDLE_BACK__?: () => boolean };
-    const prevBack = win.__QALART_HANDLE_BACK__;
-    win.__QALART_HANDLE_BACK__ = () => {
-      handleClose();
-      return true;
-    };
-    return () => {
-      win.__QALART_HANDLE_BACK__ = prevBack;
-      if (!document.querySelector('.q-scrim.open:not([data-legal-modal="true"])')) {
-        document.body.classList.remove('sheet-open');
-      }
-    };
-  }, [handleClose]);
+  const initialKind: V3LegalKind = kind;
 
-  useEffect(() => {
-    setActiveTab(kind);
-  }, [kind]);
-
-  useLayoutEffect(() => {
-    if (!portalHost && typeof document !== 'undefined') {
-      const rootEl = document.querySelector('.q-root');
-      if (rootEl) setPortalHost(rootEl);
-    }
-  }, [portalHost]);
-
-  useLayoutEffect(() => {
-    const host = tabsRef.current;
-    const thumb = thumbRef.current;
-    if (!host || !thumb) return;
-    const activeBtn = host.querySelector('.aui-tab.active') as HTMLElement | null;
-    if (!activeBtn) return;
-    const left = activeBtn.offsetLeft;
-    const width = activeBtn.offsetWidth;
-    if (width > 0) {
-      thumb.style.left = '0';
-      thumb.style.right = 'auto';
-      thumb.style.transform = `translateX(${left}px)`;
-      thumb.style.width = `${width}px`;
-    } else {
-      const idx = activeTab === 'faq' ? 0 : activeTab === 'terms' ? 1 : 2;
-      const isRtl = getLocaleDirection(locale) === 'rtl';
-      thumb.style.transform = 'none';
-      thumb.style.width = 'calc((100% - 14px) / 3)';
-      if (isRtl) {
-        thumb.style.left = 'auto';
-        thumb.style.right = `calc(3px + ${idx} * ((100% - 6px) / 3))`;
-      } else {
-        thumb.style.right = 'auto';
-        thumb.style.left = `calc(3px + ${idx} * ((100% - 6px) / 3))`;
-      }
-    }
-  }, [activeTab, locale]);
-
-  const tabItems: ReadonlyArray<{ id: LegalKind; label: string }> = [
-    { id: 'faq', label: labels.faq },
-    { id: 'terms', label: labels.terms },
-    { id: 'privacy', label: labels.privacy },
-  ];
-
-  const dialogLabel =
-    activeTab === 'terms'
-      ? t(locale, 'legal.termsTitle')
-      : activeTab === 'privacy'
-        ? t(locale, 'legal.privacyTitle')
-        : labels.page;
-
-  const modalNode = (
-    <div
-      ref={scrimRef}
-      className="q-scrim full open"
-      role="dialog"
-      aria-modal="true"
-      aria-label={dialogLabel}
-      data-legal-modal="true"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) handleClose();
-      }}
-    >
-      <div className="q-sheet full open">
-        <div className="sub-top full-top" data-page="legal">
-          <button
-            type="button"
-            className="icon-btn flat aui-ripple"
-            aria-label={t(locale, 'common.back')}
-            onClick={handleClose}
-          >
-            <QIcon name="back" size={18} className="q-flip-rtl" />
-          </button>
-          <h3 className="sub-title">{labels.page}</h3>
-          <span className="sub-spacer" />
-        </div>
-
-        <div className="aui-tabs legal-tabs" ref={tabsRef} role="tablist">
-          <span className="aui-thumb" ref={thumbRef} aria-hidden="true" />
-          {tabItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === item.id}
-              className={`aui-tab${activeTab === item.id ? ' active' : ''}`}
-              onClick={() => setActiveTab(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="legal-body" key={activeTab}>
-          {activeTab === 'faq' ? (
-            faqs.map((f, idx) => {
-              const isOpen = openFaqIdx === idx;
-              return (
-                <div className="aui-acc" data-open={isOpen ? 'true' : 'false'} key={idx}>
-                  <button
-                    type="button"
-                    className="aui-acc-btn"
-                    aria-expanded={isOpen}
-                    onClick={() => setOpenFaqIdx(isOpen ? -1 : idx)}
-                  >
-                    <span>{f.q}</span>
-                    <span className="chev">
-                      <QIcon name="chevron_down" size={18} />
-                    </span>
-                  </button>
-                  <div className="aui-acc-body">
-                    <div className="aui-acc-clip">
-                      <div className="aui-acc-in">{f.a}</div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })
-          ) : activeTab === 'terms' ? (
-            termsSections.map((s, idx) => (
-              <div className="legal-block" key={idx}>
-                <h4 className="legal-h">{s.h}</h4>
-                <p className="legal-p">{s.p}</p>
-              </div>
-            ))
-          ) : (
-            privacySections.map((s, idx) => (
-              <div className="legal-block" key={idx}>
-                <h4 className="legal-h">{s.h}</h4>
-                <p className="legal-p">{s.p}</p>
-              </div>
-            ))
-          )}
-        </div>
-
-        <div className="about-card">
-          <div className="about-top">
-            <span className="about-app-icon" aria-hidden="true">
-              <QalartBrandLogo size={42} />
-            </span>
-            <span className="row-txt">
-              <span className="row-title">{t(locale, 'app.name')}</span>
-              <span className="row-sub">{t(locale, 'about.version')}</span>
-            </span>
-          </div>
-          <a
-            className="about-link"
-            href="https://quantomatter.uk"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            quantomatter.uk <QIcon name="external" size={15} />
-          </a>
-        </div>
-      </div>
-    </div>
+  return (
+    <V3LegalPage
+      locale={locale}
+      initialKind={initialKind}
+      tabLabels={labels}
+      faqs={faqs}
+      termsSections={termsSections}
+      privacySections={privacySections}
+      theme={theme}
+      isDark={isDark}
+      onClose={onClose}
+    />
   );
-
-  return portalHost ? createPortal(modalNode, portalHost) : modalNode;
 }

@@ -1,5 +1,7 @@
 'use client';
 
+import { useOverlayRoot } from './overlayRoot';
+import { belongsToOpeningPress, pressClock } from './pressGuard';
 import { registerBackHandler, useDelayedPresence } from '@/lib/motion';
 import {
   useCallback,
@@ -8,7 +10,9 @@ import {
   useRef,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { attachFocusTrap } from './focusTrap';
+import { useLeave } from './leave';
 import { prefersReducedMotion } from './reducedMotion';
 import {
   SPRING_SHEET,
@@ -55,10 +59,27 @@ export function Sheet({
   children,
 }: SheetProps) {
   const { mounted, shown } = useDelayedPresence(open, 280);
+  const root = useOverlayRoot();
   const ovRef = useRef<HTMLDivElement | null>(null);
+  const leave = useLeave<HTMLDivElement>('sheet');
+  const attachOv = useCallback(
+    (node: HTMLDivElement | null) => {
+      ovRef.current = node;
+      const off = leave(node);
+      return () => {
+        off?.();
+        ovRef.current = null;
+      };
+    },
+    [leave],
+  );
+  // What the sheet is about is often cleared as it closes: keep showing the last content.
+  const lastRef = useRef({ colorKey, colored, header, title, footer, className, children });
+  if (open) lastRef.current = { colorKey, colored, header, title, footer, className, children };
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const animRef = useRef<SpringAnimationHandle | null>(null);
   const yRef = useRef(0);
+  const openedAtRef = useRef(0);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -103,6 +124,7 @@ export function Sheet({
   // Reset inline transform whenever re-opening
   useLayoutEffect(() => {
     if (open) {
+      openedAtRef.current = pressClock();
       animRef.current?.stop();
       setSheetY(0);
       if (ovRef.current) ovRef.current.style.backgroundColor = '';
@@ -170,6 +192,31 @@ export function Sheet({
     let rafId: number | null = null;
     let pendingY = 0;
     let tracker = new VelocityTracker();
+    let scrolling = false;
+    let glideId: number | null = null;
+
+    const stopGlide = () => {
+      if (glideId !== null) cancelAnimationFrame(glideId);
+      glideId = null;
+    };
+
+    // The sheet scrolls itself, so it also has to glide after a flick.
+    const glide = (startVelocity: number) => {
+      let v = startVelocity;
+      let last = nowMs();
+      const step = () => {
+        const t = nowMs();
+        const dt = Math.min(40, t - last);
+        last = t;
+        const before = sheet.scrollTop;
+        sheet.scrollTop = before - v * dt;
+        v *= Math.pow(0.996, dt);
+        const stuck = dt > 0 && Math.abs(v * dt) >= 1 && sheet.scrollTop === before;
+        glideId = Math.abs(v) > 0.03 && !stuck ? requestAnimationFrame(step) : null;
+      };
+      stopGlide();
+      glideId = requestAnimationFrame(step);
+    };
 
     const cancelRaf = () => {
       if (rafId !== null) {
@@ -184,6 +231,8 @@ export function Sheet({
       if (target?.closest('input, textarea, select, [data-no-sheet-drag]')) return;
 
       // Catch sheet mid-animation!
+      stopGlide();
+      scrolling = false;
       animRef.current?.stop();
       pointerId = e.pointerId;
       startX = e.clientX;
@@ -244,6 +293,12 @@ export function Sheet({
         } else if (scrollable) {
           // Native-like scroll driven inside sheet so touch-action:none never emits pointercancel
           if (e.cancelable) e.preventDefault();
+          if (!scrolling) {
+            scrolling = true;
+            tracker.reset(e.clientY, t);
+          } else {
+            tracker.add(e.clientY, t);
+          }
           sheet.scrollTop = Math.max(0, sheet.scrollTop - stepDy);
           if (stepDy > 0 && sheet.scrollTop <= 1) {
             dragging = true;
@@ -294,6 +349,8 @@ export function Sheet({
       handedOver = false;
 
       if (!wasDragging) {
+        if (scrolling && !cancelled && !prefersReducedMotion()) glide(tracker.getVelocity(nowMs()));
+        scrolling = false;
         // A press that interrupted a settle and lifted without dragging must resume settling
         if (Math.abs(yRef.current) > 0.5) {
           sheet.style.transition = 'none';
@@ -360,6 +417,7 @@ export function Sheet({
 
     return () => {
       cancelRaf();
+      stopGlide();
       animRef.current?.stop();
       sheet.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
@@ -370,30 +428,40 @@ export function Sheet({
 
   if (!mounted) return null;
 
-  const surfaceCls = colorKey ? ` k-${colorKey}` : '';
-  const colorCls = colored ? ' col' : '';
+  const last = lastRef.current;
+  const surfaceCls = last.colorKey ? ` k-${last.colorKey}` : '';
+  const colorCls = last.colored ? ' col' : '';
 
-  return (
+  const layer = (
     <div
-      ref={ovRef}
+      ref={attachOv}
       className={`ov v3-ov${shown ? ' is-shown' : ' is-closing'}`}
+      style={{ pointerEvents: open ? 'auto' : 'none' }}
+      onClickCapture={(e) => {
+        if (belongsToOpeningPress(openedAtRef.current, e.detail)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) dismissAnimated();
       }}
     >
       <div
         ref={sheetRef}
-        className={`sheet v3-sheet${colorCls}${surfaceCls}${className ? ` ${className}` : ''}`}
+        className={`sheet v3-sheet${colorCls}${surfaceCls}${last.className ? ` ${last.className}` : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
         tabIndex={-1}
       >
         <i className="grab" aria-hidden="true" />
-        {header ?? (title ? <h2 className="sht">{title}</h2> : null)}
-        {children}
-        {footer}
+        {last.header ?? (last.title ? <h2 className="sht">{last.title}</h2> : null)}
+        {last.children}
+        {last.footer}
       </div>
     </div>
   );
+
+  return root ? createPortal(layer, root) : layer;
 }

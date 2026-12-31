@@ -1,0 +1,488 @@
+## 26 التذكرة قيد الخدمة: اضغط باستمرار للتسليم: 96% close, 55/57 found, extra 1
+   missing text «2×» at [276, 536, 13, 18] f15
+   missing text «فلات وايت، كرواسون بالزبدة» at [101, 531, 175, 29] f15
+   extra   text «2× فلات وايت، كرواسون بالزبدة» at [99, 530, 192, 29]
+## 50 القائمة الجانبية: 88% close, 23/26 found, extra 2
+   missing text «مرحباً، يوسف علي» at [265, 55, 107, 26] f14
+   missing text «2» at [76, 332, 12, 28] f23
+   missing btn «تواصل معنا» at [303, 786, 69, 44] f0
+   extra   text «مرحباً، قهوة» at [298, 55, 74, 26]
+   extra   text «1» at [86, 337, 9, 20]
+## 51 ★ الطلب: قائمة المشتريات: 100% close, 25/25 found, extra 0
+## 52 ★ طلب كبير: 100% close, 52/52 found, extra 0
+## 53 ★ طلب تعديل: ما تغيّر عن الأصل: 100% close, 41/41 found, extra 0
+## 54 طلب التعديل على شاشة الطابور: 96% close, 48/50 found, extra 1
+   missing text «فلات وايت، كرواسون بالزبدة» at [115, 533, 175, 29] f15
+   missing text «+1» at [99, 536, 16, 20] f17
+   extra   text «فلات وايت، كرواسون بالزبدة +1» at [99, 530, 192, 29]
+## 55 ★ تذكرة المطبخ 80 مم: NOT IN DEMO
+## 56 تعديل الطلب (الصينية): 100% close, 60/60 found, extra 0
+## 57 طلب فارغ: 100% close, 52/52 found, extra 0
+## 58 تفاصيل المنتج والخيارات: 4% close, 26/27 found, extra 0
+   missing btn «رجوع» at [328, 46, 44, 44] f0
+   moved   text «تفاصيل المنتج» proto [124, 46, 142, 39] f21 app [202, 144, 170, 47] f25
+   moved   text «فلات وايت» proto [249, 381, 125, 49] f26 app [247, 409, 125, 49] f26
+   moved   text «16» proto [53, 386, 28, 34] f28 app [55, 414, 28, 34] f28
+   moved   text «ر.س» proto [16, 391, 33, 33] f18 app [18, 419, 33, 33] f18
+   moved   text «غير محدود» proto [303, 433, 58, 24] f13 app [301, 459, 58, 24] f13
+   moved   text «في التذكرة · 2» proto [193, 433, 79, 24] f13 app [191, 459, 79, 24] f13
+   moved   text «الوصف» proto [303, 477, 69, 39] f21 app [301, 503, 69, 39] f21
+   moved   text «لا يوجد وصف متاح.» proto [252, 516, 122, 29] f16 app [251, 542, 122, 29] f16
+   moved   text «خيارات العنصر» proto [240, 560, 132, 39] f21 app [238, 586, 132, 39] f21
+   moved   text «وسط» proto [332, 607, 40, 30] f17 app [330, 633, 40, 30] f17
+   moved   text «السعر» proto [338, 632, 34, 24] f13 app [336, 658, 34, 24] f13
+   moved   text «16» proto [321, 632, 17, 20] f17 app [319, 658, 17, 20] f17
+   moved   text «ر.س» proto [299, 635, 19, 20] f10 app [297, 661, 19, 20] f10
+   moved   text «0» proto [67, 619, 11, 25] f21 app [69, 645, 11, 25] f21
+   moved   text «كبير» proto [342, 670, 30, 30] f17 app [340, 696, 30, 30] f17
+   moved   text «السعر» proto [338, 695, 34, 24] f13 app [336, 721, 34, 24] f13
+   moved   text «20» proto [321, 695, 17, 20] f17 app [319, 721, 17, 20] f17
+   moved   text «ر.س» proto [299, 698, 19, 20] f10 app [297, 724, 19, 20] f10
+   moved   text «0» proto [67, 682, 11, 25] f21 app [69, 708, 11, 25] f21
+   moved   text «تم» proto [186, 781, 17, 29] f16 app [186, 775, 19, 32] f17
+   moved   btn «إزالة قطعة وسط» proto [84, 610, 44, 44] f0 app [86, 636, 44, 44] f0
+   moved   btn «إضافة وسط» proto [18, 610, 44, 44] f0 app [20, 636, 44, 44] f0
+   moved   btn «إزالة قطعة كبير» proto [84, 673, 44, 44] f0 app [86, 699, 44, 44] f0
+   moved   btn «إضافة كبير» proto [18, 673, 44, 44] f0 app [20, 699, 44, 44] f0
+   moved   img «img» proto [45, 117, 300, 240] f0 app [70, 207, 250, 186] f0
+## 59 منتج غير مضاف بعد: 7% close, 13/14 found, extra 0
+   missing btn «رجوع» at [328, 46, 44, 44] f0
+   moved   text «تفاصيل المنتج» proto [124, 46, 142, 39] f21 app [202, 254, 170, 47] f25
+   moved   text «أوبرا بالفستق» proto [205, 381, 169, 49] f26 app [203, 519, 169, 49] f26
+   moved   text «24» proto [53, 386, 28, 34] f28 app [55, 524, 28, 34] f28
+   moved   text «ر.س» proto [16, 391, 33, 33] f18 app [18, 529, 33, 33] f18
+   moved   text «12 متوفر» proto [309, 433, 52, 24] f13 app [307, 569, 52, 24] f13
+   moved   text «الوصف» proto [303, 477, 69, 39] f21 app [301, 613, 69, 39] f21
+   moved   text «لا يوجد وصف متاح.» proto [252, 516, 122, 29] f16 app [251, 652, 122, 29] f16
+   moved   text «0» proto [184, 562, 22, 48] f40 app [184, 698, 22, 48] f40
+   moved   text «أضف إلى التذكرة» proto [137, 781, 117, 29] f16 app [131, 775, 128, 32] f17
+   moved   btn «إزالة قطعة» proto [227, 558, 56, 56] f0 app [227, 694, 56, 56] f0
+   moved   btn «إضافة» proto [107, 558, 56, 56] f0 app [107, 694, 56, 56] f0
+   moved   img «img» proto [45, 117, 300, 240] f0 app [70, 317, 250, 186] f0
+## 60 قسم بلا أصناف في الصينية: 79% close, 36/38 found, extra 4
+   missing text «الكل» at [328, 438, 31, 27] f15
+   missing btn «الكل» at [313, 431, 61, 42] f0
+   moved   text «قهوة وشاي» proto [209, 438, 82, 27] f15 app [342, 440, 82, 27] f15
+   moved   text «باردة» proto [141, 438, 31, 27] f15 app [274, 440, 31, 27] f15
+   moved   text «مخبوزات» proto [48, 438, 55, 27] f15 app [181, 440, 55, 27] f15
+   moved   btn «قهوة وشاي» proto [194, 431, 112, 42] f0 app [327, 433, 112, 42] f0
+   moved   btn «باردة» proto [126, 431, 61, 42] f0 app [259, 433, 61, 42] f0
+   moved   btn «مخبوزات» proto [33, 431, 85, 42] f0 app [166, 433, 85, 42] f0
+   extra   text «حلويات» at [98, 440, 46, 27]
+   extra   text «جديد» at [30, 440, 30, 27]
+   extra   btn «حلويات» at [83, 433, 76, 42]
+   extra   btn «جديد» at [15, 433, 60, 42]
+## 61 صنف نفد في الصينية: 100% close, 60/60 found, extra 0
+## 62 لم تُختر تذكرة: 14% close, 2/7 found, extra 26 | STEP FAILED step 0: tap could not find button 'صينية الطلب'
+   missing text «صينية الطلب» at [164, 86, 208, 66] f35
+   missing text «لم يتم اختيار تذكرة» at [85, 397, 220, 47] f25
+   missing text «اختر تذكرة نشطة من الطابور.» at [108, 438, 174, 29] f15
+   missing text «العودة للشبابيك» at [132, 491, 126, 32] f17
+   missing btn «العودة للشبابيك» at [30, 480, 330, 56] f0
+   moved   img «img» proto [80, 200, 230, 190] f0 app [64, 266, 262, 232] f0
+   extra   text «قهوة الركن» at [169, 40, 103, 36]
+   extra   text «مفتوح ·» at [217, 70, 43, 23]
+   extra   text «RB7K42» at [180, 73, 37, 16]
+   extra   text «طابور الصباح» at [282, 109, 78, 26]
+   extra   text «0» at [266, 112, 8, 19]
+   extra   text «ركن المخبوزات» at [140, 109, 91, 26]
+   extra   text «2» at [124, 112, 8, 19]
+   extra   num «049» at [7, 107, 370, 283]
+   extra   text «لا يوجد ضيف على الشباك» at [24, 513, 342, 56]
+   extra   text «لا يوجد أحد في الانتظار بعد. شارك رمز QR الخاص بك.» at [38, 557, 313, 29]
+   extra   text «رمز QR» at [154, 613, 49, 32]
+   extra   text «الرئيسية» at [287, 794, 49, 29]
+   extra   text «انضمام» at [221, 794, 46, 29]
+   extra   text «المتجر» at [160, 794, 38, 29]
+   extra   text «التقارير» at [87, 794, 42, 29]
+   extra   btn «جميع الطوابير» at [120, 46, 200, 45]
+   extra   btn «بحث» at [66, 47, 44, 44]
+   extra   btn «رمز QR» at [16, 47, 44, 44]
+   extra   btn «طابور الصباح 0» at [252, 100, 122, 44]
+   extra   btn «ركن المخبوزات 2» at [110, 100, 135, 44]
+   extra   btn «رمز QR» at [18, 601, 354, 58]
+   extra   btn «الرئيسية» at [301, 772, 69, 52]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+   extra   btn «المتجر» at [163, 772, 69, 52]
+   extra   btn «التقارير» at [94, 772, 69, 52]
+   extra   btn «إجراءات سريعة» at [14, 766, 64, 64]
+## 63 شاشة لوحية بعرض مقسوم: 0% close, 47/92 found, extra 46
+   missing text «التالي في الدور» at [337, 130, 47, 13] f19
+   missing text «سامي خالد» at [350, 153, 34, 13] f19
+   missing text «ماتشا مثلجة، كرواسون بالزبدة» at [323, 163, 61, 9] f14
+   missing text «16 دقيقة» at [364, 171, 21, 9] f14
+   missing text «السيارة» at [347, 171, 14, 9] f14
+   missing num «043» at [162, 140, 69, 53] f124
+   missing text «نورة سعد» at [354, 195, 30, 13] f19
+   missing text «توست أفوكادو، أوبرا بالفستق» at [322, 205, 62, 9] f14
+   missing text «+1» at [317, 206, 5, 6] f15
+   missing text «12 دقيقة» at [364, 213, 21, 9] f14
+   missing num «044» at [162, 182, 69, 53] f124
+   missing text «يوسف علي» at [350, 234, 35, 13] f19
+   missing text «فلات وايت، كرواسون بالزبدة» at [326, 245, 58, 9] f14
+   missing text «+1» at [321, 246, 5, 6] f15
+   missing text «طلب تعديل» at [358, 255, 22, 8] f13
+   missing text «5» at [350, 257, 3, 6] f15
+   missing num «045» at [162, 224, 69, 53] f124
+   missing text «ضيف» at [368, 278, 17, 13] f19
+   missing text «2×» at [380, 290, 4, 6] f14
+   missing text «5 دقائق» at [367, 296, 17, 9] f14
+   missing num «046» at [162, 266, 69, 53] f124
+   missing text «للقطعة» at [94, 55, 16, 9] f13
+   missing text «القائمة» at [122, 74, 26, 14] f21
+   missing text «الكل» at [132, 91, 11, 10] f15
+   missing text «قهوة وشاي» at [89, 91, 29, 10] f15
+   missing text «فلات وايت» at [115, 139, 22, 9] f13
+   missing text «16» at [127, 146, 4, 6] f13
+   missing text «كرواسون بالزبدة» at [13, 139, 34, 9] f13
+   missing text «12» at [32, 146, 4, 6] f13
+   missing text «توست أفوكادو» at [110, 189, 31, 9] f13
+   missing text «29» at [127, 196, 4, 6] f13
+   missing text «سموذي مانجو» at [15, 189, 30, 9] f13
+   missing text «ر.س» at [24, 196, 7, 7] f10
+   missing text «الإجمالي» at [123, 210, 25, 12] f18
+   missing text «ر.س» at [8, 211, 11, 11] f17
+   missing text «حفظ الطلب» at [86, 229, 31, 11] f17
+   missing btn «سامي خالد ماتشا مثلجة، كرواسون بالزبدة 16 دقيقة ال» at [156, 146, 234, 42] f0
+   missing btn «نورة سعد توست أفوكادو، أوبرا بالفستق +1 12 دقيقة ا» at [156, 188, 234, 42] f0
+   missing btn «يوسف علي فلات وايت، كرواسون بالزبدة +1 طلب تعديل 5» at [156, 230, 234, 42] f0
+   missing btn «ضيف 2× سموذي مانجو 5 دقائق 046» at [156, 272, 234, 42] f0
+   missing btn «الكل» at [126, 89, 22, 15] f0
+   missing btn «قهوة وشاي» at [84, 89, 40, 15] f0
+   missing btn «إضافة فلات وايت» at [103, 109, 45, 47] f0
+   missing btn «إضافة توست أفوكادو» at [103, 158, 45, 47] f0
+   missing btn «حفظ الطلب» at [55, 225, 93, 20] f0
+   moved   text «ليان أحمد» proto [337, 74, 43, 18] f28 app [173, 163, 44, 19] f28
+   moved   text «سلّم الطلب» proto [339, 94, 34, 12] f19 app [237, 206, 30, 11] f17
+   moved   text «اضغط باستمرار» proto [344, 104, 28, 8] f12 app [240, 214, 26, 7] f11
+   moved   text «6» proto [331, 131, 4, 9] f22 app [238, 38, 3, 6] f15
+   moved   text «الجلسات» proto [345, 213, 17, 9] f14 app [169, 191, 16, 8] f12
+   moved   text «سموذي مانجو» proto [348, 288, 32, 9] f14 app [37, 199, 30, 9] f13
+   moved   text «كرواسون بالزبدة» proto [82, 46, 42, 11] f16 app [35, 149, 34, 9] f13
+   moved   text «12» proto [118, 55, 6, 7] f17 app [53, 156, 4, 6] f13
+   moved   text «ر.س» proto [110, 56, 7, 7] f10 app [100, 156, 7, 7] f10
+   moved   text «1» proto [25, 51, 4, 9] f21 app [44, 60, 4, 9] f21
+   moved   text «باردة» proto [65, 91, 11, 10] f15 app [102, 101, 11, 10] f15
+   moved   text «مخبوزات» proto [32, 91, 20, 10] f15 app [70, 101, 20, 10] f15
+   moved   text «حلويات» proto [3, 91, 16, 10] f15 app [40, 101, 16, 10] f15
+   moved   text «ر.س» proto [119, 146, 7, 7] f10 app [100, 206, 7, 7] f10
+   moved   text «2» proto [109, 112, 3, 8] f18 app [44, 36, 4, 9] f21
+   moved   text «ماتشا مثلجة» proto [65, 139, 26, 9] f13 app [93, 149, 26, 9] f13
+   moved   text «21» proto [79, 146, 4, 6] f13 app [107, 156, 4, 6] f13
+   moved   text «ر.س» proto [72, 146, 7, 7] f10 app [46, 156, 7, 7] f10
+   moved   text «ر.س» proto [24, 146, 7, 7] f10 app [46, 206, 7, 7] f10
+   moved   text «1» proto [13, 112, 3, 8] f18 app [32, 122, 3, 8] f18
+   moved   text «ر.س» proto [119, 196, 7, 7] f10 app [146, 211, 8, 8] f12
+   moved   text «أوبرا بالفستق» proto [63, 189, 29, 9] f13 app [91, 199, 29, 9] f13
+   moved   text «24» proto [79, 196, 4, 6] f13 app [107, 206, 4, 6] f13
+   moved   text «ر.س» proto [72, 196, 7, 7] f10 app [26, 226, 11, 11] f17
+   moved   text «19» proto [32, 196, 4, 6] f13 app [53, 206, 4, 6] f13
+   moved   text «44» proto [20, 209, 9, 11] f27 app [39, 224, 9, 11] f27
+   moved   btn «سلّم الطلب، اضغط باستمرار» proto [165, 92, 216, 22] f0 app [139, 205, 135, 19] f0
+   moved   btn «تقليل الكمية» proto [31, 48, 16, 16] f0 app [50, 57, 16, 16] f0
+   moved   btn «زيادة الكمية» proto [8, 48, 16, 16] f0 app [26, 57, 16, 16] f0
+   moved   btn «باردة» proto [60, 89, 22, 15] f0 app [97, 99, 22, 15] f0
+   moved   btn «مخبوزات» proto [27, 89, 30, 15] f0 app [64, 99, 30, 15] f0
+   moved   btn «حلويات» proto [-3, 89, 27, 15] f0 app [35, 99, 27, 15] f0
+   moved   btn «إضافة ماتشا مثلجة» proto [55, 109, 45, 47] f0 app [80, 118, 51, 47] f0
+   moved   btn «إضافة كرواسون بالزبدة» proto [8, 109, 45, 47] f0 app [26, 118, 51, 47] f0
+   moved   btn «إضافة أوبرا بالفستق» proto [55, 158, 45, 47] f0 app [80, 168, 51, 47] f0
+   moved   btn «إضافة سموذي مانجو» proto [8, 158, 45, 47] f0 app [26, 168, 51, 47] f0
+   moved   btn «مسح السلة» proto [31, 225, 20, 20] f0 app [50, 241, 20, 20] f0
+   moved   btn «طباعة إيصال» proto [8, 225, 20, 20] f0 app [26, 241, 20, 20] f0
+   moved   img «img» proto [167, 18, 89, 74] f0 app [165, 31, 20, 18] f0
+   moved   img «img» proto [128, 22, 20, 18] f0 app [165, 56, 20, 18] f0
+   moved   img «img» proto [128, 46, 20, 18] f0 app [164, 82, 88, 78] f0
+   moved   img «img» proto [112, 117, 26, 22] f0 app [138, 117, 48, 46] f0
+   moved   img «img» proto [65, 117, 26, 22] f0 app [39, 127, 26, 22] f0
+   moved   img «img» proto [17, 117, 26, 22] f0 app [-33, 87, 77, 68] f0
+   moved   img «img» proto [112, 167, 26, 22] f0 app [93, 177, 26, 22] f0
+   moved   img «img» proto [65, 167, 26, 22] f0 app [39, 177, 26, 22] f0
+   moved   img «img» proto [17, 167, 26, 22] f0 app [93, 127, 26, 22] f0
+   extra   text «قهوة الركن» at [186, 14, 34, 12]
+   extra   text «مفتوح ·» at [202, 24, 15, 8]
+   extra   text «RB7K42» at [190, 25, 12, 5]
+   extra   text «طابور الصباح» at [244, 37, 26, 9]
+   extra   text «ركن المخبوزات» at [196, 37, 30, 9]
+   extra   text «2» at [191, 38, 3, 6]
+   extra   num «042» at [132, 32, 124, 95]
+   extra   text «قيد الخدمة الآن» at [180, 161, 30, 8]
+   extra   text «2× فلات وايت، كرواسون بالزبدة» at [163, 179, 64, 9]
+   extra   text «تم النداء» at [207, 191, 16, 8]
+   extra   text «T» at [197, 192, 9, 6]
+   extra   text «44» at [155, 208, 9, 10]
+   extra   text «42» at [262, 243, 6, 7]
+   extra   text «43» at [240, 243, 6, 7]
+   extra   text «44» at [219, 243, 6, 7]
+   extra   text «45» at [197, 243, 6, 7]
+   extra   text «46» at [176, 243, 6, 7]
+   extra   text «47» at [155, 243, 6, 7]
+   extra   text «48» at [133, 243, 6, 7]
+   extra   text «عرض مقسم» at [17, 11, 22, 5]
+   extra   text «الرئيسية» at [240, 267, 18, 10]
+   extra   text «انضمام» at [208, 267, 16, 10]
+   extra   text «المتجر» at [178, 267, 13, 10]
+   extra   text «التقارير» at [143, 267, 15, 10]
+   extra   btn «القائمة» at [260, 16, 15, 15]
+   extra   btn «جميع الطوابير» at [150, 16, 106, 15]
+   extra   btn «بحث» at [132, 16, 15, 15]
+   extra   btn «رمز QR» at [115, 16, 15, 15]
+   extra   btn «طابور الصباح 6» at [234, 34, 41, 15]
+   extra   btn «ركن المخبوزات 2» at [186, 34, 45, 15]
+   extra   btn «الطلب 042» at [110, 53, 170, 131]
+   extra   btn «نداء» at [116, 205, 19, 19]
+   extra   btn «042 ليان أحمد» at [255, 231, 19, 19]
+   extra   btn «043 سامي خالد» at [234, 231, 19, 19]
+   extra   btn «044 نورة سعد» at [212, 231, 19, 19]
+   extra   btn «045 يوسف علي» at [191, 231, 19, 19]
+   extra   btn «046 ضيف» at [169, 231, 19, 19]
+   extra   btn «047 ريم فهد» at [148, 231, 19, 19]
+   extra   btn «048 لمى يوسف» at [127, 231, 19, 19]
+   extra   btn «تقليل الكمية» at [50, 33, 16, 16]
+   extra   btn «زيادة الكمية» at [26, 33, 16, 16]
+   extra   btn «الرئيسية» at [240, 260, 33, 17]
+   extra   btn «انضمام للطابور» at [207, 260, 33, 17]
+   extra   btn «المتجر» at [174, 260, 33, 17]
+   extra   btn «التقارير» at [141, 260, 33, 17]
+   extra   btn «إجراءات سريعة» at [115, 257, 21, 21]
+## 64 إيصال 80 مم: NOT IN DEMO
+## 81 لوحة QR للكاونتر: 54% close, 25/26 found, extra 3
+   missing text «يمسح الضيوف الرمز أو يكتبون الكود · اضغط للنسخ» at [57, 618, 275, 23] f13
+   moved   text «قهوة الركن» proto [125, 247, 141, 49] f26 app [125, 234, 141, 49] f26
+   moved   text «طابور الصباح» proto [161, 288, 68, 23] f13 app [161, 271, 68, 23] f13
+   moved   text «RB7K42» proto [102, 559, 186, 65] f54 app [114, 487, 161, 55] f46
+   moved   text «طباعة لوحة PDF» proto [220, 674, 152, 39] f21 app [220, 592, 152, 39] f21
+   moved   text «ملصق A4» proto [282, 728, 62, 27] f15 app [282, 651, 62, 27] f15
+   moved   text «حامل A5» proto [178, 728, 54, 27] f15 app [178, 651, 54, 27] f15
+   moved   text «بطاقة طاولة» proto [46, 728, 83, 27] f15 app [46, 651, 83, 27] f15
+   moved   btn «نسخ الكود» proto [16, 232, 358, 426] f0 app [16, 230, 358, 342] f0
+   moved   btn «ملصق A4» proto [257, 720, 112, 44] f0 app [257, 643, 112, 44] f0
+   moved   btn «حامل A5» proto [153, 720, 104, 44] f0 app [153, 643, 104, 44] f0
+   moved   btn «بطاقة طاولة» proto [21, 720, 132, 44] f0 app [21, 643, 132, 44] f0
+   extra   text «بلا كاميرا؟ اكتب هذا الرمز في تطبيق Qalart.» at [82, 539, 226, 23]
+   extra   text «غيّر الصورة» at [30, 596, 69, 29]
+   extra   btn «غيّر الصورة» at [18, 594, 116, 36]
+## 82 لا طابور للوحة: 14% close, 4/7 found, extra 17 | STEP FAILED step 1: tap could not find button 'طباعة اللوحة'
+   missing text «رمز QR» at [269, 86, 103, 66] f35
+   missing text «لا يوجد طابور محدد» at [88, 397, 213, 47] f25
+   missing text «افتح طابوراً لإنشاء لوحة رمز QR.» at [98, 438, 193, 29] f15
+   moved   text «إنشاء طابور» proto [150, 491, 89, 32] f17 app [134, 613, 89, 32] f17
+   moved   btn «إنشاء طابور» proto [30, 480, 330, 56] f0 app [18, 601, 354, 58] f0
+   moved   img «img» proto [80, 200, 230, 190] f0 app [64, 266, 262, 232] f0
+   extra   text «قهوة الركن» at [169, 40, 103, 36]
+   extra   text «المشغّل» at [198, 69, 44, 23]
+   extra   num «000» at [7, 107, 370, 283]
+   extra   text «شباكك جاهز» at [109, 513, 171, 56]
+   extra   text «افتح طابوراً رئيسياً أو اضغط + للبدء.» at [88, 557, 214, 29]
+   extra   text «الرئيسية» at [287, 794, 49, 29]
+   extra   text «انضمام» at [221, 794, 46, 29]
+   extra   text «المتجر» at [160, 794, 38, 29]
+   extra   text «التقارير» at [87, 794, 42, 29]
+   extra   btn «جميع الطوابير» at [120, 46, 200, 44]
+   extra   btn «بحث» at [66, 46, 44, 44]
+   extra   btn «رمز QR» at [16, 46, 44, 44]
+   extra   btn «الرئيسية» at [301, 772, 69, 52]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+   extra   btn «المتجر» at [163, 772, 69, 52]
+   extra   btn «التقارير» at [94, 772, 69, 52]
+   extra   btn «إجراءات سريعة» at [14, 766, 64, 64]
+## 94 المتجر: 94% close, 68/71 found, extra 1
+   missing text «عناصر» at [176, 70, 32, 23] f13
+   missing text «6» at [315, 119, 8, 19] f16
+   missing btn «المتجر 6 عناصر» at [70, 46, 250, 45] f0
+   moved   text «6» proto [208, 73, 6, 16] f13 app [315, 115, 8, 19] f16
+   extra   text «6 عناصر» at [176, 69, 39, 23]
+## 95 مخزون منخفض: 65% close, 26/34 found, extra 6
+   missing text «6» at [208, 73, 6, 16] f13
+   missing text «عناصر» at [176, 70, 32, 23] f13
+   missing text «الكل» at [330, 115, 31, 27] f15
+   missing text «6» at [315, 119, 8, 19] f16
+   missing text «قهوة وشاي» at [196, 115, 82, 27] f15
+   missing btn «المتجر 6 عناصر» at [70, 46, 250, 45] f0
+   missing btn «الكل 6» at [300, 108, 76, 42] f0
+   missing btn «قهوة وشاي» at [181, 108, 112, 42] f0
+   moved   text «باردة» proto [128, 115, 31, 27] f15 app [311, 111, 31, 27] f15
+   moved   text «مخبوزات» proto [35, 115, 55, 27] f15 app [218, 111, 55, 27] f15
+   moved   btn «باردة» proto [113, 108, 61, 42] f0 app [296, 104, 61, 42] f0
+   moved   btn «مخبوزات» proto [20, 108, 85, 42] f0 app [203, 104, 85, 42] f0
+   extra   text «6 عناصر» at [176, 69, 39, 23]
+   extra   text «حلويات» at [135, 111, 46, 27]
+   extra   text «منخفض» at [46, 111, 52, 27]
+   extra   text «1» at [31, 115, 8, 19]
+   extra   btn «حلويات» at [120, 104, 76, 42]
+   extra   btn «منخفض 1» at [16, 104, 97, 42]
+## 96 نفد أو متوقف: 95% close, 70/73 found, extra 1
+   missing text «عناصر» at [176, 70, 32, 23] f13
+   missing text «6» at [315, 119, 8, 19] f16
+   missing btn «المتجر 6 عناصر» at [70, 46, 250, 45] f0
+   moved   text «6» proto [208, 73, 6, 16] f13 app [315, 115, 8, 19] f16
+   extra   text «6 عناصر» at [176, 69, 39, 23]
+## 97 بحث بلا نتيجة: 92% close, 24/24 found, extra 0
+   moved   text «عرض الكل» proto [157, 455, 77, 32] f17 app [157, 435, 77, 32] f17
+   moved   btn «عرض الكل» proto [28, 444, 334, 56] f0 app [28, 424, 334, 56] f0
+## 98 متجر فارغ: 64% close, 25/28 found, extra 2
+   missing text «عناصر» at [176, 70, 32, 23] f13
+   missing btn «المتجر 0 عناصر» at [70, 46, 250, 45] f0
+   missing btn «الكل» at [315, 108, 61, 42] f0
+   moved   text «0» proto [208, 73, 6, 16] f13 app [315, 115, 8, 19] f16
+   moved   text «قهوة وشاي» proto [211, 115, 82, 27] f15 app [196, 111, 82, 27] f15
+   moved   text «باردة» proto [143, 115, 31, 27] f15 app [128, 111, 31, 27] f15
+   moved   text «مخبوزات» proto [50, 115, 55, 27] f15 app [35, 111, 55, 27] f15
+   moved   btn «قهوة وشاي» proto [196, 108, 112, 42] f0 app [181, 104, 112, 42] f0
+   moved   btn «باردة» proto [128, 108, 61, 42] f0 app [113, 104, 61, 42] f0
+   moved   btn «مخبوزات» proto [35, 108, 85, 42] f0 app [20, 104, 85, 42] f0
+   extra   text «0 عناصر» at [176, 69, 39, 23]
+   extra   btn «الكل 0» at [300, 104, 76, 42]
+## 99 تحديد عدة عناصر: 43% close, 47/60 found, extra 7
+   missing text «عناصر» at [176, 70, 32, 23] f13
+   missing text «6» at [315, 119, 8, 19] f16
+   missing text «12» at [277, 823, 23, 25] f21
+   missing text «غير محدود» at [121, 824, 55, 23] f13
+   missing btn «المتجر 6 عناصر» at [70, 46, 250, 45] f0
+   missing btn «Select فلات وايت» at [200, 164, 176, 228] f0
+   missing btn «Select ماتشا مثلجة» at [14, 164, 176, 228] f0
+   missing btn «Select كرواسون بالزبدة» at [200, 402, 176, 228] f0
+   missing btn «−» at [318, 576, 44, 44] f0
+   missing btn «+» at [214, 576, 44, 44] f0
+   missing btn «Select توست أفوكادو» at [14, 402, 176, 228] f0
+   missing btn «−» at [318, 814, 44, 44] f0
+   missing btn «+» at [214, 814, 44, 44] f0
+   moved   text «6» proto [208, 73, 6, 16] f13 app [317, 115, 8, 19] f16
+   moved   text «فلات وايت» proto [285, 283, 77, 30] f16 app [287, 279, 75, 29] f16
+   moved   text «16» proto [335, 307, 27, 30] f25 app [338, 302, 24, 29] f25
+   moved   text «ر.س» proto [310, 316, 22, 23] f12 app [313, 311, 22, 23] f12
+   moved   text «غير محدود» proto [307, 348, 55, 23] f13 app [308, 342, 54, 23] f13
+   moved   text «ماتشا مثلجة» proto [82, 283, 94, 30] f16 app [84, 279, 93, 29] f16
+   moved   text «21» proto [149, 307, 27, 30] f25 app [152, 302, 24, 29] f25
+   moved   text «ر.س» proto [124, 316, 22, 23] f12 app [127, 311, 22, 23] f12
+   moved   text «غير محدود» proto [121, 348, 55, 23] f13 app [122, 342, 54, 23] f13
+   moved   text «كرواسون بالزبدة» proto [240, 521, 122, 30] f16 app [244, 517, 117, 29] f16
+   moved   text «12» proto [335, 544, 27, 30] f25 app [337, 539, 24, 29] f25
+   moved   text «ر.س» proto [310, 554, 22, 23] f12 app [313, 548, 21, 22] f12
+   moved   text «4» proto [282, 585, 11, 25] f21 app [285, 578, 11, 24] f21
+   moved   text «توست أفوكادو» proto [64, 521, 112, 30] f16 app [68, 517, 107, 29] f16
+   moved   text «29» proto [149, 544, 27, 30] f25 app [151, 539, 24, 29] f25
+   moved   text «ر.س» proto [124, 554, 22, 23] f12 app [127, 548, 21, 22] f12
+   moved   text «غير محدود» proto [121, 586, 55, 23] f13 app [122, 579, 53, 22] f13
+   moved   img «img» proto [214, 414, 148, 110] f0 app [219, 414, 142, 106] f0
+   moved   img «img» proto [28, 414, 148, 110] f0 app [33, 414, 142, 106] f0
+   moved   img «img» proto [214, 652, 148, 110] f0 app [219, 652, 142, 106] f0
+   moved   img «img» proto [28, 652, 148, 110] f0 app [33, 652, 142, 106] f0
+   extra   text «6 عناصر» at [176, 69, 39, 23]
+   extra   btn «تحديد فلات وايت» at [204, 162, 172, 223]
+   extra   btn «تحديد ماتشا مثلجة» at [18, 162, 172, 223]
+   extra   btn «تحديد كرواسون بالزبدة» at [206, 403, 169, 219]
+   extra   btn «تقليل المخزون كرواسون بالزبدة» at [319, 570, 42, 42]
+   extra   btn «زيادة المخزون كرواسون بالزبدة» at [219, 570, 42, 42]
+   extra   btn «تحديد توست أفوكادو» at [20, 403, 169, 219]
+## 100 نقل إلى قسم: 100% close, 13/13 found, extra 0
+## 101 حذف المحدد: 100% close, 6/6 found, extra 0
+## 102 إضافة (+) في المتجر: 100% close, 7/7 found, extra 0
+## 103 قسم جديد: 100% close, 7/7 found, extra 0
+## 104 تعديل عنصر: 100% close, 33/33 found, extra 0
+## 105 خيارات العنصر (أحجام): 38% close, 10/26 found, extra 23
+   missing text «متاح» at [337, 337, 35, 30] f17
+   missing text «تتبع المخزون» at [276, 400, 96, 30] f17
+   missing text «خيارات العنصر» at [240, 470, 132, 39] f21
+   missing text «إضافة خيار» at [18, 475, 71, 29] f15
+   missing btn «متاح» at [16, 322, 358, 62] f0
+   missing btn «تتبع المخزون» at [16, 384, 358, 62] f0
+   missing btn «إضافة خيار» at [18, 468, 95, 44] f0
+   missing btn «الحجم أو الفئة» at [166, 520, 208, 54] f0
+   missing btn «افتراضي» at [68, 520, 90, 54] f0
+   missing btn «إزالة الخيار» at [16, 525, 44, 44] f0
+   missing btn «الحجم أو الفئة» at [166, 586, 208, 54] f0
+   missing btn «افتراضي» at [68, 586, 90, 54] f0
+   missing btn «إزالة الخيار» at [16, 591, 44, 44] f0
+   missing btn «الحجم أو الفئة» at [166, 652, 208, 54] f0
+   missing btn «افتراضي» at [68, 652, 90, 54] f0
+   missing btn «إزالة الخيار» at [16, 657, 44, 44] f0
+   extra   text «اسم العنصر» at [303, 299, 69, 26]
+   extra   text «السعر» at [336, 389, 36, 26]
+   extra   text «ر.س» at [214, 432, 24, 26]
+   extra   text «التكلفة (للمالك فقط)» at [57, 389, 131, 26]
+   extra   text «ر.س» at [30, 432, 24, 26]
+   extra   text «الهامش» at [313, 484, 59, 29]
+   extra   text «69%» at [274, 482, 39, 26]
+   extra   text «القسم» at [331, 519, 41, 26]
+   extra   text «قهوة وشاي» at [277, 557, 82, 27]
+   extra   text «باردة» at [208, 557, 31, 27]
+   extra   text «مخبوزات» at [116, 557, 55, 27]
+   extra   text «حلويات» at [33, 557, 46, 27]
+   extra   text «+ جديد» at [317, 606, 42, 27]
+   extra   text «الوصف (اختياري)» at [270, 652, 102, 26]
+   extra   btn «اسم العنصر» at [16, 326, 358, 54]
+   extra   btn «السعر» at [200, 417, 174, 54]
+   extra   btn «التكلفة (للمالك فقط)» at [16, 417, 174, 54]
+   extra   btn «قهوة وشاي» at [262, 550, 112, 42]
+   extra   btn «باردة» at [193, 550, 61, 42]
+   extra   btn «مخبوزات» at [101, 550, 85, 42]
+   extra   btn «حلويات» at [18, 550, 76, 42]
+   extra   btn «+ جديد» at [302, 599, 72, 42]
+   extra   btn «الوصف (اختياري)» at [16, 679, 358, 54]
+## 106 جارٍ رفع الصورة: 97% close, 32/33 found, extra 1
+   missing text «جارٍ الرفع...» at [32, 241, 62, 26] f14
+   extra   text «صورة الصنف» at [32, 239, 77, 26]
+## 107 عنصر جديد: 97% close, 31/32 found, extra 1
+   missing text «حفظ» at [87, 781, 33, 29] f16
+   extra   text «إضافة عنصر» at [63, 783, 80, 29]
+## 108 حذف العنصر: 100% close, 5/5 found, extra 0
+## 109 تعديلات غير محفوظة: 100% close, 6/6 found, extra 0
+## 110 ★ صورة من المكتبة: 60% close, 29/35 found, extra 6
+   missing text «كرواسون بالزبدة» at [271, 349, 92, 23] f13
+   missing text «فلات وايت» at [166, 349, 58, 23] f13
+   missing text «ماتشا مثلجة» at [37, 349, 71, 23] f13
+   missing text «توست أفوكادو» at [274, 463, 85, 23] f13
+   missing text «أوبرا بالفستق» at [156, 463, 78, 23] f13
+   missing text «سموذي مانجو» at [32, 463, 82, 23] f13
+   moved   text «لون البطاقة» proto [300, 495, 72, 26] f14 app [300, 501, 72, 26] f14
+   moved   btn «a» proto [330, 524, 44, 44] f0 app [330, 530, 44, 44] f0
+   moved   btn «b» proto [278, 524, 44, 44] f0 app [278, 530, 44, 44] f0
+   moved   btn «c» proto [226, 524, 44, 44] f0 app [226, 530, 44, 44] f0
+   moved   btn «d» proto [174, 524, 44, 44] f0 app [174, 530, 44, 44] f0
+   moved   btn «e» proto [122, 524, 44, 44] f0 app [122, 530, 44, 44] f0
+   moved   btn «f» proto [70, 524, 44, 44] f0 app [70, 530, 44, 44] f0
+   moved   btn «g» proto [18, 524, 44, 44] f0 app [18, 530, 44, 44] f0
+   extra   text «كرواسون» at [290, 347, 53, 23]
+   extra   text «قهوة» at [179, 347, 33, 23]
+   extra   text «ماتشا» at [56, 347, 34, 23]
+   extra   text «توست» at [299, 461, 36, 23]
+   extra   text «كيك» at [182, 461, 25, 23]
+   extra   text «عصير» at [59, 461, 28, 23]
+## 111 ★ صورة من هاتفك: 29% close, 21/28 found, extra 13
+   missing text «نقصّ الخلفية ونختار اللون تلقائيًا» at [171, 232, 203, 29] f16
+   missing text «قبل» at [274, 481, 25, 26] f14
+   missing num «07» at [27, 255, 152, 175] f146
+   missing text «بعد» at [92, 481, 22, 26] f14
+   missing text «رفع صورة» at [31, 563, 54, 23] f13
+   missing text «إزالة الصورة» at [134, 624, 91, 32] f17
+   missing btn «إزالة الصورة» at [16, 613, 358, 56] f0
+   moved   text «لون البطاقة» proto [300, 672, 72, 26] f14 app [300, 501, 72, 26] f14
+   moved   btn «a» proto [330, 701, 44, 44] f0 app [330, 530, 44, 44] f0
+   moved   btn «b» proto [278, 701, 44, 44] f0 app [278, 530, 44, 44] f0
+   moved   btn «c» proto [226, 701, 44, 44] f0 app [226, 530, 44, 44] f0
+   moved   btn «d» proto [174, 701, 44, 44] f0 app [174, 530, 44, 44] f0
+   moved   btn «e» proto [122, 701, 44, 44] f0 app [122, 530, 44, 44] f0
+   moved   btn «f» proto [70, 701, 44, 44] f0 app [70, 530, 44, 44] f0
+   moved   btn «g» proto [18, 701, 44, 44] f0 app [18, 530, 44, 44] f0
+   moved   img «img» proto [199, 271, 175, 216] f0 app [146, 277, 98, 74] f0
+   moved   img «img» proto [32, 337, 143, 140] f0 app [24, 391, 98, 74] f0
+   moved   img «img» proto [291, 525, 83, 78] f0 app [268, 391, 98, 74] f0
+   moved   img «img» proto [199, 525, 83, 78] f0 app [146, 391, 98, 74] f0
+   moved   img «img» proto [107, 525, 83, 78] f0 app [24, 277, 98, 74] f0
+   extra   text «صور جاهزة تطابق اسم الصنف: كرواسون بالزبدة» at [72, 230, 302, 29]
+   extra   text «كرواسون» at [290, 347, 53, 23]
+   extra   text «قهوة» at [179, 347, 33, 23]
+   extra   text «ماتشا» at [56, 347, 34, 23]
+   extra   text «توست» at [299, 461, 36, 23]
+   extra   text «كيك» at [182, 461, 25, 23]
+   extra   text «عصير» at [59, 461, 28, 23]
+   extra   btn «كرواسون» at [260, 269, 114, 106]
+   extra   btn «قهوة» at [138, 269, 114, 106]
+   extra   btn «ماتشا» at [16, 269, 114, 106]
+   extra   btn «توست» at [260, 383, 114, 106]
+   extra   btn «كيك» at [138, 383, 114, 106]
+   extra   btn «عصير» at [16, 383, 114, 106]
+## 112 استيراد CSV: اختيار: 91% close, 10/11 found, extra 0
+   missing btn «اختر ملف CSV القسم، الاسم، السعر (الحد الأدنى)» at [16, 174, 358, 230] f0
+TOTAL 877/1166 close = 75%, 1039/1166 found

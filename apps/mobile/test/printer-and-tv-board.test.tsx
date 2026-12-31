@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -364,12 +364,10 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     );
     expect(screen.queryByText('{{CODE}}')).toBeNull();
 
-    await user.click(screen.getByTestId('open-poster-dialog-btn'));
-    const dialog = screen.getByRole('dialog');
-    // Strict qalart-app.html invariant: ZERO website × close buttons on bottom sheets!
-    expect(dialog.querySelector('button[aria-label="Close"]')).toBeNull();
-
-    await user.click(screen.getByTestId('poster-size-table_tent'));
+    // v3 SC.sign keeps A4 / A5 / Table Tent selector inline with zero × close buttons
+    const signScreen = screen.getByTestId('counter-sign-screen');
+    expect(signScreen.querySelector('button[aria-label="Close"]')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Table Tent' }));
     await user.click(screen.getByTestId('confirm-print-poster-btn'));
 
     await waitFor(() => {
@@ -399,6 +397,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
 
     const { container } = render(
       <AppShell
+        queueListView
         role="operator"
         locale="en"
         themeMode="light"
@@ -420,9 +419,9 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
 
     await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
 
-    // Print receipt from clean Ticket Actions sheet
-    await user.click(screen.getByTestId('ticket-actions-#A-001'));
-    await user.click(await screen.findByTestId('print-receipt-#A-001'));
+    // Print receipt from clean Ticket Actions sheet (long-press / context-menu on hero row)
+    fireEvent.contextMenu(screen.getByTestId('operator-hero-card').querySelector('.hrt')!);
+    await user.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: /Print receipt/i }));
     await waitFor(() => {
       expect(printer.printReceipt).toHaveBeenCalledWith(
         expect.objectContaining({ ticketCode: '#A-001', subQueueName: 'Table 1' }),
@@ -464,7 +463,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     // Go back home and call ticket -> announceCall invoked with Caller Identity & 10s duration
     await user.click(screen.getByRole('button', { name: /back/i }));
     await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
-    await user.click(screen.getByTestId('ticket-actions-#A-002'));
+    fireEvent.contextMenu(screen.getByTestId('ticket-row-#A-002').querySelector('.str')!);
     await user.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: 'Call' }));
 
     await waitFor(() => {
@@ -520,6 +519,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
 
     render(
       <AppShell
+        queueListView
         role="operator"
         locale="en"
         themeMode="light"
@@ -595,6 +595,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     // Case 1: unmount while broadcasting
     const first = render(
       <AppShell
+        queueListView
         role="operator"
         locale="en"
         themeMode="light"
@@ -625,6 +626,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     const tvBoard2 = makeMockTvBoardBridge();
     const second = render(
       <AppShell
+        queueListView
         role="operator"
         locale="en"
         themeMode="light"
@@ -733,12 +735,12 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
         onToggleBroadcast={() => undefined}
       />,
     );
-    expect(viewA.container.querySelector('#tvServingNum')).toHaveTextContent('#005');
+    expect(viewA.container.querySelector('.tvs .tva .dg')).toHaveTextContent('005');
     expect(
-      Array.from(viewA.container.querySelectorAll('.tv-preview-card .row-wrap .chip')).map((el) =>
+      Array.from(viewA.container.querySelectorAll('.tvs .tvb b')).map((el) =>
         el.textContent?.trim(),
       ),
-    ).toEqual(['#002', '#003', '#004', '#006', '#001 · En Route']);
+    ).toEqual(['002', '003', '004', '006', '001 · En Route']);
     viewA.unmount();
 
     // 4. #2 still called (NOT confirmed yet), operator also calls #5 -> #002 stays serving, #005 marked Called first in UP NEXT
@@ -766,16 +768,16 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
         onToggleBroadcast={() => undefined}
       />,
     );
-    expect(viewB.container.querySelector('#tvServingNum')).toHaveTextContent('#002');
+    expect(viewB.container.querySelector('.tvs .tva .dg')).toHaveTextContent('002');
     expect(viewB.getByTestId('tv-call-banner')).toHaveTextContent('#005');
     expect(
-      Array.from(viewB.container.querySelectorAll('.tv-preview-card .row-wrap .chip')).map((el) =>
+      Array.from(viewB.container.querySelectorAll('.tvs .tvb b')).map((el) =>
         el.textContent?.trim(),
       ),
-    ).toEqual(['#005 · Called', '#003', '#004']);
+    ).toEqual(['005 · Called', '003', '004']);
   });
 
-  it('caps .fx-queue at 5 dots and shows +95 pill, 100 ahead, and 200 min when aheadCount = 100', () => {
+  it('caps .svn at 6 dots and shows +94 pill, 100 ahead, and 200 minutes when aheadCount = 100', () => {
     const queue = makeQueue({ code: 'HND100', name: 'Busy Line' });
     const { container } = render(
       <GuestQueueView
@@ -804,7 +806,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
             status: 'open',
             capacity: null,
             version: 1,
-            nowServingSeq: 0,
+            nowServingSeq: 42,
             createdAtMs: 1_700_000_000_000,
           },
           store: {
@@ -825,12 +827,12 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
         }}
       />,
     );
-    const fx = container.querySelector('.fx-queue');
-    expect(fx).not.toBeNull();
-    expect(fx!.querySelectorAll('i')).toHaveLength(5);
-    expect(fx!.querySelector('b')?.textContent).toBe('+95');
-    expect(container.querySelector('.pass-nums')?.textContent).toContain('100');
-    expect(container.querySelector('.pass-nums')?.textContent).toContain('200 min');
+    const rail = container.querySelector('.svn');
+    expect(rail).not.toBeNull();
+    expect(rail!.querySelectorAll('i')).toHaveLength(6);
+    expect(rail!.querySelector('u')?.textContent).toBe('+94');
+    expect(container.querySelector('.hro')?.textContent).toContain('100');
+    expect(container.querySelector('.hro')?.textContent).toContain('200 minutes');
   });
 
   it('opens the standalone info guide page in TvBoardView with zero modal/green borders and exposes Voice/Chime controls', async () => {
@@ -874,7 +876,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     expect(page.querySelector('.chip.mint')).toBeNull();
     expect(page).toHaveTextContent(/Unrestricted/i);
     expect(page).toHaveTextContent(/background/i);
-    await user.click(screen.getByTestId('tv-info-back-btn'));
+    await user.click(page.querySelector('button[aria-label="Back"]') as HTMLElement);
     await waitFor(() => expect(screen.queryByTestId('tv-info-page')).toBeNull());
     const boardScreen = screen.getByTestId('tv-board-screen');
     expect(boardScreen).toBeInTheDocument();
@@ -926,6 +928,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
 
     const app = render(
       <AppShell
+        queueListView
         role="operator"
         locale="en"
         themeMode="light"
@@ -981,6 +984,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
 
     render(
       <AppShell
+        queueListView
         role="operator"
         locale="en"
         themeMode="light"
@@ -1048,6 +1052,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
 
     render(
       <AppShell
+        queueListView
         role="operator"
         locale="en"
         themeMode="light"

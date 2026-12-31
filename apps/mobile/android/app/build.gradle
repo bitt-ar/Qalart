@@ -10,7 +10,7 @@ if (keystorePropertiesFile.exists()) {
 def isQalartDemo = project.hasProperty('qalartDemo') &&
     !project.findProperty('qalartDemo').toString().equalsIgnoreCase('false')
 def qalartDemoStartPath = isQalartDemo
-    ? (project.findProperty('qalartDemoStartPath') ?: '/demo/').toString().trim()
+    ? (project.findProperty('qalartDemoStartPath') ?: '/demo/index.html').toString().trim()
     : ''
 if (isQalartDemo && !qalartDemoStartPath.isEmpty() && !qalartDemoStartPath.startsWith('/')) {
     qalartDemoStartPath = '/' + qalartDemoStartPath
@@ -140,6 +140,8 @@ dependencies {
     implementation "androidx.camera:camera-lifecycle:$cameraXVersion"
     implementation "androidx.camera:camera-view:$cameraXVersion"
     implementation "com.google.mlkit:barcode-scanning:$mlkitBarcodeVersion"
+    implementation "com.google.android.gms:play-services-mlkit-subject-segmentation:$mlkitSubjectSegVersion"
+    implementation "com.google.android.gms:play-services-base:$playServicesBaseVersion"
     implementation "com.google.zxing:core:3.5.3"
     implementation "com.squareup.okhttp3:okhttp:$okhttpVersion"
     implementation "com.google.firebase:firebase-messaging:24.1.0"

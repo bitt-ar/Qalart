@@ -1,0 +1,803 @@
+## 26 التذكرة قيد الخدمة: اضغط باستمرار للتسليم: 93% close, 53/57 found, extra 3
+   missing text «مفتوح ·» at [217, 70, 43, 23] f13
+   missing text «2×» at [276, 536, 13, 18] f15
+   missing text «فلات وايت، كرواسون بالزبدة» at [101, 531, 175, 29] f15
+   missing btn «انضمام» at [232, 772, 69, 52] f0
+   extra   text «مفتوح» at [225, 70, 35, 23]
+   extra   text «2× فلات وايت، كرواسون بالزبدة» at [99, 530, 192, 29]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+## 27 الضيف في طريقه: 93% close, 52/56 found, extra 3
+   missing text «مفتوح ·» at [217, 70, 43, 23] f13
+   missing text «2×» at [276, 536, 13, 18] f15
+   missing text «فلات وايت، كرواسون بالزبدة» at [101, 531, 175, 29] f15
+   missing btn «انضمام» at [232, 772, 69, 52] f0
+   extra   text «مفتوح» at [225, 70, 35, 23]
+   extra   text «2× فلات وايت، كرواسون بالزبدة» at [99, 530, 192, 29]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+## 28 لم يحضر: نقل للنهاية: 93% close, 54/58 found, extra 3
+   missing text «مفتوح ·» at [217, 70, 43, 23] f13
+   missing text «2×» at [276, 536, 13, 18] f15
+   missing text «فلات وايت، كرواسون بالزبدة» at [101, 531, 175, 29] f15
+   missing btn «انضمام» at [232, 772, 69, 52] f0
+   extra   text «مفتوح» at [225, 70, 35, 23]
+   extra   text «2× فلات وايت، كرواسون بالزبدة» at [99, 530, 192, 29]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+## 29 لا أحد على الشباك: نادِ التالي: 96% close, 51/53 found, extra 2
+   missing text «مفتوح ·» at [217, 70, 43, 23] f13
+   missing btn «انضمام» at [232, 772, 69, 52] f0
+   extra   text «مفتوح» at [225, 70, 35, 23]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+## 30 الضيف التالي على المسرح: 75% close, 40/53 found, extra 16
+   missing text «مفتوح ·» at [217, 70, 43, 23] f13
+   missing num «043» at [7, 93, 370, 283] f236
+   missing text «التالي في الدور» at [152, 477, 85, 24] f13
+   missing text «سامي خالد» at [119, 486, 152, 56] f30
+   missing text «ماتشا مثلجة، كرواسون بالزبدة» at [103, 530, 185, 29] f15
+   missing text «16 دقيقة» at [196, 568, 54, 24] f13
+   missing text «السيارة» at [120, 568, 43, 24] f13
+   missing text «نداء» at [212, 624, 34, 32] f17
+   missing text «043» at [179, 624, 33, 26] f22
+   missing btn «الطلب 043» at [0, 150, 390, 370] f0
+   missing btn «نداء 043» at [86, 609, 286, 58] f0
+   missing btn «خيارات الطابور 043» at [18, 609, 58, 58] f0
+   missing btn «انضمام» at [232, 772, 69, 52] f0
+   extra   text «مفتوح» at [225, 70, 35, 23]
+   extra   num «042» at [7, 93, 370, 283]
+   extra   text «قيد الخدمة الآن» at [150, 477, 91, 24]
+   extra   text «ليان أحمد» at [130, 486, 131, 56]
+   extra   text «2× فلات وايت، كرواسون بالزبدة» at [99, 530, 192, 29]
+   extra   text «تم النداء» at [231, 568, 48, 24]
+   extra   text «T» at [199, 571, 27, 18]
+   extra   text «الجلسات» at [118, 568, 48, 24]
+   extra   text «سلّم الطلب» at [260, 613, 90, 33]
+   extra   text «اضغط باستمرار» at [271, 637, 79, 23]
+   extra   text «44» at [135, 621, 27, 30]
+   extra   text «ر.س» at [108, 629, 24, 24]
+   extra   btn «الطلب 042» at [0, 150, 390, 370]
+   extra   btn «سلّم الطلب، اضغط باستمرار» at [86, 609, 286, 58]
+   extra   btn «نداء» at [18, 609, 58, 58]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+## 31 طلب كبير على المسرح: 47% close, 43/58 found, extra 14
+   missing text «مفتوح ·» at [217, 70, 43, 23] f13
+   missing text «التالي في الدور» at [152, 477, 85, 24] f13
+   missing text «3×» at [282, 538, 13, 18] f15
+   missing text «فلات وايت،» at [208, 533, 74, 29] f15
+   missing text «3×» at [194, 538, 13, 18] f15
+   missing text «ماتشا مثلجة» at [111, 533, 84, 29] f15
+   missing text «+4» at [94, 536, 16, 20] f17
+   missing text «3 دقائق» at [198, 571, 45, 24] f13
+   missing text «نداء» at [212, 627, 34, 32] f17
+   missing text «047» at [179, 627, 33, 26] f22
+   missing text «48» at [38, 723, 17, 20] f17
+   missing btn «نداء 047» at [86, 612, 286, 58] f0
+   missing btn «خيارات الطابور 047» at [18, 612, 58, 58] f0
+   missing btn «048 لمى يوسف» at [18, 688, 56, 58] f0
+   missing btn «انضمام» at [232, 772, 69, 52] f0
+   moved   text «43» proto [358, 723, 17, 20] f17 app [208, 723, 17, 20] f17
+   moved   text «44» proto [294, 723, 17, 20] f17 app [144, 723, 17, 20] f17
+   moved   text «45» proto [230, 723, 17, 20] f17 app [80, 723, 17, 20] f17
+   moved   text «46» proto [166, 723, 17, 20] f17 app [16, 723, 17, 20] f17
+   moved   text «47» proto [102, 723, 17, 20] f17 app [336, 723, 17, 20] f17
+   moved   btn «043 سامي خالد» proto [338, 688, 56, 58] f0 app [188, 688, 56, 58] f0
+   moved   btn «044 نورة سعد» proto [274, 688, 56, 58] f0 app [124, 688, 56, 58] f0
+   moved   btn «045 يوسف علي» proto [210, 688, 56, 58] f0 app [60, 688, 56, 58] f0
+   moved   btn «046 ضيف» proto [146, 688, 56, 58] f0 app [-4, 688, 56, 58] f0
+   moved   btn «047 ريم فهد» proto [82, 688, 56, 58] f0 app [316, 688, 56, 58] f0
+   moved   img «img» proto [344, 692, 44, 34] f0 app [322, 692, 44, 34] f0
+   moved   img «img» proto [280, 692, 44, 34] f0 app [258, 692, 44, 34] f0
+   moved   img «img» proto [216, 692, 44, 34] f0 app [194, 692, 44, 34] f0
+   moved   img «img» proto [152, 692, 44, 34] f0 app [130, 692, 44, 34] f0
+   moved   img «img» proto [88, 692, 44, 34] f0 app [66, 692, 44, 34] f0
+   moved   img «img» proto [24, 692, 44, 34] f0 app [2, 692, 44, 34] f0
+   extra   text «مفتوح» at [225, 70, 35, 23]
+   extra   text «قيد الخدمة الآن» at [150, 477, 91, 24]
+   extra   text «2× فلات وايت، فلات وايت +5» at [107, 530, 175, 29]
+   extra   text «تم النداء» at [226, 568, 48, 24]
+   extra   text «T» at [194, 571, 27, 18]
+   extra   text «سلّم الطلب» at [260, 613, 90, 33]
+   extra   text «اضغط باستمرار» at [271, 637, 79, 23]
+   extra   text «360» at [135, 621, 41, 30]
+   extra   text «ر.س» at [108, 629, 24, 24]
+   extra   text «42» at [272, 723, 17, 20]
+   extra   btn «سلّم الطلب، اضغط باستمرار» at [86, 609, 286, 58]
+   extra   btn «نداء» at [18, 609, 58, 58]
+   extra   btn «042 ليان أحمد» at [252, 688, 56, 58]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+## 32 عرض القائمة: اسحب للنداء أو الإزالة: 28% close, 31/50 found, extra 17
+   missing text «مفتوح ·» at [217, 70, 43, 23] f13
+   missing text «042» at [12, 65, 361, 278] f232
+   missing text «2×» at [360, 359, 14, 19] f16
+   missing text «فلات وايت، كرواسون بالزبدة» at [179, 355, 181, 29] f16
+   missing text «سامي خالد» at [278, 543, 96, 36] f19
+   missing text «ماتشا مثلجة، كرواسون بالزبدة» at [241, 570, 133, 46] f14
+   missing text «16 دقيقة» at [316, 612, 58, 26] f14
+   missing text «السيارة» at [269, 612, 40, 26] f14
+   missing num «043» at [18, 517, 195, 149] f124
+   missing text «نورة سعد» at [290, 660, 84, 36] f19
+   missing text «توست أفوكادو، أوبرا بالفستق» at [256, 687, 118, 48] f14
+   missing text «+1» at [305, 711, 15, 18] f15
+   missing text «12 دقيقة» at [316, 731, 58, 26] f14
+   missing num «044» at [18, 635, 195, 149] f124
+   missing text «+1» at [319, 824, 15, 18] f15
+   missing btn «الكل» at [12, 482, 44, 44] f0
+   missing btn «سامي خالد ماتشا مثلجة، كرواسون بالزبدة 16 دقيقة ال» at [0, 533, 390, 118] f0
+   missing btn «نورة سعد توست أفوكادو، أوبرا بالفستق +1 12 دقيقة ا» at [0, 651, 390, 118] f0
+   missing btn «انضمام» at [232, 772, 69, 52] f0
+   moved   text «ليان أحمد» proto [230, 304, 144, 62] f33 app [130, 486, 131, 56] f30
+   moved   text «تم النداء» proto [61, 348, 51, 29] f15 app [231, 568, 48, 24] f13
+   moved   text «T» proto [29, 354, 27, 18] f15 app [199, 571, 27, 18] f15
+   moved   text «سلّم الطلب» proto [255, 401, 95, 35] f19 app [260, 613, 90, 33] f18
+   moved   text «اضغط باستمرار» proto [271, 427, 79, 23] f12 app [271, 637, 79, 23] f12
+   moved   text «44» proto [139, 409, 27, 30] f25 app [135, 621, 27, 30] f25
+   moved   text «ر.س» proto [112, 417, 24, 24] f13 app [108, 629, 24, 24] f13
+   moved   text «طابور الصباح» proto [278, 489, 94, 30] f17 app [282, 109, 78, 26] f14
+   moved   text «6» proto [261, 493, 9, 22] f18 app [266, 112, 8, 19] f16
+   moved   text «ركن المخبوزات» proto [133, 489, 107, 30] f17 app [140, 109, 91, 26] f14
+   moved   text «2» proto [116, 493, 9, 22] f18 app [124, 112, 8, 19] f16
+   moved   text «الجلسات» proto [262, 731, 47, 26] f14 app [118, 568, 48, 24] f13
+   moved   btn «الطلب 042» proto [16, 98, 358, 283] f0 app [0, 150, 390, 370] f0
+   moved   btn «سلّم الطلب، اضغط باستمرار» proto [88, 395, 286, 62] f0 app [86, 609, 286, 58] f0
+   moved   btn «نداء» proto [16, 395, 62, 62] f0 app [18, 609, 58, 58] f0
+   moved   btn «طابور الصباح 6» proto [251, 478, 131, 52] f0 app [252, 100, 122, 44] f0
+   moved   btn «ركن المخبوزات 2» proto [106, 478, 144, 52] f0 app [110, 100, 135, 44] f0
+   extra   text «مفتوح» at [225, 70, 35, 23]
+   extra   num «042» at [7, 93, 370, 283]
+   extra   text «قيد الخدمة الآن» at [150, 477, 91, 24]
+   extra   text «2× فلات وايت، كرواسون بالزبدة» at [99, 530, 192, 29]
+   extra   text «42» at [336, 723, 17, 20]
+   extra   text «43» at [272, 723, 17, 20]
+   extra   text «44» at [208, 723, 17, 20]
+   extra   text «45» at [144, 723, 17, 20]
+   extra   text «46» at [80, 723, 17, 20]
+   extra   text «47» at [16, 723, 17, 20]
+   extra   btn «042 ليان أحمد» at [316, 688, 56, 58]
+   extra   btn «043 سامي خالد» at [252, 688, 56, 58]
+   extra   btn «044 نورة سعد» at [188, 688, 56, 58]
+   extra   btn «045 يوسف علي» at [124, 688, 56, 58]
+   extra   btn «046 ضيف» at [60, 688, 56, 58]
+   extra   btn «047 ريم فهد» at [-4, 688, 56, 58]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+## 33 المسرح: طابور فرعي واحد: 75% close, 41/48 found, extra 12 | STEP FAILED step 0: tap could not find button 'الكل'
+   missing text «مفتوح ·» at [217, 70, 43, 23] f13
+   missing text «طابور الصباح · السيارة» at [225, 108, 135, 26] f14
+   missing text «2» at [67, 112, 8, 19] f16
+   missing text «2×» at [276, 536, 13, 18] f15
+   missing text «فلات وايت، كرواسون بالزبدة» at [101, 531, 175, 29] f15
+   missing btn «طابور الصباح · السيارة 2» at [195, 100, 179, 44] f0
+   missing btn «انضمام» at [232, 772, 69, 52] f0
+   moved   text «2» proto [209, 112, 8, 19] f16 app [124, 112, 8, 19] f16
+   moved   text «ركن المخبوزات» proto [83, 108, 91, 26] f14 app [140, 109, 91, 26] f14
+   moved   text «45» proto [208, 723, 17, 20] f17 app [144, 723, 17, 20] f17
+   moved   btn «ركن المخبوزات 2» proto [53, 100, 135, 44] f0 app [110, 100, 135, 44] f0
+   moved   btn «045 يوسف علي» proto [188, 688, 56, 58] f0 app [124, 688, 56, 58] f0
+   extra   text «مفتوح» at [225, 70, 35, 23]
+   extra   text «طابور الصباح» at [282, 109, 78, 26]
+   extra   text «6» at [266, 112, 8, 19]
+   extra   text «2× فلات وايت، كرواسون بالزبدة» at [99, 530, 192, 29]
+   extra   text «44» at [208, 723, 17, 20]
+   extra   text «46» at [80, 723, 17, 20]
+   extra   text «47» at [16, 723, 17, 20]
+   extra   btn «طابور الصباح 6» at [252, 100, 122, 44]
+   extra   btn «044 نورة سعد» at [188, 688, 56, 58]
+   extra   btn «046 ضيف» at [60, 688, 56, 58]
+   extra   btn «047 ريم فهد» at [-4, 688, 56, 58]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+## 34 ضيف بلا اسم: 93% close, 53/57 found, extra 3
+   missing text «مفتوح ·» at [217, 70, 43, 23] f13
+   missing text «2×» at [276, 536, 13, 18] f15
+   missing text «فلات وايت، كرواسون بالزبدة» at [101, 531, 175, 29] f15
+   missing btn «انضمام» at [232, 772, 69, 52] f0
+   extra   text «مفتوح» at [225, 70, 35, 23]
+   extra   text «2× فلات وايت، كرواسون بالزبدة» at [99, 530, 192, 29]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+## 35 تصفية بالطابور الفرعي: 23% close, 31/60 found, extra 17 | STEP FAILED step 0: tap could not find button 'الكل'
+   missing text «مفتوح ·» at [217, 70, 43, 23] f13
+   missing text «042» at [12, 65, 361, 278] f232
+   missing text «2×» at [360, 359, 14, 19] f16
+   missing text «فلات وايت، كرواسون بالزبدة» at [179, 355, 181, 29] f16
+   missing text «سامي خالد» at [278, 543, 96, 36] f19
+   missing text «ماتشا مثلجة، كرواسون بالزبدة» at [241, 570, 133, 46] f14
+   missing text «16 دقيقة» at [316, 612, 58, 26] f14
+   missing text «السيارة» at [269, 612, 40, 26] f14
+   missing text «نورة سعد» at [290, 660, 84, 36] f19
+   missing text «توست أفوكادو، أوبرا بالفستق» at [256, 687, 118, 48] f14
+   missing text «+1» at [305, 711, 15, 18] f15
+   missing text «12 دقيقة» at [316, 731, 58, 26] f14
+   missing text «+1» at [319, 824, 15, 18] f15
+   missing text «الكل» at [160, 547, 32, 29] f15
+   missing text «6» at [36, 553, 7, 18] f15
+   missing text «الجلسات» at [134, 595, 58, 29] f15
+   missing text «1» at [36, 601, 7, 18] f15
+   missing text «السيارة» at [141, 643, 51, 29] f15
+   missing text «2» at [36, 649, 7, 18] f15
+   missing text «التراس» at [146, 691, 46, 29] f15
+   missing text «1» at [36, 697, 7, 18] f15
+   missing text «طابور فرعي جديد» at [79, 743, 113, 29] f15
+   missing btn «الكل» at [12, 482, 44, 44] f0
+   missing btn «انضمام» at [232, 772, 69, 52] f0
+   missing btn «الكل 6» at [24, 538, 214, 48] f0
+   missing btn «الجلسات 1» at [24, 586, 214, 48] f0
+   missing btn «السيارة 2» at [24, 634, 214, 48] f0
+   missing btn «التراس 1» at [24, 682, 214, 48] f0
+   missing btn «طابور فرعي جديد» at [24, 734, 214, 48] f0
+   moved   text «ليان أحمد» proto [230, 304, 144, 62] f33 app [130, 486, 131, 56] f30
+   moved   text «تم النداء» proto [61, 348, 51, 29] f15 app [231, 568, 48, 24] f13
+   moved   text «T» proto [29, 354, 27, 18] f15 app [199, 571, 27, 18] f15
+   moved   text «سلّم الطلب» proto [255, 401, 95, 35] f19 app [260, 613, 90, 33] f18
+   moved   text «اضغط باستمرار» proto [271, 427, 79, 23] f12 app [271, 637, 79, 23] f12
+   moved   text «44» proto [139, 409, 27, 30] f25 app [135, 621, 27, 30] f25
+   moved   text «ر.س» proto [112, 417, 24, 24] f13 app [108, 629, 24, 24] f13
+   moved   text «طابور الصباح» proto [278, 489, 94, 30] f17 app [282, 109, 78, 26] f14
+   moved   text «6» proto [261, 493, 9, 22] f18 app [266, 112, 8, 19] f16
+   moved   text «ركن المخبوزات» proto [133, 489, 107, 30] f17 app [140, 109, 91, 26] f14
+   moved   text «2» proto [116, 493, 9, 22] f18 app [124, 112, 8, 19] f16
+   moved   text «الجلسات» proto [262, 731, 47, 26] f14 app [118, 568, 48, 24] f13
+   moved   btn «الطلب 042» proto [16, 98, 358, 283] f0 app [0, 150, 390, 370] f0
+   moved   btn «سلّم الطلب، اضغط باستمرار» proto [88, 395, 286, 62] f0 app [86, 609, 286, 58] f0
+   moved   btn «نداء» proto [16, 395, 62, 62] f0 app [18, 609, 58, 58] f0
+   moved   btn «طابور الصباح 6» proto [251, 478, 131, 52] f0 app [252, 100, 122, 44] f0
+   moved   btn «ركن المخبوزات 2» proto [106, 478, 144, 52] f0 app [110, 100, 135, 44] f0
+   extra   text «مفتوح» at [225, 70, 35, 23]
+   extra   num «042» at [7, 93, 370, 283]
+   extra   text «قيد الخدمة الآن» at [150, 477, 91, 24]
+   extra   text «2× فلات وايت، كرواسون بالزبدة» at [99, 530, 192, 29]
+   extra   text «42» at [336, 723, 17, 20]
+   extra   text «43» at [272, 723, 17, 20]
+   extra   text «44» at [208, 723, 17, 20]
+   extra   text «45» at [144, 723, 17, 20]
+   extra   text «46» at [80, 723, 17, 20]
+   extra   text «47» at [16, 723, 17, 20]
+   extra   btn «042 ليان أحمد» at [316, 688, 56, 58]
+   extra   btn «043 سامي خالد» at [252, 688, 56, 58]
+   extra   btn «044 نورة سعد» at [188, 688, 56, 58]
+   extra   btn «045 يوسف علي» at [124, 688, 56, 58]
+   extra   btn «046 ضيف» at [60, 688, 56, 58]
+   extra   btn «047 ريم فهد» at [-4, 688, 56, 58]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+## 36 فرعي بلا ضيوف: 29% close, 30/48 found, extra 18 | STEP FAILED step 0: tap could not find button 'الكل'
+   missing text «مفتوح ·» at [217, 70, 43, 23] f13
+   missing text «042» at [12, 65, 361, 278] f232
+   missing text «2×» at [360, 359, 14, 19] f16
+   missing text «فلات وايت، كرواسون بالزبدة» at [179, 355, 181, 29] f16
+   missing text «التراس» at [25, 491, 43, 26] f14
+   missing text «لا يوجد ضيوف في التراس بعد. شارك رمز QR الخاص به.» at [22, 559, 345, 29] f15
+   missing text «اليوم» at [321, 618, 53, 39] f21
+   missing text «38» at [301, 679, 48, 53] f44
+   missing text «تمت خدمته» at [292, 727, 67, 24] f13
+   missing text «1,264» at [142, 679, 105, 53] f44
+   missing text «المبيعات» at [169, 727, 53, 24] f13
+   missing text «1» at [53, 668, 24, 53] f44
+   missing text «مخزون منخفض» at [41, 716, 47, 47] f13
+   missing btn «التراس» at [12, 482, 98, 44] f0
+   missing btn «38 تمت خدمته» at [276, 661, 98, 111] f0
+   missing btn «1,264 المبيعات» at [122, 661, 147, 111] f0
+   missing btn «1 مخزون منخفض» at [16, 661, 98, 111] f0
+   missing btn «انضمام» at [232, 772, 69, 52] f0
+   moved   text «ليان أحمد» proto [230, 304, 144, 62] f33 app [130, 486, 131, 56] f30
+   moved   text «تم النداء» proto [61, 348, 51, 29] f15 app [231, 568, 48, 24] f13
+   moved   text «T» proto [29, 354, 27, 18] f15 app [199, 571, 27, 18] f15
+   moved   text «سلّم الطلب» proto [255, 401, 95, 35] f19 app [260, 613, 90, 33] f18
+   moved   text «اضغط باستمرار» proto [271, 427, 79, 23] f12 app [271, 637, 79, 23] f12
+   moved   text «44» proto [139, 409, 27, 30] f25 app [135, 621, 27, 30] f25
+   moved   text «ر.س» proto [112, 417, 24, 24] f13 app [108, 629, 24, 24] f13
+   moved   text «طابور الصباح» proto [278, 489, 94, 30] f17 app [282, 109, 78, 26] f14
+   moved   text «6» proto [261, 493, 9, 22] f18 app [266, 112, 8, 19] f16
+   moved   text «ركن المخبوزات» proto [133, 489, 107, 30] f17 app [140, 109, 91, 26] f14
+   moved   text «2» proto [116, 493, 9, 22] f18 app [124, 112, 8, 19] f16
+   moved   btn «الطلب 042» proto [16, 98, 358, 283] f0 app [0, 150, 390, 370] f0
+   moved   btn «سلّم الطلب، اضغط باستمرار» proto [88, 395, 286, 62] f0 app [86, 609, 286, 58] f0
+   moved   btn «نداء» proto [16, 395, 62, 62] f0 app [18, 609, 58, 58] f0
+   moved   btn «طابور الصباح 6» proto [251, 478, 131, 52] f0 app [252, 100, 122, 44] f0
+   moved   btn «ركن المخبوزات 2» proto [106, 478, 144, 52] f0 app [110, 100, 135, 44] f0
+   extra   text «مفتوح» at [225, 70, 35, 23]
+   extra   num «042» at [7, 93, 370, 283]
+   extra   text «قيد الخدمة الآن» at [150, 477, 91, 24]
+   extra   text «2× فلات وايت، كرواسون بالزبدة» at [99, 530, 192, 29]
+   extra   text «الجلسات» at [118, 568, 48, 24]
+   extra   text «42» at [336, 723, 17, 20]
+   extra   text «43» at [272, 723, 17, 20]
+   extra   text «44» at [208, 723, 17, 20]
+   extra   text «45» at [144, 723, 17, 20]
+   extra   text «46» at [80, 723, 17, 20]
+   extra   text «47» at [16, 723, 17, 20]
+   extra   btn «042 ليان أحمد» at [316, 688, 56, 58]
+   extra   btn «043 سامي خالد» at [252, 688, 56, 58]
+   extra   btn «044 نورة سعد» at [188, 688, 56, 58]
+   extra   btn «045 يوسف علي» at [124, 688, 56, 58]
+   extra   btn «046 ضيف» at [60, 688, 56, 58]
+   extra   btn «047 ريم فهد» at [-4, 688, 56, 58]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+## 37 لا منتظرين: 93% close, 26/28 found, extra 2
+   missing text «مفتوح ·» at [217, 70, 43, 23] f13
+   missing btn «انضمام» at [232, 772, 69, 52] f0
+   extra   text «مفتوح» at [225, 70, 35, 23]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+## 38 لا يوجد طابور: 75% close, 17/20 found, extra 4
+   missing btn «قهوة الركن المشغّل» at [70, 46, 250, 44] f0
+   missing btn «مسح QR» at [16, 46, 44, 44] f0
+   missing btn «انضمام» at [232, 772, 69, 52] f0
+   moved   text «قهوة الركن» proto [144, 40, 103, 36] f19 app [169, 40, 103, 36] f19
+   moved   text «المشغّل» proto [173, 69, 44, 23] f13 app [198, 69, 44, 23] f13
+   extra   btn «جميع الطوابير» at [120, 46, 200, 44]
+   extra   btn «بحث» at [66, 46, 44, 44]
+   extra   btn «رمز QR» at [16, 46, 44, 44]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+## 39 الطابور متوقف: 90% close, 27/29 found, extra 2
+   missing text «متوقف مؤقتاً ·» at [197, 70, 83, 23] f13
+   missing btn «انضمام» at [232, 772, 69, 52] f0
+   moved   img «img» proto [64, 266, 262, 232] f0 app [64, 274, 262, 232] f0
+   extra   text «متوقف مؤقتاً» at [205, 70, 74, 23]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+## 40 بحث في التذاكر: 24% close, 34/41 found, extra 6
+   missing text «فلات وايت، كرواسون بالزبدة» at [253, 186, 121, 48] f14
+   missing text «+1» at [319, 211, 15, 18] f15
+   missing text «38» at [301, 495, 48, 53] f44
+   missing text «1,264» at [142, 495, 105, 53] f44
+   missing btn «38 تمت خدمته» at [276, 477, 98, 111] f0
+   missing btn «1,264 المبيعات» at [122, 477, 147, 111] f0
+   missing btn «انضمام» at [232, 772, 69, 52] f0
+   moved   text «طابور الصباح» proto [278, 112, 94, 30] f17 app [274, 119, 78, 26] f14
+   moved   text «6» proto [261, 116, 9, 22] f18 app [259, 121, 9, 22] f18
+   moved   text «ركن المخبوزات» proto [133, 112, 107, 30] f17 app [133, 119, 91, 26] f14
+   moved   text «2» proto [116, 116, 9, 22] f18 app [118, 121, 9, 22] f18
+   moved   text «يوسف علي» proto [277, 160, 97, 36] f19 app [277, 175, 98, 36] f19
+   moved   text «طلب تعديل» proto [299, 238, 63, 23] f13 app [299, 249, 63, 23] f13
+   moved   text «5» proto [277, 241, 7, 18] f15 app [277, 252, 7, 18] f15
+   moved   num «045» proto [18, 140, 195, 149] f124 app [18, 152, 179, 149] f124
+   moved   text «لمى يوسف» proto [272, 294, 102, 36] f19 app [272, 306, 102, 36] f19
+   moved   text «بلا طلب بعد» proto [307, 320, 67, 26] f14 app [307, 332, 67, 26] f14
+   moved   text «دقيقة» proto [334, 343, 40, 26] f14 app [334, 355, 40, 26] f14
+   moved   num «048» proto [18, 258, 195, 149] f124 app [18, 270, 179, 149] f124
+   moved   text «اسحب للنداء أو الإزالة · اضغط مطولاً للخ» proto [76, 403, 237, 24] f13 app [76, 415, 237, 24] f13
+   moved   text «اليوم» proto [321, 434, 53, 39] f21 app [321, 442, 53, 39] f21
+   moved   text «تمت خدمته» proto [292, 543, 67, 24] f13 app [292, 549, 67, 24] f13
+   moved   text «المبيعات» proto [169, 543, 53, 24] f13 app [169, 549, 53, 24] f13
+   moved   text «1» proto [53, 484, 24, 53] f44 app [53, 489, 24, 53] f44
+   moved   text «مخزون منخفض» proto [41, 532, 47, 47] f13 app [41, 537, 47, 47] f13
+   moved   btn «طابور الصباح 6» proto [251, 101, 131, 52] f0 app [245, 106, 121, 52] f0
+   moved   btn «ركن المخبوزات 2» proto [106, 101, 144, 52] f0 app [104, 106, 134, 52] f0
+   moved   btn «الكل» proto [12, 105, 44, 44] f0 app [16, 112, 46, 40] f0
+   moved   btn «يوسف علي فلات وايت، كرواسون بالزبدة +1 ط» proto [0, 156, 390, 118] f0 app [0, 168, 390, 118] f0
+   moved   btn «لمى يوسف بلا طلب بعد دقيقة 048» proto [0, 274, 390, 118] f0 app [0, 286, 390, 118] f0
+   moved   btn «1 مخزون منخفض» proto [16, 477, 98, 111] f0 app [16, 482, 98, 111] f0
+   extra   text «فلات وايت، كرواسون بالزبدة +1» at [214, 201, 160, 46]
+   extra   text «0» at [313, 501, 24, 53]
+   extra   text «0 ر.س» at [136, 501, 118, 53]
+   extra   btn «0 تمت خدمته» at [276, 482, 98, 111]
+   extra   btn «0 ر.س المبيعات» at [122, 482, 147, 111]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+## 41 بلا اتصال وخطأ تحديث: 22% close, 14/60 found, extra 8
+   missing text «قهوة الركن» at [169, 40, 103, 36] f19
+   missing text «مفتوح ·» at [217, 70, 43, 23] f13
+   missing text «RB7K42» at [180, 73, 37, 16] f13
+   missing text «طابور الصباح» at [282, 108, 78, 26] f14
+   missing text «6» at [266, 112, 8, 19] f16
+   missing text «ركن المخبوزات» at [140, 108, 91, 26] f14
+   missing text «2» at [124, 112, 8, 19] f16
+   missing text «تعذر تحديث الطابور. يرجى المحاولة مجدداً.» at [119, 209, 201, 46] f14
+   missing text «تحديث» at [41, 219, 40, 26] f14
+   missing text «قيد الخدمة الآن» at [150, 477, 91, 24] f13
+   missing text «ليان أحمد» at [130, 486, 131, 56] f30
+   missing text «2×» at [276, 536, 13, 18] f15
+   missing text «فلات وايت، كرواسون بالزبدة» at [101, 531, 175, 29] f15
+   missing text «تم النداء» at [227, 569, 48, 24] f13
+   missing text «T» at [196, 572, 27, 18] f15
+   missing text «الجلسات» at [114, 569, 48, 24] f13
+   missing text «سلّم الطلب» at [260, 614, 90, 33] f18
+   missing text «اضغط باستمرار» at [271, 638, 79, 23] f12
+   missing text «44» at [135, 622, 27, 30] f25
+   missing text «ر.س» at [108, 630, 24, 24] f13
+   missing text «42» at [336, 723, 17, 20] f17
+   missing text «43» at [272, 723, 17, 20] f17
+   missing text «44» at [208, 723, 17, 20] f17
+   missing text «45» at [144, 723, 17, 20] f17
+   missing text «46» at [80, 723, 17, 20] f17
+   missing text «47» at [16, 723, 17, 20] f17
+   missing btn «طابور الصباح 6» at [252, 100, 122, 44] f0
+   missing btn «ركن المخبوزات 2» at [110, 100, 135, 44] f0
+   missing btn «تعذر تحديث الطابور. يرجى المحاولة مجدداً. تحديث» at [16, 204, 358, 57] f0
+   missing btn «الطلب 042» at [0, 150, 390, 370] f0
+   missing btn «سلّم الطلب، اضغط باستمرار» at [86, 610, 286, 58] f0
+   missing btn «نداء» at [18, 610, 58, 58] f0
+   missing btn «042 ليان أحمد» at [316, 688, 56, 58] f0
+   missing btn «043 سامي خالد» at [252, 688, 56, 58] f0
+   missing btn «044 نورة سعد» at [188, 688, 56, 58] f0
+   missing btn «045 يوسف علي» at [124, 688, 56, 58] f0
+   missing btn «046 ضيف» at [60, 688, 56, 58] f0
+   missing btn «047 ريم فهد» at [-4, 688, 56, 58] f0
+   missing btn «انضمام» at [232, 772, 69, 52] f0
+   missing img «img» at [24, 346, 142, 138] f0
+   missing img «img» at [322, 692, 44, 34] f0
+   missing img «img» at [258, 692, 44, 34] f0
+   missing img «img» at [194, 692, 44, 34] f0
+   missing img «img» at [130, 692, 44, 34] f0
+   missing img «img» at [66, 692, 44, 34] f0
+   missing img «img» at [2, 692, 44, 34] f0
+   moved   img «img» proto [104, 244, 262, 232] f0 app [64, 266, 262, 232] f0
+   extra   text «Qalart» at [194, 40, 52, 36]
+   extra   text «المشغّل» at [198, 69, 44, 23]
+   extra   num «000» at [7, 107, 370, 283]
+   extra   text «شباكك جاهز» at [109, 513, 171, 56]
+   extra   text «افتح طابوراً رئيسياً أو اضغط + للبدء.» at [88, 557, 214, 29]
+   extra   text «إنشاء طابور» at [134, 613, 89, 32]
+   extra   btn «إنشاء طابور» at [18, 601, 354, 58]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+## 42 طلب تقييم التطبيق: 100% close, 6/6 found, extra 0
+## 43 إجراءات التذكرة: 0% close, 2/22 found, extra 46
+   missing num «043» at [191, 176, 163, 125] f104
+   missing text «سامي خالد» at [228, 277, 126, 47] f25
+   missing text «نداء» at [301, 345, 30, 30] f17
+   missing text «إكمال» at [285, 400, 46, 30] f17
+   missing text «الطلب» at [286, 454, 45, 30] f17
+   missing text «33» at [76, 456, 19, 23] f19
+   missing text «اطبع الطلب» at [246, 508, 85, 30] f17
+   missing text «طباعة إيصال» at [238, 562, 93, 30] f17
+   missing text «نقل للخلف» at [253, 616, 78, 30] f17
+   missing text «حذف» at [295, 670, 36, 30] f17
+   missing text «حظر الجهاز» at [254, 724, 77, 30] f17
+   missing text «الأجهزة المحظورة» at [199, 778, 132, 30] f17
+   missing btn «إكمال» at [18, 388, 354, 54] f0
+   missing btn «الطلب 33 ر.س» at [18, 442, 354, 54] f0
+   missing btn «اطبع الطلب» at [18, 496, 354, 54] f0
+   missing btn «طباعة إيصال» at [18, 550, 354, 54] f0
+   missing btn «نقل للخلف» at [18, 604, 354, 54] f0
+   missing btn «حذف» at [18, 658, 354, 54] f0
+   missing btn «حظر الجهاز» at [18, 712, 354, 54] f0
+   missing btn «الأجهزة المحظورة» at [18, 766, 354, 54] f0
+   moved   text «ر.س» proto [51, 459, 22, 23] f12 app [108, 629, 24, 24] f13
+   moved   btn «نداء» proto [18, 334, 354, 54] f0 app [18, 609, 58, 58] f0
+   extra   text «قهوة الركن» at [169, 40, 103, 36]
+   extra   text «مفتوح» at [225, 70, 35, 23]
+   extra   text «RB7K42» at [180, 73, 37, 16]
+   extra   text «طابور الصباح» at [282, 109, 78, 26]
+   extra   text «6» at [266, 112, 8, 19]
+   extra   text «ركن المخبوزات» at [140, 109, 91, 26]
+   extra   text «2» at [124, 112, 8, 19]
+   extra   num «042» at [7, 93, 370, 283]
+   extra   text «قيد الخدمة الآن» at [150, 477, 91, 24]
+   extra   text «ليان أحمد» at [130, 486, 131, 56]
+   extra   text «2× فلات وايت، كرواسون بالزبدة» at [99, 530, 192, 29]
+   extra   text «تم النداء» at [231, 568, 48, 24]
+   extra   text «T» at [199, 571, 27, 18]
+   extra   text «الجلسات» at [118, 568, 48, 24]
+   extra   text «سلّم الطلب» at [260, 613, 90, 33]
+   extra   text «اضغط باستمرار» at [271, 637, 79, 23]
+   extra   text «44» at [135, 621, 27, 30]
+   extra   text «42» at [336, 723, 17, 20]
+   extra   text «43» at [272, 723, 17, 20]
+   extra   text «44» at [208, 723, 17, 20]
+   extra   text «45» at [144, 723, 17, 20]
+   extra   text «46» at [80, 723, 17, 20]
+   extra   text «47» at [16, 723, 17, 20]
+   extra   text «الرئيسية» at [287, 794, 49, 29]
+   extra   text «انضمام» at [221, 794, 46, 29]
+   extra   text «المتجر» at [160, 794, 38, 29]
+   extra   text «التقارير» at [87, 794, 42, 29]
+   extra   btn «القائمة» at [330, 47, 44, 44]
+   extra   btn «جميع الطوابير» at [120, 46, 200, 45]
+   extra   btn «بحث» at [66, 47, 44, 44]
+   extra   btn «رمز QR» at [16, 47, 44, 44]
+   extra   btn «طابور الصباح 6» at [252, 100, 122, 44]
+   extra   btn «ركن المخبوزات 2» at [110, 100, 135, 44]
+   extra   btn «الطلب 042» at [0, 150, 390, 370]
+   extra   btn «سلّم الطلب، اضغط باستمرار» at [86, 609, 286, 58]
+   extra   btn «042 ليان أحمد» at [316, 688, 56, 58]
+   extra   btn «043 سامي خالد» at [252, 688, 56, 58]
+   extra   btn «044 نورة سعد» at [188, 688, 56, 58]
+   extra   btn «045 يوسف علي» at [124, 688, 56, 58]
+   extra   btn «046 ضيف» at [60, 688, 56, 58]
+   extra   btn «047 ريم فهد» at [-4, 688, 56, 58]
+   extra   btn «الرئيسية» at [301, 772, 69, 52]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+   extra   btn «المتجر» at [163, 772, 69, 52]
+   extra   btn «التقارير» at [94, 772, 69, 52]
+   extra   btn «إجراءات سريعة» at [14, 766, 64, 64]
+## 44 حظر الجهاز: 0% close, 0/9 found, extra 48 | STEP FAILED step 1: tap could not find button 'حظر الجهاز'
+   missing text «إزالة وحظر الجهاز؟» at [168, 546, 204, 47] f25
+   missing text «043» at [349, 599, 23, 19] f16
+   missing text «سامي خالد» at [267, 595, 82, 29] f16
+   missing text «سيتم إلغاء التذكرة ومنع هذا الجهاز من الانضمام لهذ» at [31, 633, 341, 55] f16
+   missing text «إلغاء» at [268, 777, 35, 29] f16
+   missing text «حظر الجهاز» at [52, 777, 73, 29] f16
+   missing btn «ملاحظة (اختياري)» at [18, 698, 354, 54] f0
+   missing btn «إلغاء» at [200, 764, 172, 56] f0
+   missing btn «حظر الجهاز» at [18, 764, 172, 56] f0
+   extra   text «قهوة الركن» at [169, 40, 103, 36]
+   extra   text «مفتوح» at [225, 70, 35, 23]
+   extra   text «RB7K42» at [180, 73, 37, 16]
+   extra   text «طابور الصباح» at [282, 109, 78, 26]
+   extra   text «6» at [266, 112, 8, 19]
+   extra   text «ركن المخبوزات» at [140, 109, 91, 26]
+   extra   text «2» at [124, 112, 8, 19]
+   extra   num «042» at [7, 93, 370, 283]
+   extra   text «قيد الخدمة الآن» at [150, 477, 91, 24]
+   extra   text «ليان أحمد» at [130, 486, 131, 56]
+   extra   text «2× فلات وايت، كرواسون بالزبدة» at [99, 530, 192, 29]
+   extra   text «تم النداء» at [231, 568, 48, 24]
+   extra   text «T» at [199, 571, 27, 18]
+   extra   text «الجلسات» at [118, 568, 48, 24]
+   extra   text «سلّم الطلب» at [260, 613, 90, 33]
+   extra   text «اضغط باستمرار» at [271, 637, 79, 23]
+   extra   text «44» at [135, 621, 27, 30]
+   extra   text «ر.س» at [108, 629, 24, 24]
+   extra   text «42» at [336, 723, 17, 20]
+   extra   text «43» at [272, 723, 17, 20]
+   extra   text «44» at [208, 723, 17, 20]
+   extra   text «45» at [144, 723, 17, 20]
+   extra   text «46» at [80, 723, 17, 20]
+   extra   text «47» at [16, 723, 17, 20]
+   extra   text «الرئيسية» at [287, 794, 49, 29]
+   extra   text «انضمام» at [221, 794, 46, 29]
+   extra   text «المتجر» at [160, 794, 38, 29]
+   extra   text «التقارير» at [87, 794, 42, 29]
+   extra   btn «القائمة» at [330, 47, 44, 44]
+   extra   btn «جميع الطوابير» at [120, 46, 200, 45]
+   extra   btn «بحث» at [66, 47, 44, 44]
+   extra   btn «رمز QR» at [16, 47, 44, 44]
+   extra   btn «طابور الصباح 6» at [252, 100, 122, 44]
+   extra   btn «ركن المخبوزات 2» at [110, 100, 135, 44]
+   extra   btn «الطلب 042» at [0, 150, 390, 370]
+   extra   btn «سلّم الطلب، اضغط باستمرار» at [86, 609, 286, 58]
+   extra   btn «نداء» at [18, 609, 58, 58]
+   extra   btn «042 ليان أحمد» at [316, 688, 56, 58]
+   extra   btn «043 سامي خالد» at [252, 688, 56, 58]
+   extra   btn «044 نورة سعد» at [188, 688, 56, 58]
+   extra   btn «045 يوسف علي» at [124, 688, 56, 58]
+   extra   btn «046 ضيف» at [60, 688, 56, 58]
+   extra   btn «047 ريم فهد» at [-4, 688, 56, 58]
+   extra   btn «الرئيسية» at [301, 772, 69, 52]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+   extra   btn «المتجر» at [163, 772, 69, 52]
+   extra   btn «التقارير» at [94, 772, 69, 52]
+   extra   btn «إجراءات سريعة» at [14, 766, 64, 64]
+## 45 حظر ضيف بلا اسم: 0% close, 0/9 found, extra 48 | STEP FAILED step 1: tap could not find button 'حظر الجهاز'
+   missing text «إزالة وحظر الجهاز؟» at [168, 546, 204, 47] f25
+   missing text «043» at [349, 599, 23, 19] f16
+   missing text «ضيف» at [307, 595, 41, 29] f16
+   missing text «سيتم إلغاء التذكرة ومنع هذا الجهاز من الانضمام لهذ» at [31, 633, 341, 55] f16
+   missing text «إلغاء» at [268, 777, 35, 29] f16
+   missing text «حظر الجهاز» at [52, 777, 73, 29] f16
+   missing btn «ملاحظة (اختياري)» at [18, 698, 354, 54] f0
+   missing btn «إلغاء» at [200, 764, 172, 56] f0
+   missing btn «حظر الجهاز» at [18, 764, 172, 56] f0
+   extra   text «قهوة الركن» at [169, 40, 103, 36]
+   extra   text «مفتوح» at [225, 70, 35, 23]
+   extra   text «RB7K42» at [180, 73, 37, 16]
+   extra   text «طابور الصباح» at [282, 109, 78, 26]
+   extra   text «6» at [266, 112, 8, 19]
+   extra   text «ركن المخبوزات» at [140, 109, 91, 26]
+   extra   text «2» at [124, 112, 8, 19]
+   extra   num «042» at [7, 93, 370, 283]
+   extra   text «قيد الخدمة الآن» at [150, 477, 91, 24]
+   extra   text «ليان أحمد» at [130, 486, 131, 56]
+   extra   text «2× فلات وايت، كرواسون بالزبدة» at [99, 530, 192, 29]
+   extra   text «تم النداء» at [231, 568, 48, 24]
+   extra   text «T» at [199, 571, 27, 18]
+   extra   text «الجلسات» at [118, 568, 48, 24]
+   extra   text «سلّم الطلب» at [260, 613, 90, 33]
+   extra   text «اضغط باستمرار» at [271, 637, 79, 23]
+   extra   text «44» at [135, 621, 27, 30]
+   extra   text «ر.س» at [108, 629, 24, 24]
+   extra   text «42» at [336, 723, 17, 20]
+   extra   text «43» at [272, 723, 17, 20]
+   extra   text «44» at [208, 723, 17, 20]
+   extra   text «45» at [144, 723, 17, 20]
+   extra   text «46» at [80, 723, 17, 20]
+   extra   text «47» at [16, 723, 17, 20]
+   extra   text «الرئيسية» at [287, 794, 49, 29]
+   extra   text «انضمام» at [221, 794, 46, 29]
+   extra   text «المتجر» at [160, 794, 38, 29]
+   extra   text «التقارير» at [87, 794, 42, 29]
+   extra   btn «القائمة» at [330, 47, 44, 44]
+   extra   btn «جميع الطوابير» at [120, 46, 200, 45]
+   extra   btn «بحث» at [66, 47, 44, 44]
+   extra   btn «رمز QR» at [16, 47, 44, 44]
+   extra   btn «طابور الصباح 6» at [252, 100, 122, 44]
+   extra   btn «ركن المخبوزات 2» at [110, 100, 135, 44]
+   extra   btn «الطلب 042» at [0, 150, 390, 370]
+   extra   btn «سلّم الطلب، اضغط باستمرار» at [86, 609, 286, 58]
+   extra   btn «نداء» at [18, 609, 58, 58]
+   extra   btn «042 ليان أحمد» at [316, 688, 56, 58]
+   extra   btn «043 ضيف» at [252, 688, 56, 58]
+   extra   btn «044 نورة سعد» at [188, 688, 56, 58]
+   extra   btn «045 يوسف علي» at [124, 688, 56, 58]
+   extra   btn «046 ضيف» at [60, 688, 56, 58]
+   extra   btn «047 ريم فهد» at [-4, 688, 56, 58]
+   extra   btn «الرئيسية» at [301, 772, 69, 52]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+   extra   btn «المتجر» at [163, 772, 69, 52]
+   extra   btn «التقارير» at [94, 772, 69, 52]
+   extra   btn «إجراءات سريعة» at [14, 766, 64, 64]
+## 46 الأجهزة المحظورة: 0% close, 1/23 found, extra 47 | STEP FAILED step 1: tap could not find button 'الأجهزة المحظورة'
+   missing text «الأجهزة المحظورة» at [85, 86, 287, 66] f35
+   missing text «لا يمكن للأجهزة المحظورة إعادة الانضمام إلى هذا ال» at [73, 139, 299, 49] f15
+   missing text «الكل» at [328, 292, 31, 27] f15
+   missing text «الطابور الرئيسي» at [189, 292, 102, 27] f15
+   missing text «السيارة» at [10, 292, 50, 27] f15
+   missing text «031» at [333, 365, 39, 31] f26
+   missing text «ضيف» at [267, 346, 40, 30] f17
+   missing text «طلبات وهمية متكررة» at [194, 370, 113, 24] f13
+   missing text «a91f-77c2 · 12/28 · T» at [178, 393, 129, 16] f13
+   missing text «إلغاء الحظر» at [34, 367, 70, 26] f14
+   missing text «017» at [333, 437, 39, 31] f26
+   missing text «ماجد علي» at [239, 427, 68, 30] f17
+   missing text «c03e-11b8 · 12/24 · T» at [176, 455, 131, 16] f13
+   missing text «إلغاء الحظر» at [34, 438, 70, 26] f14
+   missing btn «رجوع» at [328, 46, 44, 44] f0
+   missing btn «ابحث بالاسم أو رقم التذكرة أو الملاحظة أو المعرّف» at [16, 217, 358, 54] f0
+   missing btn «الكل» at [313, 285, 61, 42] f0
+   missing btn «الطابور الرئيسي» at [174, 285, 132, 42] f0
+   missing btn «الجلسات» at [82, 285, 86, 42] f0
+   missing btn «السيارة» at [-5, 285, 80, 42] f0
+   missing btn «إلغاء الحظر» at [18, 359, 102, 44] f0
+   missing btn «إلغاء الحظر» at [18, 430, 102, 44] f0
+   moved   text «الجلسات» proto [97, 292, 56, 27] f15 app [118, 568, 48, 24] f13
+   extra   text «قهوة الركن» at [169, 40, 103, 36]
+   extra   text «مفتوح» at [225, 70, 35, 23]
+   extra   text «RB7K42» at [180, 73, 37, 16]
+   extra   text «طابور الصباح» at [282, 109, 78, 26]
+   extra   text «6» at [266, 112, 8, 19]
+   extra   text «ركن المخبوزات» at [140, 109, 91, 26]
+   extra   text «2» at [124, 112, 8, 19]
+   extra   num «042» at [7, 93, 370, 283]
+   extra   text «قيد الخدمة الآن» at [150, 477, 91, 24]
+   extra   text «ليان أحمد» at [130, 486, 131, 56]
+   extra   text «2× فلات وايت، كرواسون بالزبدة» at [99, 530, 192, 29]
+   extra   text «تم النداء» at [231, 568, 48, 24]
+   extra   text «T» at [199, 571, 27, 18]
+   extra   text «سلّم الطلب» at [260, 613, 90, 33]
+   extra   text «اضغط باستمرار» at [271, 637, 79, 23]
+   extra   text «44» at [135, 621, 27, 30]
+   extra   text «ر.س» at [108, 629, 24, 24]
+   extra   text «42» at [336, 723, 17, 20]
+   extra   text «43» at [272, 723, 17, 20]
+   extra   text «44» at [208, 723, 17, 20]
+   extra   text «45» at [144, 723, 17, 20]
+   extra   text «46» at [80, 723, 17, 20]
+   extra   text «47» at [16, 723, 17, 20]
+   extra   text «الرئيسية» at [287, 794, 49, 29]
+   extra   text «انضمام» at [221, 794, 46, 29]
+   extra   text «المتجر» at [160, 794, 38, 29]
+   extra   text «التقارير» at [87, 794, 42, 29]
+   extra   btn «القائمة» at [330, 47, 44, 44]
+   extra   btn «جميع الطوابير» at [120, 46, 200, 45]
+   extra   btn «بحث» at [66, 47, 44, 44]
+   extra   btn «رمز QR» at [16, 47, 44, 44]
+   extra   btn «طابور الصباح 6» at [252, 100, 122, 44]
+   extra   btn «ركن المخبوزات 2» at [110, 100, 135, 44]
+   extra   btn «الطلب 042» at [0, 150, 390, 370]
+   extra   btn «سلّم الطلب، اضغط باستمرار» at [86, 609, 286, 58]
+   extra   btn «نداء» at [18, 609, 58, 58]
+   extra   btn «042 ليان أحمد» at [316, 688, 56, 58]
+   extra   btn «043 سامي خالد» at [252, 688, 56, 58]
+   extra   btn «044 نورة سعد» at [188, 688, 56, 58]
+   extra   btn «045 يوسف علي» at [124, 688, 56, 58]
+   extra   btn «046 ضيف» at [60, 688, 56, 58]
+   extra   btn «047 ريم فهد» at [-4, 688, 56, 58]
+   extra   btn «الرئيسية» at [301, 772, 69, 52]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+   extra   btn «المتجر» at [163, 772, 69, 52]
+   extra   btn «التقارير» at [94, 772, 69, 52]
+   extra   btn «إجراءات سريعة» at [14, 766, 64, 64]
+## 47 لا أجهزة محظورة: 0% close, 1/13 found, extra 47 | STEP FAILED step 1: tap could not find button 'الأجهزة المحظورة'
+   missing text «الأجهزة المحظورة» at [85, 86, 287, 66] f35
+   missing text «لا يمكن للأجهزة المحظورة إعادة الانضمام إلى هذا ال» at [73, 139, 299, 49] f15
+   missing text «الكل» at [328, 292, 31, 27] f15
+   missing text «الطابور الرئيسي» at [189, 292, 102, 27] f15
+   missing text «السيارة» at [10, 292, 50, 27] f15
+   missing text «لا توجد أجهزة محظورة في هذا الطابور.» at [70, 363, 249, 29] f15
+   missing btn «رجوع» at [328, 46, 44, 44] f0
+   missing btn «ابحث بالاسم أو رقم التذكرة أو الملاحظة أو المعرّف» at [16, 217, 358, 54] f0
+   missing btn «الكل» at [313, 285, 61, 42] f0
+   missing btn «الطابور الرئيسي» at [174, 285, 132, 42] f0
+   missing btn «الجلسات» at [82, 285, 86, 42] f0
+   missing btn «السيارة» at [-5, 285, 80, 42] f0
+   moved   text «الجلسات» proto [97, 292, 56, 27] f15 app [118, 568, 48, 24] f13
+   extra   text «قهوة الركن» at [169, 40, 103, 36]
+   extra   text «مفتوح» at [225, 70, 35, 23]
+   extra   text «RB7K42» at [180, 73, 37, 16]
+   extra   text «طابور الصباح» at [282, 109, 78, 26]
+   extra   text «6» at [266, 112, 8, 19]
+   extra   text «ركن المخبوزات» at [140, 109, 91, 26]
+   extra   text «2» at [124, 112, 8, 19]
+   extra   num «042» at [7, 93, 370, 283]
+   extra   text «قيد الخدمة الآن» at [150, 477, 91, 24]
+   extra   text «ليان أحمد» at [130, 486, 131, 56]
+   extra   text «2× فلات وايت، كرواسون بالزبدة» at [99, 530, 192, 29]
+   extra   text «تم النداء» at [231, 568, 48, 24]
+   extra   text «T» at [199, 571, 27, 18]
+   extra   text «سلّم الطلب» at [260, 613, 90, 33]
+   extra   text «اضغط باستمرار» at [271, 637, 79, 23]
+   extra   text «44» at [135, 621, 27, 30]
+   extra   text «ر.س» at [108, 629, 24, 24]
+   extra   text «42» at [336, 723, 17, 20]
+   extra   text «43» at [272, 723, 17, 20]
+   extra   text «44» at [208, 723, 17, 20]
+   extra   text «45» at [144, 723, 17, 20]
+   extra   text «46» at [80, 723, 17, 20]
+   extra   text «47» at [16, 723, 17, 20]
+   extra   text «الرئيسية» at [287, 794, 49, 29]
+   extra   text «انضمام» at [221, 794, 46, 29]
+   extra   text «المتجر» at [160, 794, 38, 29]
+   extra   text «التقارير» at [87, 794, 42, 29]
+   extra   btn «القائمة» at [330, 47, 44, 44]
+   extra   btn «جميع الطوابير» at [120, 46, 200, 45]
+   extra   btn «بحث» at [66, 47, 44, 44]
+   extra   btn «رمز QR» at [16, 47, 44, 44]
+   extra   btn «طابور الصباح 6» at [252, 100, 122, 44]
+   extra   btn «ركن المخبوزات 2» at [110, 100, 135, 44]
+   extra   btn «الطلب 042» at [0, 150, 390, 370]
+   extra   btn «سلّم الطلب، اضغط باستمرار» at [86, 609, 286, 58]
+   extra   btn «نداء» at [18, 609, 58, 58]
+   extra   btn «042 ليان أحمد» at [316, 688, 56, 58]
+   extra   btn «043 سامي خالد» at [252, 688, 56, 58]
+   extra   btn «044 نورة سعد» at [188, 688, 56, 58]
+   extra   btn «045 يوسف علي» at [124, 688, 56, 58]
+   extra   btn «046 ضيف» at [60, 688, 56, 58]
+   extra   btn «047 ريم فهد» at [-4, 688, 56, 58]
+   extra   btn «الرئيسية» at [301, 772, 69, 52]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+   extra   btn «المتجر» at [163, 772, 69, 52]
+   extra   btn «التقارير» at [94, 772, 69, 52]
+   extra   btn «إجراءات سريعة» at [14, 766, 64, 64]
+## 48 الطابور مغلق: 37% close, 29/57 found, extra 13
+   missing text «مغلق ·» at [218, 70, 40, 23] f13
+   missing text «RB7K42» at [182, 73, 37, 16] f13
+   missing text «طابور الصباح» at [282, 108, 78, 26] f14
+   missing num «042» at [7, 93, 370, 283] f236
+   missing text «ليان أحمد» at [130, 486, 131, 56] f30
+   missing text «2×» at [276, 536, 13, 18] f15
+   missing text «فلات وايت، كرواسون بالزبدة» at [101, 531, 175, 29] f15
+   missing text «الجلسات» at [114, 569, 48, 24] f13
+   missing text «44» at [135, 622, 27, 30] f25
+   missing text «42» at [336, 723, 17, 20] f17
+   missing text «43» at [272, 723, 17, 20] f17
+   missing text «44» at [208, 723, 17, 20] f17
+   missing text «45» at [144, 723, 17, 20] f17
+   missing text «46» at [80, 723, 17, 20] f17
+   missing text «47» at [16, 723, 17, 20] f17
+   missing btn «طابور الصباح 6» at [252, 100, 122, 44] f0
+   missing btn «الطلب 042» at [0, 150, 390, 370] f0
+   missing btn «042 ليان أحمد» at [316, 688, 56, 58] f0
+   missing btn «043 سامي خالد» at [252, 688, 56, 58] f0
+   missing btn «044 نورة سعد» at [188, 688, 56, 58] f0
+   missing btn «045 يوسف علي» at [124, 688, 56, 58] f0
+   missing btn «046 ضيف» at [60, 688, 56, 58] f0
+   missing btn «047 ريم فهد» at [-4, 688, 56, 58] f0
+   missing btn «انضمام» at [232, 772, 69, 52] f0
+   missing img «img» at [194, 692, 44, 34] f0
+   missing img «img» at [130, 692, 44, 34] f0
+   missing img «img» at [66, 692, 44, 34] f0
+   missing img «img» at [2, 692, 44, 34] f0
+   moved   text «6» proto [266, 112, 8, 19] f16 app [340, 723, 8, 20] f17
+   moved   text «ركن المخبوزات» proto [140, 108, 91, 26] f14 app [269, 109, 91, 26] f14
+   moved   text «2» proto [124, 112, 8, 19] f16 app [253, 112, 8, 19] f16
+   moved   text «تم النداء» proto [227, 569, 48, 24] f13 app [190, 568, 48, 24] f13
+   moved   text «T» proto [196, 572, 27, 18] f15 app [159, 571, 27, 18] f15
+   moved   btn «ركن المخبوزات 2» proto [110, 100, 135, 44] f0 app [239, 100, 135, 44] f0
+   moved   img «img» proto [104, 244, 262, 232] f0 app [64, 244, 262, 232] f0
+   moved   img «img» proto [24, 346, 142, 138] f0 app [194, 692, 44, 34] f0
+   extra   text «مفتوح» at [225, 70, 35, 23]
+   extra   text «PB3M9X» at [180, 73, 37, 16]
+   extra   num «006» at [7, 93, 370, 283]
+   extra   text «هند صالح» at [132, 486, 127, 56]
+   extra   text «3× كرواسون بالزبدة» at [135, 530, 121, 29]
+   extra   text «36» at [135, 621, 27, 30]
+   extra   text «7» at [276, 723, 8, 20]
+   extra   text «8» at [212, 723, 8, 20]
+   extra   btn «الطلب 006» at [0, 150, 390, 370]
+   extra   btn «006 هند صالح» at [316, 688, 56, 58]
+   extra   btn «007 فهد ماجد» at [252, 688, 56, 58]
+   extra   btn «008 سارة عمر» at [188, 688, 56, 58]
+   extra   btn «انضمام للطابور» at [232, 772, 69, 52]
+## 49 إجراءات سريعة (+): 100% close, 9/9 found, extra 0
+## 50 القائمة الجانبية: 85% close, 22/26 found, extra 4
+   missing text «مرحباً، يوسف علي» at [265, 55, 107, 26] f14
+   missing text «2» at [76, 332, 12, 28] f23
+   missing btn «الفرق 2» at [58, 316, 332, 62] f0
+   missing btn «تواصل معنا» at [303, 786, 69, 44] f0
+   extra   text «مرحباً،» at [337, 55, 35, 26]
+   extra   text «قهوة» at [298, 55, 36, 26]
+   extra   text «1» at [86, 337, 9, 20]
+   extra   btn «الفرق — 1 الدعوات المعلّقة» at [58, 316, 332, 62]
+TOTAL 556/950 close = 59%, 667/950 found

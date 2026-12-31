@@ -1,0 +1,166 @@
+/* Minimal scoped rules for Settings, Store Identity, Notifications, Legal.
+ * Prototype geometry (.lgs, .ths, .bgs, .abt, .biz, .bzs, .snds, .eq, .hlp, .askb, .fqs, .faq, .lgx, .due)
+ * lives in src/v3/v3.css. */
+
+.v3.v3-settings-host {
+  transition: background-color 320ms cubic-bezier(.2, .9, .25, 1), color 260ms ease;
+}
+
+/* Dragging the last page away shows the screen it came from, not an empty sheet. */
+.v3.v3-settings-host.is-last {
+  background: transparent;
+  transition-delay: 360ms;
+}
+
+.v3.v3-settings-host .vw.pg,
+.v3.v3-settings-host .ph2,
+.v3.v3-settings-host .fd input,
+.v3.v3-settings-host .ths button,
+.v3.v3-settings-host .bgs button {
+  transition: background-color 300ms cubic-bezier(.2, .9, .25, 1), color 240ms ease, border-color 240ms ease;
+}
+
+.v3 .v3-exit-layer {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+.v3.v3-settings-host .v3-stack {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.v3.v3-settings-host .v3-stack-page {
+  position: absolute;
+  inset: 0;
+}
+
+/* Keep .rw inner rows clickable and matching prototype spacing */
+.v3.v3-settings-host .rws > a.rw {
+  text-decoration: none;
+  color: inherit;
+}
+
+.v3.v3-settings-host .ths button:active,
+.v3.v3-settings-host .bgs button:active,
+.v3.v3-settings-host .bzs button:active,
+.v3.v3-settings-host .snds button:active,
+.v3.v3-settings-host .hlp button:active {
+  transform: scale(0.97);
+}
+
+.v3.v3-settings-host .ths button,
+.v3.v3-settings-host .bgs button,
+.v3.v3-settings-host .bzs button,
+.v3.v3-settings-host .snds button,
+.v3.v3-settings-host .hlp button {
+  transition: transform 120ms ease, box-shadow 180ms ease, background-color 260ms ease, color 220ms ease;
+}
+
+.v3.v3-settings-host .bgs i {
+  background-repeat: repeat;
+}
+
+.v3.v3-settings-host .lgs button {
+  width: 100%;
+  border-radius: 14px;
+  transition: opacity 160ms ease, transform 120ms ease;
+}
+
+.v3.v3-settings-host .lgs button:active {
+  transform: scale(0.985);
+}
+
+/* Store Identity currency preview + printer inputs */
+.v3.v3-settings-host .b2 .fd input[type="time"] {
+  padding-inline: 12px;
+}
+
+/* Notifications sound cards */
+.v3.v3-settings-host .snds button {
+  width: 100%;
+  text-align: start;
+}
+
+.v3.v3-settings-host .snds button small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  flex: none;
+}
+
+.v3.v3-settings-host .snds button .i {
+  width: 20px;
+  height: 20px;
+}
+
+.v3.v3-settings-host .faq p {
+  animation: v3FaqReveal 220ms cubic-bezier(.2, .9, .25, 1) both;
+}
+
+@keyframes v3FaqReveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.v3.v3-settings-host .hlp button {
+  width: 100%;
+  text-align: start;
+}
+
+.v3.v3-settings-host .askb {
+  text-decoration: none;
+  color: var(--ip);
+  text-align: start;
+}
+
+.v3.v3-settings-host .askb b,
+.v3.v3-settings-host .askb small {
+  display: block;
+}
+
+.v3.v3-settings-host .lgx li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.v3.v3-settings-host .errt .i {
+  flex: none;
+}
+
+.v3.v3-settings-host .okt .i {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+/* Safe area padding inside bottom sheets */
+.v3.v3-settings-host .sheet {
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3.v3-settings-host,
+  .v3.v3-settings-host .vw.pg,
+  .v3.v3-settings-host .ph2,
+  .v3.v3-settings-host .fd input,
+  .v3.v3-settings-host .ths button,
+  .v3.v3-settings-host .bgs button,
+  .v3.v3-settings-host .snds button,
+  .v3.v3-settings-host .lgs button,
+  .v3.v3-settings-host .faq p {
+    animation-duration: 120ms !important;
+    transition-duration: 120ms !important;
+  }
+}

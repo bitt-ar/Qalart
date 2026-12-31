@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -44,6 +45,7 @@ export interface StageController {
   getProgress: () => number;
   getCount: () => number;
   getActiveIndex: () => number;
+  getTargetIndex: () => number;
   setCount: (count: number) => void;
   setProgress: (progress: number, opts?: { notifyIndex?: boolean }) => void;
   stopAnimation: () => void;
@@ -61,6 +63,7 @@ export function useStageController(options: {
   const countRef = useRef(options.count);
   const progressRef = useRef(clamp(options.initialIndex ?? 0, 0, Math.max(0, options.count - 1)));
   const activeIndexRef = useRef(Math.round(progressRef.current));
+  const targetIndexRef = useRef(Math.round(progressRef.current));
   const hapticsRef = useRef(options.hapticsEnabled ?? true);
   const onIndexChangeRef = useRef(options.onIndexChange);
   onIndexChangeRef.current = options.onIndexChange;
@@ -88,10 +91,12 @@ export function useStageController(options: {
       getProgress: () => progressRef.current,
       getCount: () => countRef.current,
       getActiveIndex: () => activeIndexRef.current,
+      getTargetIndex: () => targetIndexRef.current,
       setCount: (count: number) => {
         countRef.current = count;
         const maxIdx = Math.max(0, count - 1);
         if (progressRef.current > maxIdx) {
+          targetIndexRef.current = maxIdx;
           emit(maxIdx, true);
         }
       },
@@ -106,6 +111,7 @@ export function useStageController(options: {
         animRef.current?.stop();
         const maxIdx = Math.max(0, countRef.current - 1);
         const clampedTarget = clamp(targetIndex, 0, maxIdx);
+        targetIndexRef.current = clampedTarget;
         animRef.current = animateSpring({
           from: progressRef.current,
           to: clampedTarget,
@@ -353,7 +359,9 @@ export function Stage({
           continue;
         }
         slideEl.style.visibility = absDelta > 1.8 ? 'hidden' : 'visible';
-        slideEl.style.pointerEvents = absDelta < 0.45 ? 'auto' : 'none';
+        const isSettlingOnto =
+          !draggingRef.current && controller.getTargetIndex() === i && absDelta < 1.35;
+        slideEl.style.pointerEvents = absDelta <= 0.5 || isSettlingOnto ? 'auto' : 'none';
 
         if (reduced && !draggingRef.current) {
           slideEl.style.transform = 'translate3d(0, 0, 0)';
@@ -416,15 +424,18 @@ export function Stage({
 
       if (prevKey !== undefined) {
         const newIdx = slides.findIndex((s) => s.key === prevKey);
-        if (newIdx !== -1) {
+        const samePlace = newIdx !== -1 && prevSlides[newIdx]?.key === prevKey;
+        if (samePlace) {
+          // Only a re-render (or a change behind this guest): never cut a running settle short.
+        } else if (newIdx !== -1) {
           controller.stopAnimation();
-          controller.setProgress(newIdx, { notifyIndex: false });
+          controller.setProgress(newIdx);
           setLiveIndex(newIdx);
           anchoredKeyRef.current = prevKey;
         } else {
           const clampedIdx = clamp(controller.getActiveIndex(), 0, Math.max(0, slides.length - 1));
           controller.stopAnimation();
-          controller.setProgress(clampedIdx, { notifyIndex: false });
+          controller.setProgress(clampedIdx);
           setLiveIndex(clampedIdx);
           anchoredKeyRef.current = slides[clampedIdx]?.key;
           const entering = slides[clampedIdx]
@@ -479,7 +490,6 @@ export function Stage({
     axis: 'x',
     slop: 6,
     onPress: () => {
-      controller.stopAnimation();
       const root = rootRef.current;
       if (root) {
         const w = root.getBoundingClientRect().width;
@@ -494,6 +504,7 @@ export function Stage({
       );
     },
     onStart: () => {
+      controller.stopAnimation();
       draggingRef.current = true;
       rootRef.current?.classList.add('is-dragging');
     },
@@ -622,12 +633,14 @@ export function ThumbStrip({
 }: ThumbStripProps) {
   const stripRef = useRef<HTMLDivElement | null>(null);
   const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const stepWidthRef = useRef(64);
-  const isRtlRef = useRef(false);
-  const dragStartProgressRef = useRef(0);
-  const dragStartIndexRef = useRef(0);
+  // How far the person has scrolled the strip away from the active guest.
+  const offsetRef = useRef(0);
+  const ownScrollRef = useRef<number | null>(null);
+  const shownRef = useRef(-1);
+  const pressRef = useRef<{ x: number; y: number; scroll: number; mouse: boolean } | null>(null);
   const holdTimerRef = useRef<number | null>(null);
   const heldRef = useRef(false);
+  const movedRef = useRef(false);
   const [activeIdx, setActiveIdx] = useState(controller.getActiveIndex());
 
   const clearHold = () => {
@@ -636,6 +649,25 @@ export function ThumbStrip({
       holdTimerRef.current = null;
     }
   };
+
+  /** Scroll position that centres the guest at `p`, or null when the strip fits. */
+  const centreFor = useCallback(
+    (p: number): number | null => {
+      const strip = stripRef.current;
+      if (!strip) return null;
+      const range = strip.scrollWidth - strip.clientWidth;
+      if (range <= 1) return null;
+      const i0 = Math.floor(p);
+      const b0 = btnRefs.current[i0];
+      const b1 = btnRefs.current[Math.min(Math.max(0, items.length - 1), i0 + 1)];
+      if (!b0 || !b1) return null;
+      const c0 = b0.offsetLeft + b0.offsetWidth / 2;
+      const c1 = b1.offsetLeft + b1.offsetWidth / 2;
+      const left = lerp(c0, c1, p - i0) - strip.clientWidth / 2;
+      return detectRtl(strip) ? clamp(left, -range, 0) : clamp(left, 0, range);
+    },
+    [items.length],
+  );
 
   const applyFrame = useCallback(
     (progress: number) => {
@@ -648,106 +680,87 @@ export function ThumbStrip({
         if (!btn) continue;
         const w = clamp(1 - Math.abs(i - p), 0, 1);
         btn.style.setProperty('--w', w.toFixed(3));
-        btn.style.transform = `scale(${lerp(1, 1.12, w).toFixed(3)})`;
       }
 
-      if (strip && strip.scrollWidth > strip.clientWidth + 1) {
-        const i0 = Math.floor(p);
-        const i1 = Math.min(maxIdx, i0 + 1);
-        const b0 = btnRefs.current[i0];
-        const b1 = btnRefs.current[i1];
-        if (b0 && b1) {
-          const c0 = b0.offsetLeft + b0.offsetWidth / 2;
-          const c1 = b1.offsetLeft + b1.offsetWidth / 2;
-          const center = lerp(c0, c1, p - i0);
-          strip.scrollLeft = center - strip.clientWidth / 2;
+      const centre = strip ? centreFor(p) : null;
+      if (strip && centre !== null) {
+        if (p !== shownRef.current) {
+          offsetRef.current = Math.abs(offsetRef.current) < 1 ? 0 : offsetRef.current * 0.82;
         }
+        shownRef.current = p;
+        strip.scrollLeft = centre + offsetRef.current;
+        ownScrollRef.current = strip.scrollLeft;
       }
 
       const rounded = clamp(Math.round(p), 0, maxIdx);
       setActiveIdx((prev) => (prev === rounded ? prev : rounded));
     },
-    [items.length],
+    [centreFor, items.length],
   );
 
   useLayoutEffect(() => {
-    const strip = stripRef.current;
-    if (!strip) return;
-    isRtlRef.current = detectRtl(strip);
-    const first = btnRefs.current[0];
-    const second = btnRefs.current[1];
-    if (first && second) {
-      const dist = Math.abs(second.offsetLeft - first.offsetLeft);
-      if (dist > 0) stepWidthRef.current = dist;
-    }
+    if (!stripRef.current) return;
     applyFrame(controller.getProgress());
     return controller.subscribe(applyFrame);
   }, [applyFrame, controller, items.length]);
 
   useEffect(() => () => clearHold(), []);
 
-  const drag = usePointerDrag({
-    axis: 'x',
-    slop: 6,
-    onPress: (e) => {
-      controller.stopAnimation();
-      const strip = stripRef.current;
-      if (strip) isRtlRef.current = detectRtl(strip);
-      dragStartProgressRef.current = controller.getProgress();
-      dragStartIndexRef.current = clamp(
-        Math.round(dragStartProgressRef.current),
-        0,
-        Math.max(0, items.length - 1),
-      );
-      heldRef.current = false;
-      if (onHold) {
-        const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-thumb-index]');
-        const idx = btn ? Number(btn.dataset.thumbIndex) : -1;
-        if (idx >= 0) {
-          clearHold();
-          holdTimerRef.current = window.setTimeout(() => {
-            holdTimerRef.current = null;
-            heldRef.current = true;
-            onHold(idx);
-          }, 480);
-        }
-      }
-    },
-    onStart: () => {
-      clearHold();
-    },
-    onMove: (state) => {
-      const step = stepWidthRef.current || 64;
-      const rawProgress =
-        dragStartProgressRef.current +
-        carouselProgressDelta(state.dx, step, isRtlRef.current);
-      const maxIdx = Math.max(0, items.length - 1);
-      controller.setProgress(rubberBand(rawProgress, 0, maxIdx, 0.28), {
-        notifyIndex: true,
-      });
-    },
-    onEnd: (state) => {
-      clearHold();
-      if (!state.started) {
-        const p = controller.getProgress();
-        const maxIdx = Math.max(0, items.length - 1);
-        const nearest = clamp(Math.round(p), 0, maxIdx);
-        if (Math.abs(p - nearest) > 0.002) {
-          controller.springTo(nearest, 0);
-        }
-        return;
-      }
-      const step = stepWidthRef.current || 64;
-      const velSlidesPerMs = carouselProgressDelta(state.vx, step, isRtlRef.current);
-      const target = resolveCarouselTarget(
-        controller.getProgress(),
-        dragStartIndexRef.current,
-        items.length,
-        state.cancelled ? 0 : velSlidesPerMs,
-      );
-      controller.springTo(target, state.cancelled ? 0 : velSlidesPerMs);
-    },
-  });
+  // Touch scrolls the strip natively, so it stays under the finger and glides;
+  // a mouse drags it the same way. Only a tap changes the active guest.
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const strip = stripRef.current;
+    if (!strip || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    controller.stopAnimation();
+    heldRef.current = false;
+    movedRef.current = false;
+    pressRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      scroll: strip.scrollLeft,
+      mouse: e.pointerType === 'mouse',
+    };
+    if (!onHold) return;
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-thumb-index]');
+    const idx = btn ? Number(btn.dataset.thumbIndex) : -1;
+    if (idx < 0) return;
+    clearHold();
+    holdTimerRef.current = window.setTimeout(() => {
+      holdTimerRef.current = null;
+      heldRef.current = true;
+      onHold(idx);
+    }, 480);
+  };
+
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const press = pressRef.current;
+    if (!press) return;
+    const dx = e.clientX - press.x;
+    if (Math.abs(dx) + Math.abs(e.clientY - press.y) <= 6) return;
+    clearHold();
+    const strip = stripRef.current;
+    if (!press.mouse || !strip || heldRef.current) return;
+    movedRef.current = true;
+    strip.scrollLeft = press.scroll - dx;
+  };
+
+  const endPress = () => {
+    clearHold();
+    pressRef.current = null;
+    // A press that stopped a slide halfway lets it settle on the nearest guest.
+    const p = controller.getProgress();
+    const nearest = clamp(Math.round(p), 0, Math.max(0, items.length - 1));
+    if (Math.abs(p - nearest) > 0.002) controller.springTo(nearest, 0);
+  };
+
+  const onScroll = () => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    if (ownScrollRef.current !== null && Math.abs(strip.scrollLeft - ownScrollRef.current) < 1) return;
+    ownScrollRef.current = null;
+    const centre = centreFor(controller.getProgress());
+    offsetRef.current = centre === null ? 0 : strip.scrollLeft - centre;
+  };
 
   return (
     <div
@@ -756,17 +769,18 @@ export function ThumbStrip({
       role="tablist"
       aria-label={ariaLabel}
       data-hscroll=""
-      onPointerDown={drag.onPointerDown}
-      onPointerUp={clearHold}
-      onPointerCancel={clearHold}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={endPress}
+      onPointerCancel={endPress}
+      onPointerLeave={endPress}
+      onScroll={onScroll}
       onClickCapture={(e) => {
-        if (heldRef.current) {
-          heldRef.current = false;
-          e.preventDefault();
-          e.stopPropagation();
-          return;
-        }
-        drag.onClickCapture(e);
+        if (!heldRef.current && !movedRef.current) return;
+        heldRef.current = false;
+        movedRef.current = false;
+        e.preventDefault();
+        e.stopPropagation();
       }}
     >
       {items.map((item, i) => (

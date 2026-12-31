@@ -4,12 +4,17 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
+import { useOverlayRoot } from '../motion/overlayRoot';
 import { triggerHaptic } from '../motion/haptics';
+import { useLeave } from '../motion/leave';
 import { detectRtl, usePointerDrag } from '../motion/pointer';
+import { belongsToOpeningPress, pressClock } from '../motion/pressGuard';
 import { prefersReducedMotion } from '../motion/reducedMotion';
 import {
   SPRING_PIXELS,
@@ -19,6 +24,7 @@ import {
   type SpringAnimationHandle,
 } from '../motion/spring';
 import type { SurfaceKey } from '../motion/Stage';
+import { usePillDrag } from './controls';
 import { Icon, type IconName } from './Icon';
 
 /* ---------------- ToastHost ---------------- */
@@ -30,6 +36,10 @@ export interface ToastItem {
   undoLabel?: string;
   onUndo?: () => void;
   durationMs?: number;
+  testId?: string;
+  undoTestId?: string;
+  dismissTestId?: string;
+  dismissLabel?: string;
 }
 
 export interface ToastHostProps {
@@ -48,12 +58,26 @@ export function ToastHost({ toast, onDismiss, className = '' }: ToastHostProps) 
   const onDismissRef = useRef(onDismiss);
   onDismissRef.current = onDismiss;
 
+  const leaveRef = useLeave<HTMLDivElement>('toast');
+  const setEl = useCallback(
+    (node: HTMLDivElement | null) => {
+      elRef.current = node;
+      const leave = leaveRef(node);
+      return () => {
+        leave?.();
+        elRef.current = null;
+      };
+    },
+    [leaveRef],
+  );
+
   const duration = toast?.durationMs ?? (toast?.undoLabel ? 5200 : 2800);
 
+  const toastId = toast?.id;
   useEffect(() => {
-    if (!toast) return;
+    if (toastId === undefined) return;
     timerRef.current = window.setTimeout(() => {
-      onDismissRef.current(toast.id);
+      onDismissRef.current(toastId);
     }, duration);
     return () => {
       if (timerRef.current !== null) {
@@ -62,7 +86,7 @@ export function ToastHost({ toast, onDismiss, className = '' }: ToastHostProps) 
       }
       animRef.current?.stop();
     };
-  }, [duration, toast]);
+  }, [duration, toastId, toast?.message]);
 
   const drag = usePointerDrag({
     axis: 'both',
@@ -123,10 +147,11 @@ export function ToastHost({ toast, onDismiss, className = '' }: ToastHostProps) 
   return (
     <div
       key={toast.id}
-      ref={elRef}
+      ref={setEl}
       className={`toast v3-toast${toast.error ? ' er' : ''}${className ? ` ${className}` : ''}`}
       role="status"
       aria-live="polite"
+      data-testid={toast.testId}
       onPointerDown={drag.onPointerDown}
       onClickCapture={drag.onClickCapture}
     >
@@ -137,12 +162,23 @@ export function ToastHost({ toast, onDismiss, className = '' }: ToastHostProps) 
       {toast.undoLabel && toast.onUndo ? (
         <button
           type="button"
+          data-testid={toast.undoTestId}
           onClick={() => {
             toast.onUndo?.();
             onDismiss(toast.id);
           }}
         >
           {toast.undoLabel}
+        </button>
+      ) : null}
+      {toast.dismissTestId ? (
+        <button
+          type="button"
+          data-testid={toast.dismissTestId}
+          aria-label={toast.dismissLabel ?? 'Close'}
+          onClick={() => onDismiss(toast.id)}
+        >
+          <Icon name="x" />
         </button>
       ) : null}
       {toast.undoLabel ? (
@@ -156,11 +192,18 @@ export function ToastHost({ toast, onDismiss, className = '' }: ToastHostProps) 
   );
 }
 
+/** One plain message from a screen that keeps its text in state. */
+export function TextToast({ text, onDismiss }: { text: string | null; onDismiss: () => void }) {
+  const toast = useMemo<ToastItem | null>(() => (text ? { id: text, message: text } : null), [text]);
+  return <ToastHost toast={toast} onDismiss={onDismiss} />;
+}
+
 /* ---------------- TabBar ---------------- */
 
 export interface TabBarItem {
   id: string;
   label: string;
+  ariaLabel?: string;
   icon: IconName;
 }
 
@@ -190,12 +233,19 @@ export function TabBar({
   const pillRef = useRef<HTMLSpanElement | null>(null);
   const tabRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const prevIdRef = useRef(activeId);
+  // Re-runs the pill placement after a drag, also when the tab did not change.
+  const [drops, setDrops] = useState(0);
 
   const syncPill = useCallback(
     (stretch: boolean) => {
       const pill = pillRef.current;
       const btn = tabRefs.current.get(activeId);
-      if (!pill || !btn) return;
+      if (!pill) return;
+      if (!btn) {
+        // The open screen is not one of the tabs (e.g. a guest ticket).
+        pill.style.opacity = '0';
+        return;
+      }
       pill.style.width = `${btn.offsetWidth}px`;
       pill.style.height = `${btn.offsetHeight}px`;
       pill.style.transform = `translate3d(${btn.offsetLeft}px, ${btn.offsetTop}px, 0)${stretch ? ' scaleX(1.12)' : ''}`;
@@ -215,18 +265,37 @@ export function TabBar({
     const moved = prevIdRef.current !== activeId;
     prevIdRef.current = activeId;
     syncPill(moved);
-  }, [activeId, items.length, syncPill]);
+  }, [activeId, items.length, syncPill, drops]);
 
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined' || !plRef.current) return;
-    const ro = new ResizeObserver(() => syncPill(false));
+    const ro = new ResizeObserver(() => {
+      if (plRef.current?.dataset.drag === undefined) syncPill(false);
+    });
     ro.observe(plRef.current);
     return () => ro.disconnect();
   }, [syncPill]);
 
+  const drag = usePillDrag({
+    pillRef,
+    buttons: () => items.map((item) => tabRefs.current.get(item.id)),
+    xBias: 1.3,
+    onRelease: (idx) => {
+      setDrops((n) => n + 1);
+      const item = items[idx];
+      if (item && item.id !== activeId) onSelect(item.id);
+    },
+    onCancel: () => syncPill(false),
+  });
+
   return (
     <nav className={`nb${className ? ` ${className}` : ''}`} aria-label={ariaLabel}>
-      <div ref={plRef} className="pl v3-pl">
+      <div
+        ref={plRef}
+        className="pl v3-pl"
+        onPointerDown={drag.onPointerDown}
+        onClickCapture={drag.onClickCapture}
+      >
         <span ref={pillRef} className="v3-tab-pill" aria-hidden="true" />
         {items.map((item) => {
           const active = item.id === activeId;
@@ -240,6 +309,7 @@ export function TabBar({
               type="button"
               className="t"
               aria-current={active ? 'page' : undefined}
+              aria-label={item.ariaLabel}
               onClick={() => {
                 if (active) onActiveTap?.(item.id);
                 else onSelect(item.id);
@@ -274,6 +344,7 @@ export interface PlusMenuProps {
   menuAriaLabel: string;
   closeAriaLabel: string;
   buttonIcon?: IconName;
+  dataTour?: string;
   hapticsEnabled?: boolean;
 }
 
@@ -289,12 +360,16 @@ export function PlusMenu({
   menuAriaLabel,
   closeAriaLabel,
   buttonIcon = 'plus',
+  dataTour,
   hapticsEnabled = true,
 }: PlusMenuProps) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const slidingRef = useRef(false);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const hoverIdxRef = useRef<number | null>(null);
+  const openedAtRef = useRef(0);
+  const menuRoot = useOverlayRoot();
+  const menuLeaveRef = useLeave<HTMLDivElement>('menu', true);
 
   useEffect(() => {
     if (!open) {
@@ -324,17 +399,67 @@ export function PlusMenu({
     return null;
   };
 
+  const menuLayer = open ? (
+    <div
+      ref={menuLeaveRef}
+      className="ov v3-ov v3-arc-ov is-shown"
+      onClickCapture={(e) => {
+        if (openedAtRef.current > 0 && belongsToOpeningPress(openedAtRef.current, e.detail)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onOpenChange(false);
+      }}
+    >
+      <div className="arc v3-arc" role="menu" aria-label={menuAriaLabel}>
+        {actions.map((action, j) => (
+          <button
+            key={action.id}
+            ref={(node) => {
+              itemRefs.current[j] = node;
+            }}
+            type="button"
+            role="menuitem"
+            className={`k-${action.colorKey}${hoverIdx === j ? ' is-hot' : ''}`}
+            style={{ '--j': j } as React.CSSProperties}
+            onClick={() => {
+              triggerHaptic('commit', hapticsEnabled);
+              onOpenChange(false);
+              action.onSelect();
+            }}
+          >
+            <Icon name={action.icon} />
+            <b>{action.label}</b>
+          </button>
+        ))}
+        <button
+          type="button"
+          className="ax"
+          role="presentation"
+          aria-label={closeAriaLabel}
+          onClick={() => onOpenChange(false)}
+        >
+          <Icon name="x" />
+        </button>
+      </div>
+    </div>
+  ) : null;
+
   return (
     <>
       <button
         type="button"
         className={`add v3-add${open ? ' is-open' : ''}`}
+        data-tour={dataTour}
         aria-label={open ? closeAriaLabel : buttonAriaLabel}
         aria-expanded={open}
         onPointerDown={(e) => {
           if (e.pointerType === 'mouse' && e.button !== 0) return;
           if (!open) {
             slidingRef.current = true;
+            openedAtRef.current = pressClock();
             onOpenChange(true);
             const onMove = (mv: PointerEvent) => {
               if (!slidingRef.current) return;
@@ -364,62 +489,30 @@ export function PlusMenu({
             window.addEventListener('pointercancel', onUp, { passive: true });
           }
         }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onOpenChange(true);
+        }}
         onClick={(e) => {
-          // If pointerDown already opened it on this tap, ignore duplicate open
-          if (open && e.detail > 0) {
-            onOpenChange(false);
-          } else if (!open) {
-            onOpenChange(true);
-          }
+          // The press that opened the menu also ends in a click: it must not close it again.
+          if (openedAtRef.current > 0 && belongsToOpeningPress(openedAtRef.current, e.detail)) return;
+          onOpenChange(!open);
         }}
       >
         <Icon name={buttonIcon} />
       </button>
 
-      {open && (
-        <div
-          className="ov v3-ov v3-arc-ov is-shown"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) onOpenChange(false);
-          }}
-        >
-          <div className="arc v3-arc" role="menu" aria-label={menuAriaLabel}>
-            {actions.map((action, j) => (
-              <button
-                key={action.id}
-                ref={(node) => {
-                  itemRefs.current[j] = node;
-                }}
-                type="button"
-                role="menuitem"
-                className={`k-${action.colorKey}${hoverIdx === j ? ' is-hot' : ''}`}
-                style={{ '--j': j } as React.CSSProperties}
-                onClick={() => {
-                  triggerHaptic('commit', hapticsEnabled);
-                  onOpenChange(false);
-                  action.onSelect();
-                }}
-              >
-                <Icon name={action.icon} />
-                <b>{action.label}</b>
-              </button>
-            ))}
-            <button
-              type="button"
-              className="ax"
-              aria-label={closeAriaLabel}
-              onClick={() => onOpenChange(false)}
-            >
-              <Icon name="x" />
-            </button>
-          </div>
-        </div>
-      )}
+      {menuLayer && (menuRoot ? createPortal(menuLayer, menuRoot) : menuLayer)}
     </>
   );
 }
 
 /* ---------------- PullRefresh ---------------- */
+
+/** The list being pulled can sit inside the wrapper or around it. */
+function pullScroller(wrap: HTMLElement | null): HTMLElement | null {
+  return wrap?.querySelector<HTMLElement>('.scroll') ?? wrap?.closest<HTMLElement>('.scroll') ?? null;
+}
 
 /**
  * Exact 8-arm geometry from `docs/app-redesign/logos/13-final/motion.svg`.
@@ -492,7 +585,7 @@ export function PullRefreshMark({
 }
 
 export interface PullRefreshProps {
-  onRefresh: () => Promise<void> | void;
+  onRefresh: () => void | Promise<unknown>;
   ariaLabel: string;
   thresholdPx?: number;
   hapticsEnabled?: boolean;
@@ -538,9 +631,7 @@ export function PullRefresh({
     slop: 8,
     enabled: state === 'idle' || state === 'pulling',
     shouldStart: () => {
-      const scroller = wrapRef.current?.querySelector<HTMLElement>('.scroll');
-      const atTop = scroller ? scroller.scrollTop <= 1 : true;
-      return atTop;
+      return (pullScroller(wrapRef.current)?.scrollTop ?? 0) <= 1;
     },
     onMove: (s) => {
       if (s.dy <= 0) {
@@ -574,6 +665,34 @@ export function PullRefresh({
       }
     },
   });
+
+  // Without this the browser claims a downward touch at the top of the list as a
+  // scroll and cancels the pull.
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    let start: { x: number; y: number } | null = null;
+    const onTouchStart = (e: TouchEvent) => {
+      const touch = e.touches.length === 1 ? e.touches[0] : undefined;
+      start = touch && (pullScroller(wrap)?.scrollTop ?? 0) <= 1 ? { x: touch.clientX, y: touch.clientY } : null;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      const touch = e.touches[0];
+      if (!start || !touch) return;
+      const dy = touch.clientY - start.y;
+      if (dy > 0 && dy > Math.abs(touch.clientX - start.x)) {
+        if (e.cancelable) e.preventDefault();
+      } else if (dy < 0) {
+        start = null;
+      }
+    };
+    wrap.addEventListener('touchstart', onTouchStart, { passive: true });
+    wrap.addEventListener('touchmove', onTouchMove, { passive: false });
+    return () => {
+      wrap.removeEventListener('touchstart', onTouchStart);
+      wrap.removeEventListener('touchmove', onTouchMove);
+    };
+  }, []);
 
   const progress = clamp(pullPx / thresholdPx, 0, 1);
 

@@ -1,5 +1,7 @@
 'use client';
 
+import { useKeyboardInset } from '@/v3/motion';
+import { BootSplash, useBootSplash } from '@/v3/ui/BootSplash';
 import {
   getLocaleDirection,
   parseJoinPayload,
@@ -18,24 +20,24 @@ import {
   type Store,
   type StoreRepository,
   type StoreUpdateInput,
+  type SuggestedCostUpdate,
   type TeamRepository,
   type ThemeMode,
   type ThemePalette,
 } from '@qalart/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
+import type { QalartTvBoardBridge } from '@/lib/tv-board';
 import type { AlertSoundId } from '@/lib/alert-sounds';
 import { capacitorAuthBridge, type AuthBridge } from '@/lib/auth';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
 import {
-  useAmbientDecor,
-  useAuiTabsSync,
   useDragScroll,
-  useGlobalRipple,
-  useGlobalSheetInteractions,
+  dispatchBackHandler,
 } from '@/lib/motion';
 import { capacitorQrScannerBridge, type QrScannerBridge } from '@/lib/qr-scanner';
 import { stopAnyActiveTvBoard } from '@/lib/tv-board';
+import { clearCachedStore, readCachedStore, writeCachedStore } from '@/lib/screen-cache';
 import {
   INITIAL_LIFECYCLE_STATE,
   acceptSupportBanner,
@@ -72,13 +74,32 @@ export interface QalartAppProps {
   archiveRepository?: ArchiveRepository;
   qrScannerBridge?: QrScannerBridge;
   alertsBridge?: QalartAlertsBridge;
+  tvBoardBridge?: QalartTvBoardBridge;
   initialOnboardingDone?: boolean;
+  initialNotificationsEnabled?: boolean;
   initialRole?: 'signed_out' | 'operator' | 'guest';
   initialLocale?: LocaleCode;
   initialThemeMode?: ThemeMode;
   initialTheme?: ThemePalette;
   initialBg?: BgPattern;
+  initialQueueListView?: boolean;
+  initialStageIndex?: number;
+  todayStatsOverride?: { servedCount: number; salesTotalMinor: number };
+  initialHubPeriod?: 'day' | '7d' | '30d' | 'month';
+  initialTvAnnouncement?: {
+    ticketCode: string;
+    calledByIdentity?: string | null;
+    subQueueName?: string | null;
+  } | null;
+  initialSuggestedCost?: SuggestedCostUpdate | null;
+  allowDemoOpenFile?: boolean;
+  initialGuestPassOpen?: boolean;
+  initialTab?: 'home' | 'counter_sign';
+  initialMobileOrderOpen?: boolean;
+  initialOrderCategoryId?: string | null;
   skipPreferencesLoad?: boolean;
+  /** Logo opening before the first screen; on by default when preferences are loaded from the phone. */
+  bootSplash?: boolean;
 }
 
 function resolveDark(mode: ThemeMode): boolean {
@@ -100,25 +121,36 @@ export function QalartApp({
   archiveRepository,
   qrScannerBridge = capacitorQrScannerBridge,
   alertsBridge = capacitorAlertsBridge,
+  tvBoardBridge,
   initialOnboardingDone,
+  initialNotificationsEnabled,
   initialRole,
   initialLocale,
   initialThemeMode,
   initialTheme,
   initialBg,
+  initialQueueListView,
+  initialStageIndex,
+  todayStatsOverride,
+  initialHubPeriod,
+  initialTvAnnouncement,
+  initialSuggestedCost,
+  allowDemoOpenFile,
+  initialGuestPassOpen = false,
+  initialTab = 'home',
+  initialMobileOrderOpen = false,
+  initialOrderCategoryId = null,
   skipPreferencesLoad = false,
+  bootSplash,
 }: QalartAppProps) {
   const [ready, setReady] = useState(skipPreferencesLoad);
-  useGlobalRipple();
-  useGlobalSheetInteractions();
-  useAuiTabsSync();
-  useAmbientDecor();
+  const bootPhase = useBootSplash(bootSplash ?? !skipPreferencesLoad, ready);
   useDragScroll();
   const [onboardingDone, setOnboardingDone] = useState(
     initialOnboardingDone ?? DEFAULT_PREFERENCES.onboardingDone,
   );
   const [notificationsEnabled, setNotificationsEnabled] = useState(
-    DEFAULT_PREFERENCES.notificationsEnabled,
+    initialNotificationsEnabled ?? DEFAULT_PREFERENCES.notificationsEnabled,
   );
   const [notifSound, setNotifSound] = useState(DEFAULT_PREFERENCES.notifSound);
   const [notifVib, setNotifVib] = useState(DEFAULT_PREFERENCES.notifVib);
@@ -133,15 +165,20 @@ export function QalartApp({
   const [theme, setTheme] = useState<ThemePalette>(
     initialTheme ?? DEFAULT_PREFERENCES.theme,
   );
+  useKeyboardInset();
   const [bg, setBg] = useState<BgPattern>(
     initialBg ?? DEFAULT_PREFERENCES.bg,
+  );
+  const [queueListView, setQueueListView] = useState<boolean>(
+    initialQueueListView ?? DEFAULT_PREFERENCES.queueListView,
   );
   const [role, setRole] = useState<'signed_out' | 'operator' | 'guest'>(
     initialRole ?? DEFAULT_PREFERENCES.role,
   );
   const [signingIn, setSigningIn] = useState(false);
+  const [signInPushed, setSignInPushed] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [store, setStore] = useState<Store | null>(null);
+  const [store, setStore] = useState<Store | null>(() => readCachedStore());
   const [storeStatus, setStoreStatus] = useState<'idle' | 'syncing' | 'synced' | 'offline'>(
     'idle',
   );
@@ -211,6 +248,18 @@ export function QalartApp({
       cancelled = true;
     };
   }, []);
+
+  // The shell answers the back button; before it is there, open sheets and pages still must.
+  const hasShell = onboardingDone && role !== 'signed_out';
+  useEffect(() => {
+    if (hasShell) return undefined;
+    const win = window as Window & { __QALART_HANDLE_BACK__?: () => boolean };
+    const back = () => dispatchBackHandler();
+    win.__QALART_HANDLE_BACK__ = back;
+    return () => {
+      if (win.__QALART_HANDLE_BACK__ === back) delete win.__QALART_HANDLE_BACK__;
+    };
+  }, [hasShell]);
 
   useEffect(() => {
     if (!lifecycleReady || !onboardingDone || role === 'signed_out') {
@@ -452,6 +501,7 @@ export function QalartApp({
       setThemeMode(prefs.themeMode);
       setTheme(prefs.theme);
       setBg(prefs.bg);
+      setQueueListView(prefs.queueListView);
       setRole(prefs.role);
       setReady(true);
     });
@@ -474,22 +524,25 @@ export function QalartApp({
       document.documentElement.setAttribute('data-theme', theme);
       document.documentElement.setAttribute('data-bg', bg);
     }
-    void alertsBridge.setStatusBarStyle(isDark);
-  }, [alertsBridge, bg, dir, isDark, locale, theme]);
+    void alertsBridge.setStatusBarStyle(isDark || bootPhase === 'hold');
+  }, [alertsBridge, bg, bootPhase, dir, isDark, locale, theme]);
 
   const syncMyStore = async () => {
     setStoreStatus('syncing');
     try {
       const loaded = await repo.getMyStore();
       setStore(loaded);
+      writeCachedStore(loaded);
       setStoreStatus('synced');
     } catch (err) {
       if (err instanceof D1AdapterError && err.status === 401) {
         stopAnyActiveTvBoard();
         void authBridge.signOut();
+        clearCachedStore();
         setStore(null);
         setStoreStatus('idle');
         setRole('signed_out');
+        setSignInPushed(false);
         void savePreference('role', 'signed_out');
         setAuthError(t(locale, 'auth.sessionExpired'));
         return;
@@ -499,7 +552,7 @@ export function QalartApp({
   };
 
   useEffect(() => {
-    if (ready && role === 'operator' && !store && storeStatus === 'idle') {
+    if (ready && role === 'operator' && storeStatus === 'idle') {
       void syncMyStore();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -508,6 +561,7 @@ export function QalartApp({
   const handleCompleteOnboarding = (allowNotif: boolean) => {
     setNotificationsEnabled(allowNotif);
     setOnboardingDone(true);
+    setSignInPushed(false);
     void savePreference('notificationsEnabled', allowNotif);
     void savePreference('onboardingDone', true);
     if (allowNotif) {
@@ -562,6 +616,11 @@ export function QalartApp({
     void savePreference('bg', nextBg);
   };
 
+  const handleToggleQueueListView = (next: boolean) => {
+    setQueueListView(next);
+    void savePreference('queueListView', next);
+  };
+
   const handleGoogleSignIn = async () => {
     setAuthError(null);
     setSigningIn(true);
@@ -581,6 +640,7 @@ export function QalartApp({
     }
 
     setRole('operator');
+    setSignInPushed(false);
     void savePreference('role', 'operator');
     void syncMyStore();
   };
@@ -588,6 +648,7 @@ export function QalartApp({
   const handleContinueAsGuest = () => {
     setAuthError(null);
     setRole('guest');
+    setSignInPushed(false);
     void savePreference('role', 'guest');
   };
 
@@ -600,8 +661,12 @@ export function QalartApp({
     }
     if (nextRole === 'signed_out') {
       void authBridge.signOut();
+      clearCachedStore();
       setStore(null);
       setStoreStatus('idle');
+      setSignInPushed(role !== 'signed_out');
+    } else {
+      setSignInPushed(false);
     }
     setRole(nextRole);
     void savePreference('role', nextRole);
@@ -611,6 +676,7 @@ export function QalartApp({
     try {
       const updated = await repo.updateMyStore(patch);
       setStore(updated);
+      writeCachedStore(updated);
       setStoreStatus('synced');
     } catch (err) {
       setStoreStatus('offline');
@@ -619,15 +685,14 @@ export function QalartApp({
   };
 
   return (
+    <>
+    <BootSplash phase={bootPhase} />
     <div
       className={`q-root${isDark ? ' q-dark' : ''}`}
       dir={dir}
       lang={locale}
       data-testid="qalart-root"
     >
-      <div className="q-bg" aria-hidden="true">
-        <i />
-      </div>
       {!ready ? null : !onboardingDone ? (
         <OnboardingFlow
           locale={locale}
@@ -636,6 +701,8 @@ export function QalartApp({
           onToggleNotifications={handleToggleNotifications}
           onToggleAlarmMode={handleToggleAlarmMode}
           onComplete={handleCompleteOnboarding}
+          theme={theme}
+          isDark={isDark}
         />
       ) : role === 'signed_out' ? (
         <SignInScreen
@@ -644,7 +711,9 @@ export function QalartApp({
           errorMessage={authError}
           onGoogleSignIn={() => void handleGoogleSignIn()}
           onContinueAsGuest={handleContinueAsGuest}
-          onBack={() => setOnboardingDone(false)}
+          onBack={signInPushed ? () => setOnboardingDone(false) : undefined}
+          theme={theme}
+          isDark={isDark}
         />
       ) : (
         <AppShell
@@ -653,6 +722,14 @@ export function QalartApp({
           themeMode={themeMode}
           theme={theme}
           bg={bg}
+          queueListView={queueListView}
+          initialStageIndex={initialStageIndex}
+          initialTab={initialTab}
+          todayStatsOverride={todayStatsOverride}
+          initialHubPeriod={initialHubPeriod}
+          initialTvAnnouncement={initialTvAnnouncement}
+          initialSuggestedCost={initialSuggestedCost}
+          allowDemoOpenFile={allowDemoOpenFile}
           notificationsEnabled={notificationsEnabled}
           notifSound={notifSound}
           notifVib={notifVib}
@@ -669,7 +746,11 @@ export function QalartApp({
           currentUserUid={store?.ownerUid ?? null}
           qrScannerBridge={qrScannerBridge}
           alertsBridge={alertsBridge}
+          tvBoardBridge={tvBoardBridge}
           guestTicketSeed={guestTicketSeed}
+          initialGuestPassOpen={initialGuestPassOpen}
+          initialMobileOrderOpen={initialMobileOrderOpen}
+          initialOrderCategoryId={initialOrderCategoryId}
           pendingDeepLinkJoin={pendingDeepLinkJoin}
           onConsumeDeepLinkJoin={handleConsumeDeepLinkJoin}
           activeLifecyclePrompt={activeLifecyclePrompt}
@@ -681,6 +762,7 @@ export function QalartApp({
           onChangeTheme={handleChangeTheme}
           onChangePalette={handleChangePalette}
           onChangeBg={handleChangeBg}
+          onToggleQueueListView={handleToggleQueueListView}
           onToggleNotifications={handleToggleNotifications}
           onToggleNotifSound={handleToggleNotifSound}
           onToggleNotifVib={handleToggleNotifVib}
@@ -706,8 +788,11 @@ export function QalartApp({
           store={deepLinkStore}
           onConfirm={() => void handleConfirmDeepLink()}
           onCancel={handleCancelDeepLink}
+          theme={theme}
+          isDark={isDark}
         />
       )}
     </div>
+    </>
   );
 }

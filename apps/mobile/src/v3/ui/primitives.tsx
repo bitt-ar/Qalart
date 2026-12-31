@@ -2,6 +2,7 @@
 
 import type {
   ButtonHTMLAttributes,
+  ComponentPropsWithRef,
   CSSProperties,
   ReactNode,
 } from 'react';
@@ -79,6 +80,7 @@ export interface RowProps {
   flipKey?: string;
   className?: string;
   ariaLabel?: string;
+  testId?: string;
 }
 
 export function Row({
@@ -93,6 +95,7 @@ export function Row({
   flipKey,
   className = '',
   ariaLabel,
+  testId,
 }: RowProps) {
   const chevron = showChevron ?? Boolean(onClick);
   const content = (
@@ -122,6 +125,7 @@ export function Row({
         onClick={onClick}
         aria-label={ariaLabel}
         data-flip={flipKey}
+        data-testid={testId}
       >
         {content}
       </button>
@@ -129,7 +133,7 @@ export function Row({
   }
 
   return (
-    <div className={cls} data-flip={flipKey}>
+    <div className={cls} data-flip={flipKey} data-testid={testId}>
       {content}
     </div>
   );
@@ -212,7 +216,7 @@ export function Empty({ title, body, imageSrc, action, className = '' }: EmptyPr
     <div className={`emp${className ? ` ${className}` : ''}`}>
       {imageSrc ? <Cut src={imageSrc} /> : null}
       <h2>{title}</h2>
-      {body ? <p>{body}</p> : null}
+      <p>{body}</p>
       {action}
     </div>
   );
@@ -229,6 +233,8 @@ export interface PageProps {
   headerExtra?: ReactNode;
   footer?: ReactNode;
   className?: string;
+  /** For pages that are dragged away themselves: ref and pointer handlers of the page element. */
+  rootProps?: ComponentPropsWithRef<'div'>;
   children: ReactNode;
 }
 
@@ -243,10 +249,11 @@ export function Page({
   headerExtra,
   footer,
   className = '',
+  rootProps,
   children,
 }: PageProps) {
   return (
-    <div className={`vw pg k-${colorKey}${className ? ` ${className}` : ''}`}>
+    <div {...rootProps} className={`vw pg k-${colorKey}${className ? ` ${className}` : ''}`}>
       <header className={`ph2${headerImageSrc ? ' im' : ''}`}>
         <div className="ph2r">
           {onBack && backLabel ? (
@@ -291,12 +298,7 @@ export function Header({
     <header className={`hd${className ? ` ${className}` : ''}`}>
       {left}
       {onTitleClick ? (
-        <button
-          type="button"
-          className="tt"
-          onClick={onTitleClick}
-          aria-label={titleAriaLabel}
-        >
+        <button type="button" className="tt" onClick={onTitleClick} aria-label={titleAriaLabel}>
           <b>{title}</b>
           {subtitle ? <small>{subtitle}</small> : null}
         </button>

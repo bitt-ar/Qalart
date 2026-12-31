@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { encodeQrPath } from '@/lib/qr-encode';
+import { encodeQrRoundedData } from '@/lib/qr-encode';
 
 export interface RealQrCodeProps {
   payload: string;
@@ -14,22 +14,22 @@ export interface RealQrCodeProps {
 }
 
 /**
- * Real scannable offline QR code rendered as crisp vector SVG modules.
- * Preserves high foreground/background contrast and a clean quiet zone
- * so phone cameras and Qalart's built-in scanner decode it instantaneously.
+ * Real scannable offline QR code rendered in the approved v3 style:
+ * rounded module dots (`r=0.47`), rounded finder squares (`rx=1.9` outer / `rx=1` inner),
+ * Error Correction Level M, high contrast, and a strict 4-module quiet zone.
  */
 export function RealQrCode({
   payload,
-  size = 184,
-  fgColor = '#1B241E',
+  size = 196,
+  fgColor = '#10201A',
   bgColor = '#FFFFFF',
-  margin = 2,
+  margin = 4,
   label = 'QR Code',
   className,
 }: RealQrCodeProps) {
   const encoded = useMemo(() => {
     try {
-      return encodeQrPath(payload, margin);
+      return encodeQrRoundedData(payload, margin);
     } catch {
       return null;
     }
@@ -45,7 +45,6 @@ export function RealQrCode({
       viewBox={`0 0 ${encoded.dim} ${encoded.dim}`}
       width={size}
       height={size}
-      shapeRendering="crispEdges"
       role="img"
       aria-label={label}
       data-qr-payload={payload}
@@ -59,7 +58,33 @@ export function RealQrCode({
       }}
     >
       <rect width="100%" height="100%" fill={bgColor} />
-      <path fill={fgColor} d={encoded.pathData} />
+      <g fill={fgColor}>
+        {encoded.dots.map((dot, idx) => (
+          <circle key={idx} cx={dot.cx} cy={dot.cy} r={0.47} />
+        ))}
+      </g>
+      {encoded.finders.map((f, idx) => (
+        <g key={idx}>
+          <rect
+            x={f.x + 0.5}
+            y={f.y + 0.5}
+            width={6}
+            height={6}
+            rx={1.9}
+            fill="none"
+            stroke={fgColor}
+            strokeWidth={1}
+          />
+          <rect
+            x={f.x + 2}
+            y={f.y + 2}
+            width={3}
+            height={3}
+            rx={1}
+            fill={fgColor}
+          />
+        </g>
+      ))}
     </svg>
   );
 }

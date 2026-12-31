@@ -16,7 +16,6 @@ import { AppShell } from '@/components/AppShell';
 import { GuestQueueView } from '@/components/GuestQueueView';
 import { NotificationSettingsSheet } from '@/components/NotificationSettingsSheet';
 import { OnboardingFlow } from '@/components/OnboardingFlow';
-import { ActiveQueueLivePanel } from '@/components/OperatorQueuesView';
 import { QalartApp } from '@/components/QalartApp';
 import type { QalartAlertsBridge, TicketStreamEvent } from '@/lib/alerts';
 import { D1Adapter } from '@/lib/d1-adapter';
@@ -209,87 +208,8 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
     expect(alerts.markEnRoute).toHaveBeenCalledWith('tk_7');
     expect(qRepo.markTicketEnRoute).toHaveBeenCalledTimes(1);
     expect(qRepo.markTicketEnRoute).toHaveBeenCalledWith('tk_7', 'tok_initial_123456789');
-    expect(await screen.findByTestId('guest-en-route-banner')).toBeInTheDocument();
-  });
-
-  it('shows En Route badge and calms No-Show row on Operator Now Serving card', () => {
-    const queue = makeQueue();
-    const calledTicket: Ticket = {
-      id: 'tk_7',
-      queueId: 'q_1',
-      subQueueId: null,
-      ticketSeq: 7,
-      eventSeq: 2,
-      code: '#007',
-      status: 'called',
-      guestDeviceId: 'dev_1',
-      guestName: 'Nadia',
-      locale: 'en',
-      alarmMode: false,
-      calledByIdentity: 'Counter 2',
-      orderTotalMinor: 0,
-      sortOrder: 7,
-      createdAtMs: 1_700_000_000_000,
-      calledAtMs: 1_700_000_010_000,
-      enRouteAtMs: null,
-      completedAtMs: null,
-      cancelledAtMs: null,
-    };
-
-    const calledState: QueueStateResponse = {
-      queue,
-      tickets: [calledTicket],
-      waitingCount: 0,
-      servingCount: 1,
-    };
-
-    const { rerender } = render(
-      <ActiveQueueLivePanel
-        locale="en"
-        activeQueue={queue}
-        queueState={calledState}
-        busy={false}
-        errorMessage={null}
-        onOpenQueueMenu={vi.fn()}
-        onOpenCreate={vi.fn()}
-        onRefresh={vi.fn()}
-        onCallTicket={vi.fn()}
-        onCompleteTicket={vi.fn()}
-        onMoveBackTicket={vi.fn()}
-        onRequestBanTicket={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByTestId('operator-noshow-row')).toBeInTheDocument();
-    expect(screen.queryByTestId('operator-en-route-banner')).not.toBeInTheDocument();
-
-    const enRouteState: QueueStateResponse = {
-      queue: { ...queue, version: 4 },
-      tickets: [{ ...calledTicket, status: 'en_route', eventSeq: 3, enRouteAtMs: 1_700_000_020_000 }],
-      waitingCount: 0,
-      servingCount: 1,
-    };
-
-    rerender(
-      <ActiveQueueLivePanel
-        locale="en"
-        activeQueue={queue}
-        queueState={enRouteState}
-        busy={false}
-        errorMessage={null}
-        onOpenQueueMenu={vi.fn()}
-        onOpenCreate={vi.fn()}
-        onRefresh={vi.fn()}
-        onCallTicket={vi.fn()}
-        onCompleteTicket={vi.fn()}
-        onMoveBackTicket={vi.fn()}
-        onRequestBanTicket={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByTestId('operator-serving-status-pill')).toHaveTextContent('En Route');
-    expect(screen.getByTestId('operator-en-route-banner')).toBeInTheDocument();
-    expect(screen.queryByTestId('operator-noshow-row')).not.toBeInTheDocument();
+    expect(await screen.findByText('En Route')).toBeInTheDocument();
+    expect(screen.queryByTestId('turn-alert-overlay')).not.toBeInTheDocument();
   });
 
   it('hides OEM diagnostics banner when healthy and displays fix CTA when an issue exists, plus Loud Alarm toggle', async () => {
@@ -325,11 +245,9 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
     await user.click(screen.getByTestId('loud-alarm-toggle'));
     expect(onToggleAlarm).toHaveBeenCalledWith(true);
 
-    // Replaces old Test Chime button with 10-sound picker sheet.
-    expect(screen.queryByTestId('test-chime-btn')).not.toBeInTheDocument();
-    await user.click(screen.getByTestId('alert-sound-picker-row'));
-    const soundSheet = await screen.findByTestId('alert-sound-sheet');
-    expect(soundSheet.querySelectorAll('[data-testid^="alert-sound-option-"]')).toHaveLength(10);
+    // Inline 10-sound radiogroup replaces the nested picker sheet.
+    const soundGroup = screen.getByRole('radiogroup', { name: 'Alert Sound' });
+    expect(soundGroup.querySelectorAll('[data-testid^="alert-sound-option-"]')).toHaveLength(10);
 
     await user.click(screen.getByTestId('alert-sound-option-qalart_sound_02_crystal_chime'));
     expect(onChangeAlertSound).toHaveBeenCalledWith('qalart_sound_02_crystal_chime');
@@ -338,8 +256,6 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
       vibration: true,
       soundId: 'qalart_sound_02_crystal_chime',
     });
-    await user.click(screen.getByTestId('alert-sound-back-btn'));
-    expect(screen.queryByTestId('alert-sound-sheet')).not.toBeInTheDocument();
     unmount();
 
     const issueAlerts = makeAlertsBridge({
@@ -416,7 +332,7 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
     await waitFor(() => expect(alerts.setStatusBarStyle).toHaveBeenCalledWith(false));
     await user.click(screen.getByRole('button', { name: 'Hub' }));
     await user.click(screen.getByRole('button', { name: /Settings/i }));
-    await user.click(screen.getByRole('checkbox', { name: 'Dark Mode' }));
+    await user.click(screen.getByRole('switch', { name: 'Dark Mode' }));
     await waitFor(() => expect(alerts.setStatusBarStyle).toHaveBeenCalledWith(true));
     unmount();
 
@@ -466,7 +382,7 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
     );
 
     await user.click(screen.getByRole('tab', { name: /Step 4/i }));
-    await user.click(screen.getByRole('button', { name: 'Enable notifications & alarm' }));
+    await user.click(screen.getByRole('switch', { name: /Enable notifications & alarm/ }));
     await waitFor(() => expect(alerts.requestNotificationPermission).toHaveBeenCalledTimes(1));
     expect(onToggle).toHaveBeenNthCalledWith(1, true);
     expect(onToggleAlarm).toHaveBeenNthCalledWith(1, true);

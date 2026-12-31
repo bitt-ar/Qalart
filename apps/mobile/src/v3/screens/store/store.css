@@ -1,0 +1,220 @@
+/* Minimal scoped rules for Store, Editor, Picture Picker, and CSV Import.
+ * Prototype geometry lives in src/v3/v3.css; do not duplicate or override it here. */
+
+.v3 .edh {
+  height: calc(var(--sa-top) + 250px);
+}
+
+.v3 .lbg {
+  margin-bottom: 6px;
+}
+
+.v3 .selb .dg {
+  background-clip: border-box;
+  -webkit-text-fill-color: currentColor;
+  color: #FFB3A8 !important;
+}
+
+.v3 .it {
+  padding-top: 122px;
+}
+
+.v3 .it strong {
+  position: relative;
+  z-index: 1;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  padding-bottom: .2em; /* keeps the dots of a final ya */
+  margin-bottom: -.2em;
+}
+
+.v3 .itp {
+  min-width: 0;
+}
+
+.v3 .itp .mny {
+  min-width: 0;
+}
+
+.v3 .itp .num.v3-price-md {
+  font-size: 20px;
+}
+
+.v3 .itp .num.v3-price-sm {
+  font-size: 16.5px;
+}
+
+.v3 .v3-own-crop {
+  border-radius: 22px;
+  object-fit: cover !important;
+  aspect-ratio: 1;
+  width: auto !important;
+  margin-inline: auto;
+  background: var(--b);
+  box-shadow: 0 10px 20px -8px #0006;
+}
+
+.v3 .it.is-selecting {
+  transition: box-shadow 180ms ease;
+}
+
+.v3 .it .ckb .i {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.8;
+  animation: v3CheckPop 200ms cubic-bezier(.2, 1.4, .4, 1) both;
+}
+
+@keyframes v3CheckPop {
+  from { transform: scale(0.35); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.v3 .v3-picker-flood {
+  position: relative;
+  overflow: hidden;
+  border-radius: 26px;
+}
+
+.v3 .v3-picker-flood::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: var(--flood-color, transparent);
+  clip-path: circle(0% at var(--flood-x, 50%) var(--flood-y, 50%));
+  opacity: 0;
+}
+
+.v3 .v3-picker-flood.is-flooding::after {
+  animation: v3ColorFlood 460ms cubic-bezier(.2, .9, .25, 1) forwards;
+}
+
+@keyframes v3ColorFlood {
+  0% { clip-path: circle(0% at var(--flood-x, 50%) var(--flood-y, 50%)); opacity: 0.92; }
+  65% { clip-path: circle(150% at var(--flood-x, 50%) var(--flood-y, 50%)); opacity: 0.45; }
+  100% { clip-path: circle(150% at var(--flood-x, 50%) var(--flood-y, 50%)); opacity: 0; }
+}
+
+.v3 .v3-photo-preview-card {
+  position: relative;
+  height: 204px;
+  border-radius: 26px;
+  background: var(--b);
+  color: var(--k);
+  display: grid;
+  place-items: center;
+  margin-bottom: 12px;
+  padding: 16px;
+}
+
+.v3 .v3-photo-preview-card img {
+  max-height: 168px;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.v3 .v3-photo-preview-card img.v3-own-crop {
+  width: 168px !important;
+  height: 168px;
+  object-fit: cover !important;
+}
+
+.v3 .v3-store-upl-badge {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--b) 70%, transparent);
+  border-radius: inherit;
+  font-weight: 800;
+  font-size: 13.5px;
+}
+
+.v3 .bt.v3-csv-commit.is-importing:disabled {
+  opacity: 1;
+}
+
+.v3 .v3-csv-err-list {
+  margin-bottom: 12px;
+}
+
+.v3 .v3-csv-err-row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 8px 4px;
+  border-top: 1px solid var(--ln);
+  font-size: 13.5px;
+}
+
+.v3 .v3-csv-err-row b {
+  color: var(--rd);
+  flex: none;
+}
+
+.v3 .v3-ed-photo-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  position: relative;
+  height: 190px;
+}
+
+.v3 .v3-ed-photo-btn img.v3-own-crop {
+  height: 158px;
+  width: 158px !important;
+}
+
+.v3 .v3-selb-wrap {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  width: min(100vw, 480px);
+  margin-inline: auto;
+  z-index: 15;
+  pointer-events: none;
+}
+
+.v3 .v3-selb-wrap .selb {
+  pointer-events: auto;
+}
+
+.v3 .v3-selb-wrap.is-closing .selb {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 200ms ease, transform 220ms cubic-bezier(.6, 0, .9, .4);
+}
+
+.v3 .v3-ed-title-dirty::after {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-inline-start: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+}
+
+.v3 .lp .lbg {
+  margin-bottom: 0;
+}
+
+.v3 .lp .lbl {
+  margin-top: 8px !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3 .it.is-selecting,
+  .v3 .it .ckb .i,
+  .v3 .v3-picker-flood.is-flooding::after {
+    animation-duration: 120ms !important;
+    transition-duration: 120ms !important;
+  }
+}

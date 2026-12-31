@@ -126,7 +126,7 @@ class ReceiptRenderer(private val context: Context) {
             ticket = "تذكرة",
             testTitle = "طباعة تجريبية",
             scanToJoin = "امسح الرمز للانضمام",
-            joinCodeHint = "شارك الرمز المكوّن من 6 أحرف لينضم الضيوف فوراً.",
+            joinCodeHint = "بلا كاميرا؟ اكتب هذا الرمز في تطبيق Qalart.",
             added = "أُضيف",
             removed = "حُذف",
             was = "كان",
@@ -139,7 +139,7 @@ class ReceiptRenderer(private val context: Context) {
             ticket = "Ticket",
             testTitle = "TEST D'IMPRESSION",
             scanToJoin = "Scannez pour rejoindre",
-            joinCodeHint = "Partagez votre code à 6 caractères pour rejoindre la file.",
+            joinCodeHint = "Pas de caméra ? Saisissez ce code dans l’application Qalart.",
             added = "Ajouté",
             removed = "Retiré",
             was = "Avant",
@@ -152,7 +152,7 @@ class ReceiptRenderer(private val context: Context) {
             ticket = "Ticket",
             testTitle = "IMPRESIÓN DE PRUEBA",
             scanToJoin = "Escanea para unirte",
-            joinCodeHint = "Comparte el código de 6 caracteres para que se unan.",
+            joinCodeHint = "¿Sin cámara? Escribe este código en la app Qalart.",
             added = "Añadido",
             removed = "Quitado",
             was = "Antes",
@@ -165,7 +165,7 @@ class ReceiptRenderer(private val context: Context) {
             ticket = "Ticket",
             testTitle = "TESTDRUCK",
             scanToJoin = "Zum Beitreten scannen",
-            joinCodeHint = "Teile deinen 6-stelligen Code für den schnellen Beitritt.",
+            joinCodeHint = "Keine Kamera? Gib diesen Code in der Qalart-App ein.",
             added = "Neu",
             removed = "Entfernt",
             was = "Vorher",
@@ -178,7 +178,7 @@ class ReceiptRenderer(private val context: Context) {
             ticket = "Bilet",
             testTitle = "TEST BASKISI",
             scanToJoin = "Katılmak için tara",
-            joinCodeHint = "Misafirlerin katılması için 6 karakterli kodu paylaşın.",
+            joinCodeHint = "Kamera yok mu? Bu kodu Qalart uygulamasında yazın.",
             added = "Eklendi",
             removed = "Çıkarıldı",
             was = "Önceki",
@@ -191,7 +191,7 @@ class ReceiptRenderer(private val context: Context) {
             ticket = "Ticket",
             testTitle = "TEST PRINT",
             scanToJoin = "Scan to join queue",
-            joinCodeHint = "Share your 6-character code so guests can join right away.",
+            joinCodeHint = "No camera? Type this code in the Qalart app.",
             added = "Added",
             removed = "Removed",
             was = "Was",
@@ -945,22 +945,13 @@ class ReceiptRenderer(private val context: Context) {
         val quietModules = 4
         val totalModules = matrix.width + quietModules * 2
         val cell = cardSize / totalModules.toFloat()
-        val qrLeft = cardLeft + quietModules * cell
-        val qrTop = y + quietModules * cell
-        val qrFg = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL }
-        for (row in 0 until matrix.height) {
-            for (col in 0 until matrix.width) {
-                if (matrix.get(col, row)) {
-                    canvas.drawRect(
-                        qrLeft + col * cell,
-                        qrTop + row * cell,
-                        qrLeft + (col + 1) * cell + 0.12f,
-                        qrTop + (row + 1) * cell + 0.12f,
-                        qrFg,
-                    )
-                }
-            }
-        }
+        drawRoundedQrMatrix(
+            canvas = canvas,
+            matrix = matrix,
+            qrLeft = cardLeft + quietModules * cell,
+            qrTop = y + quietModules * cell,
+            cell = cell,
+        )
         y += cardSize + when {
             compact -> 6f
             isA4 -> 14f
@@ -1116,26 +1107,21 @@ class ReceiptRenderer(private val context: Context) {
         val qrAvailableH = heightPt - y - (if (compact) 72f else 150f)
         val qrSize = minOf(widthPt - margin * 2.8f, qrAvailableH).coerceIn(96f, if (doc.size == PosterSize.A4) 360f else 260f)
         val qrLeft = (widthPt - qrSize) / 2f
-        val matrix = QrCodeMatrix.encodeMatrix(doc.joinPayload, margin = 4)
-        val cell = qrSize / matrix.width.toFloat()
+        val matrix = QrCodeMatrix.encodeMatrix(doc.joinPayload, margin = 0)
+        val quietModules = 4
+        val totalModules = matrix.width + quietModules * 2
+        val cell = qrSize / totalModules.toFloat()
 
         val qrBg = Paint().apply { color = Color.WHITE; style = Paint.Style.FILL }
         canvas.drawRect(qrLeft, y, qrLeft + qrSize, y + qrSize, qrBg)
 
-        val qrFg = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL }
-        for (row in 0 until matrix.height) {
-            for (col in 0 until matrix.width) {
-                if (matrix.get(col, row)) {
-                    canvas.drawRect(
-                        qrLeft + col * cell,
-                        y + row * cell,
-                        qrLeft + (col + 1) * cell + 0.15f,
-                        y + (row + 1) * cell + 0.15f,
-                        qrFg,
-                    )
-                }
-            }
-        }
+        drawRoundedQrMatrix(
+            canvas = canvas,
+            matrix = matrix,
+            qrLeft = qrLeft + quietModules * cell,
+            qrTop = y + quietModules * cell,
+            cell = cell,
+        )
         y += qrSize + (if (compact) 10f else 24f)
 
         // 6-char Join Code
@@ -1179,6 +1165,66 @@ class ReceiptRenderer(private val context: Context) {
             null
         } catch (_: OutOfMemoryError) {
             null
+        }
+    }
+
+    private fun drawRoundedQrMatrix(
+        canvas: Canvas,
+        matrix: com.google.zxing.common.BitMatrix,
+        qrLeft: Float,
+        qrTop: Float,
+        cell: Float,
+    ) {
+        val count = matrix.width
+        val fgFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            style = Paint.Style.FILL
+        }
+        val fgStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            style = Paint.Style.STROKE
+            strokeWidth = cell
+        }
+        val dotRadius = cell * 0.47f
+        for (row in 0 until matrix.height) {
+            for (col in 0 until count) {
+                val inTop = row < 7
+                val inBottom = row >= count - 7
+                val inLeft = col < 7
+                val inRight = col >= count - 7
+                if ((inTop && inLeft) || (inTop && inRight) || (inBottom && inLeft)) continue
+                if (matrix.get(col, row)) {
+                    canvas.drawCircle(
+                        qrLeft + (col + 0.5f) * cell,
+                        qrTop + (row + 0.5f) * cell,
+                        dotRadius,
+                        fgFill,
+                    )
+                }
+            }
+        }
+        val finders = arrayOf(
+            Pair(0, 0),
+            Pair(count - 7, 0),
+            Pair(0, count - 7),
+        )
+        val outerR = cell * 1.9f
+        val innerR = cell * 1.0f
+        for ((fx, fy) in finders) {
+            val baseX = qrLeft + fx * cell
+            val baseY = qrTop + fy * cell
+            canvas.drawRoundRect(
+                RectF(baseX + 0.5f * cell, baseY + 0.5f * cell, baseX + 6.5f * cell, baseY + 6.5f * cell),
+                outerR,
+                outerR,
+                fgStroke,
+            )
+            canvas.drawRoundRect(
+                RectF(baseX + 2f * cell, baseY + 2f * cell, baseX + 5f * cell, baseY + 5f * cell),
+                innerR,
+                innerR,
+                fgFill,
+            )
         }
     }
 

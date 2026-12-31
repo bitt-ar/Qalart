@@ -76,6 +76,7 @@ FIND_TARGET_JS = """({ name, role, nth, exact }) => {
     tab: '[role="tab"]',
     menuitem: '[role="menuitem"]',
     checkbox: 'input[type="checkbox"], [role="checkbox"]',
+    radio: '[role="radio"], input[type="radio"]',
     switch: '[role="switch"]',
     textbox: 'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, [role="textbox"]',
     link: 'a, [role="link"]',
@@ -107,9 +108,21 @@ FIND_TARGET_JS = """({ name, role, nth, exact }) => {
       return (ar.width * ar.height) - (br.width * br.height);
     });
   }
-  const el = els[nth || 0];
+  let el = els[nth || 0];
   if (!el) return null;
-  el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  const bring = (x) => x.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  // A finger can only tap what is on top: a page below may hold a button with the same name.
+  const onTop = (x) => {
+    const b = x.getBoundingClientRect();
+    const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return !!top && (x.contains(top) || top.contains(x) || top.closest('label')?.contains(x));
+  };
+  bring(el);
+  if (!onTop(el)) {
+    const other = els.find((x) => { if (x === el) return false; bring(x); return onTop(x); });
+    if (other) el = other;
+    else bring(el);
+  }
   const r = el.getBoundingClientRect();
   return {
     x: r.left + r.width / 2,
@@ -171,13 +184,17 @@ def cdp_touch_swipe(cdp, x: float, y: float, direction: str, px: int) -> None:
 
 
 def find_target_with_wait(page: Page, name: str, role: str | None, nth: int, exact: bool, timeout_ms: int = 1800):
+    # A target that is still sliding must not be tapped at a stale place: a finger taps what it sees.
+    # Accept it once it has kept the same centre for two looks in a row.
     deadline = time.monotonic() + (timeout_ms / 1000.0)
+    last = None
     while time.monotonic() < deadline:
         hit = page.evaluate(FIND_TARGET_JS, {"name": name, "role": role, "nth": nth, "exact": exact})
-        if hit:
+        if hit and last and abs(hit["x"] - last["x"]) < 0.5 and abs(hit["y"] - last["y"]) < 0.5:
             return hit
+        last = hit
         time.sleep(0.08)
-    return None
+    return last
 
 
 def execute_steps(page: Page, cdp, steps: list[dict]) -> tuple[bool, str | None]:
@@ -219,6 +236,8 @@ def execute_steps(page: Page, cdp, steps: list[dict]) -> tuple[bool, str | None]
                 return False, f"step {i}: type could not find {step.get('role', 'textbox')} '{step['name']}'"
             cdp_touch_tap(cdp, hit["x"], hit["y"])
             time.sleep(0.1)
+            if step.get("clear"):
+                page.keyboard.press("Control+A")
             page.keyboard.insert_text(step["text"])
             time.sleep(0.2)
         elif action == "wait":
@@ -234,6 +253,48 @@ def execute_steps(page: Page, cdp, steps: list[dict]) -> tuple[bool, str | None]
                 return False, f"step {i}: wait timed out for '{step['name']}'"
         elif action == "back":
             page.keyboard.press("Escape")
+            time.sleep(0.25)
+        elif action == "scroll":
+            target_text = step.get("to") or step.get("name") or ""
+            found = False
+            for _ in range(15):
+                found = page.evaluate(
+                    """(txt) => {
+                      const norm = (s) => (s || '').replace(/\\s+/g, ' ').trim();
+                      const want = norm(txt);
+                      if (!want) return false;
+                      const nodes = [...document.querySelectorAll('h1,h2,h3,h4,button,label,p,span')];
+                      const hit = nodes.find((el) => {
+                        if (el.children.length > 2) return false;
+                        const r = el.getBoundingClientRect();
+                        return r.width > 0 && r.height > 0 && norm(el.textContent).includes(want);
+                      });
+                      if (!hit) return false;
+                      let sc = hit.parentElement;
+                      while (sc) {
+                        const cs = getComputedStyle(sc);
+                        if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && sc.scrollHeight > sc.clientHeight + 4) {
+                          break;
+                        }
+                        sc = sc.parentElement;
+                      }
+                      if (sc) {
+                        const sr = sc.getBoundingClientRect();
+                        const hr = hit.getBoundingClientRect();
+                        sc.scrollTop += (hr.top - sr.top) - Math.max(0, (sr.height - hr.height) * 0.42);
+                      } else {
+                        hit.scrollIntoView({ block: 'center', behavior: 'instant' });
+                      }
+                      return true;
+                    }""",
+                    target_text,
+                )
+                if found:
+                    page.wait_for_timeout(160)
+                    break
+                page.wait_for_timeout(200)
+            if not found:
+                return False, f"step {i}: scroll could not find '{target_text}'"
             time.sleep(0.25)
         elif action == "resize":
             page.set_viewport_size({"width": int(step["width"]), "height": int(step["height"])})
@@ -377,6 +438,10 @@ def main() -> int:
 
             app_page.set_viewport_size({"width": vw, "height": vh})
             app_page.goto(target_url, wait_until="networkidle")
+            try:
+                app_page.wait_for_function("() => Boolean(window.__QALART_DEMO__)", timeout=8000)
+            except Exception:
+                pass
             app_page.wait_for_timeout(args.wait_ms)
 
             meta = app_page.evaluate(

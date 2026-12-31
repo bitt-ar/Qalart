@@ -130,11 +130,13 @@ describe('v3 demo harness, scenarios, and i18n wording', () => {
     expect(DEMO_SCENARIOS).toHaveLength(249);
     const ids = new Set(DEMO_SCENARIOS.map((s) => s.id));
     expect(ids.size).toBe(249);
-    expect(UNMAPPED_SCENARIOS).toHaveLength(13);
+    expect(UNMAPPED_SCENARIOS).toHaveLength(11);
     expect(findDemoScenario('home-late')?.index).toBe(28);
     expect(findDemoScenario('28')?.id).toBe('home-late');
     expect(findDemoScenario('guest-turn')?.role).toBe('guest');
     expect(findDemoScenario('home-rating')?.mode).toBe('direct');
+    expect(findDemoScenario('30')?.stageIndex).toBe(1);
+    expect(findDemoScenario('31')?.stageIndex).toBe(5);
     expect(findDemoScenario('guest-rating')?.mode).toBe('direct');
 
     for (const loc of SUPPORTED_LOCALES) {
