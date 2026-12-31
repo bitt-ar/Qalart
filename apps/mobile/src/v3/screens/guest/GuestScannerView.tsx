@@ -4,6 +4,7 @@ import type { LocaleCode } from '@qalart/shared';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, IconButton } from '@/v3/ui';
+import { useLeave } from '@/v3/motion';
 import { useV3RootProps } from '../entry/v3Scope';
 import { GuestScannerQr } from './GuestScannerQr';
 import './guest.css';
@@ -40,6 +41,7 @@ export function GuestScannerView({
   onClose,
 }: GuestScannerViewProps) {
   const [host, setHost] = useState<HTMLElement | null>(null);
+  const fadeRef = useLeave<HTMLDivElement>('fade', true);
   const { className, dir, lang } = useV3RootProps(locale, 'v3-guest-fixed v3-scan-overlay');
 
   useEffect(() => {
@@ -49,7 +51,7 @@ export function GuestScannerView({
   if (!host) return null;
 
   return createPortal(
-    <div className={className} dir={dir} lang={lang}>
+    <div ref={fadeRef} className={className} dir={dir} lang={lang}>
       <div className="v3-guest-col">
         <div
           className="vw scn"

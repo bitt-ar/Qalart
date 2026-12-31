@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ImeInput } from '@/lib/input-utils';
 import { QCallClock, registerBackHandler } from '@/lib/motion';
 import { filterWaitingTicketsLowestFirst, pickNowServingTicket } from '@/lib/tv-board';
-import { HoldButton, SwipeRow, useFlip } from '@/v3/motion';
+import { HoldButton, SwipeRow, useFlip, useLeave } from '@/v3/motion';
 import {
   Button,
   Digits,
@@ -128,6 +128,7 @@ export function OperatorListHome({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const subBtnRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useLeave<HTMLDivElement>('menu');
   const [subMenuTop, setSubMenuTop] = useState<number | null>(null);
 
   useEffect(() => {
@@ -723,6 +724,7 @@ export function OperatorListHome({
 
       {subMenuTop !== null && activeQueue ? (
         <div
+          ref={menuRef}
           className="mnu"
           style={{ '--mt': `${subMenuTop}px` } as React.CSSProperties}
           onClick={(e) => {

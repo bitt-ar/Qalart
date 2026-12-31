@@ -11,6 +11,9 @@
   pointer-events: none;
 }
 
+/* Nothing underneath may be tapped before it can be seen. */
+.q-boot.is-hold { pointer-events: auto; }
+
 /* Two circles grow out of the arm, orange first and the page colour behind it,
    then the whole sheet fades off the page that is waiting underneath. */
 .q-boot > i {

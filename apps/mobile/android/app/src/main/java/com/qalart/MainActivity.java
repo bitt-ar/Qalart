@@ -31,6 +31,8 @@ public class MainActivity extends BridgeActivity {
     private static final long SPLASH_INTRO_MS = 1700L;
     /** Time for the page under the splash to draw its first frame. */
     private static final long SPLASH_HANDOVER_MS = 150L;
+    /** The system starts the splash exit well within this once the page is loaded. */
+    private static final long SPLASH_EXIT_WAIT_MS = 1000L;
     private static final long SPLASH_LOAD_CAP_MS = 2500L;
     private static final int LIGHT_PAGE_BG_COLOR = Color.parseColor("#FFF9EF");
     private static final int DARK_PAGE_BG_COLOR = Color.parseColor("#17110C");
@@ -40,6 +42,8 @@ public class MainActivity extends BridgeActivity {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private boolean surfaceColorReset = false;
     private boolean pageLoaded = false;
+    private boolean splashLeaving = false;
+    private boolean splashGone = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -65,6 +69,17 @@ public class MainActivity extends BridgeActivity {
                     view.evaluateJavascript("document.documentElement.classList.add('native-splash')", value -> {
                         pageLoaded = true;
                         getWindow().getDecorView().invalidate();
+                        // The splash left before the page was ready, or was never shown (activity
+                        // recreated): nobody else tells the page to open.
+                        if (splashGone) {
+                            tellPageSplashIsGone();
+                            return;
+                        }
+                        mainHandler.postDelayed(() -> {
+                            if (!splashLeaving) {
+                                tellPageSplashIsGone();
+                            }
+                        }, SPLASH_EXIT_WAIT_MS);
                     });
                 }
             });
@@ -113,6 +128,7 @@ public class MainActivity extends BridgeActivity {
             () -> !pageLoaded && SystemClock.uptimeMillis() - createdAt < SPLASH_LOAD_CAP_MS
         );
         splash.setOnExitAnimationListener(provider -> {
+            splashLeaving = true;
             long wait;
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && provider.getIconView() instanceof ImageView) {
                 AnimatedVectorDrawableCompat intro =
@@ -127,14 +143,19 @@ public class MainActivity extends BridgeActivity {
             }
             mainHandler.postDelayed(() -> {
                 provider.remove();
-                if (getBridge() != null && getBridge().getWebView() != null) {
-                    getBridge().getWebView().evaluateJavascript(
-                        "window.__QALART_SPLASH_DONE__=true;window.dispatchEvent(new Event('qalart:splash-done'))",
-                        null
-                    );
-                }
+                splashGone = true;
+                tellPageSplashIsGone();
             }, Math.max(SPLASH_HANDOVER_MS, Math.min(wait, SPLASH_INTRO_MS)));
         });
+    }
+
+    private void tellPageSplashIsGone() {
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().evaluateJavascript(
+                "window.__QALART_SPLASH_DONE__=true;window.dispatchEvent(new Event('qalart:splash-done'))",
+                null
+            );
+        }
     }
 
     private void scheduleSurfaceResetAfterFirstPaint(final WebView webView) {

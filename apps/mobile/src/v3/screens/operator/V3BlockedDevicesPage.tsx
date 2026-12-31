@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  getLocaleDirection,
   t,
   type LocaleCode,
   type QueueBanRecord,
@@ -170,6 +171,7 @@ export function V3BlockedDevicesPage({
       >
         <Field
           type="search"
+          dir={getLocaleDirection(locale)}
           data-testid="blocked-devices-search"
           placeholder={t(locale, 'queue.bannedSearchPlaceholder')}
           ariaLabel={t(locale, 'queue.bannedSearchPlaceholder')}

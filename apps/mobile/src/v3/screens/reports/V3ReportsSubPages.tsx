@@ -9,6 +9,7 @@ import {
   type LocaleCode,
 } from '@qalart/shared';
 import { lookForItem } from '@/v3/look';
+import { useV3SlidePage } from '@/v3/screens/store/useV3SlidePage';
 import { buildV3FixedRootStyle, useV3RootClass } from '@/v3/screens/store/v3Root';
 import {
   Button,
@@ -137,6 +138,7 @@ export function V3ReportsSubPage({
 }: V3ReportsSubPageProps) {
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
   const rootClass = useV3RootClass({ surfaceKey: 't' });
+  const slide = useV3SlidePage({ onClose: onBack, systemBack: true });
   const growOnMount = useFirstViewGrow();
 
   const fin = summary?.finance;
@@ -208,11 +210,14 @@ export function V3ReportsSubPage({
 
   return (
     <div
-      className={rootClass}
+      ref={slide.ref}
+      className={`${rootClass} v3-slide-page`}
       dir={dir}
       lang={locale}
       style={buildV3FixedRootStyle(46)}
       data-testid={`rep-page-${page}`}
+      onPointerDown={slide.handlers.onPointerDown}
+      onClickCapture={slide.handlers.onClickCapture}
     >
       <Page
         title={pageTitle}
@@ -220,7 +225,7 @@ export function V3ReportsSubPage({
         colorKey="t"
         className="v3-rep-subpage"
         backLabel={t(locale, 'common.back')}
-        onBack={onBack}
+        onBack={slide.dismiss}
         footer={
           page === 'costs' ? (
             <Button variant="p" icon="plus" onClick={onOpenLogCost}>

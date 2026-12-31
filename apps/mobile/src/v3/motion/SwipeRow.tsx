@@ -3,11 +3,13 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
 import { triggerHaptic } from './haptics';
+import { canMove, copyOf } from './leave';
 import { detectRtl, usePointerDrag } from './pointer';
 import { prefersReducedMotion } from './reducedMotion';
 import {
@@ -15,6 +17,7 @@ import {
   animateSpring,
   clamp,
   lerp,
+  nowMs,
   rubberBand,
   startToEndDelta,
   type SpringAnimationHandle,
@@ -37,6 +40,48 @@ export interface SwipeRowProps {
   flipKey?: string;
   className?: string;
   children: ReactNode;
+}
+
+/** How long after a call the row may still leave because of it (the server answers late). */
+const CALL_LEAVE_MS = 3000;
+
+/** A picture of a removed row: it carries on the way it was swiped, then closes up. */
+function flyOff(row: HTMLElement, x: number): void {
+  const host = row.parentElement?.closest<HTMLElement>('.v3');
+  if (!host || !canMove()) return;
+  const box = row.getBoundingClientRect();
+  if (box.width === 0 || box.height === 0) return;
+  const frame = host.getBoundingClientRect();
+  const { copy, settle } = copyOf(row);
+  Object.assign(copy.style, {
+    position: 'absolute',
+    left: `${box.left - frame.left}px`,
+    top: `${box.top - frame.top}px`,
+    width: `${box.width}px`,
+    height: `${box.height}px`,
+    margin: '0',
+    zIndex: '5',
+  });
+  host.appendChild(copy);
+  settle();
+  const swiped = Math.abs(x) >= 1;
+  if (swiped) copy.querySelector<HTMLElement>('.swi')?.animate(
+    [
+      { transform: `translate3d(${x}px, 0, 0)` },
+      { transform: `translate3d(${Math.sign(x) * (box.width + 40)}px, 0, 0)` },
+    ],
+    { duration: 180, easing: 'ease-in', fill: 'forwards' },
+  );
+  const gone = () => copy.remove();
+  const close = copy.animate(
+    [
+      { height: `${box.height}px`, opacity: 1 },
+      { height: '0px', opacity: 0 },
+    ],
+    { duration: 180, delay: swiped ? 150 : 0, easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'forwards' },
+  );
+  void close.finished.then(gone, gone);
+  window.setTimeout(gone, 700);
 }
 
 export function SwipeRow({
@@ -112,6 +157,7 @@ export function SwipeRow({
     [threshold],
   );
 
+  const calledAtRef = useRef(-Infinity);
   const springBack = useCallback(
     (velocityPxPerMs = 0) => {
       animRef.current?.stop();
@@ -234,6 +280,14 @@ export function SwipeRow({
     };
   }, [clearHold]);
 
+  // A called ticket leaves the list at once or when the server has answered.
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    return () => {
+      if (row && nowMs() - calledAtRef.current < CALL_LEAVE_MS) flyOff(row, xRef.current);
+    };
+  }, []);
+
   const drag = usePointerDrag({
     axis: 'x',
     slop: 8,
@@ -318,6 +372,7 @@ export function SwipeRow({
 
       if (wantsCall && committed) {
         triggerHaptic('commit', hapticsEnabled);
+        calledAtRef.current = nowMs();
         springBack(state.vx);
         onCall?.();
         return;

@@ -4,29 +4,21 @@
 .q-root, .q-root .q-app-shell { background: #FFF9EF; }
 .q-root.q-dark, .q-root.q-dark .q-app-shell { background: #17110C; }
 
-/* Tabs rise a little, pages slide in from their side. */
-.q-stage-tab { animation: v3-page-tab 340ms cubic-bezier(.22, 1, .36, 1) backwards; }
-.q-stage-forward { animation: v3-page-forward 320ms cubic-bezier(.2, .9, .25, 1) backwards; }
-.q-stage-back { animation: v3-page-back 320ms cubic-bezier(.2, .9, .25, 1) backwards; }
-.q-root[dir="rtl"] .q-stage-forward { animation-name: v3-page-back; }
-.q-root[dir="rtl"] .q-stage-back { animation-name: v3-page-forward; }
-
-@keyframes v3-page-tab {
-  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(.992); }
+/* Still pictures of pages and overlays that are leaving or waiting underneath (v3/motion). */
+.q-stage-layer { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: #FFF9EF; }
+.q-dark .q-stage-layer { background: #17110C; }
+/* The tab bar comes up when a root page is back. */
+[data-v3-overlay-root] > .q-nav > .nb { animation: v3-bar-in 380ms cubic-bezier(.22, 1, .36, 1) backwards; }
+@keyframes v3-bar-in { from { opacity: 0; transform: translate3d(0, 90px, 0); } }
+/* While products are being selected their own bar takes its place. */
+.q-nav > .nb { transition: transform 260ms cubic-bezier(.2, .9, .25, 1), opacity 200ms ease; }
+.q-app-shell:has(.q-stage .v3-selb-wrap:not(.is-closing)) .q-nav > .nb {
+  transform: translate3d(0, 90px, 0);
+  opacity: 0;
+  pointer-events: none;
 }
-@keyframes v3-page-forward {
-  from { opacity: 0; transform: translate3d(70px, 0, 0); }
-}
-@keyframes v3-page-back {
-  from { opacity: 0; transform: translate3d(-70px, 0, 0); }
-}
+.v3-copy, .v3-copy * { animation: none !important; transition: none !important; }
 
 /* Keyboard open: the page ends above it, so its save bar and last field stay reachable. */
 .kb-open .v3 .vw:has(> .scroll) { padding-bottom: var(--kb); }
 .kb-open .v3 .vw:has(> .scroll) .scroll { scroll-padding-block: 24px; }
-
-@media (prefers-reduced-motion: reduce) {
-  .q-stage-tab,
-  .q-stage-forward,
-  .q-stage-back { animation: none; }
-}

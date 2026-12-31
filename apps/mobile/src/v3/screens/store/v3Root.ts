@@ -36,11 +36,14 @@ export interface V3ThemeState {
   isDark: boolean;
 }
 
+// The pages' own portal hosts carry the same attribute but no theme classes.
+const SHELL_OVERLAY = '[data-v3-overlay-root]:not(.v3-local-overlay-root)';
+
 function readShellThemeState(): V3ThemeState {
   if (typeof document === 'undefined') {
     return { theme: 'clay', isDark: false };
   }
-  const overlay = document.querySelector('[data-v3-overlay-root]');
+  const overlay = document.querySelector(SHELL_OVERLAY);
   if (overlay) {
     const cls = overlay.classList;
     const found = THEME_CLASSES.find((entry) => cls.contains(entry.cls));
@@ -84,7 +87,7 @@ export function useV3ThemeState(
       });
     };
     sync();
-    const target = document.querySelector('[data-v3-overlay-root]') ?? document.documentElement;
+    const target = document.querySelector(SHELL_OVERLAY) ?? document.documentElement;
     if (typeof MutationObserver === 'undefined') return;
     const observer = new MutationObserver(sync);
     observer.observe(target, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-mode'] });
@@ -118,17 +121,6 @@ export function buildV3FixedRootStyle(zIndex: number): CSSProperties {
     marginInline: 'auto',
     zIndex,
   };
-}
-
-export function triggerShellDrawer(label: string): void {
-  if (typeof document === 'undefined') return;
-  const btns = document.querySelectorAll<HTMLButtonElement>(`button[aria-label="${CSS.escape(label)}"]`);
-  for (const btn of btns) {
-    if (!btn.closest('[data-v3-local-header]')) {
-      btn.click();
-      return;
-    }
-  }
 }
 
 export interface ItemLookOverride {

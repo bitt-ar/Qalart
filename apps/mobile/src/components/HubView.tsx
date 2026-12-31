@@ -18,6 +18,7 @@ import {
   type SuggestedCostUpdate,
 } from '@qalart/shared';
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { dispatchBackHandler } from '@/lib/motion';
 import { parseLocalizedInt, parseLocalizedNumber } from '@/lib/input-utils';
 import { openNativeDownloadedFile } from '@/lib/printer';
 import {
@@ -495,7 +496,7 @@ export function HubView({
     if (!hasOverlay) return;
     const win = window as Window & { __QALART_HANDLE_BACK__?: () => boolean };
     const prevBack = win.__QALART_HANDLE_BACK__;
-    const nestedBack = () => closeTopOverlayRef.current();
+    const nestedBack = () => dispatchBackHandler() || closeTopOverlayRef.current();
     const onPopState = () => {
       if (suppressPopCountRef.current > 0) {
         suppressPopCountRef.current -= 1;

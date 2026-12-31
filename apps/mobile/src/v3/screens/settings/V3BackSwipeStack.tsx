@@ -3,7 +3,7 @@
 import type { LocaleCode, ThemePalette } from '@qalart/shared';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { OverlayRootContext, PageStack, type StackPageEntry } from '@/v3/motion';
+import { OverlayRootContext, PageStack, useLeave, type StackPageEntry } from '@/v3/motion';
 import { buildV3FixedRootStyle, useV3RootClass } from '@/v3/screens/store/v3Root';
 import './settings.css';
 
@@ -53,8 +53,9 @@ export function V3BackSwipeHost({
     theme,
     isDark,
     surfaceKey,
-    extra: `v3-settings-host${extraClass ? ` ${extraClass}` : ''}`,
+    extra: `v3-settings-host${pages.length === 1 ? ' is-last' : ''}${extraClass ? ` ${extraClass}` : ''}`,
   });
+  const moveRef = useLeave<HTMLDivElement>('page', true);
   const [overlayHost, setOverlayHost] = useState<HTMLDivElement | null>(null);
   const [portalHost, setPortalHost] = useState<Element | null>(() =>
     portalToQRoot && typeof document !== 'undefined'
@@ -82,6 +83,7 @@ export function V3BackSwipeHost({
 
   const node = (
     <div
+      ref={moveRef}
       className={rootClass}
       dir={dir}
       lang={locale}

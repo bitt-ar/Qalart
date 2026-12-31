@@ -9,7 +9,7 @@ import {
   type Ticket,
 } from '@qalart/shared';
 import { useCallback, useEffect, useState } from 'react';
-import { registerBackHandler } from '@/lib/motion';
+import { flushSync } from 'react-dom';
 import { pickNowServingTicket, previewTvBoardChime, sortTvWaitingList } from '@/lib/tv-board';
 import { V3TvBoardView } from '@/v3/screens/tv';
 
@@ -79,14 +79,6 @@ export function TvBoardView({
     setInfoOpen(false);
   }, []);
 
-  useEffect(() => {
-    if (!infoOpen) return;
-    return registerBackHandler(() => {
-      handleCloseInfo();
-      return true;
-    });
-  }, [handleCloseInfo, infoOpen]);
-
   const activeTickets = tickets.filter(
     (tk) => tk.status === 'waiting' || tk.status === 'called' || tk.status === 'en_route',
   );
@@ -104,6 +96,7 @@ export function TvBoardView({
     } catch {
       // Ignore clipboard restrictions.
     }
+    flushSync(() => setToastText(null));
     setToastText(`${t(locale, 'tv.copied')} · ${urlToCopy}`);
   };
 

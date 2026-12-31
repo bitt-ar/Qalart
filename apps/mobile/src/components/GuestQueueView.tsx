@@ -17,7 +17,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
 import { getApiBaseUrl } from '@/lib/config';
 import { D1AdapterError } from '@/lib/d1-adapter';
-import { closeSubScreen } from '@/lib/motion';
+import { registerBackHandler } from '@/lib/motion';
+import { ScreenStage } from '@/v3/motion';
 import {
   capacitorQrScannerBridge,
   type QrScanResult,
@@ -257,6 +258,9 @@ function statusChipTone(status: string): string {
   return 'butter';
 }
 
+/** The menu lies over the ticket, the ticket over the list. */
+const VIEW_DEPTH = { home: 0, pass: 1, menu: 2 } as const;
+
 export function GuestQueueView({
   locale,
   notificationsEnabled,
@@ -297,7 +301,8 @@ export function GuestQueueView({
   const [view, setViewState] = useState<'home' | 'menu' | 'pass'>(
     initialTicketState || openPassRequestSeq > 0 ? 'pass' : 'home',
   );
-  const passScreenRef = useRef<HTMLDivElement | null>(null);
+  const shownViewRef = useRef<'home' | 'menu' | 'pass'>(view);
+  const viewMoveRef = useRef<'forward' | 'back'>('forward');
   const setView = useCallback(
     (next: 'home' | 'menu' | 'pass') => {
       setViewState(next);
@@ -868,16 +873,20 @@ export function GuestQueueView({
         ...(orderItems && orderItems.length > 0 ? { orderItems } : {}),
         locale,
       });
-      setPickerState(null);
-      setPickerInviteToken(undefined);
-      setPendingMenu(null);
       ticketTokenRef.current = joined.ticketToken;
       updateLastSeenVersion(joined.queue.version);
       setTicketState(joined);
-      await saveGuestTicketSession({
-        ticketId: joined.ticket.id,
-        ticketToken: joined.ticketToken,
-      });
+      try {
+        await saveGuestTicketSession({
+          ticketId: joined.ticket.id,
+          ticketToken: joined.ticketToken,
+        });
+      } finally {
+        // Together with the new view, so the list does not flash up between menu and ticket.
+        setPickerState(null);
+        setPickerInviteToken(undefined);
+        setPendingMenu(null);
+      }
       setJoinSheetOpen(false);
       setView('pass');
     } catch (err) {
@@ -1170,6 +1179,15 @@ export function GuestQueueView({
   const turnOverlayVisible = Boolean(
     turnOverlayOpen && turnOverlayState && turnOverlayState.ticket.status === 'called',
   );
+  // The alert lies above every page, so it answers the back button before them.
+  useEffect(() => {
+    if (!turnOverlayVisible) return undefined;
+    return registerBackHandler(() => {
+      alertsBridge.stopAlertFeedback();
+      setTurnOverlayOpen(false);
+      return true;
+    });
+  }, [alertsBridge, turnOverlayVisible]);
   const hasOpenSheet =
     scannerOpen ||
     confirmCancelVisible ||
@@ -1218,16 +1236,13 @@ export function GuestQueueView({
         return true;
       }
       if (view === 'menu') {
-        const isJoinMenu = pendingMenu?.mode === 'join';
-        closeSubScreen(document.getElementById('screen-guest-menu'), () => {
-          setPendingMenu(null);
-          setError(null);
-          setView(isJoinMenu ? 'home' : 'pass');
-        });
+        setPendingMenu(null);
+        setError(null);
+        setView(pendingMenu?.mode === 'join' ? 'home' : 'pass');
         return true;
       }
       if (view === 'pass') {
-        closeSubScreen(passScreenRef.current, () => setView('home'));
+        setView('home');
         return true;
       }
       return false;
@@ -1954,6 +1969,21 @@ export function GuestQueueView({
     />
   );
 
+  const shownView = view === 'menu' && !pendingMenu ? 'home' : view;
+  if (shownViewRef.current !== shownView) {
+    viewMoveRef.current = VIEW_DEPTH[shownView] > VIEW_DEPTH[shownViewRef.current] ? 'forward' : 'back';
+    shownViewRef.current = shownView;
+  }
+  const stage = (shown: 'home' | 'menu' | 'pass', screen: ReactNode) => (
+    <ScreenStage
+      stageKey={`guest:${shown}`}
+      direction={viewMoveRef.current}
+      onSwipeBack={shown === 'home' ? undefined : () => void backHandlerRef?.current?.()}
+    >
+      {screen}
+    </ScreenStage>
+  );
+
   // ---------- GUEST MENU SUB-VIEW (1:1 renderGuestMenu, ZERO ghost tickets) ----------
   if (view === 'menu' && pendingMenu) {
     const isJoin = pendingMenu.mode === 'join';
@@ -1971,7 +2001,8 @@ export function GuestQueueView({
       Boolean(pendingMenu.lookup?.subQueuePickerEnabled) &&
       (pendingMenu.lookup?.availableSubQueues.length ?? 0) > 0;
 
-    return (
+    return stage(
+      'menu',
       <>
         <GuestMenuView
           mode={pendingMenu.mode}
@@ -2029,7 +2060,7 @@ export function GuestQueueView({
         />
         {renderSubQueueSheets()}
         {renderScannerOverlay()}
-      </>
+      </>,
     );
   }
 
@@ -2037,7 +2068,8 @@ export function GuestQueueView({
   if (view === 'pass') {
     if (!ticketState || !activeTicket || !activeQueue) {
       const noTicketLook = lookForTicket(null, [], null, { standard: false });
-      return (
+      return stage(
+        'pass',
         <GuestPassNoTicketView
           locale={locale}
           colorKey={noTicketLook.colorKey}
@@ -2058,7 +2090,7 @@ export function GuestQueueView({
           {renderJoinSheet()}
           {renderScannerOverlay()}
           {renderTurnOverlay()}
-        </GuestPassNoTicketView>
+        </GuestPassNoTicketView>,
       );
     }
 
@@ -2226,7 +2258,8 @@ export function GuestQueueView({
     const nowServingCode =
       activeQueue.nowServingSeq > 0 ? String(activeQueue.nowServingSeq).padStart(3, '0') : null;
 
-    return (
+    return stage(
+      'pass',
       <GuestPassDetailView
         locale={locale}
         colorKey={passLook.colorKey}
@@ -2331,7 +2364,7 @@ export function GuestQueueView({
         {renderJoinSheet()}
         {renderScannerOverlay()}
         {renderTurnOverlay()}
-      </GuestPassDetailView>
+      </GuestPassDetailView>,
     );
   }
 
@@ -2415,7 +2448,8 @@ export function GuestQueueView({
     };
   };
 
-  return (
+  return stage(
+    'home',
     <GuestPassBandsView
       locale={locale}
       headerTitle={isOperatorJoinTab ? (operatorJoinTitle || t(locale, 'nav.joinQueue')) : t(locale, 'app.name')}
@@ -2458,6 +2492,6 @@ export function GuestQueueView({
       {renderJoinSheet()}
       {renderScannerOverlay()}
       {renderTurnOverlay()}
-    </GuestPassBandsView>
+    </GuestPassBandsView>,
   );
 }

@@ -130,6 +130,7 @@ export function GuestJoinSheetView({
             id="guestNameInput"
             label={nameLabel}
             placeholder={namePlaceholder}
+            dir={locale === 'ar' ? 'rtl' : 'ltr'}
             maxLength={60}
             value={guestName}
             onValueChange={onNameChange}

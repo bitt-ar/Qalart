@@ -6,20 +6,43 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   type ReactNode,
 } from 'react';
 import { attachFocusTrap } from './focusTrap';
-import { detectRtl, usePointerDrag } from './pointer';
+import { detectRtl, usePointerDrag, type DragState } from './pointer';
 import { prefersReducedMotion } from './reducedMotion';
 import {
   SPRING_SHEET,
   animateSpring,
   clamp,
+  nowMs,
   rubberBandDelta,
   shouldCommit,
   startToEndDelta,
   type SpringAnimationHandle,
 } from './spring';
+
+/** An opening pull, sent from the edge strip to the drawer while the finger is down. */
+interface EdgePull {
+  clientX: number;
+  vx: number;
+  released: boolean;
+  cancelled: boolean;
+  at: number;
+}
+let edgePull: EdgePull | null = null;
+const edgeListeners = new Set<() => void>();
+function sendEdgePull(state: DragState, released: boolean): void {
+  edgePull = {
+    clientX: state.startX + state.dx,
+    vx: state.vx,
+    released,
+    cancelled: state.cancelled,
+    at: nowMs(),
+  };
+  edgeListeners.forEach((listener) => listener());
+}
 
 export interface DrawerProps {
   open: boolean;
@@ -50,6 +73,11 @@ export function Drawer({
   const isRtlRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  // A pulled drawer is held by inline styles until the class can hold it at the same place.
+  const pinnedRef = useRef(false);
+  const settledRef = useRef(false);
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
 
   const setDrawerX = useCallback((x: number) => {
     xRef.current = x;
@@ -57,7 +85,8 @@ export function Drawer({
     const ov = ovRef.current;
     const isRtl = isRtlRef.current;
     if (drw) {
-      drw.style.transform = x === 0 ? '' : `translate3d(${x.toFixed(2)}px, 0, 0)`;
+      drw.style.transform =
+        x === 0 && !pinnedRef.current ? '' : `translate3d(${x.toFixed(2)}px, 0, 0)`;
     }
     if (ov) {
       const w = widthRef.current || 320;
@@ -92,9 +121,72 @@ export function Drawer({
     [setDrawerX],
   );
 
+  const unpin = useCallback(() => {
+    if (!pinnedRef.current || !settledRef.current || !shownRef.current) return;
+    pinnedRef.current = false;
+    if (drwRef.current) {
+      drwRef.current.style.transform = '';
+      drwRef.current.style.transition = '';
+    }
+    if (ovRef.current) {
+      ovRef.current.style.transition = '';
+      ovRef.current.style.backgroundColor = '';
+    }
+  }, []);
+  useLayoutEffect(unpin, [shown, unpin]);
+
+  const followEdge = useCallback(() => {
+    const pull = edgePull;
+    const drw = drwRef.current;
+    const ov = ovRef.current;
+    if (!pull || !drw || !ov) return;
+    if (pull.released) {
+      edgePull = null;
+      // Left over from a pull that no drawer answered.
+      if (nowMs() - pull.at > 500) return;
+    }
+    const rtl = detectRtl(drw);
+    isRtlRef.current = rtl;
+    const width = drw.offsetWidth || 320;
+    widthRef.current = width;
+    const rect = ov.getBoundingClientRect();
+    const openPx = clamp(rtl ? rect.right - pull.clientX : pull.clientX - rect.left, 0, width);
+
+    animRef.current?.stop();
+    animRef.current = null;
+    drw.style.transition = 'none';
+    ov.style.transition = 'none';
+    pinnedRef.current = true;
+    settledRef.current = false;
+    setDrawerX(rtl ? width - openPx : openPx - width);
+    if (!pull.released) return;
+
+    const velocity = startToEndDelta(pull.vx, rtl);
+    if (pull.cancelled || !shouldCommit(openPx, width, velocity, 0.35, 0.5)) {
+      dismissAnimated(pull.cancelled ? 0 : pull.vx);
+      return;
+    }
+    animRef.current = animateSpring({
+      from: xRef.current,
+      to: 0,
+      velocityPerMs: pull.vx,
+      config: SPRING_SHEET,
+      reducedMotion: prefersReducedMotion(),
+      onUpdate: setDrawerX,
+      onComplete: () => {
+        animRef.current = null;
+        settledRef.current = true;
+        unpin();
+      },
+    });
+  }, [dismissAnimated, setDrawerX, unpin]);
+
   useLayoutEffect(() => {
     if (open) {
       animRef.current?.stop();
+      pinnedRef.current = false;
+      if (drwRef.current) drwRef.current.style.transition = '';
+      if (ovRef.current) ovRef.current.style.transition = '';
       if (drwRef.current) {
         isRtlRef.current = detectRtl(drwRef.current);
         widthRef.current = drwRef.current.offsetWidth || 320;
@@ -103,6 +195,15 @@ export function Drawer({
       if (ovRef.current) ovRef.current.style.backgroundColor = '';
     }
   }, [open, setDrawerX]);
+
+  useLayoutEffect(() => {
+    if (!open || !mounted) return;
+    edgeListeners.add(followEdge);
+    followEdge();
+    return () => {
+      edgeListeners.delete(followEdge);
+    };
+  }, [followEdge, mounted, open]);
 
   useEffect(() => {
     if (!open || !mounted) return;
@@ -236,6 +337,22 @@ export function DrawerEdgeTrigger({
 }: DrawerEdgeTriggerProps) {
   const isRtlRef = useRef(false);
   const stripRef = useRef<HTMLDivElement | null>(null);
+  const openedRef = useRef(false);
+  const releaseTimerRef = useRef<number | null>(null);
+  // Keeps the strip (which holds the pointer) after `onOpen` has turned `enabled` off.
+  const [pulling, setPulling] = useState(false);
+
+  const follow = (state: DragState) => {
+    if (openedRef.current) {
+      sendEdgePull(state, false);
+    } else if (startToEndDelta(state.dx, isRtlRef.current) > 0) {
+      openedRef.current = true;
+      if (releaseTimerRef.current !== null) window.clearTimeout(releaseTimerRef.current);
+      setPulling(true);
+      sendEdgePull(state, false);
+      onOpen();
+    }
+  };
 
   const drag = usePointerDrag({
     axis: 'x',
@@ -243,18 +360,20 @@ export function DrawerEdgeTrigger({
     enabled,
     onPress: () => {
       isRtlRef.current = detectRtl(stripRef.current);
+      openedRef.current = false;
+      edgePull = null;
     },
+    onMove: follow,
     onEnd: (state) => {
-      if (!state.started || state.cancelled) return;
-      const dist = startToEndDelta(state.dx, isRtlRef.current);
-      const vel = startToEndDelta(state.vx, isRtlRef.current);
-      if (shouldCommit(dist, 180, vel, 0.25, 0.4)) {
-        onOpen();
-      }
+      if (!openedRef.current) return;
+      openedRef.current = false;
+      sendEdgePull(state, true);
+      // The strip stays for the click that ends a mouse drag, so it cannot land on the scrim.
+      releaseTimerRef.current = window.setTimeout(() => setPulling(false), 150);
     },
   });
 
-  if (!enabled) return null;
+  if (!enabled && !pulling) return null;
 
   return (
     <div
@@ -263,6 +382,7 @@ export function DrawerEdgeTrigger({
       style={{ width: `${widthPx}px` }}
       aria-hidden="true"
       onPointerDown={drag.onPointerDown}
+      onClickCapture={drag.onClickCapture}
     />
   );
 }

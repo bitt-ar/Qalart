@@ -227,12 +227,21 @@ export function FormattedMoney({
   const formatted = formatCatalogMoney(absMinor / 100, currency, locale);
   const full = `${effectiveSign}${formatted}`;
   const scaleCls = size !== 'default' ? numScaleClass(full) : '';
+  // On the tiles the currency is written small, as in Arabic, so the number fits.
+  const [, pre = '', gap = '', num = formatted, tail = '', post = ''] =
+    (size === 'default' ? null : /^(\D*?)(\s*)(\d(?:.*\d)?)(\s*)(\D*)$/.exec(formatted)) ?? [];
   return (
     <bdi className={`mny${sizeCls}${className ? ` ${className}` : ''}`} dir="ltr">
+      {/* The sign stays in front of the currency, at the number's size. */}
+      {pre && signNode && <span className={`num${scaleCls}`}>{signNode}</span>}
+      {pre && <small>{pre}</small>}
+      {gap}
       <span className={`num${scaleCls}`}>
-        {signNode}
-        {formatted}
+        {!pre && signNode}
+        {num}
       </span>
+      {tail}
+      {post && <small>{post}</small>}
     </bdi>
   );
 }

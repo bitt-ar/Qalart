@@ -253,7 +253,7 @@ export function V3PicturePicker({
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
   const rootClass = useV3RootClass({ surfaceKey: 't' });
   const copy = CUTOUT_COPY[locale];
-  const slide = useV3SlidePage({ closing, onClose });
+  const slide = useV3SlidePage({ closing, onClose, systemBack: true });
 
   useEffect(() => {
     if (uploadedPhotoUrl) setSample(null);

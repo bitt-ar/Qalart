@@ -6,6 +6,12 @@
   transition: background-color 320ms cubic-bezier(.2, .9, .25, 1), color 260ms ease;
 }
 
+/* Dragging the last page away shows the screen it came from, not an empty sheet. */
+.v3.v3-settings-host.is-last {
+  background: transparent;
+  transition-delay: 360ms;
+}
+
 .v3.v3-settings-host .vw.pg,
 .v3.v3-settings-host .ph2,
 .v3.v3-settings-host .fd input,

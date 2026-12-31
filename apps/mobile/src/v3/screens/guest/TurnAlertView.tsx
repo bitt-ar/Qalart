@@ -4,7 +4,7 @@ import type { LocaleCode } from '@qalart/shared';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Cut } from '@/v3/ui';
-import type { SurfaceKey } from '@/v3/motion';
+import { useLeave, type SurfaceKey } from '@/v3/motion';
 import { useV3RootProps } from '../entry/v3Scope';
 import './guest.css';
 
@@ -46,6 +46,7 @@ export function TurnAlertView({
   onOnMyWay,
 }: TurnAlertViewProps) {
   const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
+  const fadeRef = useLeave<HTMLDivElement>('fade');
   const { className, dir, lang } = useV3RootProps(
     locale,
     `v3-guest-fixed v3-turn-overlay k-${colorKey}${reveal ? ' in9' : ''}`,
@@ -58,7 +59,7 @@ export function TurnAlertView({
   if (!portalHost) return null;
 
   return createPortal(
-    <div className={className} dir={dir} lang={lang}>
+    <div ref={fadeRef} className={className} dir={dir} lang={lang}>
       <div className="v3-guest-col">
         <div
           className={`vw trn${standard ? ' nn' : ''} k-${colorKey}`}

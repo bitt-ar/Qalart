@@ -37,7 +37,6 @@ import { capacitorAuthBridge, deleteOrSignOutUser } from '@/lib/auth';
 import { getApiBaseUrl } from '@/lib/config';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
 import {
-  ScreenStage,
   dispatchBackHandler,
   triggerThemeWave,
 } from '@/lib/motion';
@@ -110,6 +109,8 @@ import {
   type StageExitReason,
   type SurfaceKey,
   OverlayRootContext,
+  ScreenStage,
+  leaveBehind,
 } from '@/v3/motion';
 import type { PlusMenuAction } from '@/v3/ui';
 import {
@@ -2249,6 +2250,14 @@ export function AppShell({
       delete win.__QALART_HANDLE_BACK__;
     };
   }, []);
+  const navLeaveRef = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return undefined;
+    const host = node.parentElement;
+    return () => {
+      const bar = node.querySelector<HTMLElement>('.nb');
+      if (bar) leaveBehind(bar, 'fade', host);
+    };
+  }, []);
   const hasShellOverlay =
     drawerOpen ||
     Boolean(legalKind) ||
@@ -2644,7 +2653,13 @@ export function AppShell({
     <OverlayRootContext.Provider value={overlayRoot}>
     <div ref={shellRef} className={`q-app-shell ${isRoot ? 'has-nav' : 'no-nav'}${showV3Home ? ' is-v3-home' : ''}`}>
       <main className="q-scroll">
-        <ScreenStage stageKey={stageKey} direction={navDirection}>
+        <ScreenStage
+          stageKey={stageKey}
+          direction={navDirection}
+          onSwipeBack={
+            subScreen || mobileOrderOpen ? () => void hardwareBackFnRef.current() : undefined
+          }
+        >
         {subScreen === 'guest_hub' ? (
           <V3GuestHubView
             locale={locale}
@@ -3194,6 +3209,7 @@ export function AppShell({
               onConsumeImportCsvRequest={handleConsumeCatalogImportCsv}
               onCsvImportOpenChange={handleCsvImportOpenChange}
               onEditorOpenChange={handleCatalogEditorOpenChange}
+              onOpenDrawer={() => setDrawerOpen(true)}
               backHandlerRef={catalogBackRef}
             />
           ) : tab === 'account' ? (
@@ -3530,11 +3546,13 @@ export function AppShell({
         }}
       >
         <div style={{ pointerEvents: 'auto' }}>
-          <DrawerEdgeTrigger enabled={isRoot && !drawerOpen} onOpen={() => setDrawerOpen(true)} />
+          <DrawerEdgeTrigger
+            enabled={isRoot && !drawerOpen && !(isGuest && guestView !== 'home')}
+            onOpen={() => setDrawerOpen(true)} />
         </div>
 
         {isRoot && (
-          <div style={{ pointerEvents: 'auto' }}>
+          <div ref={navLeaveRef} className="q-nav" style={{ pointerEvents: 'auto' }}>
             {isGuest ? (
               <V3GuestNav
                 locale={locale}

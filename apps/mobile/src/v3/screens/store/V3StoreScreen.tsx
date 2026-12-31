@@ -42,7 +42,6 @@ import {
   formatVariantCountLabel,
   priceScaleClass,
   resolveStoreItemLook,
-  triggerShellDrawer,
   useV3RootClass,
   type ItemLookOverride,
 } from './v3Root';
@@ -279,10 +278,7 @@ export function V3StoreScreen({
                 <IconButton
                   icon="menu"
                   ariaLabel={t(locale, 'nav.menu')}
-                  onClick={() => {
-                    if (onOpenDrawer) onOpenDrawer();
-                    else triggerShellDrawer(t(locale, 'nav.menu'));
-                  }}
+                  onClick={onOpenDrawer}
                 />
               }
               title={t(locale, 'nav.store')}

@@ -13,7 +13,6 @@ import {
 import { lookForItem } from '@/v3/look';
 import {
   buildV3FixedRootStyle,
-  triggerShellDrawer,
   useV3RootClass,
 } from '@/v3/screens/store/v3Root';
 import {
@@ -124,8 +123,6 @@ export function LedgerEntryRow({
     : entry.title || resolveCategoryLabel(entry.categoryKey) || standardCatLabel(locale, entry.categoryKey);
   const subParts = [formatDateShort(entry.incurredAtMs, locale)];
   if (entry.isFixedMonthly) subParts.push(t(locale, 'burden.fixedMonthlyTitle'));
-  else if (isStock && entry.quantity) subParts.push(`${entry.quantity}×`);
-  else if (!isStock) subParts.push(resolveCategoryLabel(entry.categoryKey));
 
   return (
     <Row
@@ -250,10 +247,7 @@ export function V3ReportsView({
             <IconButton
               icon="menu"
               ariaLabel={t(locale, 'nav.menu')}
-              onClick={() => {
-                if (onOpenDrawer) onOpenDrawer();
-                else triggerShellDrawer(t(locale, 'nav.menu'));
-              }}
+              onClick={onOpenDrawer}
             />
           }
           title={t(locale, 'nav.reports')}

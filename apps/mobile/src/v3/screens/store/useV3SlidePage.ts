@@ -1,11 +1,14 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { registerBackHandler } from '@/lib/motion';
 import {
   SPRING_SHEET,
   animateSpring,
   detectRtl,
+  enterPage,
   isInsideHorizontalScroller,
+  leaveBehind,
   prefersReducedMotion,
   rtlSign,
   shouldCommit,
@@ -31,9 +34,11 @@ export interface V3SlidePageOptions {
   /** Dirty editor: dragging back returns to rest and calls onClose so a sheet can ask. */
   dirty?: boolean;
   disabled?: boolean;
+  /** The page has no other owner for the system back button. */
+  systemBack?: boolean;
 }
 
-export function useV3SlidePage({ closing = false, onClose, dirty = false, disabled = false }: V3SlidePageOptions) {
+export function useV3SlidePage({ closing = false, onClose, dirty = false, disabled = false, systemBack = false }: V3SlidePageOptions) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const animRef = useRef<SpringAnimationHandle | null>(null);
   const offsetRef = useRef(0);
@@ -44,6 +49,9 @@ export function useV3SlidePage({ closing = false, onClose, dirty = false, disabl
   const dirtyRef = useRef(dirty);
   onCloseRef.current = onClose;
   dirtyRef.current = dirty;
+  const closingRef = useRef(closing);
+  closingRef.current = closing;
+  const snapBackRef = useRef<() => void>(() => undefined);
 
   const stopAnim = useCallback(() => {
     animRef.current?.stop();
@@ -67,18 +75,22 @@ export function useV3SlidePage({ closing = false, onClose, dirty = false, disabl
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' });
       return;
     }
-    const dir = rtlSign(rtlRef.current);
-    el.animate(
-      [
-        { transform: `translate3d(${widthRef.current * dir}px, 0, 0)` },
-        { transform: 'translate3d(0, 0, 0)' },
-      ],
-      { duration: 340, easing: 'cubic-bezier(0.2, 0.9, 0.25, 1)' },
-    );
+    enterPage(el);
     return () => {
       stopAnim();
+      // Closed by its owner (saved, deleted, ...): it slides away all the same.
+      leaveBehind(el, 'page');
     };
   }, [stopAnim]);
+
+  /** The owner may keep the page open after all (still uploading, asks first): bring it back. */
+  const comeBackIfKept = useCallback(() => {
+    window.setTimeout(() => {
+      if (!hostRef.current || closingRef.current || !closedRef.current) return;
+      closedRef.current = false;
+      snapBackRef.current();
+    }, 400);
+  }, []);
 
   const finishClose = useCallback(
     (velocity = 0) => {
@@ -93,9 +105,10 @@ export function useV3SlidePage({ closing = false, onClose, dirty = false, disabl
       closedRef.current = true;
       if (typeof el.animate !== 'function' || prefersReducedMotion()) {
         if (typeof el.animate === 'function') {
-          el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'ease-out', fill: 'forwards' });
+          el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'ease-out' });
         }
         onCloseRef.current();
+        comeBackIfKept();
         return;
       }
       const target = widthRef.current * rtlSign(rtlRef.current);
@@ -108,10 +121,11 @@ export function useV3SlidePage({ closing = false, onClose, dirty = false, disabl
         onComplete: () => {
           animRef.current = null;
           onCloseRef.current();
+          comeBackIfKept();
         },
       });
     },
-    [applyOffset, stopAnim],
+    [applyOffset, comeBackIfKept, stopAnim],
   );
 
   const snapBack = useCallback(
@@ -136,6 +150,7 @@ export function useV3SlidePage({ closing = false, onClose, dirty = false, disabl
     },
     [applyOffset, stopAnim],
   );
+  snapBackRef.current = snapBack;
 
   useLayoutEffect(() => {
     if (!closing || closedRef.current) return;
@@ -216,6 +231,14 @@ export function useV3SlidePage({ closing = false, onClose, dirty = false, disabl
   const dismiss = useCallback(() => {
     finishClose(0);
   }, [finishClose]);
+
+  useEffect(() => {
+    if (!systemBack) return undefined;
+    return registerBackHandler(() => {
+      dismiss();
+      return true;
+    });
+  }, [dismiss, systemBack]);
 
   return {
     ref: hostRef,

@@ -2,10 +2,8 @@
 
 import {
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
-  type ReactNode,
 } from 'react';
 
 function prefersReducedMotion(): boolean {
@@ -116,37 +114,6 @@ export function triggerThemeWave(color?: string, origin?: { x: number; y: number
   window.setTimeout(() => wave.remove(), 520);
 }
 
-/**
- * Smooth full-page sheet exit helper. Slides `.q-sheet.full` out cleanly
- * before unmounting; closes synchronously in reduced-motion or jsdom tests.
- */
-export function closeFullSheet(scrim: HTMLElement | null, close: () => void): void {
-  if (!scrim || prefersReducedMotion() || isJsdomEnv()) {
-    close();
-    return;
-  }
-  scrim.classList.add('is-closing');
-  scrim.querySelector('.q-sheet.full')?.classList.add('is-closing');
-  window.setTimeout(close, 230);
-}
-
-/**
- * Smooth sub-screen exit helper (e.g. Settings Back). Plays `.q-screen-exit`
- * before popping back so the transition glides instead of snapping.
- */
-export function closeSubScreen(screenEl: HTMLElement | null, onBack: () => void): void {
-  if (!screenEl || prefersReducedMotion() || isJsdomEnv()) {
-    onBack();
-    return;
-  }
-  if (screenEl.classList.contains('q-screen-exit')) return;
-  screenEl.classList.add('q-screen-exit');
-  window.setTimeout(() => {
-    onBack();
-    screenEl.classList.remove('q-screen-exit');
-  }, 190);
-}
-
 const backHandlers: Array<() => boolean> = [];
 
 /**
@@ -174,44 +141,6 @@ export function dispatchBackHandler(): boolean {
     }
   }
   return false;
-}
-
-/**
- * Smooth screen entrance wrapper. Re-triggers `.is-entering` via `useLayoutEffect`
- * without remounting the DOM tree (avoiding unnecessary tab reloads/flickers).
- */
-export function ScreenStage({
-  stageKey,
-  direction = 'tab',
-  className = '',
-  children,
-}: {
-  stageKey: string;
-  direction?: 'tab' | 'forward' | 'back';
-  className?: string;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDivElement | null>(null);
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || prefersReducedMotion() || isJsdomEnv()) return;
-    el.classList.remove('q-stage-tab', 'q-stage-forward', 'q-stage-back', 'is-entering');
-    void el.offsetWidth;
-    el.classList.add(`q-stage-${direction}`, 'is-entering');
-    const timer = window.setTimeout(() => el.classList.remove('is-entering'), 520);
-    return () => window.clearTimeout(timer);
-  }, [stageKey, direction]);
-
-  return (
-    <div
-      ref={ref}
-      data-stage={stageKey}
-      className={`q-stage q-stage-${direction}${className ? ` ${className}` : ''}`}
-    >
-      {children}
-    </div>
-  );
 }
 
 /**

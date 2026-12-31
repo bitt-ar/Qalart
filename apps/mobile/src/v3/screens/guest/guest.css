@@ -55,6 +55,18 @@
   flex-direction: column;
 }
 
+/* The pass is one item colour from edge to edge. */
+.v3 .v3-guest-col > .pst {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The menu is a plain page; only the pass and the turn screen take the item colour. */
+.v3.v3-guest-fixed:has(> .gmn) {
+  background: var(--pg);
+}
+
 .v3.v3-guest-fixed.v3-guest-home-root {
   z-index: 10;
   background: var(--pg);
@@ -410,7 +422,7 @@
 /* Turn screen on short phones: everything shrinks with the height, the button stays whole. */
 @media (max-height: 780px) {
   .v3 .trn { --u: calc(100dvh / 844); }
-  .v3 .trn .dw { top: calc(66 * var(--u)); font-size: calc(70 * var(--u)); }
+  .v3 .trn .dw { top: calc(66 * var(--u)); font-size: min(calc(70 * var(--u)), var(--fit, 70px)); }
   .v3 .trn .gh { top: calc(166 * var(--u)); font-size: calc(236 * var(--u)); line-height: calc(218 * var(--u)); }
   .v3 .trn .pr { top: calc(310 * var(--u)); height: calc(258 * var(--u)); }
   .v3 .trn .pr .cut { height: calc(232 * var(--u)); width: calc(262 * var(--u)); }

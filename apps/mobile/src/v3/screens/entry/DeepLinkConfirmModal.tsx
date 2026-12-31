@@ -21,6 +21,7 @@ import {
   rubberBandDelta,
   shouldCommit,
   type SpringAnimationHandle,
+  useLeave,
 } from '@/v3/motion';
 import { buildV3FixedRootStyle, useV3RootClass } from '@/v3/screens/store/v3Root';
 import { Icon } from '@/v3/ui';
@@ -67,6 +68,18 @@ export function DeepLinkConfirmModal({
     queue !== null && queue.code.toUpperCase() === payload.code.toUpperCase();
 
   const ovRef = useRef<HTMLDivElement | null>(null);
+  const leaveRef = useLeave<HTMLDivElement>('sheet');
+  const setOv = useCallback(
+    (node: HTMLDivElement | null) => {
+      ovRef.current = node;
+      const leave = leaveRef(node);
+      return () => {
+        leave?.();
+        ovRef.current = null;
+      };
+    },
+    [leaveRef],
+  );
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const animRef = useRef<SpringAnimationHandle | null>(null);
   const yRef = useRef(0);
@@ -322,7 +335,7 @@ export function DeepLinkConfirmModal({
       style={buildV3FixedRootStyle(60)}
     >
       <div
-        ref={ovRef}
+        ref={setOv}
         className="ov in"
         data-testid="deeplink-confirm-modal"
         onClick={(e) => {

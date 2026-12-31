@@ -18,7 +18,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type TouchEvent as ReactTouchEvent,
 } from 'react';
-import { closeFullSheet, registerBackHandler } from '@/lib/motion';
+import { registerBackHandler } from '@/lib/motion';
 import {
   SPRING_PIXELS,
   VelocityTracker,
@@ -29,9 +29,11 @@ import {
   resolveAxisLock,
   rubberBand,
   shouldCommit,
+  useLeave,
   useReducedMotion,
   type SpringAnimationHandle,
 } from '@/v3/motion';
+import { useV3SlidePage } from '@/v3/screens/store/useV3SlidePage';
 import { buildV3FixedRootStyle, useV3RootClass } from '@/v3/screens/store/v3Root';
 import { Icon, Page, Row, type IconName } from '@/v3/ui';
 
@@ -178,11 +180,8 @@ export function SpotlightTourLauncher({
   isDark,
 }: SpotlightTourLauncherProps) {
   const rootClass = useV3RootClass({ theme, isDark, surfaceKey: 't', extra: 'v3-tlr' });
-  const scrimRef = useRef<HTMLDivElement | null>(null);
-
-  const handleClose = useCallback(() => {
-    closeFullSheet(scrimRef.current, onClose);
-  }, [onClose]);
+  const slide = useV3SlidePage({ onClose, systemBack: true });
+  const handleClose = slide.dismiss;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -192,21 +191,18 @@ export function SpotlightTourLauncher({
     return () => window.removeEventListener('keydown', onKey);
   }, [handleClose]);
 
-  useEffect(() => registerBackHandler(() => {
-    handleClose();
-    return true;
-  }), [handleClose]);
-
   return (
     <div
-      ref={scrimRef}
-      className={rootClass}
+      ref={slide.ref}
+      className={`${rootClass} v3-slide-page`}
       dir={getLocaleDirection(locale)}
       style={buildV3FixedRootStyle(55)}
       role="dialog"
       aria-modal="true"
       aria-label={t(locale, 'tour.launcherTitle')}
       data-testid="spotlight-tour-launcher"
+      onPointerDown={slide.handlers.onPointerDown}
+      onClickCapture={slide.handlers.onClickCapture}
     >
       <Page
         title={t(locale, 'tour.launcherTitle')}
@@ -341,6 +337,7 @@ export function SpotlightTour({
   isDark,
 }: SpotlightTourProps) {
   const rootClass = useV3RootClass({ theme, isDark, extra: 'v3-tour' });
+  const fadeRef = useLeave<HTMLDivElement>('fade', true);
   const isRtl = getLocaleDirection(locale) === 'rtl';
   const dirSign = isRtl ? -1 : 1;
   const reducedMotion = useReducedMotion();
@@ -750,6 +747,7 @@ export function SpotlightTour({
 
   return (
     <div
+      ref={fadeRef}
       className={rootClass}
       dir={getLocaleDirection(locale)}
       style={buildV3FixedRootStyle(60)}

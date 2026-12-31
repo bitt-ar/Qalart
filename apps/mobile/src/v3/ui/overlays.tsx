@@ -12,6 +12,7 @@ import {
 import { createPortal } from 'react-dom';
 import { useOverlayRoot } from '../motion/overlayRoot';
 import { triggerHaptic } from '../motion/haptics';
+import { useLeave } from '../motion/leave';
 import { detectRtl, usePointerDrag } from '../motion/pointer';
 import { belongsToOpeningPress, pressClock } from '../motion/pressGuard';
 import { prefersReducedMotion } from '../motion/reducedMotion';
@@ -23,6 +24,7 @@ import {
   type SpringAnimationHandle,
 } from '../motion/spring';
 import type { SurfaceKey } from '../motion/Stage';
+import { usePillDrag } from './controls';
 import { Icon, type IconName } from './Icon';
 
 /* ---------------- ToastHost ---------------- */
@@ -56,12 +58,26 @@ export function ToastHost({ toast, onDismiss, className = '' }: ToastHostProps) 
   const onDismissRef = useRef(onDismiss);
   onDismissRef.current = onDismiss;
 
+  const leaveRef = useLeave<HTMLDivElement>('toast');
+  const setEl = useCallback(
+    (node: HTMLDivElement | null) => {
+      elRef.current = node;
+      const leave = leaveRef(node);
+      return () => {
+        leave?.();
+        elRef.current = null;
+      };
+    },
+    [leaveRef],
+  );
+
   const duration = toast?.durationMs ?? (toast?.undoLabel ? 5200 : 2800);
 
+  const toastId = toast?.id;
   useEffect(() => {
-    if (!toast) return;
+    if (toastId === undefined) return;
     timerRef.current = window.setTimeout(() => {
-      onDismissRef.current(toast.id);
+      onDismissRef.current(toastId);
     }, duration);
     return () => {
       if (timerRef.current !== null) {
@@ -70,7 +86,7 @@ export function ToastHost({ toast, onDismiss, className = '' }: ToastHostProps) 
       }
       animRef.current?.stop();
     };
-  }, [duration, toast]);
+  }, [duration, toastId, toast?.message]);
 
   const drag = usePointerDrag({
     axis: 'both',
@@ -131,7 +147,7 @@ export function ToastHost({ toast, onDismiss, className = '' }: ToastHostProps) 
   return (
     <div
       key={toast.id}
-      ref={elRef}
+      ref={setEl}
       className={`toast v3-toast${toast.error ? ' er' : ''}${className ? ` ${className}` : ''}`}
       role="status"
       aria-live="polite"
@@ -217,6 +233,8 @@ export function TabBar({
   const pillRef = useRef<HTMLSpanElement | null>(null);
   const tabRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const prevIdRef = useRef(activeId);
+  // Re-runs the pill placement after a drag, also when the tab did not change.
+  const [drops, setDrops] = useState(0);
 
   const syncPill = useCallback(
     (stretch: boolean) => {
@@ -247,18 +265,37 @@ export function TabBar({
     const moved = prevIdRef.current !== activeId;
     prevIdRef.current = activeId;
     syncPill(moved);
-  }, [activeId, items.length, syncPill]);
+  }, [activeId, items.length, syncPill, drops]);
 
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined' || !plRef.current) return;
-    const ro = new ResizeObserver(() => syncPill(false));
+    const ro = new ResizeObserver(() => {
+      if (plRef.current?.dataset.drag === undefined) syncPill(false);
+    });
     ro.observe(plRef.current);
     return () => ro.disconnect();
   }, [syncPill]);
 
+  const drag = usePillDrag({
+    pillRef,
+    buttons: () => items.map((item) => tabRefs.current.get(item.id)),
+    xBias: 1.3,
+    onRelease: (idx) => {
+      setDrops((n) => n + 1);
+      const item = items[idx];
+      if (item && item.id !== activeId) onSelect(item.id);
+    },
+    onCancel: () => syncPill(false),
+  });
+
   return (
     <nav className={`nb${className ? ` ${className}` : ''}`} aria-label={ariaLabel}>
-      <div ref={plRef} className="pl v3-pl">
+      <div
+        ref={plRef}
+        className="pl v3-pl"
+        onPointerDown={drag.onPointerDown}
+        onClickCapture={drag.onClickCapture}
+      >
         <span ref={pillRef} className="v3-tab-pill" aria-hidden="true" />
         {items.map((item) => {
           const active = item.id === activeId;
@@ -332,6 +369,7 @@ export function PlusMenu({
   const hoverIdxRef = useRef<number | null>(null);
   const openedAtRef = useRef(0);
   const menuRoot = useOverlayRoot();
+  const menuLeaveRef = useLeave<HTMLDivElement>('menu', true);
 
   useEffect(() => {
     if (!open) {
@@ -363,6 +401,7 @@ export function PlusMenu({
 
   const menuLayer = open ? (
     <div
+      ref={menuLeaveRef}
       className="ov v3-ov v3-arc-ov is-shown"
       onClickCapture={(e) => {
         if (openedAtRef.current > 0 && belongsToOpeningPress(openedAtRef.current, e.detail)) {

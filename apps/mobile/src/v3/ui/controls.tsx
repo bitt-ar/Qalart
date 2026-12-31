@@ -11,8 +11,180 @@ import {
 } from 'react';
 import { triggerHaptic } from '../motion/haptics';
 import { detectRtl, usePointerDrag } from '../motion/pointer';
-import { clamp, startToEndDelta } from '../motion/spring';
+import { clamp, lerp, startToEndDelta } from '../motion/spring';
 import { Icon, type IconName } from './Icon';
+
+/**
+ * Switch gesture: the thumb follows the finger between its ends; release decides by
+ * flick velocity, else by position. A press that barely moved stays a tap.
+ */
+export function useSwitchDrag({
+  checked,
+  onChange,
+  disabled,
+  hapticsEnabled,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled: boolean;
+  hapticsEnabled: boolean;
+}) {
+  const ref = useRef<HTMLButtonElement | null>(null);
+  const geo = useRef({ rtl: false, travel: 20, at: 0, moved: 0, tap: false });
+  const [dragChecked, setDragChecked] = useState<boolean | null>(null);
+
+  const place = (dx: number) => {
+    const g = geo.current;
+    g.moved = Math.max(g.moved, Math.abs(dx));
+    g.at = clamp((checked ? g.travel : 0) + startToEndDelta(dx, g.rtl), 0, g.travel);
+    const btn = ref.current;
+    if (!btn) return;
+    btn.dataset.drag = '';
+    btn.querySelector<HTMLElement>('.sw')?.style.setProperty('--v3-thumb', `${4 + g.at}px`);
+    setDragChecked(g.at > g.travel / 2);
+  };
+
+  const release = () => {
+    const btn = ref.current;
+    if (btn) {
+      delete btn.dataset.drag;
+      btn.querySelector<HTMLElement>('.sw')?.style.removeProperty('--v3-thumb');
+    }
+    setDragChecked(null);
+  };
+
+  const drag = usePointerDrag({
+    axis: 'x',
+    slop: 4,
+    enabled: !disabled,
+    onPress: (e) => {
+      const sw = e.currentTarget.querySelector<HTMLElement>('.sw');
+      ref.current = e.currentTarget as HTMLButtonElement;
+      geo.current = {
+        rtl: detectRtl(e.currentTarget),
+        // The thumb is 4px inside the track on every side.
+        travel: sw && sw.offsetWidth > 0 ? sw.offsetWidth - sw.offsetHeight : 20,
+        at: 0,
+        moved: 0,
+        tap: false,
+      };
+    },
+    onMove: (state) => place(state.dx),
+    onEnd: (state) => {
+      if (!state.started) return;
+      place(state.dx);
+      const g = geo.current;
+      release();
+      if (state.cancelled) return;
+      if (g.moved < 6) {
+        g.tap = true;
+        return;
+      }
+      const v = startToEndDelta(state.vx, g.rtl);
+      const next = Math.abs(v) >= 0.3 ? v > 0 : g.at > g.travel / 2;
+      if (next !== checked) {
+        triggerHaptic('tick', hapticsEnabled);
+        onChange(next);
+      }
+    },
+  });
+
+  return {
+    checked: dragChecked ?? checked,
+    onPointerDown: drag.onPointerDown,
+    onClickCapture: (e: React.MouseEvent<HTMLElement>) => {
+      if (!geo.current.tap) drag.onClickCapture(e);
+    },
+    onClick: () => {
+      if (disabled) return;
+      geo.current.tap = false;
+      triggerHaptic('tick', hapticsEnabled);
+      onChange(!checked);
+    },
+  };
+}
+
+/**
+ * Drag for a highlight pill over a row of buttons: its centre follows the finger,
+ * its width blends between neighbours, and release reports the nearest button.
+ */
+export function usePillDrag({
+  pillRef,
+  buttons,
+  onRelease,
+  onCancel,
+  xBias,
+  hapticsEnabled = true,
+}: {
+  pillRef: { current: HTMLSpanElement | null };
+  buttons: () => Array<HTMLButtonElement | null | undefined>;
+  onRelease: (index: number) => void;
+  onCancel: () => void;
+  xBias?: number;
+  hapticsEnabled?: boolean;
+}) {
+  const g = useRef<{ wrap: HTMLElement | null; grab: number; hot: number }>({ wrap: null, grab: 0, hot: -1 });
+
+  const place = (x: number, y: number) => {
+    const { wrap, grab } = g.current;
+    const pill = pillRef.current;
+    if (!wrap || !pill) return;
+    const rect = wrap.getBoundingClientRect();
+    const all = buttons().flatMap((el, i) =>
+      el
+        ? [{ i, el, c: el.offsetLeft + el.offsetWidth / 2, w: el.offsetWidth, top: el.offsetTop, h: el.offsetHeight }]
+        : [],
+    );
+    if (all.length === 0) return;
+    const px = x + grab - rect.left - wrap.clientLeft + wrap.scrollLeft;
+    const py = y - rect.top - wrap.clientTop;
+    // A wrapped control has more than one row: stay on the row nearest the finger.
+    const near = all.reduce((a, b) => (Math.abs(b.top + b.h / 2 - py) < Math.abs(a.top + a.h / 2 - py) ? b : a));
+    const row = all.filter((b) => Math.abs(b.top - near.top) < 2).sort((a, b) => a.c - b.c);
+    const c = clamp(px, row[0]!.c, row[row.length - 1]!.c);
+    const right = row.findIndex((b) => b.c >= c);
+    const hi = row[right]!;
+    const lo = row[right - 1] ?? hi;
+    const t = hi.c > lo.c ? (c - lo.c) / (hi.c - lo.c) : 0;
+    const w = lerp(lo.w, hi.w, t);
+    pill.style.transition = 'none';
+    pill.style.width = `${w}px`;
+    pill.style.height = `${near.h}px`;
+    pill.style.transform = `translate3d(${(c - w / 2).toFixed(2)}px, ${near.top}px, 0)`;
+    pill.style.opacity = '1';
+
+    const hot = t > 0.5 ? hi : lo;
+    wrap.dataset.drag = '';
+    all.forEach((b) => b.el.toggleAttribute('data-hot', b === hot));
+    if (g.current.hot >= 0 && g.current.hot !== hot.i) triggerHaptic('tick', hapticsEnabled);
+    g.current.hot = hot.i;
+  };
+
+  return usePointerDrag({
+    axis: 'x',
+    slop: 4,
+    xBias,
+    onPress: (e) => {
+      const pill = pillRef.current;
+      const r = pill?.getBoundingClientRect();
+      // Grabbing the pill keeps it where it is under the finger; elsewhere it centres on the finger.
+      const held =
+        r && r.width > 0 && pill!.style.opacity === '1' && e.clientX >= r.left && e.clientX <= r.right;
+      g.current = { wrap: e.currentTarget, grab: held ? r.left + r.width / 2 - e.clientX : 0, hot: -1 };
+    },
+    onMove: (state) => place(state.startX + state.dx, state.startY + state.dy),
+    onEnd: (state) => {
+      if (!state.started) return;
+      if (!state.cancelled) place(state.startX + state.dx, state.startY + state.dy);
+      const { wrap, hot } = g.current;
+      if (pillRef.current) pillRef.current.style.transition = '';
+      if (wrap) delete wrap.dataset.drag;
+      buttons().forEach((el) => el?.removeAttribute('data-hot'));
+      if (state.cancelled || hot < 0) onCancel();
+      else onRelease(hot);
+    },
+  });
+}
 
 export interface ToggleProps {
   label: ReactNode;
@@ -38,63 +210,19 @@ export function Toggle({
   hapticsEnabled = true,
   className = '',
 }: ToggleProps) {
-  const btnRef = useRef<HTMLButtonElement | null>(null);
-  const isRtlRef = useRef(false);
-  const draggedRef = useRef(false);
-  const [dragChecked, setDragChecked] = useState<boolean | null>(null);
-
-  const drag = usePointerDrag({
-    axis: 'x',
-    slop: 4,
-    enabled: !disabled,
-    onPress: () => {
-      isRtlRef.current = detectRtl(btnRef.current);
-      draggedRef.current = false;
-      setDragChecked(null);
-    },
-    onMove: (state) => {
-      const logical = startToEndDelta(state.dx, isRtlRef.current);
-      if (Math.abs(logical) > 6) {
-        setDragChecked(logical > 0);
-      }
-    },
-    onEnd: (state) => {
-      if (!state.started) return;
-      const logical = startToEndDelta(state.dx, isRtlRef.current);
-      setDragChecked(null);
-      if (state.cancelled) return;
-      if (Math.abs(logical) >= 10) {
-        draggedRef.current = true;
-        const next = logical > 0;
-        if (next !== checked) {
-          triggerHaptic('tick', hapticsEnabled);
-          onChange(next);
-        }
-      }
-    },
-  });
-
-  const displayChecked = dragChecked ?? checked;
+  const sw = useSwitchDrag({ checked, onChange, disabled, hapticsEnabled });
 
   return (
     <button
-      ref={btnRef}
       type="button"
       className={`rw tg${className ? ` ${className}` : ''}`}
       role="switch"
-      aria-checked={displayChecked}
+      aria-checked={sw.checked}
+      data-no-back=""
       disabled={disabled}
-      onPointerDown={drag.onPointerDown}
-      onClickCapture={drag.onClickCapture}
-      onClick={() => {
-        if (disabled) return;
-        if (draggedRef.current) {
-          draggedRef.current = false;
-          return;
-        }
-        triggerHaptic('tick', hapticsEnabled);
-        onChange(!checked);
-      }}
+      onPointerDown={sw.onPointerDown}
+      onClickCapture={sw.onClickCapture}
+      onClick={sw.onClick}
     >
       {icon ? (
         <span className="ri">
@@ -257,8 +385,8 @@ export function Segmented<T extends string = string>({
   const pillRef = useRef<HTMLSpanElement | null>(null);
   const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const activeIdx = Math.max(0, items.findIndex((i) => i.id === activeId));
-  const lastDragIdxRef = useRef(activeIdx);
-
+  // Re-runs the pill placement after a drag, also when the value did not change.
+  const [drops, setDrops] = useState(0);
   const movePillTo = useCallback((idx: number, instant = false) => {
     const pill = pillRef.current;
     const target = btnRefs.current[idx];
@@ -274,59 +402,27 @@ export function Segmented<T extends string = string>({
 
   useLayoutEffect(() => {
     movePillTo(activeIdx, false);
-  }, [activeIdx, items.length, movePillTo]);
+  }, [activeIdx, items.length, movePillTo, drops]);
 
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined' || !wrapRef.current) return;
-    const ro = new ResizeObserver(() => movePillTo(activeIdx, true));
+    const ro = new ResizeObserver(() => {
+      if (wrapRef.current?.dataset.drag === undefined) movePillTo(activeIdx, true);
+    });
     ro.observe(wrapRef.current);
     return () => ro.disconnect();
   }, [activeIdx, movePillTo]);
 
-  const pickByClientX = (clientX: number): number => {
-    let bestIdx = activeIdx;
-    let bestDist = Infinity;
-    for (let i = 0; i < items.length; i += 1) {
-      const btn = btnRefs.current[i];
-      if (!btn) continue;
-      const r = btn.getBoundingClientRect();
-      const center = r.left + r.width / 2;
-      const dist = Math.abs(clientX - center);
-      if (dist < bestDist) {
-        bestDist = dist;
-        bestIdx = i;
-      }
-    }
-    return clamp(bestIdx, 0, Math.max(0, items.length - 1));
-  };
-
-  const drag = usePointerDrag({
-    axis: 'x',
-    slop: 4,
-    onPress: () => {
-      lastDragIdxRef.current = activeIdx;
-    },
-    onMove: (state) => {
-      const idx = pickByClientX(state.startX + state.dx);
-      if (idx !== lastDragIdxRef.current) {
-        lastDragIdxRef.current = idx;
-        movePillTo(idx, false);
-        triggerHaptic('tick', hapticsEnabled);
-      }
-    },
-    onEnd: (state) => {
-      if (!state.started || state.cancelled) {
-        movePillTo(activeIdx, false);
-        return;
-      }
-      const idx = lastDragIdxRef.current;
+  const drag = usePillDrag({
+    pillRef,
+    buttons: () => btnRefs.current.slice(0, items.length),
+    hapticsEnabled,
+    onRelease: (idx) => {
+      setDrops((n) => n + 1);
       const item = items[idx];
-      if (item && item.id !== activeId) {
-        onChange(item.id);
-      } else {
-        movePillTo(activeIdx, false);
-      }
+      if (item && item.id !== activeId) onChange(item.id);
     },
+    onCancel: () => movePillTo(activeIdx, false),
   });
 
   return (
@@ -335,6 +431,7 @@ export function Segmented<T extends string = string>({
       className={`seg v3-seg${className ? ` ${className}` : ''}`}
       role="group"
       aria-label={ariaLabel}
+      data-no-back=""
       onPointerDown={drag.onPointerDown}
       onClickCapture={drag.onClickCapture}
     >

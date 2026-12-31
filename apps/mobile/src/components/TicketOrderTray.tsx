@@ -12,12 +12,15 @@ import {
   type TicketOrderItem,
 } from '@qalart/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   buildKitchenTicketOptionsFromTicket,
   capacitorPrinterBridge,
   type QalartPrinterBridge,
 } from '@/lib/printer';
 import { loadPrinterConfig } from '@/lib/storage';
+import { registerBackHandler } from '@/lib/motion';
+import { ScreenStage } from '@/v3/motion';
 import { V3OrderPage } from '@/v3/screens/order/V3OrderPage';
 import { V3OrderTray } from '@/v3/screens/order/V3OrderTray';
 
@@ -129,6 +132,8 @@ export function TicketOrderTray({
   }, []);
 
   const showToast = useCallback((msg: string) => {
+    // The same words twice are two messages: the second one starts its own time.
+    flushSync(() => setToastText(null));
     setToastText(msg);
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToastText(null), 2600);
@@ -269,8 +274,19 @@ export function TicketOrderTray({
     [locale, printerBridge, printingKitchen, queueName, showToast, storeName, subQueueName],
   );
 
-  if (!embedded && ticket && viewMode === 'order') {
+  const showsOrder = !embedded && Boolean(ticket) && viewMode === 'order';
+  const backToOrder = !embedded && Boolean(ticket) && viewMode === 'tray' && initialMode !== 'tray';
+  useEffect(() => {
+    if (!backToOrder) return undefined;
+    return registerBackHandler(() => {
+      setViewMode('order');
+      return true;
+    });
+  }, [backToOrder]);
+
+  if (showsOrder && ticket) {
     return (
+      <ScreenStage stageKey="order" direction="back">
       <V3OrderPage
         locale={locale}
         currency={currency}
@@ -289,10 +305,11 @@ export function TicketOrderTray({
         onPrintKitchenTicket={(tk) => void handlePrintKitchen(tk)}
         onPrintReceipt={onPrintReceipt}
       />
+      </ScreenStage>
     );
   }
 
-  return (
+  const tray = (
     <V3OrderTray
       locale={locale}
       currency={currency}
@@ -322,7 +339,7 @@ export function TicketOrderTray({
         embedded
           ? onBack
           : () => {
-              if (ticket && viewMode === 'tray' && initialMode !== 'tray') {
+              if (backToOrder) {
                 setViewMode('order');
               } else {
                 onBack?.();
@@ -330,5 +347,15 @@ export function TicketOrderTray({
             }
       }
     />
+  );
+  if (embedded) return tray;
+  return (
+    <ScreenStage
+      stageKey="tray"
+      direction="forward"
+      onSwipeBack={backToOrder ? () => setViewMode('order') : undefined}
+    >
+      {tray}
+    </ScreenStage>
   );
 }

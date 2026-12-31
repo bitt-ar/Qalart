@@ -33,6 +33,7 @@ import { capacitorAuthBridge, type AuthBridge } from '@/lib/auth';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
 import {
   useDragScroll,
+  dispatchBackHandler,
 } from '@/lib/motion';
 import { capacitorQrScannerBridge, type QrScannerBridge } from '@/lib/qr-scanner';
 import { stopAnyActiveTvBoard } from '@/lib/tv-board';
@@ -247,6 +248,18 @@ export function QalartApp({
       cancelled = true;
     };
   }, []);
+
+  // The shell answers the back button; before it is there, open sheets and pages still must.
+  const hasShell = onboardingDone && role !== 'signed_out';
+  useEffect(() => {
+    if (hasShell) return undefined;
+    const win = window as Window & { __QALART_HANDLE_BACK__?: () => boolean };
+    const back = () => dispatchBackHandler();
+    win.__QALART_HANDLE_BACK__ = back;
+    return () => {
+      if (win.__QALART_HANDLE_BACK__ === back) delete win.__QALART_HANDLE_BACK__;
+    };
+  }, [hasShell]);
 
   useEffect(() => {
     if (!lifecycleReady || !onboardingDone || role === 'signed_out') {

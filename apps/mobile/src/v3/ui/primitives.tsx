@@ -2,6 +2,7 @@
 
 import type {
   ButtonHTMLAttributes,
+  ComponentPropsWithRef,
   CSSProperties,
   ReactNode,
 } from 'react';
@@ -232,6 +233,8 @@ export interface PageProps {
   headerExtra?: ReactNode;
   footer?: ReactNode;
   className?: string;
+  /** For pages that are dragged away themselves: ref and pointer handlers of the page element. */
+  rootProps?: ComponentPropsWithRef<'div'>;
   children: ReactNode;
 }
 
@@ -246,10 +249,11 @@ export function Page({
   headerExtra,
   footer,
   className = '',
+  rootProps,
   children,
 }: PageProps) {
   return (
-    <div className={`vw pg k-${colorKey}${className ? ` ${className}` : ''}`}>
+    <div {...rootProps} className={`vw pg k-${colorKey}${className ? ` ${className}` : ''}`}>
       <header className={`ph2${headerImageSrc ? ' im' : ''}`}>
         <div className="ph2r">
           {onBack && backLabel ? (

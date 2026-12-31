@@ -331,7 +331,7 @@
 }
 
 .v3 .rpv .tl .mny.lg .num.v3-num-md {
-  font-size: 34px;
+  font-size: min(34px, 7.4vw); /* half a narrow phone */
 }
 
 .v3 .rpv .tl .mny.lg .num.v3-num-sm {

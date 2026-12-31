@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { attachFocusTrap } from './focusTrap';
+import { useLeave } from './leave';
 import { prefersReducedMotion } from './reducedMotion';
 import {
   SPRING_SHEET,
@@ -60,6 +61,21 @@ export function Sheet({
   const { mounted, shown } = useDelayedPresence(open, 280);
   const root = useOverlayRoot();
   const ovRef = useRef<HTMLDivElement | null>(null);
+  const leave = useLeave<HTMLDivElement>('sheet');
+  const attachOv = useCallback(
+    (node: HTMLDivElement | null) => {
+      ovRef.current = node;
+      const off = leave(node);
+      return () => {
+        off?.();
+        ovRef.current = null;
+      };
+    },
+    [leave],
+  );
+  // What the sheet is about is often cleared as it closes: keep showing the last content.
+  const lastRef = useRef({ colorKey, colored, header, title, footer, className, children });
+  if (open) lastRef.current = { colorKey, colored, header, title, footer, className, children };
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const animRef = useRef<SpringAnimationHandle | null>(null);
   const yRef = useRef(0);
@@ -412,12 +428,13 @@ export function Sheet({
 
   if (!mounted) return null;
 
-  const surfaceCls = colorKey ? ` k-${colorKey}` : '';
-  const colorCls = colored ? ' col' : '';
+  const last = lastRef.current;
+  const surfaceCls = last.colorKey ? ` k-${last.colorKey}` : '';
+  const colorCls = last.colored ? ' col' : '';
 
   const layer = (
     <div
-      ref={ovRef}
+      ref={attachOv}
       className={`ov v3-ov${shown ? ' is-shown' : ' is-closing'}`}
       style={{ pointerEvents: open ? 'auto' : 'none' }}
       onClickCapture={(e) => {
@@ -432,16 +449,16 @@ export function Sheet({
     >
       <div
         ref={sheetRef}
-        className={`sheet v3-sheet${colorCls}${surfaceCls}${className ? ` ${className}` : ''}`}
+        className={`sheet v3-sheet${colorCls}${surfaceCls}${last.className ? ` ${last.className}` : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
         tabIndex={-1}
       >
         <i className="grab" aria-hidden="true" />
-        {header ?? (title ? <h2 className="sht">{title}</h2> : null)}
-        {children}
-        {footer}
+        {last.header ?? (last.title ? <h2 className="sht">{last.title}</h2> : null)}
+        {last.children}
+        {last.footer}
       </div>
     </div>
   );

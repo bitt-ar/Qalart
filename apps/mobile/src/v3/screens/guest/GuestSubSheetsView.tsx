@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Sheet, type SurfaceKey } from '@/v3/motion';
 import { Button, Cut, Field, Icon, Page, Row } from '@/v3/ui';
+import { useV3SlidePage } from '../store/useV3SlidePage';
 import { useV3RootProps } from '../entry/v3Scope';
 import { GuestSheetPortal } from './GuestSheetPortal';
 import './guest.css';
@@ -25,10 +26,12 @@ export interface SubQueueOptionItem {
 function GuestSubPagePortal({
   locale,
   title,
+  onClose,
   children,
 }: {
   locale: LocaleCode;
   title: string;
+  onClose: () => void;
   children: ReactNode;
 }) {
   const [host, setHost] = useState<HTMLElement | null>(null);
@@ -41,17 +44,42 @@ function GuestSubPagePortal({
   if (!host) return null;
 
   return createPortal(
+    <SlidingRoot className={className} dir={dir} lang={lang} title={title} onClose={onClose}>
+      <div className="v3-guest-col">{children}</div>
+    </SlidingRoot>,
+    host,
+  );
+}
+
+function SlidingRoot({
+  className,
+  dir,
+  lang,
+  title,
+  onClose,
+  children,
+}: {
+  className: string;
+  dir: 'rtl' | 'ltr';
+  lang: string;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const slide = useV3SlidePage({ onClose, systemBack: true });
+  return (
     <div
-      className={className}
+      ref={slide.ref}
+      className={`${className} v3-slide-page`}
       dir={dir}
       lang={lang}
       role="dialog"
       aria-modal="true"
       aria-label={title}
+      {...slide.handlers}
     >
-      <div className="v3-guest-col">{children}</div>
-    </div>,
-    host,
+      {children}
+    </div>
   );
 }
 
@@ -79,7 +107,7 @@ export function GuestSubQueuePickerPage({
   if (!open) return null;
 
   return (
-    <GuestSubPagePortal locale={locale} title={title}>
+    <GuestSubPagePortal locale={locale} title={title} onClose={onClose}>
       <Page
         title={title}
         subtitle={subtitle}
@@ -150,7 +178,7 @@ export function GuestSwitchSubQueuePage({
   if (!open) return null;
 
   return (
-    <GuestSubPagePortal locale={locale} title={title}>
+    <GuestSubPagePortal locale={locale} title={title} onClose={onClose}>
       <Page
         title={title}
         colorKey="t"

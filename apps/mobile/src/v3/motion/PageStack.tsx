@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { detectRtl, isInsideHorizontalScroller, usePointerDrag } from './pointer';
+import { isOffScreen, leaveBehind } from './leave';
 import { prefersReducedMotion } from './reducedMotion';
 import {
   SPRING_SHEET,
@@ -218,6 +219,49 @@ interface ActiveDragShared {
   }>;
 }
 
+/** One page of the stack; `onLeave` runs while its element is still on screen. */
+function StackPage({
+  pageKey,
+  refs,
+  onLeave,
+  className,
+  hidden,
+  under,
+  children,
+}: {
+  pageKey: string;
+  refs: Map<string, HTMLDivElement>;
+  onLeave: (node: HTMLDivElement) => void;
+  className: string;
+  hidden: boolean;
+  under: boolean;
+  children: ReactNode;
+}) {
+  const onLeaveRef = useRef(onLeave);
+  onLeaveRef.current = onLeave;
+  const attach = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) return undefined;
+      refs.set(pageKey, node);
+      return () => {
+        onLeaveRef.current(node);
+        if (refs.get(pageKey) === node) refs.delete(pageKey);
+      };
+    },
+    [pageKey, refs],
+  );
+  return (
+    <div
+      ref={attach}
+      className={className}
+      style={hidden ? { display: 'none' } : undefined}
+      aria-hidden={under ? true : undefined}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function PageStack({
   pages,
   onPop,
@@ -236,6 +280,7 @@ export function PageStack({
   const poppingKeyRef = useRef<string | null>(null);
   const sharedSnapshotRef = useRef<Map<string, SharedSnapshot>>(new Map());
   const dragSharedRef = useRef<ActiveDragShared | null>(null);
+  const cutRef = useRef<'slide' | 'fade' | null>(null);
   const onPopRef = useRef(onPop);
   onPopRef.current = onPop;
   const [, setTick] = useState(0);
@@ -465,8 +510,19 @@ export function PageStack({
           );
         }
       } else {
-        runSharedTransitions(host, sharedSnapshotRef.current, curTop, 260);
+        if (cutRef.current !== 'slide') {
+          runSharedTransitions(host, sharedSnapshotRef.current, curTop, 260);
+        } else if (typeof curTop.animate === 'function') {
+          curTop.animate(
+            [
+              { transform: `translate3d(${-0.3 * width * dir}px, 0, 0)`, opacity: 0.72 },
+              { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+            ],
+            { duration: 300, easing: 'cubic-bezier(0.2, 0.9, 0.25, 1)' },
+          );
+        }
       }
+      cutRef.current = null;
       sharedSnapshotRef.current = new Map();
     }
 
@@ -580,11 +636,24 @@ export function PageStack({
     },
   });
 
+  // Closed by a button instead of a drag: the page still leaves with a movement. When both pages
+  // show the same picture it flies back to its place and the page only fades.
+  const leavePage = (node: HTMLDivElement) => {
+    if (!node.classList.contains('v3-stack-top') || isOffScreen(node)) return;
+    const host = node.parentElement;
+    const flies = [...sharedSnapshotRef.current.keys()].some((id) =>
+      host?.querySelector(`.v3-stack-page:not(.v3-stack-top) [data-shared="${CSS.escape(id)}"]`),
+    );
+    cutRef.current = flies ? 'fade' : 'slide';
+    leaveBehind(node, flies ? 'fade' : 'page');
+  };
+
   if (!topPage) return null;
 
   return (
     <div
       ref={hostRef}
+      data-pops={canPop ? '' : undefined}
       className={`v3-stack${className ? ` ${className}` : ''}`}
       data-stack-depth={pages.length}
       onPointerDownCapture={handleSnapshotBeforeAction}
@@ -599,18 +668,17 @@ export function PageStack({
         const isUnder = idx === pages.length - 2;
         const isDeep = idx < pages.length - 2;
         return (
-          <div
+          <StackPage
             key={page.key}
-            ref={(node) => {
-              if (node) pageRefs.current.set(page.key, node);
-              else pageRefs.current.delete(page.key);
-            }}
+            pageKey={page.key}
+            refs={pageRefs.current}
+            onLeave={leavePage}
             className={`sc v3-stack-page${isTop ? ' v3-stack-top' : isUnder ? ' v3-stack-under' : ' v3-stack-deep'}`}
-            style={isDeep ? { display: 'none' } : undefined}
-            aria-hidden={isTop ? undefined : true}
+            hidden={isDeep}
+            under={!isTop}
           >
             {page.render()}
-          </div>
+          </StackPage>
         );
       })}
     </div>

@@ -83,7 +83,7 @@ export function V3CsvImport({
 }: V3CsvImportProps) {
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
   const rootClass = useV3RootClass({ surfaceKey: 't' });
-  const slide = useV3SlidePage({ onClose: onBack });
+  const slide = useV3SlidePage({ onClose: onBack, systemBack: true });
   const [showAllRows, setShowAllRows] = useState(false);
   const visibleRows = showAllRows ? validRows : validRows.slice(0, PREVIEW_ROWS);
 

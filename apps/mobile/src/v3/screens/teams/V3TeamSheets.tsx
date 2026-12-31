@@ -16,17 +16,17 @@ import { Button, Field, Icon, type IconName } from '@/v3/ui';
 
 export const V3_TEAM_ICONS: ReadonlyArray<{
   id: string;
-  label: string;
+  label: Parameters<typeof t>[1];
   icon: IconName;
 }> = [
-  { id: 'users', label: 'Crew', icon: 'users' },
-  { id: 'store', label: 'Store', icon: 'store' },
-  { id: 'ticket', label: 'Ticket', icon: 'ticket' },
-  { id: 'bag', label: 'Orders', icon: 'bag' },
-  { id: 'bell', label: 'Alerts', icon: 'bell' },
-  { id: 'star', label: 'Star', icon: 'star' },
-  { id: 'chart', label: 'Desk', icon: 'chart' },
-  { id: 'clock', label: 'Shift', icon: 'clock' },
+  { id: 'users', label: 'teams.icon.users', icon: 'users' },
+  { id: 'store', label: 'teams.icon.store', icon: 'store' },
+  { id: 'ticket', label: 'teams.icon.ticket', icon: 'ticket' },
+  { id: 'bag', label: 'teams.icon.bag', icon: 'bag' },
+  { id: 'bell', label: 'teams.icon.bell', icon: 'bell' },
+  { id: 'star', label: 'teams.icon.star', icon: 'star' },
+  { id: 'chart', label: 'teams.icon.chart', icon: 'chart' },
+  { id: 'clock', label: 'teams.icon.clock', icon: 'clock' },
 ];
 
 export function resolveV3TeamIcon(logoKey: string | null | undefined): IconName {
@@ -128,7 +128,7 @@ export function V3TeamFormSheet({
                 key={opt.id}
                 type="button"
                 aria-pressed={on}
-                aria-label={opt.label}
+                aria-label={t(locale, opt.label)}
                 onClick={() => setLogoKey(opt.id)}
               >
                 <Icon name={opt.icon} />

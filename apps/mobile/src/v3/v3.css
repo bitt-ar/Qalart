@@ -418,6 +418,8 @@
 .v3 .mgn b { font-size:22px }
 .v3 .vrr { display:flex;gap:8px;align-items:flex-start }
 .v3 .vrr .fd:nth-child(2) { flex:0 0 90px }
+.v3 .vrr .fd:nth-child(2) input { padding-inline:10px }
+.v3[dir=ltr] .vrr .fd:nth-child(2) { flex-basis:100px }
 .v3 .vrr .ib { background:none;color:inherit;margin-top:5px }
 .v3 .lbg { display:grid;grid-template-columns:repeat(3,1fr);gap:8px }
 .v3 .lbg button { background:var(--b);color:var(--k);border-radius:22px;padding:8px;text-align:center }
@@ -701,7 +703,12 @@
 .v3 .end .dw, .v3 .dw { position:absolute;z-index:2;top:134px;inset-inline:0;text-align:center;font-size:84px;font-weight:900;line-height:1.25;white-space:nowrap }
 .v3 .trn { color:#FFF9EF;background:var(--b) }
 .v3 .rv { position:absolute;inset:0;background:radial-gradient(70% 36% at 50% 50%,color-mix(in srgb,var(--b) 62%,#1a0a04),#1a0a04 90%) }
-.v3 .trn .dw { top:66px;font-size:70px }
+.v3 .trn .dw { top:66px;font-size:min(70px,var(--fit,70px)) }
+/* One line in every language: these titles are longer than the Arabic one. */
+.v3[lang=en] .trn { --fit:15.6vw }
+.v3[lang=fr] .trn { --fit:12.6vw }
+.v3[lang=es] .trn { --fit:17vw }
+.v3[lang=de] .trn { --fit:16.4vw }
 .v3 .trn .gh { top:166px }
 .v3 .trn .pr { top:310px;height:258px }
 .v3 .trn .tx { top:580px }
@@ -1137,6 +1144,8 @@
 .v3 .lgx p { font-size:15.5px;line-height:1.85;color:color-mix(in srgb,var(--tx) 86%,var(--pg)) }
 .v3 .lp .ph2 { padding-bottom:14px }
 .v3 .lp .ph2 h1 { font-size:30px }
+/* German legal headings are single long words. */
+.v3[lang=de] .lgp .ph2 h1 { font-size:min(35px,8.8vw) }
 .v3 .amt { display:block;background:color-mix(in srgb,var(--ac) 17%,var(--pg));border-radius:26px;padding:12px 18px 8px;margin-bottom:14px;position:relative }
 .v3 .amt span { display:block;font-size:13.5px;font-weight:800 }
 .v3 .amt input { width:100%;height:70px;font:900 62px/1 'Barlow Condensed','Cairo Variable','Cairo Variable','Cairo',sans-serif;color:var(--tx);outline:0;user-select:text }
@@ -1146,7 +1155,9 @@
 .v3 .lp .lki { margin:0 -16px 12px;padding:4px 16px }
 .v3 .pdp .pdi { height:270px;margin:-16px -16px 14px;border-radius:0 0 34px 34px }
 .v3 .pdp .pdi .cut { width:300px;height:240px }
-.v3 .pdp .ph2 { background:var(--pg);padding-bottom:12px }
+.v3 .pdp .ph2 { background:var(--pg);color:var(--tx);padding-bottom:12px }
+.v3 .pdp .ph2 .ib { background:var(--in);color:var(--ip) }
+.v3 .pdp .mt .pi.act { background:var(--in);color:var(--ip) }
 .v3 .pdp .ph2 h1 { font-size:21px;position:absolute;top:44px;inset-inline:70px;text-align:center;line-height:44px;margin:0 }
 .v3 .pdp .pb { padding-bottom:20px }
 .v3 .pdq .stp b { font-size:40px!important;min-width:64px }
@@ -2638,4 +2649,13 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .v3.v3-tlr { transition: none; }
+}
+
+/* The sign caption wraps instead of running out of the card. */
+.v3 .stand.v3-stand-card > small:last-of-type { white-space:normal;text-wrap:balance }
+
+/* Narrow phones: a smaller cup leaves the shop name clear. */
+@media (max-width:374px) {
+  .v3 .v3-drw-inner .dwh .cut { width:118px }
+  .v3 .v3-drw-inner .dwh strong { max-width:calc(100% - 112px) }
 }

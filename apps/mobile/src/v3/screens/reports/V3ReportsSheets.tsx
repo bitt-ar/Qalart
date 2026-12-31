@@ -20,6 +20,7 @@ import { normalizeLocalizedNumber, parseLocalizedInt, parseLocalizedNumber } fro
 import { lookForItem } from '@/v3/look';
 import { Sheet } from '@/v3/motion';
 import { currencyLabel } from '@/v3/screens/operator/helpers';
+import { useV3SlidePage } from '@/v3/screens/store/useV3SlidePage';
 import { buildV3FixedRootStyle, useV3RootClass } from '@/v3/screens/store/v3Root';
 import {
   Button,
@@ -222,6 +223,7 @@ export function V3CostSheet({
   const dueDayNum = Math.max(1, Math.min(28, parseLocalizedInt(dueDay) || 1));
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
   const rootClass = useV3RootClass({ surfaceKey: 't' });
+  const slide = useV3SlidePage({ onClose, systemBack: true });
   const errRef = useRef<HTMLParagraphElement | null>(null);
 
   const amountField = (
@@ -250,13 +252,24 @@ export function V3CostSheet({
   }, [costErr]);
 
   return (
-    <div className={rootClass} dir={dir} lang={locale} style={buildV3FixedRootStyle(48)} role="dialog" aria-modal="true" aria-label={t(locale, 'burden.sheetTitle')}>
+    <div
+      ref={slide.ref}
+      className={`${rootClass} v3-slide-page`}
+      dir={dir}
+      lang={locale}
+      style={buildV3FixedRootStyle(48)}
+      role="dialog"
+      aria-modal="true"
+      aria-label={t(locale, 'burden.sheetTitle')}
+      onPointerDown={slide.handlers.onPointerDown}
+      onClickCapture={slide.handlers.onClickCapture}
+    >
     <Page
       title={t(locale, 'burden.sheetTitle')}
       colorKey="t"
       className="lp"
       backLabel={t(locale, 'common.back')}
-      onBack={onClose}
+      onBack={slide.dismiss}
       footer={
         <>
           {isStock && (
@@ -659,15 +672,27 @@ export function V3ExportSheet({
   const pickedCount = EXPORT_SHEET_IDS.filter((id) => pickedSheets[id]).length;
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
   const rootClass = useV3RootClass({ surfaceKey: 't' });
+  const slide = useV3SlidePage({ onClose, systemBack: true });
 
   return (
-    <div className={rootClass} dir={dir} lang={locale} style={buildV3FixedRootStyle(48)} role="dialog" aria-modal="true" aria-label={t(locale, 'export.sheetTitle')}>
+    <div
+      ref={slide.ref}
+      className={`${rootClass} v3-slide-page`}
+      dir={dir}
+      lang={locale}
+      style={buildV3FixedRootStyle(48)}
+      role="dialog"
+      aria-modal="true"
+      aria-label={t(locale, 'export.sheetTitle')}
+      onPointerDown={slide.handlers.onPointerDown}
+      onClickCapture={slide.handlers.onClickCapture}
+    >
     <Page
       title={t(locale, 'export.sheetTitle')}
       colorKey="t"
       className="lp"
       backLabel={t(locale, 'common.back')}
-      onBack={onClose}
+      onBack={slide.dismiss}
       footer={
         !progressState ? (
           <Button

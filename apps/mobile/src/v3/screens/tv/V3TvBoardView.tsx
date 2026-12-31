@@ -10,6 +10,7 @@ import {
 } from '@qalart/shared';
 import { RealQrCode } from '@/components/RealQrCode';
 import { formatStageDigits, resolveTicketLook } from '@/v3/screens/operator/helpers';
+import { useV3SlidePage } from '@/v3/screens/store/useV3SlidePage';
 import { buildV3FixedRootStyle, useV3RootClass } from '@/v3/screens/store/v3Root';
 import {
   Button,
@@ -397,31 +398,41 @@ export function V3TvBoardView({
         </div>
       </div>
 
-      {infoOpen && (
-        <div
-          className={rootClass}
-          dir={dir}
-          lang={locale}
-          style={buildV3FixedRootStyle(48)}
-          id="screen-tv-info"
-          data-testid="tv-info-page"
-        >
-          <Page
-            title={t(locale, 'tv.keepOnTitle')}
-            colorKey="t"
-            className="lp"
-            backLabel={t(locale, 'common.back')}
-            onBack={onCloseInfo}
-          >
-            <ol className="ols">
-              <li>{t(locale, 'tv.keepOnStep1')}</li>
-              <li>{t(locale, 'tv.keepOnStep2')}</li>
-              <li>{t(locale, 'tv.keepOnStep3')}</li>
-              <li>{t(locale, 'tv.keepOnStep4')}</li>
-            </ol>
-          </Page>
-        </div>
-      )}
+      {infoOpen && <TvKeepOnPage locale={locale} onClose={onCloseInfo} />}
+    </div>
+  );
+}
+
+/** How to keep the board running: slides over the board and follows the finger back. */
+function TvKeepOnPage({ locale, onClose }: { locale: LocaleCode; onClose: () => void }) {
+  const rootClass = useV3RootClass({ surfaceKey: 't' });
+  const slide = useV3SlidePage({ onClose, systemBack: true });
+  return (
+    <div
+      ref={slide.ref}
+      className={`${rootClass} v3-slide-page`}
+      dir={locale === 'ar' ? 'rtl' : 'ltr'}
+      lang={locale}
+      style={buildV3FixedRootStyle(48)}
+      id="screen-tv-info"
+      data-testid="tv-info-page"
+      onPointerDown={slide.handlers.onPointerDown}
+      onClickCapture={slide.handlers.onClickCapture}
+    >
+      <Page
+        title={t(locale, 'tv.keepOnTitle')}
+        colorKey="t"
+        className="lp"
+        backLabel={t(locale, 'common.back')}
+        onBack={slide.dismiss}
+      >
+        <ol className="ols">
+          <li>{t(locale, 'tv.keepOnStep1')}</li>
+          <li>{t(locale, 'tv.keepOnStep2')}</li>
+          <li>{t(locale, 'tv.keepOnStep3')}</li>
+          <li>{t(locale, 'tv.keepOnStep4')}</li>
+        </ol>
+      </Page>
     </div>
   );
 }

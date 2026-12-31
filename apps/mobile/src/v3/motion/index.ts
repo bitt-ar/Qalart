@@ -57,3 +57,5 @@ export { Drawer, DrawerEdgeTrigger, type DrawerEdgeTriggerProps, type DrawerProp
 export { PageStack, type PageStackProps, type StackPageEntry } from './PageStack';
 export { OverlayRootContext, useOverlayRoot } from './overlayRoot';
 export { useKeyboardInset } from './keyboardInset';
+export { enterPage, leaveBehind, useLeave, type LeaveKind } from './leave';
+export { ScreenStage, type StageDirection } from './ScreenStage';
