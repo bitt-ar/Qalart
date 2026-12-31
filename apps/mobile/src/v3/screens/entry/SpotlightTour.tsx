@@ -761,6 +761,7 @@ export function SpotlightTour({
         aria-modal="true"
         aria-label={t(locale, current.titleKey)}
         data-testid="spotlight-tour-overlay"
+      data-dims-page=""
         data-tour-part={part}
         data-tour-step={safeStepIdx}
         onClick={handleScrimClick}

@@ -987,7 +987,10 @@ export function V3ArchiveScreen({
                     <div className="tln" key={`${it.itemId}_${idx}`}>
                       {itLook.cutout ? <Cut src={itLook.cutout} alt="" /> : null}
                       <span>
-                        <b>{it.name}</b>
+                        <b>
+                          {it.name}
+                          {it.variantLabel ? ` (${it.variantLabel})` : ''}
+                        </b>
                         <small className="num">{it.qty}×</small>
                       </span>
                       <bdi className="mny">

@@ -68,8 +68,10 @@ export function useSystemBarContrast(
     const look = (force = false) => {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      const top = forceDark ? true : (isDark([colorAt(w * 0.12, 12), colorAt(w * 0.88, 12)]) ?? themeDark);
-      const bottom = forceDark ? true : (isDark([colorAt(w * 0.3, h - 6), colorAt(w * 0.7, h - 6)]) ?? top);
+      // The tour darkens the page with the shadow of its spotlight, which no point on it reports.
+      const dimmed = forceDark || document.querySelector('[data-dims-page]') !== null;
+      const top = dimmed ? true : (isDark([colorAt(w * 0.12, 12), colorAt(w * 0.88, 12)]) ?? themeDark);
+      const bottom = dimmed ? true : (isDark([colorAt(w * 0.3, h - 6), colorAt(w * 0.7, h - 6)]) ?? top);
       const next = `${top}|${bottom}`;
       if (!force && next === last) return;
       last = next;

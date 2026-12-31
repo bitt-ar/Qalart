@@ -2685,7 +2685,13 @@ export function AppShell({
       <main className="q-scroll">
         <ScreenStage
           stageKey={stageKey}
-          direction={navDirection}
+          // A first page lies over nothing: reaching it is always a way back, whatever opened the
+          // page before (a new queue, a deep link). Otherwise the left page stayed behind it.
+          direction={
+            navDirection === 'forward' && !subScreen && !mobileOrderOpen && !showHomeSearch
+              ? 'back'
+              : navDirection
+          }
           onSwipeBack={
             subScreen || mobileOrderOpen ? () => void hardwareBackFnRef.current() : undefined
           }

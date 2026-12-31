@@ -14,6 +14,7 @@ import {
   type SwitchSubQueueInput,
 } from '@qalart/shared';
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import { TextToast } from '@/v3/ui';
 import { capacitorAlertsBridge, playTurnChime, type QalartAlertsBridge } from '@/lib/alerts';
 import { turnLookForNative } from '@/v3/turn-look';
 import { getApiBaseUrl } from '@/lib/config';
@@ -335,6 +336,8 @@ export function GuestQueueView({
   const [error, setError] = useState<string | null>(null);
   const [scanNotice, setScanNotice] = useState<string | null>(null);
   const [cameraDenied, setCameraDenied] = useState(false);
+  const [changeAnswer, setChangeAnswer] = useState<string | null>(null);
+  const pendingChangeRef = useRef<{ id: string; items: string } | null>(null);
   const [ticketStates, setTicketStates] = useState<GuestTicketStateResponse[]>(() => {
     if (initialTicketState) return [initialTicketState];
     if (cachedTicketStates && cachedTicketStates.length > 0) return cachedTicketStates;
@@ -974,12 +977,14 @@ export function GuestQueueView({
     setError(null);
     setBusy(true);
     try {
+      pendingChangeRef.current = null;
       const updated = await queueRepository.cancelTicketChangeRequest(
         ticketState.ticket.id,
         ticketState.ticketToken,
       );
       ticketTokenRef.current = updated.ticketToken;
       sseRef.current?.updateLastSeenVersion(updated.queue.version);
+      pendingChangeRef.current = null;
       setTicketState(updated);
     } catch (err) {
       setError(mapGuestError(locale, err));
@@ -1334,6 +1339,32 @@ export function GuestQueueView({
     scannerOpen,
     turnOverlayVisible,
   ]);
+
+  // The owner's answer to a change request only makes the "pending" block go away, so say which
+  // answer it was. A request the guest took back needs no message.
+  useEffect(() => {
+    const sign = (items: ReadonlyArray<{ itemId: string; variantId?: string | null; qty: number }>) =>
+      items
+        .map((it) => `${it.itemId}|${it.variantId ?? ''}|${it.qty}`)
+        .sort()
+        .join(',');
+    const pending = pendingChangeRef.current;
+    if (activeTicket?.pendingChange) {
+      pendingChangeRef.current = {
+        id: activeTicket.id,
+        items: sign(activeTicket.pendingChange.items ?? []),
+      };
+      return;
+    }
+    pendingChangeRef.current = null;
+    if (!pending || !activeTicket || pending.id !== activeTicket.id) return;
+    if (activeTicket.status === 'completed' || activeTicket.status === 'cancelled') return;
+    setChangeAnswer(
+      sign(activeTicket.orderItems ?? []) === pending.items
+        ? t(locale, 'order.changeAccepted')
+        : t(locale, 'order.changeRefused'),
+    );
+  }, [activeTicket, locale]);
 
   // Persist completed/cancelled/closed passes locally for Guest Archive (bounded last 50 passes)
   // and report completed Tickets once per ID for lifecycle prompt cadence.
@@ -2372,6 +2403,7 @@ export function GuestQueueView({
         {renderJoinSheet()}
         {renderScannerOverlay()}
         {renderTurnOverlay()}
+        <TextToast text={changeAnswer} onDismiss={() => setChangeAnswer(null)} />
       </GuestPassDetailView>,
     );
   }
