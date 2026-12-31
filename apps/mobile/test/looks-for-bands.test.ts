@@ -1,181 +1,134 @@
 import { describe, expect, it } from 'vitest';
 import {
+  LIBRARY_COLORS,
   LIBRARY_ENTRIES,
-  buildItemLookKey,
+  decorLook,
   getLibraryEntriesByBusiness,
+  lookForTicket,
   looksForBands,
-  type BandCatalogItem,
+  type LibraryColorKey,
 } from '@/v3/look';
+import { textureReadsOn } from '@/v3/look/texture-colours';
 
-const cafe = getLibraryEntriesByBusiness('cafe_bakery');
-const imagePath = '/v1/images/op_1/0123456789abcdef0123456789abcdef';
-
-function item(overrides: Partial<BandCatalogItem> & { id: string }): BandCatalogItem {
-  return { name: 'Item', isAvailable: true, sortOrder: 0, ...overrides };
-}
+const TRADES = [
+  'cafe_bakery',
+  'restaurant_dining',
+  'clinic_pharmacy',
+  'barber_salon',
+  'bank_service',
+  'retail_general',
+];
+const keysOf = (n: number) => Array.from({ length: n }, (_, i) => `queue_${i}`);
 
 describe('looksForBands', () => {
-  it('gives real ids without trailing digits different pictures, in a stable order', () => {
-    const keys = ['sq_7Xk2', 'sq_9Qm4', 'sq_2Zz8', 'b4Tn1'];
-    const looks = looksForBands(keys, [], 'cafe_bakery');
-    expect(looks).toHaveLength(4);
-    expect(new Set(looks.map((l) => l.cutout)).size).toBe(4);
-    expect(looks.every((l) => l.business === 'cafe')).toBe(true);
-    expect(looksForBands(keys, [], 'cafe_bakery')).toEqual(looks);
-  });
-
-  it('uses only available products, in sortOrder then id order, preferring pictures without background', () => {
-    const items: BandCatalogItem[] = [
-      item({ id: 'p_framed', name: 'Coffee', sortOrder: 0, imagePath, foodArt: 'coffee_cup' }),
-      item({
-        id: 'p_lib_b',
-        name: 'Matcha',
-        sortOrder: 2,
-        foodArt: buildItemLookKey({ colorKey: 'c', prepared: false, libId: 'cafe1' }),
-      }),
-      item({
-        id: 'p_lib_a',
-        name: 'Croissant',
-        sortOrder: 2,
-        foodArt: buildItemLookKey({ colorKey: 'd', prepared: false, libId: 'cafe2' }),
-      }),
-      item({ id: 'p_gone', name: 'Hidden', sortOrder: -5, isAvailable: false }),
-      item({
-        id: 'p_prepared',
-        name: 'Toast',
-        sortOrder: 5,
-        imagePath,
-        foodArt: buildItemLookKey({ colorKey: 'e', prepared: true, libId: null }),
-      }),
-    ];
-    const looks = looksForBands(['a', 'b', 'c', 'd'], items, 'cafe_bakery');
-    expect(looks.map((l) => l.id)).toEqual(['cafe2', 'cafe1', 'p_prepared', 'p_framed']);
-    expect(looks[0]).toMatchObject({ colorKey: 'd', cutout: cafe[2]!.cutout });
-    expect(looks[1]).toMatchObject({ colorKey: 'c', cutout: cafe[1]!.cutout });
-    expect(looks[2]).toMatchObject({ kind: 'uploaded', framed: false, colorKey: 'e' });
-    expect(looks[3]).toMatchObject({ kind: 'uploaded', framed: true });
-    expect(looks[3]!.fallbackSrc).toContain('/assets/library/c_cafe');
-    expect(looks[3]!.cutout).toBe(imagePath);
-    expect(looks[3]!.colorKey).not.toBe(looks[2]!.colorKey);
-  });
-
-  it('uses unused library pictures of the same trade before repeating, then still avoids touching colours', () => {
-    const items = [item({ id: 'p1', name: 'Coffee' }), item({ id: 'p2', name: 'Matcha' })];
-    const looks = looksForBands(['a', 'b', 'c', 'd', 'e', 'f'], items, 'cafe_bakery');
-    const productPictures = new Set(
-      looks.slice(0, 2).map((l) => l.cutout),
-    );
-    expect(productPictures.size).toBe(2);
-    expect(looks.slice(0, 2).map((l) => l.id)).toEqual(['cafe0', 'cafe1']);
-    const all = looks.map((l) => l.cutout);
-    expect(new Set(all).size).toBe(6);
-    for (let i = 1; i < looks.length; i += 1) {
-      expect(looks[i]!.colorKey).not.toBe(looks[i - 1]!.colorKey);
-    }
-  });
-
-  it('never lets two touching bands share a colour: tries another product first', () => {
-    const items = [
-      item({ id: 'p1', name: 'Coffee', sortOrder: 0 }),
-      item({ id: 'p2', name: 'Matcha', sortOrder: 1 }),
-      item({ id: 'p3', name: 'Croissant', sortOrder: 2 }),
-    ];
-    const looks = looksForBands(['a', 'b', 'c'], items, 'cafe_bakery');
-    expect(looks.map((l) => l.id)).toEqual(['cafe0', 'cafe1', 'cafe2']);
-    expect(looks.map((l) => l.colorKey)).toEqual(['a', 'b', 'c']);
-  });
-
-  it('keeps the picture and takes another library colour and texture when no other product contrasts', () => {
-    const sameLook = (id: string, sortOrder: number): BandCatalogItem =>
-      item({
-        id,
-        name: 'Item',
-        sortOrder,
-        foodArt: buildItemLookKey({ colorKey: 'b', prepared: false, libId: 'cafe0' }),
-      });
-    const looks = looksForBands(['x', 'y', 'z'], [sameLook('p1', 0), sameLook('p2', 1)], 'cafe_bakery');
-    expect(looks[0]!.cutout).toBe(cafe[0]!.cutout);
-    expect(looks[1]!.cutout).toBe(cafe[0]!.cutout);
-    expect(looks[0]!.colorKey).toBe('b');
-    expect(looks[1]!.colorKey).not.toBe('b');
-    expect(looks[1]!.texture).not.toBe(looks[0]!.texture);
-    expect(looks[2]!.colorKey).not.toBe(looks[1]!.colorKey);
-    expect(looks[2]!.texture).not.toBe(looks[1]!.texture);
-  });
-
-  it('is stable and adding a queue at the end leaves the earlier bands unchanged', () => {
-    const items = [
-      item({ id: 'p1', name: 'Coffee' }),
-      item({ id: 'p2', name: 'Toast' }),
-      item({ id: 'p3', name: 'Cake' }),
-    ];
-    const short = looksForBands(['a', 'b'], items, 'cafe_bakery');
-    const long = looksForBands(['a', 'b', 'c', 'd'], items, 'cafe_bakery');
-    expect(long.slice(0, 2)).toEqual(short);
-    expect(looksForBands(['a', 'b'], items, 'cafe_bakery')).toEqual(short);
-  });
-
-  it('returns framed uploads with a library fallback and prepared uploads without a frame', () => {
-    const framed = looksForBands(
-      ['a'],
-      [item({ id: 'u1', name: 'Coffee', imagePath, foodArt: 'coffee_cup' })],
-      'cafe_bakery',
-    )[0]!;
-    expect(framed.kind).toBe('uploaded');
-    expect(framed.cutout).toBe(imagePath);
-    expect(framed.framed).toBe(true);
-    expect(framed.fallbackSrc).toBe(cafe[0]!.cutout);
-
-    const prepared = looksForBands(
-      ['a'],
-      [
-        item({
-          id: 'u2',
-          name: 'Coffee',
-          imagePath,
-          foodArt: buildItemLookKey({ colorKey: 'f', prepared: true, libId: null }),
-        }),
-      ],
-      'cafe_bakery',
-    )[0]!;
-    expect(prepared.framed).toBe(false);
-    expect(prepared.colorKey).toBe('f');
-    expect(prepared.fallbackSrc).toBe(cafe[0]!.cutout);
-  });
-
-  it('with no products uses all different library pictures of the trade, never repeating touching colours', () => {
-    for (const specialty of [
-      'cafe_bakery',
-      'restaurant_dining',
-      'clinic_pharmacy',
-      'barber_salon',
-      'bank_service',
-      'retail_general',
-    ]) {
-      const looks = looksForBands(['a', 'b', 'c', 'd', 'e', 'f'], [], specialty);
-      const entries = getLibraryEntriesByBusiness(specialty);
-      expect(looks.map((l) => l.id)).toEqual(entries.slice(0, 6).map((e) => e.id));
-      const twelve = looksForBands(Array.from({ length: 12 }, (_, i) => `k${i}`), [], specialty);
-      expect(new Set(twelve.map((l) => l.cutout)).size).toBe(entries.length);
-      for (let i = 1; i < twelve.length; i += 1) {
-        expect(twelve[i]!.colorKey).not.toBe(twelve[i - 1]!.colorKey);
-      }
-      for (const look of looks) {
-        expect(look.business).toBe(entries[0]!.business);
+  it('uses only pictures of the trade, all of them before one comes back, and touching bands differ', () => {
+    for (const trade of TRADES) {
+      const own = new Set(getLibraryEntriesByBusiness(trade).map((e) => e.id));
+      for (let s = 0; s < 60; s += 1) {
+        const looks = looksForBands(keysOf(30), trade, `seed${s}`);
+        expect(looks).toHaveLength(30);
+        expect(looks.every((l) => own.has(l.id))).toBe(true);
+        expect(new Set(looks.slice(0, 6).map((l) => l.id)).size).toBe(6);
+        for (let i = 1; i < looks.length; i += 1) {
+          expect(looks[i]!.colorKey).not.toBe(looks[i - 1]!.colorKey);
+        }
       }
     }
   });
 
-  it('never repeats a product while another available product exists', () => {
-    const items = LIBRARY_ENTRIES.filter((e) => e.business === 'retail').map((e, i) =>
-      item({
-        id: `r${i}`,
-        sortOrder: i,
-        foodArt: buildItemLookKey({ colorKey: e.colorKey, prepared: false, libId: e.id }),
-      }),
+  it('changes from one start of the app to the next, but not while it is open', () => {
+    const ids = (seed?: string) => looksForBands(keysOf(4), 'cafe_bakery', seed).map((l) => l.id);
+    expect(ids()).toEqual(ids());
+    expect(ids('one')).toEqual(ids('one'));
+    const seen = new Set(Array.from({ length: 60 }, (_, i) => ids(`s${i}`)[0]));
+    expect(seen.size).toBeGreaterThanOrEqual(10);
+  });
+
+  it('a queue added at the end leaves the earlier bands as they are', () => {
+    const short = looksForBands(keysOf(3), 'cafe_bakery', 'x');
+    expect(looksForBands(keysOf(5), 'cafe_bakery', 'x').slice(0, 3)).toEqual(short);
+  });
+});
+
+describe('random looks of tickets', () => {
+  it('tickets that follow each other in a queue never look the same, and the order is new every day', () => {
+    const day = (d: number) =>
+      Array.from({ length: 48 }, (_, seq) =>
+        lookForTicket(
+          { id: `tk_${d}_${seq}`, queueId: 'q_1', ticketSeq: seq, createdAtMs: d * 86_400_000 + seq * 1000 },
+          [],
+          'cafe_bakery',
+        ),
+      );
+    const today = day(20_000);
+    for (let start = 0; start < 48; start += 12) {
+      const round = today.slice(start, start + 12);
+      expect(new Set(round.map((l) => l.id)).size).toBeGreaterThanOrEqual(11);
+      for (let i = 1; i < round.length; i += 1) {
+        expect(round[i]!.colorKey).not.toBe(round[i - 1]!.colorKey);
+      }
+    }
+    expect(day(20_001).map((l) => l.id)).not.toEqual(today.map((l) => l.id));
+    const ordered = Array.from({ length: 24 }, (_, seq) =>
+      lookForTicket(
+        { id: `o_${seq}`, queueId: 'q_1', ticketSeq: seq, createdAtMs: 5, orderItems: [{ name: 'كرواسون' }] },
+        [],
+        'cafe_bakery',
+      ).texture,
     );
-    const looks = looksForBands(['a', 'b', 'c'], items, 'retail_general');
-    expect(looks.map((l) => l.cutout)).toEqual(items.slice(0, 3).map((_, i) => LIBRARY_ENTRIES.filter((e) => e.business === 'retail')[i]!.cutout));
-    expect(new Set(looks.map((l) => l.cutout)).size).toBe(3);
+    for (let i = 1; i < ordered.length; i += 1) expect(ordered[i]).not.toBe(ordered[i - 1]);
+  });
+
+  it('a ticket without an order takes any picture of the trade, the same on every phone', () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 300; i += 1) {
+      const ticket = { id: `tk_${i}`, ticketSeq: i };
+      const look = lookForTicket(ticket, [], 'clinic_pharmacy');
+      expect(look.business).toBe('clinic');
+      // The turn alarm does not know the sub-queue: it must still agree.
+      expect(lookForTicket({ ...ticket, subQueueId: 'sq_3' }, [], 'clinic_pharmacy')).toEqual(look);
+      seen.add(look.id);
+    }
+    expect(seen.size).toBe(12);
+  });
+
+  it('an order keeps its product picture and colour; only the number texture varies, inside the trade', () => {
+    const textures = new Set<string>();
+    for (let i = 0; i < 200; i += 1) {
+      const look = lookForTicket(
+        { id: `tk_${i}`, orderItems: [{ itemId: 'i1', name: 'كرواسون' }] },
+        [],
+        'cafe_bakery',
+      );
+      expect(look.id).toBe('cafe2');
+      expect(look.colorKey).toBe('c');
+      expect(look.texture).toMatch(/\/m_cafe\d{1,2}\.webp$/);
+      textures.add(look.texture);
+    }
+    expect(textures.size).toBeGreaterThanOrEqual(6);
+  });
+
+  it('every number texture stays readable on the card colour', () => {
+    const colours = Object.keys(LIBRARY_COLORS) as LibraryColorKey[];
+    for (const trade of TRADES) {
+      for (const colorKey of colours) {
+        for (let i = 0; i < 40; i += 1) {
+          const look = lookForTicket(
+            { id: `t${i}`, orderItems: [{ itemId: 'x', name: 'x', foodArt: `v3_${colorKey}_n_cafe0` }] },
+            [],
+            trade,
+          );
+          const entry = LIBRARY_ENTRIES.find((e) => e.texture === look.texture)!;
+          expect(look.colorKey).toBe(colorKey);
+          expect(entry.colorKey === colorKey || textureReadsOn(entry.id, colorKey)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('decorative pages take a picture of the trade and keep it while the app is open', () => {
+    const look = decorLook('settings', 'retail_general');
+    expect(look.business).toBe('retail');
+    expect(decorLook('settings', 'retail_general')).toEqual(look);
   });
 });

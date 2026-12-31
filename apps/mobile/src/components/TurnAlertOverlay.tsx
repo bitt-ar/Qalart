@@ -19,6 +19,8 @@ export interface TurnAlertOverlayProps {
   reveal?: boolean;
   ticketId?: string | null;
   ticketSeq?: number | null;
+  queueId?: string | null;
+  createdAtMs?: number | null;
   orderItems?: readonly LookTicketOrderLineInput[] | null;
   onOnMyWay: () => void;
   onDismiss: () => void;
@@ -36,6 +38,8 @@ export function TurnAlertOverlay({
   reveal = false,
   ticketId,
   ticketSeq,
+  queueId,
+  createdAtMs,
   orderItems,
   onOnMyWay,
   onDismiss,
@@ -56,6 +60,8 @@ export function TurnAlertOverlay({
   const { look, pictures } = resolveTurnLook({
     ticketId: ticketId ?? ticketCode,
     ticketSeq: ticketSeq ?? Number.parseInt(digits, 10),
+    queueId,
+    createdAtMs,
     orderItems: orderItems ?? null,
     specialty,
     standard,

@@ -25,7 +25,7 @@ describe('look of the locked-phone alarm', () => {
     const look = turnLookForNative(state(), 'ar');
     expect(look.color).toBe('#FF6A3A');
     expect(look.ink).toBe('#2A0C02');
-    expect(look.texture).toBe('cafe3');
+    expect(look.texture).toMatch(/^cafe\d{1,2}$/);
     expect(look.pictures).toEqual([
       { libraryId: 'cafe3' },
       { libraryId: 'cafe5', imagePath: '/v1/images/op_1/img_2', framed: true },
@@ -40,12 +40,22 @@ describe('look of the locked-phone alarm', () => {
     });
   });
 
+  it('passes on every number texture, also the two-digit ones', () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 300; i += 1) {
+      seen.add(turnLookForNative(state({ id: `tk_${i}`, orderItems: null }), 'en').texture);
+    }
+    expect([...seen].every((id) => /^cafe\d{1,2}$/.test(id))).toBe(true);
+    expect(seen).toContain('cafe10');
+    expect(seen).toContain('cafe11');
+  });
+
   it('uses one library picture without an order and none in standard mode', () => {
     expect(turnLookForNative(state({ orderItems: null }), 'en').pictures).toHaveLength(1);
     const plain = turnLookForNative(state({}, { queueMode: 'standard' }), 'en');
     expect(plain.standard).toBe(true);
     expect(plain.pictures).toEqual([]);
-    expect(plain.texture).toMatch(/^[a-z]+\d$/);
+    expect(plain.texture).toMatch(/^[a-z]+\d{1,2}$/);
   });
 
   it('shows the same pictures as the in-app screen', () => {

@@ -23,6 +23,8 @@ export interface TurnPicture {
 export interface TurnLookSource {
   ticketId: string;
   ticketSeq?: number | null;
+  queueId?: string | null;
+  createdAtMs?: number | null;
   orderItems?: readonly LookTicketOrderLineInput[] | null;
   specialty?: string | null;
   standard?: boolean;
@@ -39,7 +41,13 @@ const MAX_PICTURES = 3;
 export function resolveTurnLook(source: TurnLookSource): ResolvedTurnLook {
   const { specialty, standard = false, orderItems } = source;
   const look = lookForTicket(
-    { id: source.ticketId, ticketSeq: source.ticketSeq ?? null, orderItems: orderItems ?? null },
+    {
+      id: source.ticketId,
+      ticketSeq: source.ticketSeq ?? null,
+      queueId: source.queueId,
+      createdAtMs: source.createdAtMs,
+      orderItems: orderItems ?? null,
+    },
     [],
     specialty,
     { standard },
@@ -91,7 +99,7 @@ export function resolveTurnLook(source: TurnLookSource): ResolvedTurnLook {
   return { look, pictures };
 }
 
-const textureId = (texture: string) => /\/m_([a-z]+\d)\.webp$/.exec(texture)?.[1] ?? '';
+const textureId = (texture: string) => /\/m_([a-z]+\d{1,2})\.webp$/.exec(texture)?.[1] ?? '';
 
 /** Everything Android needs to draw the same screen over the lock screen, without the web view. */
 export function turnLookForNative(
@@ -102,6 +110,8 @@ export function turnLookForNative(
   const { look, pictures } = resolveTurnLook({
     ticketId: state.ticket.id,
     ticketSeq: state.ticket.ticketSeq,
+    queueId: state.ticket.queueId,
+    createdAtMs: state.ticket.createdAtMs,
     orderItems: state.ticket.orderItems ?? null,
     specialty: state.store?.specialty ?? null,
     standard,

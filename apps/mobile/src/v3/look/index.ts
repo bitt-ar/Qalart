@@ -1,6 +1,7 @@
 import { normalizeStoreSpecialty, type CanonicalSpecialty, type LocaleCode } from '@qalart/shared';
 import { resolveSafeImageUrl } from '@/lib/images';
 import { parseItemLookKey } from './look-key';
+import { textureReadsOn } from './texture-colours';
 
 export { buildItemLookKey, parseItemLookKey, type ItemLookKey } from './look-key';
 
@@ -60,16 +61,6 @@ export interface LookItemInput {
   foodArt?: string | null;
 }
 
-export interface BandCatalogItem extends LookItemInput {
-  isAvailable?: boolean;
-  sortOrder?: number | null;
-}
-
-export interface BandLook extends ResolvedLook {
-  /** Library picture shown when an uploaded photo cannot load. */
-  fallbackSrc?: string;
-}
-
 export interface LookTicketOrderLineInput {
   itemId?: string | null;
   name?: string | null;
@@ -80,6 +71,8 @@ export interface LookTicketOrderLineInput {
 export interface LookTicketInput {
   id?: string | null;
   ticketSeq?: number | null;
+  queueId?: string | null;
+  createdAtMs?: number | null;
   subQueueId?: string | null;
   orderItems?: readonly LookTicketOrderLineInput[] | null;
 }
@@ -777,6 +770,15 @@ function stableHash(value: string): number {
   return h >>> 0;
 }
 
+let sessionSeedValue: string | null = null;
+
+/** New every time the app starts: decorative pictures differ from one visit to the next, but not between two drawings. */
+function sessionSeed(): string {
+  if (typeof window === 'undefined') return 'static';
+  sessionSeedValue ??= Math.random().toString(36).slice(2);
+  return sessionSeedValue;
+}
+
 function entryToResolved(
   entry: LibraryEntry,
   matchedBy: 'keyword' | 'fallback',
@@ -811,6 +813,18 @@ function containsWholePhrase(normName: string, kw: string): boolean {
   return ` ${normName} `.includes(` ${kw} `);
 }
 
+const keywordCache = new Map<string, string>();
+
+/** Library keywords never change, so each is cleaned up once: a list of tickets asks for them on every drawing. */
+function normalizedKeyword(raw: string): string {
+  let value = keywordCache.get(raw);
+  if (value === undefined) {
+    value = normalizeLookText(raw);
+    keywordCache.set(raw, value);
+  }
+  return value;
+}
+
 function scoreEntry(
   normName: string,
   nameTokens: readonly string[],
@@ -822,7 +836,7 @@ function scoreEntry(
   for (const [locale, list] of Object.entries(entry.keywords)) {
     const isGerman = locale === 'de';
     for (const raw of list) {
-      const kw = normalizeLookText(raw);
+      const kw = normalizedKeyword(raw);
       if (!kw) continue;
       const kwTokens = kw.split(' ');
       const isPhrase = kwTokens.length > 1;
@@ -1006,6 +1020,30 @@ export function lookForItemByData(
   return withColor(entryToResolved(fallbackEntry, 'fallback'));
 }
 
+/** Number textures of the trade that are easy to read on this colour. */
+function readableTextures(colorKey: LibraryColorKey, entries: readonly LibraryEntry[]): string[] {
+  return entries
+    .filter((entry) => entry.colorKey === colorKey || textureReadsOn(entry.id, colorKey))
+    .map((entry) => entry.texture);
+}
+
+const DAY_MS = 86_400_000;
+
+/** The random order of one queue on one day; null when the ticket does not carry what both sides know. */
+function ticketDeck(ticket: LookTicketInput | null | undefined): { seed: string; seq: number } | null {
+  if (!ticket?.queueId || typeof ticket.ticketSeq !== 'number' || typeof ticket.createdAtMs !== 'number') {
+    return null;
+  }
+  const day = Math.floor(ticket.createdAtMs / DAY_MS);
+  return { seed: `${ticket.queueId}:${day}`, seq: Math.abs(Math.trunc(ticket.ticketSeq)) };
+}
+
+/**
+ * The look of a ticket. An order shows its first product, in the product's colour; a ticket without
+ * an order gets a random picture of the shop's trade. The number texture is random within the trade.
+ * It is worked out from the ticket's own data, so the owner, the guest, the TV and the alarm agree,
+ * and tickets that follow each other do not look the same.
+ */
 export function lookForTicket(
   ticket: LookTicketInput | null | undefined,
   items: readonly LookItemInput[],
@@ -1016,193 +1054,63 @@ export function lookForTicket(
     return getAbstractLook(ticket?.ticketSeq);
   }
 
-  const business = specialtyToLibraryBusiness(specialty);
-  const businessEntries = LIBRARY_ENTRIES.filter((entry) => entry.business === business);
+  const businessEntries = getLibraryEntriesByBusiness(specialty);
+  const deck = ticketDeck(ticket);
+  const seed = ticket?.id || `${sessionSeed()}:${ticket?.ticketSeq ?? 0}`;
 
   const firstLine = ticket?.orderItems?.[0];
   if (firstLine) {
     const matchedItem = firstLine.itemId
       ? items.find((item) => item.id === firstLine.itemId)
       : undefined;
-    return lookForItem(matchedItem ?? {
+    const look = lookForItem(matchedItem ?? {
       id: firstLine.itemId ?? ticket?.id,
       name: firstLine.name,
       imagePath: firstLine.imagePath,
       foodArt: firstLine.foodArt,
     }, specialty);
+    const textures = readableTextures(look.colorKey, businessEntries);
+    const at = deck ? stableHash(`texture:${deck.seed}`) + deck.seq : stableHash(`texture:${seed}`);
+    return { ...look, texture: textures[at % textures.length] ?? look.texture };
   }
 
-  if (ticket?.subQueueId) {
-    const digit = ticket.subQueueId.match(/(\d+)$/)?.[1];
-    if (digit !== undefined) {
-      const idx = (Number.parseInt(digit, 10) + 3) % businessEntries.length;
-      const entry = businessEntries[idx];
-      if (entry) return entryToResolved(entry, 'fallback');
-    }
+  if (deck) {
+    const size = businessEntries.length;
+    const round = Math.floor(deck.seq / size);
+    const keys = businessEntries.map((_, index) => String(index));
+    return looksForBands(keys, specialty, `${deck.seed}:${round}`)[deck.seq % size]!;
   }
 
-  if (typeof ticket?.ticketSeq === 'number' && Number.isFinite(ticket.ticketSeq)) {
-    const idx = Math.abs(Math.trunc(ticket.ticketSeq)) % businessEntries.length;
-    const entry = businessEntries[idx];
-    if (entry) return entryToResolved(entry, 'fallback');
-  }
-
-  const fallback = businessEntries[0] ?? LIBRARY_ENTRIES[0]!;
-  return entryToResolved(fallback, 'fallback');
+  const entry = businessEntries[stableHash(`picture:${seed}`) % businessEntries.length];
+  return entryToResolved(entry ?? LIBRARY_ENTRIES[0]!, 'fallback');
 }
 
-const LIBRARY_COLOR_KEYS: readonly LibraryColorKey[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
-
-function bandLookForItem(
-  item: LookItemInput,
-  specialty: string | null | undefined,
-): BandLook {
-  const look = lookForItem(item, specialty);
-  if (look.kind !== 'uploaded') return { ...look };
-  const fallback = lookForItem({ ...item, imagePath: null }, specialty).cutout;
-  return fallback ? { ...look, fallbackSrc: fallback } : { ...look };
-}
-
-function alternateBandColor(
-  previousColor: LibraryColorKey,
-  previousTexture: string | null,
-  tradeEntries: readonly LibraryEntry[],
-  offset: number,
-): { colorKey: LibraryColorKey; texture: string } {
-  const seen = new Set<string>();
-  const entries: LibraryEntry[] = [];
-  for (const entry of [...tradeEntries, ...LIBRARY_ENTRIES]) {
-    if (seen.has(entry.id)) continue;
-    seen.add(entry.id);
-    entries.push(entry);
-  }
-  const scan = (test: (entry: LibraryEntry) => boolean) => {
-    for (let k = 0; k < entries.length; k += 1) {
-      const entry = entries[(offset + k) % entries.length]!;
-      if (test(entry)) return entry;
-    }
-    return null;
-  };
-  const pick =
-    scan((e) => e.colorKey !== previousColor && e.texture !== previousTexture) ??
-    scan((e) => e.colorKey !== previousColor) ??
-    scan((e) => e.texture !== previousTexture) ??
-    entries[0];
-  if (pick) return { colorKey: pick.colorKey, texture: pick.texture };
-  const colorKey =
-    LIBRARY_COLOR_KEYS.find((key) => key !== previousColor) ?? previousColor;
-  return { colorKey, texture: previousTexture ?? '' };
+/** A random picture of the shop's trade for a page that has no product of its own (`place` names it). */
+export function decorLook(place: string, specialty: string | null | undefined): ResolvedLook {
+  return lookForTicket({ id: `${sessionSeed()}:${place}` }, [], specialty);
 }
 
 /**
- * Looks for a row of full-width bands: each band takes a different product of the shop in
- * the same order (pictures without background first), then unused library pictures of the
- * same trade, and only then repeats. Touching bands never share a colour.
+ * Looks for a row of full-width bands: random pictures of the shop's trade, new each time the app
+ * starts. No picture comes twice before all were used, and touching bands never share a colour.
  */
 export function looksForBands(
   keys: readonly string[],
-  items: readonly BandCatalogItem[] | null | undefined,
   specialty: string | null | undefined,
-): BandLook[] {
-  const tradeEntries = getLibraryEntriesByBusiness(specialty);
-  const pool = tradeEntries.length > 0 ? tradeEntries : [...LIBRARY_ENTRIES];
-
-  const products = (items ?? [])
-    .filter((item) => item && item.isAvailable !== false)
-    .map((item) => ({ item, sortOrder: item.sortOrder ?? 0 }))
-    .sort((a, b) => {
-      if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
-      const ida = String(a.item.id ?? '');
-      const idb = String(b.item.id ?? '');
-      return ida < idb ? -1 : ida > idb ? 1 : 0;
-    })
-    .map(({ item }) => bandLookForItem(item, specialty));
-  const ordered = [
-    ...products.filter((look) => look.framed !== true),
-    ...products.filter((look) => look.framed === true),
-  ];
-
-  const usedProducts = new Set<number>();
-  const usedLibrary = new Set<string>();
-  const looks: BandLook[] = [];
+  seed: string = sessionSeed(),
+): ResolvedLook[] {
+  const pool = getLibraryEntriesByBusiness(specialty);
+  const used = new Set<string>();
   let previousColor: LibraryColorKey | null = null;
-  let previousTexture: string | null = null;
-  let libraryCursor = 0;
-
-  for (let index = 0; index < keys.length; index += 1) {
-    let shot: BandLook | null = null;
-    if (ordered.length > 0) {
-      let pickIndex = -1;
-      for (let p = 0; p < ordered.length; p += 1) {
-        if (usedProducts.has(p)) continue;
-        if (ordered[p]!.colorKey !== previousColor) {
-          pickIndex = p;
-          break;
-        }
-      }
-      if (pickIndex === -1) {
-        for (let p = 0; p < ordered.length; p += 1) {
-          if (!usedProducts.has(p)) {
-            pickIndex = p;
-            break;
-          }
-        }
-      }
-      if (pickIndex !== -1) {
-        usedProducts.add(pickIndex);
-        shot = { ...ordered[pickIndex]! };
-        if (shot.kind === 'library') usedLibrary.add(shot.id);
-      }
-    }
-
-    if (!shot) {
-      const unused = pool.filter((entry) => !usedLibrary.has(entry.id));
-      const withNewColor = unused.filter((entry) => entry.colorKey !== previousColor);
-      let entry = withNewColor[0] ?? unused[0];
-      if (!entry) {
-        for (let k = 0; k < pool.length; k += 1) {
-          const candidate = pool[(libraryCursor + k) % pool.length]!;
-          if (
-            candidate.colorKey !== previousColor &&
-            candidate.texture !== previousTexture
-          ) {
-            entry = candidate;
-            libraryCursor = (libraryCursor + k + 1) % pool.length;
-            break;
-          }
-        }
-        if (!entry) {
-          for (let k = 0; k < pool.length; k += 1) {
-            const candidate = pool[(libraryCursor + k) % pool.length]!;
-            if (candidate.colorKey !== previousColor) {
-              entry = candidate;
-              libraryCursor = (libraryCursor + k + 1) % pool.length;
-              break;
-            }
-          }
-        }
-        entry ??= pool[libraryCursor % pool.length]!;
-      } else {
-        libraryCursor = (pool.indexOf(entry) + 1) % pool.length;
-      }
-      usedLibrary.add(entry.id);
-      shot = { ...entryToResolved(entry, 'fallback') };
-    }
-
-    if (previousColor !== null && shot.colorKey === previousColor) {
-      const alt = alternateBandColor(previousColor, previousTexture, tradeEntries, index);
-      shot = {
-        ...shot,
-        colorKey: alt.colorKey,
-        colors: LIBRARY_COLORS[alt.colorKey],
-        texture: alt.texture,
-      };
-    }
-
-    previousColor = shot.colorKey;
-    previousTexture = shot.texture;
-    looks.push(shot);
-  }
-
-  return looks;
+  return keys.map((key) => {
+    if (used.size === pool.length) used.clear();
+    const start = stableHash(`band:${seed}:${key}`) % pool.length;
+    const turned = [...pool.slice(start), ...pool.slice(0, start)].filter(
+      (entry) => entry.colorKey !== previousColor,
+    );
+    const entry = turned.find((candidate) => !used.has(candidate.id)) ?? turned[0]!;
+    used.add(entry.id);
+    previousColor = entry.colorKey;
+    return entryToResolved(entry, 'fallback');
+  });
 }

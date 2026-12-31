@@ -12,7 +12,7 @@ import {
 } from '@qalart/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatMoneyParts } from '@/v3/screens/store/v3Root';
-import { getLibraryEntriesByBusiness, lookForItem } from '@/v3/look';
+import { decorLook, lookForItem } from '@/v3/look';
 import { resolveItemPicture } from '@/v3/screens/operator/helpers';
 import { buildJoinQrPayload } from '@/lib/qr-encode';
 import { RealQrCode } from '@/components/RealQrCode';
@@ -183,7 +183,7 @@ export function V3ArchiveScreen({
   onPrintGuestPass,
 }: V3ArchiveScreenProps) {
   const isGuest = role === 'guest';
-  const emptyCutout = getLibraryEntriesByBusiness(specialty)[0]?.cutout ?? undefined;
+  const emptyCutout = decorLook('archive', specialty).cutout ?? undefined;
   const listRef = useRef<HTMLDivElement | null>(null);
   const flipKey = visibleListIds.join('|');
   useFlip(listRef, flipKey, 280);

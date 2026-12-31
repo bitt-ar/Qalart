@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { GuestTicketStateResponse, QueueRepository, Store } from '@qalart/shared';
 import { GuestQueueView } from '@/components/GuestQueueView';
 import type { QalartAlertsBridge } from '@/lib/alerts';
+import { lookForTicket } from '@/v3/look';
 import { SURFACE_COLORS } from '@/v3/motion';
 import { GuestPassBandsView, type GuestBandItem } from '@/v3/screens/guest/GuestPassBandsView';
 
@@ -65,6 +66,16 @@ const STORE: Store = {
   createdAtMs: 0,
   updatedAtMs: 0,
 };
+
+/** A ticket number whose random picture has this colour. */
+function seqWithColour(colorKey: string): number {
+  for (let seq = 0; seq < 200; seq += 1) {
+    if (lookForTicket(makeGuestState('x', seq, 'completed', 1).ticket, [], 'cafe_bakery').colorKey === colorKey) {
+      return seq;
+    }
+  }
+  throw new Error(`no ticket with colour ${colorKey}`);
+}
 
 function makeGuestState(
   id: string,
@@ -176,10 +187,10 @@ describe('guest home is one colour from the top edge to its first ticket', () =>
   });
 
   it('reports a dark completed lead as light status-bar icons', async () => {
-    // cafe ticket 2 is colour c (dark plum), ticket 0 is colour a (light cream).
+    // c is dark plum, a is light cream.
     const onSurfaceChange = renderGuestQueue([
-      makeGuestState('done-light', 0, 'completed', 1_000),
-      makeGuestState('done-dark', 2, 'completed', 2_000),
+      makeGuestState('done-light', seqWithColour('a'), 'completed', 1_000),
+      makeGuestState('done-dark', seqWithColour('c'), 'completed', 2_000),
     ]);
     await waitFor(() => expect(onSurfaceChange).toHaveBeenCalled());
     expect(onSurfaceChange.mock.calls.at(-1)?.[0]).toBe('c');
@@ -188,8 +199,8 @@ describe('guest home is one colour from the top edge to its first ticket', () =>
 
   it('reports a light completed lead as dark status-bar icons', async () => {
     const onSurfaceChange = renderGuestQueue([
-      makeGuestState('done-dark', 2, 'completed', 1_000),
-      makeGuestState('done-light', 0, 'completed', 2_000),
+      makeGuestState('done-dark', seqWithColour('c'), 'completed', 1_000),
+      makeGuestState('done-light', seqWithColour('a'), 'completed', 2_000),
     ]);
     await waitFor(() => expect(onSurfaceChange).toHaveBeenCalled());
     expect(onSurfaceChange.mock.calls.at(-1)?.[0]).toBe('a');

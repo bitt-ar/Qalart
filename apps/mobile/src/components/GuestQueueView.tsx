@@ -423,9 +423,6 @@ export function GuestQueueView({
   
   const [pickerState, setPickerState] = useState<PublicQueueLookupResponse | null>(null);
   const [pickerInviteToken, setPickerInviteToken] = useState<string | undefined>(undefined);
-  const [, setCatalogTick] = useState(0);
-  const catalogCacheRef = useRef<Map<string, PublicCatalogResponse | null>>(new Map());
-  const activeCatalogCodeRef = useRef<string | null>(null);
   const [switchOpen, setSwitchOpen] = useState(false);
   const [switchCode, setSwitchCode] = useState('');
   const [pendingSwitch, setPendingSwitch] = useState<{
@@ -662,12 +659,7 @@ export function GuestQueueView({
     const tk = firstActivePassForSurface.ticket;
     const isStd = firstActivePassForSurface.store?.queueMode === 'standard';
     const look = lookForTicket(
-      {
-        id: tk.id,
-        ticketSeq: tk.ticketSeq,
-        subQueueId: firstActivePassForSurface.subQueue?.id ?? null,
-        orderItems: tk.orderItems ?? null,
-      },
+      tk,
       [],
       firstActivePassForSurface.store?.specialty ?? null,
       { standard: isStd },
@@ -914,7 +906,6 @@ export function GuestQueueView({
     subQueue: PublicSubQueue | null,
     inviteToken?: string,
   ) => {
-    // Always fresh: prices and availability may have changed. The memory is only for band pictures.
     const fetchCatalog = queueRepository.getPublicCatalogByQueueCode?.bind(queueRepository);
     const catalog = fetchCatalog
       ? ((await fetchCatalog(targetCode)) ?? {
@@ -923,7 +914,6 @@ export function GuestQueueView({
           items: [],
         })
       : { operatorId: details.queue.code, categories: [], items: [] };
-    catalogCacheRef.current.set(targetCode, catalog);
     setPickerState(null);
     setPickerInviteToken(undefined);
     setJoinSheetOpen(false);
@@ -951,7 +941,6 @@ export function GuestQueueView({
             items: [],
           })
         : { operatorId: ticketState.queue.code, categories: [], items: [] };
-      catalogCacheRef.current.set(ticketState.queue.code, catalog);
       setPendingMenu({
         mode: 'change_request',
         lookup: null,
@@ -1184,36 +1173,6 @@ export function GuestQueueView({
   const pendingSwitchVisible = Boolean(canSwitchSubQueue && pendingSwitch);
   const switchSheetVisible = Boolean(canSwitchSubQueue && switchOpen && !pendingSwitch);
   const pickerSheetVisible = Boolean(pickerState);
-  const activeCatalogCode = pickerSheetVisible
-    ? (pickerState?.queue.code ?? null)
-    : switchSheetVisible
-      ? (activeQueue?.code ?? null)
-      : null;
-  activeCatalogCodeRef.current = activeCatalogCode;
-
-  useEffect(() => {
-    if (!activeCatalogCode) return;
-    // A failed answer (null) is asked again the next time the page opens.
-    if (catalogCacheRef.current.get(activeCatalogCode)) return;
-    const fetchCatalog = queueRepository.getPublicCatalogByQueueCode?.bind(queueRepository);
-    if (!fetchCatalog) return;
-    let cancelled = false;
-    void fetchCatalog(activeCatalogCode)
-      .then((response) => {
-        if (cancelled || activeCatalogCodeRef.current !== activeCatalogCode) return;
-        catalogCacheRef.current.set(activeCatalogCode, response ?? null);
-        setCatalogTick((n) => n + 1);
-      })
-      .catch(() => {
-        if (cancelled || activeCatalogCodeRef.current !== activeCatalogCode) return;
-        catalogCacheRef.current.set(activeCatalogCode, null);
-        setCatalogTick((n) => n + 1);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeCatalogCode, queueRepository]);
-
   const turnOverlayState =
     (turnOverlayTicketId
       ? ticketStates.find((s) => s.ticket.id === turnOverlayTicketId)
@@ -1726,6 +1685,8 @@ export function GuestQueueView({
         reveal={turnReveal}
         ticketId={tk.id}
         ticketSeq={tk.ticketSeq}
+        queueId={tk.queueId}
+        createdAtMs={tk.createdAtMs}
         orderItems={tk.orderItems ?? null}
         onOnMyWay={() => void handleOnMyWay()}
         onDismiss={() => {
@@ -1888,15 +1849,10 @@ export function GuestQueueView({
       (sq) => (sq.effectiveAvailability ?? sq.availability ?? 'open') !== 'hidden',
     );
     const pickerStandard = pickerState?.store?.queueMode === 'standard';
-    const pickerCatalog = pickerState
-      ? catalogCacheRef.current.get(pickerState.queue.code)
-      : undefined;
     const pickerLooks = looksForBands(
       pickerQueues.map((sq) => sq.id),
-      pickerStandard ? [] : (pickerCatalog?.items ?? []),
       pickerState?.store?.specialty,
     );
-    const pickerHasPictures = !pickerStandard && pickerCatalog !== undefined;
     const pickerItems = pickerQueues.map((sq, index) => {
       const availability = sq.effectiveAvailability ?? sq.availability ?? 'open';
       const look = pickerLooks[index]!;
@@ -1905,9 +1861,7 @@ export function GuestQueueView({
         name: sq.name,
         code: sq.code,
         colorKey: look.colorKey,
-        cutout: pickerHasPictures ? look.cutout : null,
-        framed: look.framed,
-        fallbackSrc: pickerHasPictures ? look.fallbackSrc : undefined,
+        cutout: pickerStandard ? null : look.cutout,
         availability,
         availabilityLabel: availabilityLabel(availability),
         onSelect: () => {
@@ -1926,15 +1880,10 @@ export function GuestQueueView({
       (sq) => (sq.effectiveAvailability ?? sq.availability ?? 'open') !== 'hidden',
     );
     const switchStandard = activeStore?.queueMode === 'standard';
-    const switchCatalog = activeQueue
-      ? catalogCacheRef.current.get(activeQueue.code)
-      : undefined;
     const switchLooks = looksForBands(
       switchQueues.map((sq) => sq.id),
-      switchStandard ? [] : (switchCatalog?.items ?? []),
       activeStore?.specialty,
     );
-    const switchHasPictures = !switchStandard && switchCatalog !== undefined;
     const switchItems = switchQueues.map((sq, index) => {
       const availability = sq.effectiveAvailability ?? sq.availability ?? 'open';
       const look = switchLooks[index]!;
@@ -1943,9 +1892,7 @@ export function GuestQueueView({
         name: sq.name,
         code: sq.code,
         colorKey: look.colorKey,
-        cutout: switchHasPictures ? look.cutout : null,
-        framed: look.framed,
-        fallbackSrc: switchHasPictures ? look.fallbackSrc : undefined,
+        cutout: switchStandard ? null : look.cutout,
         availability,
         availabilityLabel: availabilityLabel(availability),
         current: sq.id === currentSubQueueId,
@@ -2215,12 +2162,7 @@ export function GuestQueueView({
     const isStandard = activeStore?.queueMode === 'standard';
     const menuMode = activeStore?.queueMode === 'product_menu';
     const passLook = lookForTicket(
-      {
-        id: activeTicket.id,
-        ticketSeq: activeTicket.ticketSeq,
-        subQueueId: activeSubQueue?.id ?? null,
-        orderItems: activeTicket.orderItems ?? null,
-      },
+      activeTicket,
       [],
       activeStore?.specialty ?? null,
       { standard: isStandard },
@@ -2529,12 +2471,7 @@ export function GuestQueueView({
     const isDone = tk.status === 'completed';
     const isStd = st.store?.queueMode === 'standard';
     const look = lookForTicket(
-      {
-        id: tk.id,
-        ticketSeq: tk.ticketSeq,
-        subQueueId: sq?.id ?? null,
-        orderItems: tk.orderItems ?? null,
-      },
+      tk,
       [],
       st.store?.specialty ?? null,
       { standard: isStd },

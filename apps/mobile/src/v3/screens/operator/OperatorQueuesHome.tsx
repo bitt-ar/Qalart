@@ -1,22 +1,20 @@
 'use client';
 
-import { t, type CatalogItem, type LocaleCode, type MainQueue } from '@qalart/shared';
+import { t, type LocaleCode, type MainQueue } from '@qalart/shared';
 import { useRef } from 'react';
 import { useFlip } from '@/v3/motion';
 import { useTapHold } from '@/v3/motion/tapHold';
-import { looksForBands, type BandLook } from '@/v3/look';
+import { getAbstractLook, looksForBands } from '@/v3/look';
 import { Cut, Digits, Header, Icon, IconButton, PullRefresh } from '@/v3/ui';
 import { guestsInQueue, queueStatusLabel } from '../queues/labels';
-import { resolveTicketLook } from './helpers';
 import { renderStageBanners } from './OperatorStageHome';
 
 export interface OperatorQueuesHomeProps {
   locale: LocaleCode;
   storeName: string;
   queues: MainQueue[];
-  catalogItems: readonly CatalogItem[];
-  catalogLoading?: boolean;
-  specialty?: string | null;
+  /** Null while the shop is still loading: no picture yet, so none of another trade flashes by. */
+  specialty: string | null;
   standardMode: boolean;
   offline: boolean;
   errorMessage: string | null;
@@ -35,8 +33,6 @@ export function OperatorQueuesHome({
   locale,
   storeName,
   queues,
-  catalogItems,
-  catalogLoading = false,
   specialty,
   standardMode,
   offline,
@@ -51,13 +47,12 @@ export function OperatorQueuesHome({
   const bind = useTapHold();
   useFlip(listRef, queues.map((q) => q.id).join(','));
 
-  // Pictures, colours and textures come from the shop's own products; two touching bands never share a colour.
-  const looks: BandLook[] = standardMode
-    ? queues.map((_, i) => resolveTicketLook(null, catalogItems, specialty, true, i))
+  // Random library pictures of the shop's trade; two touching bands never share a colour.
+  const looks = standardMode
+    ? queues.map((_, i) => getAbstractLook(i))
     : looksForBands(
         queues.map((q) => q.id),
-        catalogItems,
-        specialty ?? 'cafe_bakery',
+        specialty,
       );
 
   return (
@@ -104,13 +99,8 @@ export function OperatorQueuesHome({
                     </span>
                     <span className="qbn">
                       <Digits value={count} textureUrl={look.texture} />
-                      {!standardMode && !catalogLoading && look.cutout ? (
-                        <Cut
-                          src={look.cutout}
-                          alt=""
-                          framed={look.framed === true}
-                          fallbackSrc={look.fallbackSrc}
-                        />
+                      {!standardMode && specialty !== null && look.cutout ? (
+                        <Cut src={look.cutout} alt="" />
                       ) : null}
                     </span>
                   </button>

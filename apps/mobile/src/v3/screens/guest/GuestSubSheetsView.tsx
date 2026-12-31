@@ -16,8 +16,6 @@ export interface SubQueueOptionItem {
   code: string;
   colorKey: SurfaceKey;
   cutout: string | null;
-  framed?: boolean;
-  fallbackSrc?: string;
   availability: SubQueueAvailability;
   availabilityLabel: string;
   current?: boolean;
@@ -135,8 +133,6 @@ export function GuestSubQueuePickerPage({
                 </span>
                 <Cut
                   src={item.cutout ?? undefined}
-                  framed={item.framed}
-                  fallbackSrc={item.fallbackSrc}
                 />
               </button>
             );
@@ -219,8 +215,6 @@ export function GuestSwitchSubQueuePage({
                   </span>
                   <Cut
                     src={item.cutout ?? undefined}
-                    framed={item.framed}
-                    fallbackSrc={item.fallbackSrc}
                   />
                 </button>
               );

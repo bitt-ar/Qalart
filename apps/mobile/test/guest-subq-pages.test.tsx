@@ -194,33 +194,6 @@ describe('Guest sub-queue pages and confirm sheet', () => {
     ).toBeEnabled();
   });
 
-  it('draws a framed uploaded photo as a card with its library fallback', () => {
-    const photo = '/v1/images/op_1/0123456789abcdef0123456789abcdef';
-    render(
-      <GuestSubQueuePickerPage
-        open
-        locale="en"
-        title="Choose a Sub-Queue"
-        subtitle="Corner Coffee · Morning line"
-        backLabel="Back"
-        items={[
-          {
-            ...pickerItems[0]!,
-            cutout: photo,
-            framed: true,
-            fallbackSrc: '/assets/library/c_cafe0.webp',
-          },
-        ]}
-        onClose={vi.fn()}
-      />,
-    );
-    const img = document.querySelector('img.cut')!;
-    expect(img).toHaveAttribute('src', photo);
-    expect(img).toHaveClass('v3-own-crop');
-    fireEvent.error(img);
-    expect(document.querySelector('img.cut')).toHaveAttribute('src', '/assets/library/c_cafe0.webp');
-  });
-
   it('renders the confirm sheet with the sub-queue name in bold and one em-dash body node', () => {
     const onCancel = vi.fn();
     const onConfirm = vi.fn();

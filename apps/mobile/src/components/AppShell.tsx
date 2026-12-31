@@ -3357,9 +3357,7 @@ export function AppShell({
                         }
                       : q,
                   )}
-                  catalogItems={operatorCatalog.items}
-                  catalogLoading={!operatorCatalogLoaded}
-                  specialty={store?.specialty ?? 'cafe_bakery'}
+                  specialty={store ? (store.specialty ?? 'cafe_bakery') : null}
                   standardMode={guestOrdersOff}
                   offline={storeStatus === 'offline' || sseOffline}
                   errorMessage={queueError}
@@ -4126,6 +4124,8 @@ export function AppShell({
           standard={globalTurnAlertState.store?.queueMode === 'standard'}
           ticketId={globalTurnAlertState.ticket.id}
           ticketSeq={globalTurnAlertState.ticket.ticketSeq}
+          queueId={globalTurnAlertState.ticket.queueId}
+          createdAtMs={globalTurnAlertState.ticket.createdAtMs}
           orderItems={globalTurnAlertState.ticket.orderItems ?? null}
           onOnMyWay={async () => {
             alertsBridge.stopAlertFeedback();

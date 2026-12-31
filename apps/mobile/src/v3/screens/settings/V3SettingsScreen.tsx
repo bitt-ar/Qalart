@@ -8,7 +8,7 @@ import {
 } from '@qalart/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { registerBackHandler } from '@/lib/motion';
-import { getLibraryEntriesByBusiness } from '@/v3/look';
+import { decorLook } from '@/v3/look';
 import { Sheet, type StackPageEntry } from '@/v3/motion';
 import { Button, Icon, Page, Row } from '@/v3/ui';
 import { V3BackSwipeHost } from './V3BackSwipeStack';
@@ -97,7 +97,7 @@ export function V3SettingsScreen({
   const [subPage, setSubPage] = useState<'main' | 'theme' | 'about'>('main');
   const [langSheetOpen, setLangSheetOpen] = useState(false);
 
-  const heroEntry = getLibraryEntriesByBusiness(specialty)[0];
+  const heroEntry = decorLook('settings', specialty);
   const activeTheme = V3_THEME_DEFS.find((d) => d.id === theme) ?? V3_THEME_DEFS[4]!;
 
   // Block Escape & hardware Back while deletion request is in flight
