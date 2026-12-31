@@ -288,7 +288,7 @@ class ReceiptRenderer(private val context: Context) {
             y += layout.height + gapAfter
         }
 
-        fun emitDashedRule(gapBefore: Float = 10f, gapAfter: Float = 12f) {
+        fun emitDashedRule(gapBefore: Float = 8f, gapAfter: Float = 9f) {
             y += gapBefore
             if (draw) canvas.drawLine(pad.toFloat(), y, (widthPx - pad).toFloat(), y, rulePaint)
             y += gapAfter
@@ -316,27 +316,27 @@ class ReceiptRenderer(private val context: Context) {
         // Store
         // Shrinks to stay on one line, and wraps only when even the small size is too wide.
         val storeName = doc.storeName.ifBlank { "Qalart" }
-        emitText(storeName, fitTextSize(storeName, contentW * 0.98f, cairoBlack, minSize = 28f, maxSize = 34f), gapAfter = 4f, black = true)
-        if (!doc.storeAddress.isNullOrBlank()) emitText(doc.storeAddress, 20f, gapAfter = 2f)
-        if (!doc.storePhone.isNullOrBlank()) emitText(doc.storePhone, 20f, gapAfter = 2f, forceRtl = false)
+        emitText(storeName, fitTextSize(storeName, contentW * 0.98f, cairoBlack, minSize = 22f, maxSize = 26f), gapAfter = 2f, black = true)
+        if (!doc.storeAddress.isNullOrBlank()) emitText(doc.storeAddress, 16f, gapAfter = 2f)
+        if (!doc.storePhone.isNullOrBlank()) emitText(doc.storePhone, 16f, gapAfter = 2f, forceRtl = false)
         if (doc.isTestPrint) {
-            emitText(labels.testTitle, 24f, gapAfter = 2f, black = true)
-            emitText("QalartPrinter · 80mm ESC/POS", 18f, gapAfter = 2f, forceRtl = false)
-            emitText("تجربة طباعة عربية / Arabic RTL Test", 19f, gapAfter = 2f, forceRtl = true)
+            emitText(labels.testTitle, 19f, gapAfter = 2f, black = true)
+            emitText("QalartPrinter · 80mm ESC/POS", 15f, gapAfter = 2f, forceRtl = false)
+            emitText("تجربة طباعة عربية / Arabic RTL Test", 16f, gapAfter = 2f, forceRtl = true)
         }
 
         // Ticket number, the largest thing on the paper
-        y += 18f
-        y += drawHeroNumber(canvas, doc.ticketCode.ifBlank { "—" }, widthPx, contentW * 0.94f, 112f, y, draw)
         y += 14f
+        y += drawHeroNumber(canvas, doc.ticketCode.ifBlank { "—" }, widthPx, contentW * 0.94f, 80f, y, draw)
+        y += 10f
 
         // Guest, queue, time
-        if (!doc.guestName.isNullOrBlank()) emitText(doc.guestName, 22f, gapAfter = 2f)
+        if (!doc.guestName.isNullOrBlank()) emitText(doc.guestName, 18f, gapAfter = 2f)
         val queueMeta = listOfNotNull(doc.queueName?.takeIf { it.isNotBlank() }, doc.subQueueName?.takeIf { it.isNotBlank() })
             .joinToString(" · ")
-        if (queueMeta.isNotBlank()) emitText(queueMeta, 19f, gapAfter = 3f)
+        if (queueMeta.isNotBlank()) emitText(queueMeta, 16f, gapAfter = 2f)
         if (doc.timestampText.isNotBlank()) {
-            emitText(doc.timestampText, 21f, gapAfter = 2f, forceRtl = false, typefaceOverride = barlowBlack)
+            emitText(doc.timestampText, 17f, gapAfter = 2f, forceRtl = false, typefaceOverride = barlowBlack)
         }
 
         // Order
@@ -348,7 +348,7 @@ class ReceiptRenderer(private val context: Context) {
                     append(LTR_ISOLATE).append(item.qty).append('×').append(POP_ISOLATE).append(' ').append(item.name)
                     if (!item.variantLabel.isNullOrBlank()) append(" · ").append(item.variantLabel)
                 }
-                emitAmountRow(displayName, item.lineTotalText, 21f, black = false, gapAfter = 4f)
+                emitAmountRow(displayName, item.lineTotalText, 17f, black = false, gapAfter = 2f)
             }
         }
 
@@ -356,14 +356,14 @@ class ReceiptRenderer(private val context: Context) {
         val subtotal = doc.subtotalText?.takeIf { it.isNotBlank() && it != doc.totalText }
         if (subtotal != null || !doc.totalText.isNullOrBlank()) {
             emitDashedRule()
-            if (subtotal != null) emitAmountRow(labels.subtotal, subtotal, 21f, black = false, gapAfter = 4f)
-            if (!doc.totalText.isNullOrBlank()) emitAmountRow(labels.total, doc.totalText, 27f, black = true, gapAfter = 6f)
+            if (subtotal != null) emitAmountRow(labels.subtotal, subtotal, 17f, black = false, gapAfter = 2f)
+            if (!doc.totalText.isNullOrBlank()) emitAmountRow(labels.total, doc.totalText, 21f, black = true, gapAfter = 4f)
         }
 
         // Footer and the code that opens this queue again
         if (!doc.footer.isNullOrBlank()) {
             y += 8f
-            emitText(doc.footer, 20f, gapAfter = 4f)
+            emitText(doc.footer, 16f, gapAfter = 4f)
         }
         val matrix = doc.joinPayload?.let {
             try {
@@ -373,7 +373,7 @@ class ReceiptRenderer(private val context: Context) {
             }
         }
         if (matrix != null) {
-            y += 16f
+            y += 12f
             // Whole printer dots per module, so the scanner sees even squares.
             val cell = (RECEIPT_QR_PX / matrix.width).coerceAtLeast(4).toFloat()
             val size = cell * matrix.width
@@ -381,7 +381,7 @@ class ReceiptRenderer(private val context: Context) {
             y += size + 34f
         } else {
             y += 10f
-            emitText("Qalart", 20f, gapAfter = 24f, forceRtl = false)
+            emitText("Qalart", 16f, gapAfter = 24f, forceRtl = false)
         }
         return ceil(y).toInt()
     }
@@ -416,7 +416,7 @@ class ReceiptRenderer(private val context: Context) {
         return android.text.SpannableString(amount).apply {
             setSpan(TypefaceRunSpan(barlowBlack), first, last + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             setSpan(android.text.style.RelativeSizeSpan(digitScale), first, last + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            val small = android.text.style.RelativeSizeSpan(0.78f)
+            val small = android.text.style.RelativeSizeSpan(0.88f)
             if (first > 0) setSpan(small, 0, first, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             else if (last + 1 < length) setSpan(small, last + 1, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
@@ -507,7 +507,7 @@ class ReceiptRenderer(private val context: Context) {
         }
         val badgeBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
-            strokeWidth = 3f
+            strokeWidth = 2f
             style = Paint.Style.STROKE
         }
 
@@ -549,36 +549,36 @@ class ReceiptRenderer(private val context: Context) {
 
         // Business + Queue / Sub-queue
         if (doc.storeName.isNotBlank()) {
-            emitCenterText(doc.storeName, 24f, bold = true, gapAfter = 2f, black = true)
+            emitCenterText(doc.storeName, 19f, bold = true, gapAfter = 2f, black = true)
         }
         val queueMeta = listOfNotNull(
             doc.queueName?.takeIf { it.isNotBlank() },
             doc.subQueueName?.takeIf { it.isNotBlank() },
         ).joinToString(" · ")
         if (queueMeta.isNotBlank()) {
-            emitCenterText(queueMeta, 21f, bold = true, gapAfter = 2f)
+            emitCenterText(queueMeta, 17f, bold = true, gapAfter = 2f)
         }
 
         // Hero ticket number, clear of the lines above and below it
-        y += 16f
-        y += drawHeroNumber(canvas, doc.ticketCode.ifBlank { "000" }, widthPx, contentW * 0.94f, 150f, y, draw)
-        y += 14f
+        y += 12f
+        y += drawHeroNumber(canvas, doc.ticketCode.ifBlank { "000" }, widthPx, contentW * 0.94f, 105f, y, draw)
+        y += 10f
 
         // Optional guest name
         if (!doc.guestName.isNullOrBlank()) {
-            emitCenterText(doc.guestName, 32f, bold = true, gapAfter = 4f, black = true)
+            emitCenterText(doc.guestName, 24f, bold = true, gapAfter = 4f, black = true)
         }
 
         // Timestamp (LTR)
         if (doc.timestampText.isNotBlank()) {
-            emitCenterText(doc.timestampText, 21f, bold = true, gapAfter = 4f, forceRtl = false, typefaceOverride = barlowBlack)
+            emitCenterText(doc.timestampText, 17f, bold = true, gapAfter = 4f, forceRtl = false, typefaceOverride = barlowBlack)
         }
 
         emitDashedRule(gapBefore = 10f, gapAfter = 10f)
 
         // Line items (large Barlow Condensed 900 quantities, Cairo-Black names, variants, change badges, NO prices)
-        val qtyColW = 76
-        val colGap = 14
+        val qtyColW = 60
+        val colGap = 12
         val nameColW = (contentW - qtyColW - colGap).coerceAtLeast(120)
 
         for ((index, item) in doc.items.withIndex()) {
@@ -587,7 +587,7 @@ class ReceiptRenderer(private val context: Context) {
             val qtyText = "${shownQty}×"
 
             val qtyPaint = buildTextPaint(
-                sizePx = 44f,
+                sizePx = 34f,
                 bold = true,
                 isArabic = false,
                 strikeThrough = isRemoved,
@@ -597,7 +597,7 @@ class ReceiptRenderer(private val context: Context) {
 
             val itemIsAr = isRtl || ReceiptDocument.containsArabic(item.name)
             val namePaint = buildTextPaint(
-                sizePx = 27f,
+                sizePx = 21f,
                 bold = true,
                 isArabic = itemIsAr,
                 strikeThrough = isRemoved,
@@ -607,7 +607,7 @@ class ReceiptRenderer(private val context: Context) {
 
             val variantLayout = if (!item.variantLabel.isNullOrBlank()) {
                 val varIsAr = isRtl || ReceiptDocument.containsArabic(item.variantLabel)
-                val varPaint = buildTextPaint(20f, bold = true, isArabic = varIsAr, strikeThrough = isRemoved)
+                val varPaint = buildTextPaint(17f, bold = true, isArabic = varIsAr, strikeThrough = isRemoved)
                 buildLayout(item.variantLabel, varPaint, nameColW, Layout.Alignment.ALIGN_NORMAL, varIsAr)
             } else {
                 null
@@ -623,7 +623,7 @@ class ReceiptRenderer(private val context: Context) {
                 KitchenItemChange.NONE -> null
             }
 
-            val rowStartY = y + 6f
+            val rowStartY = y + 5f
             var textBlockH = nameLayout.height.toFloat()
             if (variantLayout != null) {
                 textBlockH += 4f + variantLayout.height
@@ -634,15 +634,15 @@ class ReceiptRenderer(private val context: Context) {
             var tagLayout: StaticLayout? = null
             if (!changeTag.isNullOrBlank()) {
                 val tagIsAr = isRtl || ReceiptDocument.containsArabic(changeTag)
-                val tagPaint = buildTextPaint(17f, bold = true, isArabic = tagIsAr, black = true)
+                val tagPaint = buildTextPaint(15f, bold = true, isArabic = tagIsAr, black = true)
                 val measured = ceil(tagPaint.measureText(changeTag)).toInt()
-                val padX = 14
-                val padY = 5
+                val padX = 10
+                val padY = 2
                 tagW = (measured + padX * 2).toFloat().coerceAtMost(nameColW.toFloat())
                 val innerTagW = (tagW - padX * 2).toInt().coerceAtLeast(16)
                 tagLayout = buildLayout(changeTag, tagPaint, innerTagW, Layout.Alignment.ALIGN_CENTER, tagIsAr)
                 tagH = (tagLayout.height + padY * 2).toFloat()
-                textBlockH += 8f + tagH
+                textBlockH += 5f + tagH
             }
 
             if (draw) {
@@ -671,19 +671,19 @@ class ReceiptRenderer(private val context: Context) {
                 }
 
                 if (tagLayout != null) {
-                    ty += 8f
+                    ty += 5f
                     val tagLeft = if (isRtl) (nameX + nameColW - tagW) else nameX
                     val tagRect = RectF(tagLeft, ty, tagLeft + tagW, ty + tagH)
                     canvas.drawRect(tagRect, badgeBorder)
                     canvas.save()
-                    canvas.translate(tagLeft + 14f, ty + 5f)
+                    canvas.translate(tagLeft + 10f, ty + 2f)
                     tagLayout.draw(canvas)
                     canvas.restore()
                 }
             }
 
             val rowH = max(qtyLayout.height.toFloat(), textBlockH)
-            y = rowStartY + rowH + 12f
+            y = rowStartY + rowH + 8f
 
             if (draw && index < doc.items.lastIndex) {
                 canvas.drawLine(pad.toFloat(), y, (widthPx - pad).toFloat(), y, itemDivider)
@@ -709,7 +709,7 @@ class ReceiptRenderer(private val context: Context) {
                 android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
             )
         }
-        val totalPaint = buildTextPaint(27f, bold = true, isArabic = isRtl, black = true)
+        val totalPaint = buildTextPaint(21f, bold = true, isArabic = isRtl, black = true)
         val totalLayout = buildLayout(totalSpan, totalPaint, contentW, Layout.Alignment.ALIGN_CENTER, isRtl)
         if (draw) {
             canvas.save()
@@ -1201,7 +1201,7 @@ class ReceiptRenderer(private val context: Context) {
         const val MAX_RECEIPT_HEIGHT_PX = 6000
 
         /** Widest QR code on a receipt; the real size is a whole number of dots per module. */
-        private const val RECEIPT_QR_PX = 180
+        private const val RECEIPT_QR_PX = 150
 
         /** Thermal dots spread; without this neighbouring digits print as one block. */
         private const val DIGIT_SPACING = 0.035f
