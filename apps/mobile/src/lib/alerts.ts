@@ -16,6 +16,18 @@ export interface StartTicketTrackingInput {
   alarmMode: boolean;
 }
 
+export interface TurnLookInput {
+  color: string;
+  texture: string;
+  standard: boolean;
+  pictures: { libraryId: string; imagePath?: string }[];
+  storeName: string;
+  locale: string;
+  title: string;
+  showCode: string;
+  onMyWay: string;
+}
+
 export interface TrackedTicketInput {
   ticketId: string;
   ticketToken: string;
@@ -24,6 +36,8 @@ export interface TrackedTicketInput {
   aheadCount: number;
   status: string;
   alarmMode: boolean;
+  /** Look of the locked-phone alarm; Android keeps it for calls that arrive by push. */
+  look?: TurnLookInput;
 }
 
 export interface EnRouteNotificationEvent {

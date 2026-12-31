@@ -405,6 +405,9 @@
     animation: none !important;
     transition: opacity 0.12s linear !important;
   }
+  .v3 .trn .wvs i { animation: none !important; opacity: 0.12; transform: scale(0.62); }
+  .v3 .trn .wvs i:nth-child(2) { transform: scale(0.8); opacity: 0.08; }
+  .v3 .trn .wvs i:nth-child(3) { transform: scale(0.98); opacity: 0.05; }
   .v3 .frm i {
     animation: none !important;
   }
@@ -420,15 +423,44 @@
 .v3 .v3-guest-col > .pst > .scroll > .obd:last-child { padding-bottom: 110px; }
 
 /* Long ticket numbers (1000 and up) stay inside the turn screen. */
-.v3 .trn .gh.v3-gh-md { font-size: calc(184 * var(--u, 1px)); }
-.v3 .trn .gh.v3-gh-sm { font-size: calc(152 * var(--u, 1px)); }
-.v3 .trn .gh.v3-gh-xs { font-size: calc(120 * var(--u, 1px)); }
+.v3 .trn { --u: 1px; --dw: min(var(--u), 100vw / 390); }
+.v3 .trn .gh { font-size: calc(236 * var(--dw)); }
+.v3 .trn .gh.v3-gh-md { font-size: calc(184 * var(--dw)); }
+.v3 .trn .gh.v3-gh-sm { font-size: calc(152 * var(--dw)); }
+.v3 .trn .gh.v3-gh-xs { font-size: calc(120 * var(--dw)); }
+
+/* Narrow tall phones: the row of three pictures stays inside the screen. */
+@media (max-width: 389px) and (min-height: 781px) {
+  .v3 .trn .pr { transform: scale(0.923); transform-origin: 50% 100%; }
+}
+
+/* Without a shop there are no product pictures: calm rings spread from behind the number instead. */
+.v3 .trn .wvs { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.v3 .trn .wvs i {
+  position: absolute;
+  top: calc(371 * var(--u));
+  left: 50%;
+  width: calc(640 * var(--u));
+  height: calc(640 * var(--u));
+  margin: calc(-320 * var(--u)) 0 0 calc(-320 * var(--u));
+  border: 2px solid #fff9ef;
+  border-radius: 50%;
+  opacity: 0;
+  animation: v3-turn-ring 4.8s linear infinite;
+}
+.v3 .trn .wvs i:nth-child(2) { animation-delay: -1.6s; }
+.v3 .trn .wvs i:nth-child(3) { animation-delay: -3.2s; }
+@keyframes v3-turn-ring {
+  0% { transform: scale(0.4); opacity: 0; }
+  20% { transform: scale(0.52); opacity: 0.26; }
+  100% { transform: scale(1); opacity: 0; }
+}
 
 /* Turn screen on short phones: everything shrinks with the height, the button stays whole. */
 @media (max-height: 780px) {
   .v3 .trn { --u: calc(100dvh / 844); }
   .v3 .trn .dw { top: calc(66 * var(--u)); font-size: min(calc(70 * var(--u)), var(--fit, 70px)); }
-  .v3 .trn .gh { top: calc(166 * var(--u)); font-size: calc(236 * var(--u)); line-height: calc(218 * var(--u)); }
+  .v3 .trn .gh { top: calc(166 * var(--u)); line-height: calc(218 * var(--u)); }
   .v3 .trn .pr { top: calc(310 * var(--u)); height: calc(258 * var(--u)); }
   .v3 .trn .pr .cut { height: calc(232 * var(--u)); width: calc(262 * var(--u)); }
   .v3 .trn .pr.n3 .cut:first-child { height: calc(204 * var(--u)); width: calc(218 * var(--u)); }

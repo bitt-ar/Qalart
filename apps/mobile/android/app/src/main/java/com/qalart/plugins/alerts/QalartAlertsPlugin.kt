@@ -179,6 +179,7 @@ class QalartAlertsPlugin : Plugin() {
             }
             TicketLiveTrackingService.cancelAllLiveChildNotifications(context)
             TicketLiveTrackingService.clearTrackingState(context)
+            TurnLookStore.clear(context)
             call.resolve(JSObject().put("started", false).put("count", 0))
             return
         }
@@ -194,6 +195,7 @@ class QalartAlertsPlugin : Plugin() {
             return
         }
 
+        TurnLookStore.save(context, tickets)
         AlertChannels.ensureChannels(context)
 
         val intent = Intent(context, TicketLiveTrackingService::class.java).apply {
@@ -219,6 +221,7 @@ class QalartAlertsPlugin : Plugin() {
             // Ignore if not running.
         }
         TicketLiveTrackingService.clearTrackingState(context)
+        TurnLookStore.clear(context)
         call.resolve(JSObject().put("stopped", true))
     }
 

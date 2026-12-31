@@ -2,7 +2,8 @@
 
 import { t, type LocaleCode } from '@qalart/shared';
 import { useEffect } from 'react';
-import { lookForItem, lookForTicket, type LookTicketOrderLineInput } from '@/v3/look';
+import type { LookTicketOrderLineInput } from '@/v3/look';
+import { resolveTurnLook } from '@/v3/turn-look';
 import { capacitorAlertsBridge } from '@/lib/alerts';
 import { TurnAlertView } from '@/v3/screens/guest/TurnAlertView';
 import { formatStageDigits } from '@/v3/screens/operator/helpers';
@@ -62,44 +63,14 @@ export function TurnAlertOverlay({
   // The server sends "#003"; the big number shows the digits only.
   const digits = formatStageDigits(ticketCode);
 
-  const look = lookForTicket(
-    {
-      id: ticketId ?? ticketCode,
-      ticketSeq: ticketSeq ?? Number.parseInt(digits, 10),
-      orderItems: orderItems ?? null,
-    },
-    [],
+  const { look, pictures } = resolveTurnLook({
+    ticketId: ticketId ?? ticketCode,
+    ticketSeq: ticketSeq ?? Number.parseInt(digits, 10),
+    orderItems: orderItems ?? null,
     specialty,
-    { standard },
-  );
-
-  const uniqueLines: LookTicketOrderLineInput[] = [];
-  if (!standard && orderItems) {
-    const seen = new Set<string>();
-    for (const line of orderItems) {
-      const key = line.itemId ?? line.name ?? '';
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      uniqueLines.push(line);
-      if (uniqueLines.length === 3) break;
-    }
-  }
-  const cuts: Array<string | null> = standard
-    ? [null]
-    : uniqueLines.length > 0
-      ? uniqueLines.map(
-          (line) =>
-            lookForItem(
-              {
-                id: line.itemId,
-                name: line.name,
-                imagePath: line.imagePath,
-                foodArt: line.foodArt,
-              },
-              specialty,
-            ).cutout,
-        )
-      : [look.cutout];
+    standard,
+  });
+  const cuts: Array<string | null> = standard ? [null] : pictures.map((picture) => picture.src);
 
   const counterLabel =
     callerIdentity && callerIdentity.trim().length > 0

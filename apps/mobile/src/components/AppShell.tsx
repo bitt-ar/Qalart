@@ -135,6 +135,7 @@ import {
 } from '@/v3/screens/shell';
 import { V3GuestHubView } from '@/v3/screens/guest/V3GuestHubView';
 import { lookForTicket } from '@/v3/look';
+import { turnLookForNative } from '@/v3/turn-look';
 import { resolveTicketLook } from '@/v3/screens/operator/helpers';
 import { getSpecialtyMeta } from '@/lib/specialty';
 import { SettingsView } from './SettingsView';
@@ -551,6 +552,7 @@ export function AppShell({
           aheadCount: s.aheadCount ?? 0,
           status: s.ticket.status,
           alarmMode,
+          look: turnLookForNative(s, locale),
         })),
       );
     }
@@ -596,6 +598,7 @@ export function AppShell({
     alertSound,
     alertsBridge,
     cachedGuestTicketStates,
+    locale,
     notifSound,
     notifVib,
     notificationsEnabled,

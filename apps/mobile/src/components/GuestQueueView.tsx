@@ -15,6 +15,7 @@ import {
 } from '@qalart/shared';
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
+import { turnLookForNative } from '@/v3/turn-look';
 import { getApiBaseUrl } from '@/lib/config';
 import { D1AdapterError } from '@/lib/d1-adapter';
 import { registerBackHandler } from '@/lib/motion';
@@ -1426,10 +1427,10 @@ export function GuestQueueView({
       activeTrackedList
         .map(
           (s) =>
-            `${s.ticket.id}:${s.ticket.code}:${s.queue.name}:${s.aheadCount}:${s.ticket.status}:${alarmMode ? '1' : '0'}`,
+            `${s.ticket.id}:${s.ticket.code}:${s.queue.name}:${s.aheadCount}:${s.ticket.status}:${alarmMode ? '1' : '0'}:${JSON.stringify(turnLookForNative(s, locale))}`,
         )
         .join('|'),
-    [activeTrackedList, alarmMode],
+    [activeTrackedList, alarmMode, locale],
   );
 
   useEffect(() => {
@@ -1448,6 +1449,7 @@ export function GuestQueueView({
           aheadCount: s.aheadCount ?? 0,
           status: s.ticket.status,
           alarmMode,
+          look: turnLookForNative(s, locale),
         })),
       );
       return;

@@ -70,6 +70,13 @@ export function TurnAlertView({
           data-testid="turn-alert-overlay"
         >
           <div className="rv" aria-hidden="true" />
+          {standard && (
+            <div className="wvs" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </div>
+          )}
           <div className="dw">{title}</div>
           <b
             className={`gh num ${stageDigitScaleClass(ticketCode)}`.trimEnd()}
