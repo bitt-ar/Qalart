@@ -125,6 +125,18 @@ const REAL_ITEM_CASES: ReadonlyArray<readonly [string, string, string]> = [
   ['Kamera', 'retail_general', 'retail9'],
   ['تغليف هدايا', 'retail_general', 'retail10'],
   ['باقة ورد', 'retail_general', 'retail11'],
+  ['ماكينة حلاقة', 'barber_salon', 'salon6'],
+  ['مكياج عروس', 'barber_salon', 'salon7'],
+  ['Lipstick', 'barber_salon', 'salon8'],
+  ['غسيل شعر', 'barber_salon', 'salon9'],
+  ['Hot stone massage', 'barber_salon', 'salon10'],
+  ['صبغة شعر', 'barber_salon', 'salon11'],
+  ['شهادة تخرج', 'bank_service', 'office6'],
+  ['خدمة العملاء', 'bank_service', 'office7'],
+  ['استشارة قانونية', 'bank_service', 'office8'],
+  ['Briefumschlag', 'bank_service', 'office9'],
+  ['مقابلة توظيف', 'bank_service', 'office10'],
+  ['Real estate', 'bank_service', 'office11'],
 ];
 
 /** 18 trap words that must NOT match any keyword (must fall back to the item's own business). */
@@ -150,10 +162,10 @@ const TRAP_CASES: ReadonlyArray<readonly [string, string]> = [
 ];
 
 describe('v3 picture library and look resolver', () => {
-  it('ships a cutout and a texture for each of the 60 pictures and nothing else', () => {
-    expect(LIBRARY_ENTRIES).toHaveLength(60);
+  it('ships a cutout and a texture for each of the 72 pictures and nothing else', () => {
+    expect(LIBRARY_ENTRIES).toHaveLength(72);
     const files = readdirSync(LIB_DIR).filter((f) => f.endsWith('.webp'));
-    expect(files).toHaveLength(120);
+    expect(files).toHaveLength(144);
 
     let totalBytes = 0;
     for (const entry of LIBRARY_ENTRIES) {
