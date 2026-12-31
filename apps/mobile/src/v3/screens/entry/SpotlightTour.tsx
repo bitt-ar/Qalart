@@ -269,8 +269,6 @@ interface TargetSpec {
   pad: number;
   minH?: number;
   offsetY?: number;
-  virtual?: SpotRect;
-  operatorOnlyVirtual?: boolean;
 }
 
 const FALLBACK_RECT: SpotRect = { x: 150, y: 300, w: 90, h: 90 };
@@ -295,11 +293,7 @@ const STEP_TARGETS: Record<string, TargetSpec> = {
   o4: { selectors: ['.v3 .tx .cta', '.v3 .tx .cta .bt', '.v3 .sl .cta', '.v3 .st0 .tx'], pad: 7 },
   o5: { selectors: ['.v3 .hd [data-tour="drawer-btn"]', '[data-tour="drawer-btn"]'], pad: 7 },
   o6: { selectors: ['.v3 .stv .chs', '.v3 .chs', '.v3 .stv .emp'], pad: 7, offsetY: 4 },
-  o7: {
-    pad: 7,
-    virtual: { x: 14, y: 319.8, w: 362, h: 458.4 },
-    operatorOnlyVirtual: true,
-  },
+  o7: { selectors: ['#hubWallet', '.v3 .rpv .chs'], pad: 7 },
   o8: { selectors: ['.v3 .nb:not(.gn)', '.v3 .nb'], pad: 7 },
 };
 
@@ -411,18 +405,6 @@ export function SpotlightTour({
     }
 
     const spec = STEP_TARGETS[current.id] ?? DEFAULT_TARGET;
-    if (spec.virtual && (!spec.operatorOnlyVirtual || role === 'operator')) {
-      const sx = hostW / 390;
-      const sy = hostH / 844;
-      const next: SpotRect = {
-        x: spec.virtual.x * sx - spec.pad,
-        y: spec.virtual.y * sy - spec.pad,
-        w: spec.virtual.w * sx + spec.pad * 2,
-        h: Math.min(spec.virtual.h * sy + spec.pad * 2, 330),
-      };
-      return { next, hostW, hostH, hasLayout: true };
-    }
-
     let target: Element | null = null;
     if (spec.selectors) {
       for (const selector of spec.selectors) {
@@ -447,7 +429,7 @@ export function SpotlightTour({
     let h = Math.min(r.height + pad * 2, 330);
     if (spec.minH !== undefined) h = Math.max(h, spec.minH);
     return { next: { x, y, w, h }, hostW, hostH, hasLayout: true };
-  }, [current.id, role]);
+  }, [current.id]);
 
   const measure = useCallback(() => {
     const { next, hostW, hostH, hasLayout } = resolveRect();

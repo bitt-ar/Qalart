@@ -214,7 +214,7 @@ describe('Queue ticket swipe-remove & plain action sheet icons', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('ticket-row-#002')).not.toBeInTheDocument();
     });
-    expect(await screen.findByTestId('remove-notice-toast')).toHaveTextContent('Ticket removed · #002');
+    expect(await screen.findByTestId('remove-notice-toast')).toHaveTextContent(/Ticket removed · .?002/);
     expect(screen.getByTestId('operator-hero-card')).toHaveTextContent('001');
   });
 });

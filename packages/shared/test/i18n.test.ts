@@ -89,7 +89,7 @@ describe('6-locale i18n bundle', () => {
     expect(tr['hub.burdens']).toBe('Giderler');
     expect(tr['hub.burdenBreakdown']).toBe('İşletme Giderleri');
     expect(tr['hub.noBurdensInPeriod']).toBe('Bu dönemde kayıtlı işletme gideri yok.');
-    expect(tr['hub.noLedgerBody']).toBe('Geçmişi görmek için bir gider, stok alımı veya satış kaydedin.');
+    expect(tr['hub.noLedgerBody']).toBe('Kaydettiğiniz giderler ve stok alımları burada görünür. Satışlar yukarıda sayılır.');
     expect(tr['export.sheetBurdens']).toBe('Giderler');
     expect(tr['hub.tabQueueOps']).toBe('Sıra İşlemleri');
     expect(tr['hub.tickets']).toBe('Bilet');

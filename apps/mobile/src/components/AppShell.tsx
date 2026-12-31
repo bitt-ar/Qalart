@@ -2705,7 +2705,7 @@ export function AppShell({
           hubCacheRef.current.clear();
           clearCachedHub(cacheOwnerKeyRef.current);
           setBanNoticeToast(null);
-          setRemoveNoticeToast(`${t(locale, 'queue.removedToast')} · ${tk.code}`);
+          setRemoveNoticeToast(`${t(locale, 'queue.removedToast')} · \u2068${tk.code.replace(/^#/, '')}\u2069`);
         },
         true,
       );

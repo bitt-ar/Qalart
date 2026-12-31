@@ -490,7 +490,7 @@ export function ArchiveView({
       setToastMsg({
         kind: res.ok ? 'ok' : 'err',
         text: res.ok
-          ? `${t(locale, 'archive.receiptReady')} · ${tk.code}`
+          ? `${t(locale, 'archive.receiptReady')} · \u2068${tk.code.replace(/^#/, '')}\u2069`
           : res.error || t(locale, 'archive.receiptFailed'),
       });
     } finally {
@@ -518,7 +518,7 @@ export function ArchiveView({
       setToastMsg({
         kind: res.ok ? 'ok' : 'err',
         text: res.ok
-          ? `${t(locale, 'archive.receiptReady')} · ${pass.ticketCode}`
+          ? `${t(locale, 'archive.receiptReady')} · \u2068${pass.ticketCode.replace(/^#/, '')}\u2069`
           : res.error || t(locale, 'archive.receiptFailed'),
       });
     } finally {
