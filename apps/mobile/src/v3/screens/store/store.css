@@ -27,6 +27,8 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  padding-bottom: .2em; /* keeps the dots of a final ya */
+  margin-bottom: -.2em;
 }
 
 .v3 .itp {

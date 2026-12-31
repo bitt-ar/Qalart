@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -173,6 +174,12 @@ export function ToastHost({ toast, onDismiss, className = '' }: ToastHostProps) 
       ) : null}
     </div>
   );
+}
+
+/** One plain message from a screen that keeps its text in state. */
+export function TextToast({ text, onDismiss }: { text: string | null; onDismiss: () => void }) {
+  const toast = useMemo<ToastItem | null>(() => (text ? { id: text, message: text } : null), [text]);
+  return <ToastHost toast={toast} onDismiss={onDismiss} />;
 }
 
 /* ---------------- TabBar ---------------- */

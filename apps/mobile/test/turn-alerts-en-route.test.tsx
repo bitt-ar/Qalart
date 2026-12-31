@@ -16,7 +16,6 @@ import { AppShell } from '@/components/AppShell';
 import { GuestQueueView } from '@/components/GuestQueueView';
 import { NotificationSettingsSheet } from '@/components/NotificationSettingsSheet';
 import { OnboardingFlow } from '@/components/OnboardingFlow';
-import { ActiveQueueLivePanel } from '@/components/OperatorQueuesView';
 import { QalartApp } from '@/components/QalartApp';
 import type { QalartAlertsBridge, TicketStreamEvent } from '@/lib/alerts';
 import { D1Adapter } from '@/lib/d1-adapter';
@@ -211,86 +210,6 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
     expect(qRepo.markTicketEnRoute).toHaveBeenCalledWith('tk_7', 'tok_initial_123456789');
     expect(await screen.findByText('En Route')).toBeInTheDocument();
     expect(screen.queryByTestId('turn-alert-overlay')).not.toBeInTheDocument();
-  });
-
-  it('shows En Route badge and calms No-Show row on Operator Now Serving card', () => {
-    const queue = makeQueue();
-    const calledTicket: Ticket = {
-      id: 'tk_7',
-      queueId: 'q_1',
-      subQueueId: null,
-      ticketSeq: 7,
-      eventSeq: 2,
-      code: '#007',
-      status: 'called',
-      guestDeviceId: 'dev_1',
-      guestName: 'Nadia',
-      locale: 'en',
-      alarmMode: false,
-      calledByIdentity: 'Counter 2',
-      orderTotalMinor: 0,
-      sortOrder: 7,
-      createdAtMs: 1_700_000_000_000,
-      calledAtMs: 1_700_000_010_000,
-      enRouteAtMs: null,
-      completedAtMs: null,
-      cancelledAtMs: null,
-    };
-
-    const calledState: QueueStateResponse = {
-      queue,
-      tickets: [calledTicket],
-      waitingCount: 0,
-      servingCount: 1,
-    };
-
-    const { rerender } = render(
-      <ActiveQueueLivePanel
-        locale="en"
-        activeQueue={queue}
-        queueState={calledState}
-        busy={false}
-        errorMessage={null}
-        onOpenQueueMenu={vi.fn()}
-        onOpenCreate={vi.fn()}
-        onRefresh={vi.fn()}
-        onCallTicket={vi.fn()}
-        onCompleteTicket={vi.fn()}
-        onMoveBackTicket={vi.fn()}
-        onRequestBanTicket={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByTestId('operator-noshow-row')).toBeInTheDocument();
-    expect(screen.queryByTestId('operator-en-route-banner')).not.toBeInTheDocument();
-
-    const enRouteState: QueueStateResponse = {
-      queue: { ...queue, version: 4 },
-      tickets: [{ ...calledTicket, status: 'en_route', eventSeq: 3, enRouteAtMs: 1_700_000_020_000 }],
-      waitingCount: 0,
-      servingCount: 1,
-    };
-
-    rerender(
-      <ActiveQueueLivePanel
-        locale="en"
-        activeQueue={queue}
-        queueState={enRouteState}
-        busy={false}
-        errorMessage={null}
-        onOpenQueueMenu={vi.fn()}
-        onOpenCreate={vi.fn()}
-        onRefresh={vi.fn()}
-        onCallTicket={vi.fn()}
-        onCompleteTicket={vi.fn()}
-        onMoveBackTicket={vi.fn()}
-        onRequestBanTicket={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByTestId('operator-serving-status-pill')).toHaveTextContent('En Route');
-    expect(screen.getByTestId('operator-en-route-banner')).toBeInTheDocument();
-    expect(screen.queryByTestId('operator-noshow-row')).not.toBeInTheDocument();
   });
 
   it('hides OEM diagnostics banner when healthy and displays fix CTA when an issue exists, plus Loud Alarm toggle', async () => {

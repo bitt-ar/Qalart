@@ -20,6 +20,7 @@ import {
   IconButton,
   Page,
   Row,
+  TextToast,
 } from '@/v3/ui';
 import { lookForTicket } from '@/v3/look';
 
@@ -53,6 +54,7 @@ export interface V3TvBoardViewProps {
     subQueueName?: string | null;
   } | null;
   toastText: string | null;
+  onToastDismiss?: () => void;
   infoOpen: boolean;
   ipsOpen: boolean;
   onBack: () => void;
@@ -85,6 +87,7 @@ export function V3TvBoardView({
   voiceEnabled = true,
   lastAnnouncement = null,
   toastText,
+  onToastDismiss,
   infoOpen,
   ipsOpen,
   onBack,
@@ -162,6 +165,7 @@ export function V3TvBoardView({
       id="screen-tv-board"
       data-testid="tv-board-screen"
     >
+      <TextToast text={toastText} onDismiss={() => onToastDismiss?.()} />
       <div className="vw pg tvp k-t">
         <header className="ph2">
           <div className="ph2r">
@@ -241,13 +245,6 @@ export function V3TvBoardView({
                 {lastAnnouncement.subQueueName ? ` · ${lastAnnouncement.subQueueName}` : ''}
                 {lastAnnouncement.calledByIdentity ? ` · ${lastAnnouncement.calledByIdentity}` : ''}
               </span>
-            </div>
-          )}
-
-          {toastText && (
-            <div className="bnr" role="status">
-              <Icon name="check" />
-              <span>{toastText}</span>
             </div>
           )}
 

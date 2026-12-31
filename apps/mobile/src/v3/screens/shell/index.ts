@@ -1,4 +1,3 @@
-export { LegacyFrame, type LegacyFrameProps } from './LegacyFrame';
 export { V3Drawer, type V3DrawerProps } from './V3Drawer';
 export {
   V3GuestNav,

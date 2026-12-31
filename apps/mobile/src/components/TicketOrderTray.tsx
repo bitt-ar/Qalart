@@ -281,6 +281,7 @@ export function TicketOrderTray({
         busy={busy}
         printingKitchen={printingKitchen}
         toastText={toastText}
+        onToastDismiss={() => setToastText(null)}
         onBack={onBack ?? (() => undefined)}
         onOpenTray={() => setViewMode('tray')}
         onApproveChange={onApproveChange}

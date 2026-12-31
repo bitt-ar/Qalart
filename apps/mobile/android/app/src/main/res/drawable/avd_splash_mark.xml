@@ -74,11 +74,11 @@
         </vector>
     </aapt:attr>
 
-    <!-- Arms 0..6 light up sequentially (65ms stagger, 160ms fade). Total <= 820ms. -->
+    <!-- Arms 0..6 light up sequentially (130ms stagger, 340ms fade). Total 1700ms, see SPLASH_INTRO_MS in MainActivity. -->
     <target android:name="arm_0">
         <aapt:attr name="android:animation">
             <objectAnimator
-                android:duration="160"
+                android:duration="340"
                 android:interpolator="@android:interpolator/fast_out_slow_in"
                 android:propertyName="strokeAlpha"
                 android:startOffset="0"
@@ -91,20 +91,7 @@
     <target android:name="arm_1">
         <aapt:attr name="android:animation">
             <objectAnimator
-                android:duration="160"
-                android:interpolator="@android:interpolator/fast_out_slow_in"
-                android:propertyName="strokeAlpha"
-                android:startOffset="65"
-                android:valueFrom="0.22"
-                android:valueTo="1.0"
-                android:valueType="floatType" />
-        </aapt:attr>
-    </target>
-
-    <target android:name="arm_2">
-        <aapt:attr name="android:animation">
-            <objectAnimator
-                android:duration="160"
+                android:duration="340"
                 android:interpolator="@android:interpolator/fast_out_slow_in"
                 android:propertyName="strokeAlpha"
                 android:startOffset="130"
@@ -114,23 +101,10 @@
         </aapt:attr>
     </target>
 
-    <target android:name="arm_3">
+    <target android:name="arm_2">
         <aapt:attr name="android:animation">
             <objectAnimator
-                android:duration="160"
-                android:interpolator="@android:interpolator/fast_out_slow_in"
-                android:propertyName="strokeAlpha"
-                android:startOffset="195"
-                android:valueFrom="0.22"
-                android:valueTo="1.0"
-                android:valueType="floatType" />
-        </aapt:attr>
-    </target>
-
-    <target android:name="arm_4">
-        <aapt:attr name="android:animation">
-            <objectAnimator
-                android:duration="160"
+                android:duration="340"
                 android:interpolator="@android:interpolator/fast_out_slow_in"
                 android:propertyName="strokeAlpha"
                 android:startOffset="260"
@@ -140,23 +114,10 @@
         </aapt:attr>
     </target>
 
-    <target android:name="arm_5">
+    <target android:name="arm_3">
         <aapt:attr name="android:animation">
             <objectAnimator
-                android:duration="160"
-                android:interpolator="@android:interpolator/fast_out_slow_in"
-                android:propertyName="strokeAlpha"
-                android:startOffset="325"
-                android:valueFrom="0.22"
-                android:valueTo="1.0"
-                android:valueType="floatType" />
-        </aapt:attr>
-    </target>
-
-    <target android:name="arm_6">
-        <aapt:attr name="android:animation">
-            <objectAnimator
-                android:duration="160"
+                android:duration="340"
                 android:interpolator="@android:interpolator/fast_out_slow_in"
                 android:propertyName="strokeAlpha"
                 android:startOffset="390"
@@ -166,31 +127,70 @@
         </aapt:attr>
     </target>
 
-    <!-- Arm 7 lights up, steps out to full Q tail, and turns #FF5A26 (ends at 820ms). -->
+    <target android:name="arm_4">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="340"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="strokeAlpha"
+                android:startOffset="520"
+                android:valueFrom="0.22"
+                android:valueTo="1.0"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+
+    <target android:name="arm_5">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="340"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="strokeAlpha"
+                android:startOffset="650"
+                android:valueFrom="0.22"
+                android:valueTo="1.0"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+
+    <target android:name="arm_6">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="340"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="strokeAlpha"
+                android:startOffset="780"
+                android:valueFrom="0.22"
+                android:valueTo="1.0"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+
+    <!-- Arm 7 lights up, steps out to full Q tail, and turns #FF5A26 (ends at 1700ms). -->
     <target android:name="arm_7">
         <aapt:attr name="android:animation">
             <set android:ordering="together">
                 <objectAnimator
-                    android:duration="160"
+                    android:duration="340"
                     android:interpolator="@android:interpolator/fast_out_slow_in"
                     android:propertyName="strokeAlpha"
-                    android:startOffset="455"
+                    android:startOffset="910"
                     android:valueFrom="0.22"
                     android:valueTo="1.0"
                     android:valueType="floatType" />
                 <objectAnimator
-                    android:duration="160"
+                    android:duration="340"
                     android:interpolator="@android:interpolator/fast_out_slow_in"
                     android:propertyName="strokeColor"
-                    android:startOffset="520"
+                    android:startOffset="1080"
                     android:valueFrom="#FFF3DF"
                     android:valueTo="#FF5A26"
                     android:valueType="colorType" />
                 <objectAnimator
-                    android:duration="300"
+                    android:duration="620"
                     android:interpolator="@android:interpolator/fast_out_slow_in"
                     android:propertyName="trimPathEnd"
-                    android:startOffset="520"
+                    android:startOffset="1080"
                     android:valueFrom="0.495"
                     android:valueTo="1.0"
                     android:valueType="floatType" />

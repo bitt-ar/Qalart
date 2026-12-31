@@ -8,7 +8,7 @@ import type {
   StoreRepository,
   Ticket,
 } from '@qalart/shared';
-import { ActiveQueueLivePanel, QueueOptionsSheet } from '@/components/OperatorQueuesView';
+import { QueueOptionsSheet } from '@/components/OperatorQueuesView';
 import { QalartApp } from '@/components/QalartApp';
 import type { AuthBridge } from '@/lib/auth';
 
@@ -115,96 +115,9 @@ function dispatchPointer(
   fireEvent(el, evt);
 }
 
-function swipeRow(rowContainer: HTMLElement, deltaX: number) {
-  const body = rowContainer.querySelector('.q-swipe-body');
-  if (!body) throw new Error('Missing .q-swipe-body');
-  const startX = 200;
-  dispatchPointer(body, 'pointerdown', { clientX: startX, clientY: 20, pointerType: 'touch', pointerId: 1 });
-  dispatchPointer(body, 'pointermove', { clientX: startX + deltaX, clientY: 20, pointerType: 'touch', pointerId: 1 });
-  dispatchPointer(body, 'pointerup', { clientX: startX + deltaX, clientY: 20, pointerType: 'touch', pointerId: 1 });
-}
-
 describe('Queue ticket swipe-remove & plain action sheet icons', () => {
   beforeEach(() => {
     window.localStorage.clear();
-  });
-
-  it('swiping left removes directly, swiping right calls, and long-press sheet keeps Ban Device + Blocked devices with plain icons', async () => {
-    const queue = makeQueue();
-    const ticket = makeTicket(1);
-    const state: QueueStateResponse = {
-      queue,
-      tickets: [ticket],
-      subQueues: [],
-      waitingCount: 1,
-      servingCount: 0,
-    };
-
-    const onCallTicket = vi.fn();
-    const onRemoveTicket = vi.fn();
-    const onRequestBanTicket = vi.fn();
-    const onOpenBlockedDevices = vi.fn();
-
-    render(
-      <ActiveQueueLivePanel
-        locale="en"
-        queues={[queue]}
-        activeQueue={queue}
-        queueState={state}
-        busy={false}
-        errorMessage={null}
-        onOpenQueueMenu={vi.fn()}
-        onOpenCreate={vi.fn()}
-        onRefresh={vi.fn()}
-        onCallTicket={onCallTicket}
-        onCompleteTicket={vi.fn()}
-        onMoveBackTicket={vi.fn()}
-        onRemoveTicket={onRemoveTicket}
-        onRequestBanTicket={onRequestBanTicket}
-        onOpenBlockedDevices={onOpenBlockedDevices}
-      />,
-    );
-
-    const row = screen.getByTestId('ticket-row-#001');
-    expect(row.querySelector('.swipe-del')?.textContent).toContain('Delete');
-    expect(row.querySelector('.swipe-del')?.textContent).not.toContain('Ban Device');
-
-    // Swipe right -> Call
-    swipeRow(row, 160);
-    expect(onCallTicket).toHaveBeenCalledTimes(1);
-    expect(onCallTicket).toHaveBeenCalledWith(ticket);
-    expect(onRemoveTicket).not.toHaveBeenCalled();
-    expect(onRequestBanTicket).not.toHaveBeenCalled();
-
-    // Swipe left -> Remove directly (never Ban)
-    swipeRow(row, -160);
-    await waitFor(() => {
-      expect(onRemoveTicket).toHaveBeenCalledTimes(1);
-    });
-    expect(onRemoveTicket).toHaveBeenCalledWith(ticket);
-    expect(onRequestBanTicket).not.toHaveBeenCalled();
-
-    // Context menu / long-press -> opens ticket-actions-sheet with Ban Device and Blocked devices
-    const body = row.querySelector('.q-swipe-body') as HTMLElement;
-    fireEvent.contextMenu(body);
-    const sheet = await screen.findByTestId('ticket-actions-sheet');
-
-    const banBtn = within(sheet).getByRole('button', { name: 'Ban Device' });
-    const banIconWrap = banBtn.querySelector('.row-ico-plain.danger');
-    expect(banIconWrap).not.toBeNull();
-    expect(banBtn.querySelector('.tone-coral, .tone-lav, .row-sq')).toBeNull();
-    expect(banBtn.querySelector('svg[data-toast-art="ban"]')).not.toBeNull();
-
-    const blockedBtn = within(sheet).getByTestId('ticket-opt-blocked-devices');
-    const blockedIconWrap = blockedBtn.querySelector('.row-ico-plain');
-    expect(blockedIconWrap).not.toBeNull();
-    expect(blockedBtn.querySelector('.tone-coral, .tone-lav, .row-sq')).toBeNull();
-    expect(blockedBtn.querySelector('svg[data-toast-art="ban"]')).not.toBeNull();
-    expect(blockedBtn.querySelector('rect, circle[fill*="toast-accent-soft"]')).toBeNull();
-
-    fireEvent.click(banBtn);
-    expect(onRequestBanTicket).toHaveBeenCalledTimes(1);
-    expect(onRequestBanTicket).toHaveBeenCalledWith(ticket);
   });
 
   it('uses a plain danger ban icon in QueueOptionsSheet Blocked devices row', () => {

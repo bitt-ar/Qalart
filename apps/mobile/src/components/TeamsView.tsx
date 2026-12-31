@@ -10,28 +10,6 @@ import {
 } from '@qalart/shared';
 import { useEffect, useRef, useState } from 'react';
 import { V3TeamFormSheet, V3TeamsScreen } from '@/v3/screens/teams';
-import { type QalartIconName } from './QalartArt';
-
-export const TEAM_LOGO_OPTIONS: ReadonlyArray<{
-  id: string;
-  label: string;
-  icon: QalartIconName;
-}> = [
-  { id: 'users', label: 'Crew', icon: 'users' },
-  { id: 'store', label: 'Store', icon: 'store' },
-  { id: 'ticket', label: 'Ticket', icon: 'ticket' },
-  { id: 'bag', label: 'Orders', icon: 'bag' },
-  { id: 'bell', label: 'Alerts', icon: 'bell' },
-  { id: 'sparkles', label: 'Star', icon: 'sparkles' },
-  { id: 'chart', label: 'Desk', icon: 'chart' },
-  { id: 'clock', label: 'Shift', icon: 'clock' },
-];
-
-export function resolveTeamLogoIcon(logoKey: string | null | undefined): QalartIconName {
-  const key = (logoKey ?? 'users').toLowerCase();
-  const match = TEAM_LOGO_OPTIONS.find((opt) => opt.id === key);
-  return match ? match.icon : 'users';
-}
 
 export interface TeamsViewProps {
   locale: LocaleCode;

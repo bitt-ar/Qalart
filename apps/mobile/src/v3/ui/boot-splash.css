@@ -1,0 +1,51 @@
+/* The mark sits exactly where the Android splash draws it: 192px in the middle of the window.
+   --bt is the tip of the orange arm; the first page opens from there. */
+.q-boot {
+  --bt: calc(50% + 54px);
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: grid;
+  place-items: center;
+  background: #1A120C;
+  pointer-events: none;
+}
+
+/* Two circles grow out of the arm, orange first and the page colour behind it,
+   then the whole sheet fades off the page that is waiting underneath. */
+.q-boot > i {
+  position: absolute;
+  inset: 0;
+  background: #FF5A26;
+  clip-path: circle(0 at var(--bt) var(--bt));
+}
+.q-boot > i + i { background: #FFF9EF; }
+.q-boot:has(+ .q-dark) > i + i { background: #17110C; }
+
+.q-boot.is-open { animation: boot-fade 380ms ease-out 620ms both; }
+.q-boot.is-open > i { animation: boot-grow 900ms cubic-bezier(.55, .05, .3, 1) both; }
+.q-boot.is-open > i + i { animation-duration: 760ms; animation-delay: 150ms; }
+
+@keyframes boot-grow { to { clip-path: circle(100vmax at var(--bt) var(--bt)); } }
+@keyframes boot-fade { to { opacity: 0; } }
+
+/* Intro for places without the Android splash; html.native-splash means it was already played. */
+.q-boot .bm-arm { transition: none; animation: boot-arm 340ms ease-out both; }
+.q-boot .bm-a1 { animation-delay: 130ms; }
+.q-boot .bm-a2 { animation-delay: 260ms; }
+.q-boot .bm-a3 { animation-delay: 390ms; }
+.q-boot .bm-a4 { animation-delay: 520ms; }
+.q-boot .bm-a5 { animation-delay: 650ms; }
+.q-boot .bm-a6 { animation-delay: 780ms; }
+.q-boot .bm-tail {
+  animation: boot-arm 340ms ease-out 910ms both, boot-tail 620ms cubic-bezier(.3, 0, .2, 1) 1080ms both;
+}
+.native-splash .q-boot .bm-arm,
+.q-boot.is-open .bm-arm { animation: none; }
+
+@keyframes boot-arm { from { opacity: .22; } to { opacity: 1; } }
+@keyframes boot-tail {
+  from { stroke-dashoffset: 53; stroke: #FFF3DF; }
+  35% { stroke: #FF5A26; }
+  to { stroke-dashoffset: 0; stroke: #FF5A26; }
+}

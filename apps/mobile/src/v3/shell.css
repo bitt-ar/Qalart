@@ -4,11 +4,16 @@
 .q-root, .q-root .q-app-shell { background: #FFF9EF; }
 .q-root.q-dark, .q-root.q-dark .q-app-shell { background: #17110C; }
 
+/* Tabs rise a little, pages slide in from their side. */
+.q-stage-tab { animation: v3-page-tab 340ms cubic-bezier(.22, 1, .36, 1) backwards; }
 .q-stage-forward { animation: v3-page-forward 320ms cubic-bezier(.2, .9, .25, 1) backwards; }
 .q-stage-back { animation: v3-page-back 320ms cubic-bezier(.2, .9, .25, 1) backwards; }
 .q-root[dir="rtl"] .q-stage-forward { animation-name: v3-page-back; }
 .q-root[dir="rtl"] .q-stage-back { animation-name: v3-page-forward; }
 
+@keyframes v3-page-tab {
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(.992); }
+}
 @keyframes v3-page-forward {
   from { opacity: 0; transform: translate3d(70px, 0, 0); }
 }
@@ -21,6 +26,7 @@
 .kb-open .v3 .vw:has(> .scroll) .scroll { scroll-padding-block: 24px; }
 
 @media (prefers-reduced-motion: reduce) {
+  .q-stage-tab,
   .q-stage-forward,
   .q-stage-back { animation: none; }
 }

@@ -134,6 +134,7 @@ export function TvBoardView({
       voiceEnabled={voiceEnabled}
       lastAnnouncement={lastAnnouncement}
       toastText={toastText}
+      onToastDismiss={() => setToastText(null)}
       infoOpen={infoOpen}
       ipsOpen={ipsOpen}
       onBack={onBack}

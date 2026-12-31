@@ -30,6 +30,7 @@ import {
   Empty,
   IconButton,
   Row,
+  TextToast,
 } from '@/v3/ui';
 import './order.css';
 
@@ -63,6 +64,7 @@ export interface V3OrderPageProps {
   busy?: boolean;
   printingKitchen?: boolean;
   toastText?: string | null;
+  onToastDismiss?: () => void;
   onBack: () => void;
   onOpenTray: () => void;
   onApproveChange: (ticket: Ticket) => void;
@@ -84,6 +86,7 @@ export function V3OrderPage({
   busy = false,
   printingKitchen = false,
   toastText = null,
+  onToastDismiss,
   onBack,
   onOpenTray,
   onApproveChange,
@@ -340,11 +343,7 @@ export function V3OrderPage({
         )}
       </div>
 
-      {toastText && (
-        <div className="v3-order-toast" role="status">
-          {toastText}
-        </div>
-      )}
+      <TextToast text={toastText} onDismiss={() => onToastDismiss?.()} />
 
       <Sheet
         open={moreOpen}

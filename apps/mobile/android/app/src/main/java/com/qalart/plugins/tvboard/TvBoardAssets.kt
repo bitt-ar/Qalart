@@ -128,6 +128,7 @@ html,body{
   overflow:hidden;
   background:var(--rail);
   font-family:"Cairo",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
+  line-height:1.6;
   -webkit-font-smoothing:antialiased;
 }
 [hidden]{display:none!important}
@@ -197,10 +198,10 @@ html,body{
   overflow:hidden;
 }
 .TV.has-offline .t1{
-  padding-top:calc(82 * var(--u));
+  padding-top:calc(86 * var(--u));
 }
 .TV.has-offline .t2{
-  padding-top:calc(68 * var(--u));
+  padding-top:calc(72 * var(--u));
 }
 .t1 header{
   display:flex;
@@ -233,7 +234,6 @@ html,body{
   display:block;
   width:max-content;
   margin-inline-start:calc(-10 * var(--u));
-  margin-top:calc(-10 * var(--u));
   position:relative;
   z-index:1;
   transform-origin:50% 60%;
@@ -259,6 +259,8 @@ html,body{
   overflow:hidden;
   text-overflow:ellipsis;
   max-width:calc(520 * var(--u));
+  padding-bottom:.08em;
+  margin-bottom:-.08em;
 }
 .t1 .cut{
   position:absolute;
@@ -338,7 +340,8 @@ html,body{
   min-width:0;
   overflow:hidden;
   text-overflow:ellipsis;
-  line-height:1.15;
+  line-height:1.5;
+  padding-block:.12em;
   display:-webkit-box;
   -webkit-line-clamp:2;
   -webkit-box-orient:vertical;
@@ -394,7 +397,8 @@ html,body{
   font-weight:900;
   letter-spacing:calc(3 * var(--u));
   line-height:1.1;
-  text-align:end;
+  width:max-content;
+  max-width:100%;
 }
 
 /* Subtle fullscreen trigger (only shown on hover/focus so layout matches WD.tv cleanly) */

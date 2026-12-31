@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  LOCALE_META,
   getLocaleDirection,
   t,
   type ArchiveRepository,
@@ -31,21 +30,16 @@ import {
   type Ticket,
   type UpdateSubQueueInput,
 } from '@qalart/shared';
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
 import { DEFAULT_ALERT_SOUND_ID, type AlertSoundId } from '@/lib/alert-sounds';
 import { capacitorAuthBridge, deleteOrSignOutUser } from '@/lib/auth';
 import { getApiBaseUrl } from '@/lib/config';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
-import { ImeInput } from '@/lib/input-utils';
 import {
   ScreenStage,
-  closeFullSheet,
-  closeSubScreen,
   dispatchBackHandler,
   triggerThemeWave,
-  useGlobalRipple,
-  useGlobalSheetInteractions,
 } from '@/lib/motion';
 import {
   buildReceiptOptionsFromTicket,
@@ -141,7 +135,6 @@ import { V3GuestHubView } from '@/v3/screens/guest/V3GuestHubView';
 import { lookForTicket } from '@/v3/look';
 import { resolveTicketLook } from '@/v3/screens/operator/helpers';
 import { getSpecialtyMeta } from '@/lib/specialty';
-import { QBizArt, QIcon } from './QalartArt';
 import { SettingsView } from './SettingsView';
 import {
   SpotlightTour,
@@ -255,15 +248,6 @@ const BACK_TO_STORE_LABEL: Record<LocaleCode, string> = {
   es: 'Volver a mi tienda',
   de: 'Zurück zu meinem Geschäft',
   tr: 'Mağazama dön',
-};
-
-const PRIMARY_NAV_LABEL: Record<LocaleCode, string> = {
-  en: 'Primary navigation',
-  ar: 'التنقل الرئيسي',
-  fr: 'Navigation principale',
-  es: 'Navegación principal',
-  de: 'Hauptnavigation',
-  tr: 'Ana gezinme',
 };
 
 type ActiveTab = 'home' | 'join' | 'store' | 'account';
@@ -389,8 +373,6 @@ export function AppShell({
   const [navDirection, setNavDirection] = useState<'tab' | 'forward' | 'back'>('tab');
   const shellRef = useRef<HTMLDivElement | null>(null);
   const guestHubRef = useRef<HTMLDivElement | null>(null);
-  useGlobalRipple(shellRef);
-  useGlobalSheetInteractions();
   const [guestView, setGuestView] = useState<'home' | 'menu' | 'pass'>(
     guestTicketSeed || initialGuestPassOpen ? 'pass' : 'home',
   );
@@ -2190,11 +2172,7 @@ export function AppShell({
         return true;
       }
       if (legalKind) {
-        closeFullSheet(
-          (shellRef.current?.querySelector('.q-scrim.full[data-legal-modal]') as HTMLElement | null) ??
-            null,
-          () => setLegalKind(null),
-        );
+        setLegalKind(null);
         return true;
       }
       if (arcOpen) {
@@ -2222,15 +2200,7 @@ export function AppShell({
         return true;
       }
       if (sheet) {
-        if (sheet === 'store' || sheet === 'bell') {
-          closeFullSheet(
-            (shellRef.current?.querySelector('.q-scrim.full:not(.is-closing)') as HTMLElement | null) ??
-              null,
-            () => setSheet(null),
-          );
-        } else {
-          setSheet(null);
-        }
+        setSheet(null);
         return true;
       }
       if (!isGuest && tab === 'home' && (homeSearchOpen || searchQuery.length > 0)) {
@@ -2250,28 +2220,14 @@ export function AppShell({
             : subScreen === 'blocked_devices'
               ? (blockedQueue?.returnTo ?? null)
               : null;
-        closeSubScreen(
-          (shellRef.current?.querySelector(
-            '.q-stage > .screen, .q-stage > section.screen',
-          ) as HTMLElement | null) ?? null,
-          () => {
-            if (subScreen === 'blocked_devices') setBlockedQueue(null);
-            popSubScreen(fallback);
-            if (fallback === 'teams') void loadTeams();
-          },
-        );
+        if (subScreen === 'blocked_devices') setBlockedQueue(null);
+        popSubScreen(fallback);
+        if (fallback === 'teams') void loadTeams();
         return true;
       }
       if (mobileOrderOpen) {
-        closeSubScreen(
-          (shellRef.current?.querySelector(
-            '.q-stage > .screen, .q-stage > section.screen',
-          ) as HTMLElement | null) ?? null,
-          () => {
-            setNavDirection('back');
-            setMobileOrderOpen(false);
-          },
-        );
+        setNavDirection('back');
+        setMobileOrderOpen(false);
         return true;
       }
       if (tab === 'store' && csvImportOpen) {
@@ -2432,7 +2388,6 @@ export function AppShell({
   const standardMode = store?.queueMode === 'standard';
   const [overlayRoot, setOverlayRoot] = useState<HTMLDivElement | null>(null);
   const showV3Home = !isGuest && tab === 'home' && !subScreen && !mobileOrderOpen;
-  const showLegacyTopBar = isRoot && !isGuest && tab !== 'home' && tab !== 'join';
 
   const activeToast: ActiveShellToast | null = banToast
     ? {
@@ -2688,48 +2643,6 @@ export function AppShell({
   return (
     <OverlayRootContext.Provider value={overlayRoot}>
     <div ref={shellRef} className={`q-app-shell ${isRoot ? 'has-nav' : 'no-nav'}${showV3Home ? ' is-v3-home' : ''}`}>
-      {/* Legacy .top-bar — rendered strictly on unported ROOT screens (home owns its v3 Header) */}
-      {showLegacyTopBar && (
-        <header className="top-bar">
-          <button
-            type="button"
-            className="icon-btn flat aui-ripple"
-            data-tour="drawer-btn"
-            aria-label={t(locale, 'nav.menu')}
-            onClick={() => setDrawerOpen(true)}
-          >
-            <QIcon name="menu" size={21} />
-          </button>
-
-          {tab === 'account' ? (
-            <div className="qs-title">{t(locale, 'nav.reports')}</div>
-          ) : (
-            <div className="search-pill">
-              <QIcon name="search" size={18} />
-              <ImeInput
-                type="text"
-                autoComplete="off"
-                spellCheck={false}
-                placeholder={t(locale, 'nav.searchPantry')}
-                value={searchQuery}
-                onValueChange={(next) => setSearchQuery(next)}
-              />
-            </div>
-          )}
-
-          {tab === 'account' ? (
-            <button
-              type="button"
-              className="icon-btn aui-ripple"
-              aria-label={t(locale, 'hub.exportXlsx')}
-              onClick={() => setHubExportSeq((n) => n + 1)}
-            >
-              <QIcon name="download" size={19} />
-            </button>
-          ) : null}
-        </header>
-      )}
-
       <main className="q-scroll">
         <ScreenStage stageKey={stageKey} direction={navDirection}>
         {subScreen === 'guest_hub' ? (
@@ -2766,7 +2679,7 @@ export function AppShell({
             onChangeBg={onChangeBg}
             onToggleQueueListView={onToggleQueueListView}
             onToggleDarkMode={(dark) => {
-              triggerThemeWave(dark ? '#121814' : '#FAF7F0');
+              triggerThemeWave(dark ? '#17110C' : '#FFF9EF');
               onChangeTheme(dark ? 'dark' : 'light');
             }}
             onOpenNotifications={() => setSheet('bell')}
@@ -3313,78 +3226,7 @@ export function AppShell({
                     .catch(() => undefined);
                 }}
               />
-            ) : (
-              <div className="screen bm-hub" id="screen-reports">
-                <div className="wallet-card" style={{ marginBottom: 14 }}>
-                  <div className="w-label">{store?.displayName ?? t(locale, 'app.name')}</div>
-                  <div className="w-amount num">{queues.length}</div>
-                  <div className="w-pills">
-                    <span className="w-pill mint">
-                      <strong className="num">{activeQueueWaitingCount}</strong>{' '}
-                      {t(locale, 'operator.waitingLabel')}
-                    </span>
-                    <span className="w-pill">
-                      <strong className="num">{queues.length}</strong>{' '}
-                      {t(locale, 'nav.queues')}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="card-group">
-                  <button type="button" className="set-row" onClick={openStoreEditor}>
-                    <span
-                      className={`row-sq ${specMeta.bgClass}`}
-                      data-specialty-art={specMeta.bizKey}
-                    >
-                      <QBizArt name={specMeta.bizKey} size={22} />
-                    </span>
-                    <span className="row-txt">
-                      <span className="row-title">{t(locale, 'storeIdentity.title')}</span>
-                      <span className="row-sub">
-                        {store?.displayName ?? t(locale, 'app.name')} · {t(locale, specMeta.nameKey)}
-                      </span>
-                    </span>
-                    <span className="chev">
-                      <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="set-row"
-                    onClick={() => pushSubScreen('queues')}
-                  >
-                    <span className="row-sq bg-mint">
-                      <QIcon name="users" size={18} />
-                    </span>
-                    <span className="row-txt">
-                      <span className="row-title">{t(locale, 'nav.queues')}</span>
-                      <span className="row-sub num">{queues.length}</span>
-                    </span>
-                    <span className="chev">
-                      <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="set-row"
-                    onClick={() => pushSubScreen('settings')}
-                  >
-                    <span className="row-sq bg-lav">
-                      <QIcon name="settings" size={18} />
-                    </span>
-                    <span className="row-txt">
-                      <span className="row-title">{t(locale, 'common.settings')}</span>
-                      <span className="row-sub">
-                        {LOCALE_META[locale].nativeName}
-                      </span>
-                    </span>
-                    <span className="chev">
-                      <QIcon name="chevron_right" size={18} className="q-flip-rtl" />
-                    </span>
-                  </button>
-                </div>
-              </div>
-            )
+            ) : null
           ) : (
             <div className="proto-split-wrap" data-testid="operator-split-pane">
               <div className="proto-pane-left">

@@ -1,6 +1,7 @@
 'use client';
 
 import { useKeyboardInset } from '@/v3/motion';
+import { BootSplash, useBootSplash } from '@/v3/ui/BootSplash';
 import {
   getLocaleDirection,
   parseJoinPayload,
@@ -31,11 +32,7 @@ import type { AlertSoundId } from '@/lib/alert-sounds';
 import { capacitorAuthBridge, type AuthBridge } from '@/lib/auth';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
 import {
-  useAmbientDecor,
-  useAuiTabsSync,
   useDragScroll,
-  useGlobalRipple,
-  useGlobalSheetInteractions,
 } from '@/lib/motion';
 import { capacitorQrScannerBridge, type QrScannerBridge } from '@/lib/qr-scanner';
 import { stopAnyActiveTvBoard } from '@/lib/tv-board';
@@ -100,6 +97,8 @@ export interface QalartAppProps {
   initialMobileOrderOpen?: boolean;
   initialOrderCategoryId?: string | null;
   skipPreferencesLoad?: boolean;
+  /** Logo opening before the first screen; on by default when preferences are loaded from the phone. */
+  bootSplash?: boolean;
 }
 
 function resolveDark(mode: ThemeMode): boolean {
@@ -141,12 +140,10 @@ export function QalartApp({
   initialMobileOrderOpen = false,
   initialOrderCategoryId = null,
   skipPreferencesLoad = false,
+  bootSplash,
 }: QalartAppProps) {
   const [ready, setReady] = useState(skipPreferencesLoad);
-  useGlobalRipple();
-  useGlobalSheetInteractions();
-  useAuiTabsSync();
-  useAmbientDecor();
+  const bootPhase = useBootSplash(bootSplash ?? !skipPreferencesLoad, ready);
   useDragScroll();
   const [onboardingDone, setOnboardingDone] = useState(
     initialOnboardingDone ?? DEFAULT_PREFERENCES.onboardingDone,
@@ -514,8 +511,8 @@ export function QalartApp({
       document.documentElement.setAttribute('data-theme', theme);
       document.documentElement.setAttribute('data-bg', bg);
     }
-    void alertsBridge.setStatusBarStyle(isDark);
-  }, [alertsBridge, bg, dir, isDark, locale, theme]);
+    void alertsBridge.setStatusBarStyle(isDark || bootPhase === 'hold');
+  }, [alertsBridge, bg, bootPhase, dir, isDark, locale, theme]);
 
   const syncMyStore = async () => {
     setStoreStatus('syncing');
@@ -675,6 +672,8 @@ export function QalartApp({
   };
 
   return (
+    <>
+    <BootSplash phase={bootPhase} />
     <div
       className={`q-root${isDark ? ' q-dark' : ''}`}
       dir={dir}
@@ -781,5 +780,6 @@ export function QalartApp({
         />
       )}
     </div>
+    </>
   );
 }

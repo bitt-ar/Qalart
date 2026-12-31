@@ -224,6 +224,12 @@ export function GuestPassDetailView({
   }, [aheadCount]);
 
   const isTerminal = statusTone === 'completed' || statusTone === 'cancelled';
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  // The outcome is at the top of the page, so show it wherever the guest had scrolled.
+  useEffect(() => {
+    if (isTerminal && scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [isTerminal]);
   const isWaiting = statusTone === 'waiting';
   const showCallerIdentity = statusTone === 'called' || statusTone === 'en_route';
   const displayCode = ticketCode.replace(/^#/, '').padStart(3, '0');
@@ -275,7 +281,7 @@ export function GuestPassDetailView({
             )}
           </header>
 
-          <div className="scroll" data-testid="guest-order-items">
+          <div ref={scrollRef} className="scroll" data-testid="guest-order-items">
             {reopenedBanner && !isTerminal && (
               <div className="bnr">
                 <Icon name="check" />

@@ -11,7 +11,7 @@ import {
 } from '@qalart/shared';
 import { ArchiveView } from '@/components/ArchiveView';
 import { DeepLinkConfirmModal } from '@/components/DeepLinkConfirmModal';
-import { LifecyclePromptCard } from '@/components/LifecyclePromptCard';
+import { V3RatingSheet } from '@/v3/screens/operator';
 import {
   DAY_MS,
   INITIAL_LIFECYCLE_STATE,
@@ -424,26 +424,15 @@ describe('Respectful non-stacking lifecycle prompts state machine', () => {
     expect(getEligibleLifecyclePrompt(s, t0 + 4000, { ...idleCtx, hasOpenOverlay: true })).toBeNull();
   });
 
-  it('renders null for support prompt, opens Play Store for rating, and applies full-width solid forest class on DeepLinkConfirmModal', async () => {
+  it('opens Play Store for rating, and applies full-width solid forest class on DeepLinkConfirmModal', async () => {
     const user = userEvent.setup();
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     try {
-      const { container: supportContainer } = render(
-        <LifecyclePromptCard
-          kind="support"
-          locale="en"
-          onAccept={vi.fn()}
-          onDismiss={vi.fn()}
-        />,
-      );
-      expect(supportContainer.innerHTML).toBe('');
-      expect(screen.queryByTestId('lifecycle-support-card')).not.toBeInTheDocument();
-
       const onRatingAccept = vi.fn();
       const onRatingDismiss = vi.fn();
       render(
-        <LifecyclePromptCard
-          kind="rating"
+        <V3RatingSheet
+          open
           locale="en"
           onAccept={onRatingAccept}
           onDismiss={onRatingDismiss}
@@ -459,10 +448,8 @@ describe('Respectful non-stacking lifecycle prompts state machine', () => {
       );
       expect(onRatingAccept).toHaveBeenCalledTimes(1);
 
-      fireEvent.keyDown(window, { key: 'Escape' });
-      expect(onRatingDismiss).toHaveBeenCalledTimes(1);
-      fireEvent.click(ratingDialog);
-      expect(onRatingDismiss).toHaveBeenCalledTimes(2);
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+      await waitFor(() => expect(onRatingDismiss).toHaveBeenCalledTimes(1));
     } finally {
       openSpy.mockRestore();
     }

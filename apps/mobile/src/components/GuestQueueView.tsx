@@ -31,7 +31,7 @@ import {
   saveGuestArchivedPass,
   saveGuestTicketSession,
 } from '@/lib/storage';
-import { celebrateServed } from '@/lib/celebrate';
+import { launchConfettiRain } from '@/lib/celebrate';
 import { getSpecialtyMeta } from '@/lib/specialty';
 import { lookForItem, lookForSubQueue, lookForTicket } from '@/v3/look';
 import { GuestJoinSheetView } from '@/v3/screens/guest/GuestJoinSheetView';
@@ -1376,8 +1376,7 @@ export function GuestQueueView({
     ) {
       completedRecordedRef.current.add(activeTicket.id);
       if (isLiveCompletionTransition) {
-        const card = document.querySelector('[data-testid="guest-ticket-card"]');
-        celebrateServed(card, activeTicket.code, t(locale, 'guest.statusCompleted'));
+        launchConfettiRain();
         onTicketCompleted?.();
       }
     }

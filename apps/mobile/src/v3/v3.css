@@ -43,7 +43,7 @@
 @keyframes tst { from{opacity:0;transform:translateY(-14px)} }
 .v3 .hd { position:absolute;z-index:5;top:46px;inset-inline:16px;display:flex;align-items:center;gap:10px;color:var(--k,var(--tx)) }
 .v3 .hd .tt { flex:1;min-width:0;text-align:center }
-.v3 .hd .tt b { display:block;font-weight:900;font-size:19px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+.v3 .hd .tt b { display:block;font-weight:900;font-size:19px;line-height:1.35;white-space:nowrap;overflow:hidden;overflow-x:clip;overflow-y:visible;min-width:0;text-overflow:ellipsis }
 .v3 .hd .tt small { display:block;font-size:12.5px;font-weight:600 }
 .v3 .hr { display:flex;gap:6px }
 .v3 .ib { width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--k,var(--in));color:var(--b,var(--ip));transition:background .4s,color .4s }
@@ -84,8 +84,8 @@
 .v3 .pr.n3 .cut:nth-child(3) { order:-1;margin:0 0 -6px;margin-inline-end:-70px }
 .v3 .pr.n3 .cut:first-child { height:204px;width:218px }
 .v3 .tx { position:absolute;top:518px;inset-inline:18px;text-align:center }
-.v3 .tx h2 { font-size:30px;font-weight:900;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
-.v3 .tx p { font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+.v3 .tx h2 { font-size:30px;font-weight:900;line-height:1.25;white-space:nowrap;overflow:hidden;overflow-x:clip;overflow-y:visible;min-width:0;text-overflow:ellipsis }
+.v3 .tx p { font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;overflow-x:clip;overflow-y:visible;min-width:0;text-overflow:ellipsis }
 .v3 .st0>.tx p { white-space:normal }
 .v3 .mt { display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin:6px 0 10px;font-size:13px;font-weight:700 }
 .v3 .mt.l { justify-content:flex-start }
@@ -181,8 +181,8 @@
 .v3[dir=rtl] .str { padding:6px 16px 6px 8px }
 .v3 .str>.dg { font-size:78px;line-height:80px }
 .v3 .sti { flex:1;min-width:0;text-align:start }
-.v3 .sti h3 { font-size:17px;font-weight:900;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
-.v3 .sti p { font-size:13.5px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+.v3 .sti h3 { font-size:17px;font-weight:900;line-height:1.35;white-space:nowrap;overflow:hidden;overflow-x:clip;overflow-y:visible;min-width:0;text-overflow:ellipsis }
+.v3 .sti p { font-size:13.5px;line-height:1.4;white-space:nowrap;overflow:hidden;overflow-x:clip;overflow-y:visible;min-width:0;text-overflow:ellipsis }
 .v3 .stm { display:flex;gap:8px;align-items:center;font-size:13px;white-space:nowrap }
 .v3 .stm em { font-style:normal;font-weight:800 }
 .v3 .stm em+*::before { content:"·";margin-inline-end:8px }
@@ -948,7 +948,7 @@
 .v3 .tbs b { font-size:18px }
 .v3 .fil { height:44px;min-width:44px;border-radius:22px;display:flex;align-items:center;justify-content:center;gap:7px;font-weight:800;font-size:14px;max-width:130px }
 .v3 .fil.on { background:#FFC73A;color:#1C130C;padding:0 13px }
-.v3 .fil span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.v3 .fil span { overflow:hidden;overflow-x:clip;overflow-y:visible;min-width:0;text-overflow:ellipsis;white-space:nowrap }
 .v3 .tabb.plain { padding:0 18px;justify-content:space-between }
 .v3 .tabb.plain h2 { font-size:18px;font-weight:900 }
 .v3 .swi { touch-action:pan-y }
@@ -956,7 +956,7 @@
 .v3 .str>.dg { font-size:112px;line-height:98px;letter-spacing:-2px;margin-inline-start:2px }
 .v3 .str .ib { width:46px;height:46px }
 .v3 .sti h3 { font-size:19px;line-height:1.3;white-space:normal;overflow-wrap:anywhere }
-.v3 .sti p { white-space:normal;font-size:14px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:2px }
+.v3 .sti p { white-space:normal;font-size:14px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding-bottom:.2em;margin-bottom:calc(2px - .2em) }
 .v3 .stm { font-size:13.5px;flex-wrap:wrap;gap:0 7px }
 .v3 .stm b { font-weight:900 }
 .v3 .stm i { font-style:normal }
@@ -1572,9 +1572,9 @@
 .v3 .st0.ns .v3-stage .lbt { top: calc(var(--bar-t) - 300 * var(--su)); }
 .v3 .st0 .v3-stage .tx { top: calc(var(--bar-t) - 271 * var(--su)); bottom: auto; inset-inline: calc(18 * var(--su)); z-index: 3; }
 .v3 .st0 .v3-solo-body > .tx { top: calc(var(--bar-t) - 244 * var(--su)); inset-inline: calc(18 * var(--su)); z-index: 3; }
-.v3 .st0 .tx h2 { font-size: calc(30 * var(--su)); line-height: 1.3; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v3 .st0 .tx h2 { font-size: calc(30 * var(--su)); line-height: 1.3; max-width: 100%; overflow: hidden; overflow-x: clip; overflow-y: visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 .v3 .st0 .tx p { font-size: calc(15 * var(--su)); }
-.v3 .st0 .v3-stage .tx p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v3 .st0 .v3-stage .tx p { white-space: nowrap; overflow: hidden; overflow-x: clip; overflow-y: visible; min-width: 0; text-overflow: ellipsis; }
 .v3 .st0 .v3-solo-body > .tx p { white-space: normal; }
 .v3 .st0 .mt { margin: calc(6 * var(--su)) 0 calc(10 * var(--su)); min-height: calc(36 * var(--su)); gap: calc(7 * var(--su)); flex-wrap: nowrap; font-size: calc(13 * var(--su)); }
 .v3 .st0 .pi { min-height: calc(30 * var(--su)); min-width: 0; font-size: calc(13 * var(--su)); }
@@ -2131,6 +2131,9 @@
 
 .v3 .v3-qch-lbl {
   overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
+  min-width: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: min(210px, 56vw);
@@ -2245,6 +2248,9 @@
 
 .v3 .bt span {
   overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
+  min-width: 0;
   text-overflow: ellipsis;
   overflow-wrap: anywhere;
 }
@@ -2252,6 +2258,9 @@
 .v3 .st0 .tx h2 {
   max-width: 100%;
   overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
+  min-width: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2261,6 +2270,8 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  padding-bottom: .2em; /* keeps the dots of a final ya */
+  margin-bottom: -.2em;
   overflow-wrap: anywhere;
 }
 
@@ -2312,6 +2323,8 @@
 
 .v3 .v3-drw-inner .dwh strong {
   overflow: hidden;
+  padding-bottom: .2em; /* keeps the dots of a final ya */
+  margin-bottom: -.2em;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -2396,6 +2409,9 @@
   font-weight: 900;
   line-height: 1.25;
   overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
+  min-width: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2406,6 +2422,9 @@
   font-size: 14px;
   font-weight: 600;
   overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
+  min-width: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
