@@ -3,7 +3,7 @@
 import { t, type LocaleCode } from '@qalart/shared';
 import { useEffect } from 'react';
 import type { LookTicketOrderLineInput } from '@/v3/look';
-import { resolveTurnLook } from '@/v3/turn-look';
+import { isDarkSurface, resolveTurnLook } from '@/v3/turn-look';
 import { capacitorAlertsBridge } from '@/lib/alerts';
 import { TurnAlertView } from '@/v3/screens/guest/TurnAlertView';
 import { formatStageDigits } from '@/v3/screens/operator/helpers';
@@ -51,15 +51,6 @@ export function TurnAlertOverlay({
     return () => document.removeEventListener('keydown', handleKey);
   }, [busy, onDismiss]);
 
-  // This screen is dark in every theme, so the clock and battery turn light while it is open.
-  useEffect(() => {
-    void capacitorAlertsBridge.setStatusBarStyle(true);
-    return () => {
-      const dark = Boolean(document.querySelector('.q-root.q-dark'));
-      void capacitorAlertsBridge.setStatusBarStyle(dark);
-    };
-  }, []);
-
   // The server sends "#003"; the big number shows the digits only.
   const digits = formatStageDigits(ticketCode);
 
@@ -70,6 +61,16 @@ export function TurnAlertOverlay({
     specialty,
     standard,
   });
+  // The surface takes the product's colour, so the clock and battery follow it, not the theme.
+  const darkSurface = isDarkSurface(look);
+  useEffect(() => {
+    void capacitorAlertsBridge.setStatusBarStyle(darkSurface);
+    return () => {
+      const dark = Boolean(document.querySelector('.q-root.q-dark'));
+      void capacitorAlertsBridge.setStatusBarStyle(dark);
+    };
+  }, [darkSurface]);
+
   const cuts: Array<string | null> = standard ? [null] : pictures.map((picture) => picture.src);
 
   const counterLabel =

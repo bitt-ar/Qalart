@@ -106,6 +106,7 @@ class QalartFirebaseMessagingService : FirebaseMessagingService() {
             .setAutoCancel(true)
             .setContentIntent(contentPi)
             .addAction(0, getString(R.string.qalart_action_en_route), enRoutePi)
+        TurnNotificationArt.decorateTurn(this, builder, ticketId, ticketCode, body)
 
         if (alarmMode && OemDiagnostics.canUseFullScreenIntent(this)) {
             val fullScreenIntent = Intent(this, TurnAlertActivity::class.java).apply {

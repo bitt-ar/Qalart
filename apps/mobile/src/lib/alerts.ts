@@ -18,6 +18,7 @@ export interface StartTicketTrackingInput {
 
 export interface TurnLookInput {
   color: string;
+  ink: string;
   texture: string;
   standard: boolean;
   pictures: { libraryId: string; imagePath?: string }[];

@@ -60,10 +60,6 @@ class TurnAlertActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableLockScreenWake()
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
-        }
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
@@ -117,6 +113,11 @@ class TurnAlertActivity : AppCompatActivity() {
     private fun buildContentView(): View {
         val density = resources.displayMetrics.density
         val look = TurnLookStore.load(this, ticketId) ?: TurnLook(locale = Locale.getDefault().language)
+        val surface = Color.parseColor(look.color)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = TurnAlertLayout.isLight(surface)
+            isAppearanceLightNavigationBars = TurnAlertLayout.isLight(surface)
+        }
         val code = TurnLook.displayCode(intent?.getStringExtra(EXTRA_TICKET_CODE))
         val caller = intent?.getStringExtra(EXTRA_CALLER_IDENTITY).orEmpty().trim()
         val rtl = TextUtils.getLayoutDirectionFromLocale(Locale(look.locale)) == View.LAYOUT_DIRECTION_RTL
@@ -139,7 +140,7 @@ class TurnAlertActivity : AppCompatActivity() {
             includeFontPadding = false
             maxLines = 1
             setPadding(0, 0, 0, 0)
-            setTextColor(Color.parseColor("#1C130C"))
+            setTextColor(surface)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, 21f * density)
             typeface = try {
                 Typeface.createFromAsset(assets, "fonts/Cairo-Black.ttf")
@@ -149,7 +150,7 @@ class TurnAlertActivity : AppCompatActivity() {
             stateListAnimator = null
             background = GradientDrawable().apply {
                 cornerRadius = 32f * density
-                setColor(Color.parseColor("#FFF9EF"))
+                setColor(Color.parseColor(look.ink))
             }
             setOnTouchListener { view, event ->
                 when (event.actionMasked) {

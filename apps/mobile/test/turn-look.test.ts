@@ -24,6 +24,7 @@ describe('look of the locked-phone alarm', () => {
   it('sends up to three different order pictures, the colour and the words', () => {
     const look = turnLookForNative(state(), 'ar');
     expect(look.color).toBe('#FF6A3A');
+    expect(look.ink).toBe('#2A0C02');
     expect(look.texture).toBe('cafe3');
     expect(look.pictures).toEqual([
       { libraryId: 'cafe3' },

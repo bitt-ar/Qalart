@@ -552,6 +552,7 @@ class TicketLiveTrackingService : Service() {
                 .setAutoCancel(true)
                 .setContentIntent(contentPi)
                 .addAction(0, getString(R.string.qalart_action_en_route), enRoutePi)
+            TurnNotificationArt.decorateTurn(this, builder, ticketId, spec.ticketCode, body)
 
             if (spec.alarmMode && OemDiagnostics.canUseFullScreenIntent(this)) {
                 val fullScreenIntent = Intent(this, TurnAlertActivity::class.java).apply {
@@ -620,6 +621,7 @@ class TicketLiveTrackingService : Service() {
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setContentIntent(contentPi)
                 .addAction(0, getString(R.string.qalart_action_stop_tracking), stopPi)
+            TurnNotificationArt.decorate(this, builder, single.ticketId)
 
             // Android 16 Promoted Live Updates reflective hook (single non-grouped FGS only).
             if (Build.VERSION.SDK_INT >= 36) {
@@ -714,9 +716,9 @@ class TicketLiveTrackingService : Service() {
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setContentIntent(contentPi)
                 .addAction(0, getString(R.string.qalart_action_stop_tracking), stopOnePi)
-                .build()
+            TurnNotificationArt.decorate(this, child, spec.ticketId)
 
-            nm.notify(tag, notifId, child)
+            nm.notify(tag, notifId, child.build())
         }
 
         // Remove any stale child notifications for tickets no longer in the list.

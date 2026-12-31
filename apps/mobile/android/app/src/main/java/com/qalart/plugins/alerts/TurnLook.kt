@@ -21,6 +21,7 @@ data class TurnPicture(val libraryId: String, val imagePath: String? = null)
  */
 data class TurnLook(
     val color: String = DEFAULT_COLOR,
+    val ink: String = DEFAULT_INK,
     val texture: String = DEFAULT_TEXTURE,
     val standard: Boolean = true,
     val pictures: List<TurnPicture> = emptyList(),
@@ -36,6 +37,7 @@ data class TurnLook(
 
     companion object {
         const val DEFAULT_COLOR = "#FF6A3A"
+        const val DEFAULT_INK = "#2A0C02"
         const val DEFAULT_TEXTURE = "clinic5"
         const val MAX_PICTURES = 3
         private val COLOR_RE = Regex("^#[0-9A-Fa-f]{6}$")
@@ -63,8 +65,13 @@ data class TurnLook(
                 if (!LIBRARY_ID_RE.matches(id)) continue
                 pictures.add(TurnPicture(id, obj.optString("imagePath", "").takeIf { isValidImagePath(it) }))
             }
+            // Surface and words come as a pair; one alone could be unreadable.
+            val color = text("color")
+            val ink = text("ink")
+            val pair = COLOR_RE.matches(color) && COLOR_RE.matches(ink)
             return TurnLook(
-                color = text("color").takeIf { COLOR_RE.matches(it) } ?: DEFAULT_COLOR,
+                color = if (pair) color else DEFAULT_COLOR,
+                ink = if (pair) ink else DEFAULT_INK,
                 texture = text("texture").takeIf { LIBRARY_ID_RE.matches(it) } ?: DEFAULT_TEXTURE,
                 standard = look.optBoolean("standard", false),
                 pictures = pictures,

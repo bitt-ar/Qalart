@@ -443,7 +443,7 @@
   width: calc(640 * var(--u));
   height: calc(640 * var(--u));
   margin: calc(-320 * var(--u)) 0 0 calc(-320 * var(--u));
-  border: 2px solid #fff9ef;
+  border: 2px solid var(--k);
   border-radius: 50%;
   opacity: 0;
   animation: v3-turn-ring 4.8s linear infinite;

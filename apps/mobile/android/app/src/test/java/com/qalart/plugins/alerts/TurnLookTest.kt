@@ -8,7 +8,7 @@ import org.junit.Test
 
 class TurnLookTest {
     private val json = """
-        [{"ticketId":"tk_1","ticketToken":"secret","queueName":"Morning","look":{"color":"#FF6A3A","texture":"cafe3",
+        [{"ticketId":"tk_1","ticketToken":"secret","queueName":"Morning","look":{"color":"#FF6A3A","ink":"#2A0C02","texture":"cafe3",
           "standard":false,"storeName":"Corner Cafe","locale":"ar","title":"T","showCode":"S","onMyWay":"W",
           "pictures":[{"libraryId":"cafe3"},{"libraryId":"cafe5","imagePath":"/v1/images/op_1/img_2"},
                       {"libraryId":"cafe4","imagePath":"https://evil.example/x.png"},{"libraryId":"cafe1"}]}},
@@ -82,10 +82,14 @@ class TurnLookTest {
     }
 
     @Test
-    fun mixesTheGlowLikeCss() {
-        assertEquals(0xFFA84625.toInt(), TurnAlertLayout.mix(0xFF6A3A, 0x1A0A04, 0.62f))
-        val steps = TurnAlertLayout.glowSteps(0xFFA84625.toInt(), 0xFF1A0A04.toInt(), 17)
-        assertEquals(0xFFA84625.toInt(), steps.first())
-        assertEquals(0xFF1A0A04.toInt(), steps.last())
+    fun everyProductColourKeepsItsReadablePair() {
+        val look = TurnLook.find("""[{"ticketId":"tk_4","look":{"color":"#BDE4C6","ink":"#0F2E19"}}]""", "tk_4")!!
+        assertEquals("#BDE4C6", look.color)
+        assertEquals("#0F2E19", look.ink)
+        val half = TurnLook.find("""[{"ticketId":"tk_4","look":{"color":"#2340E8"}}]""", "tk_4")!!
+        assertEquals(TurnLook.DEFAULT_COLOR, half.color)
+        assertEquals(TurnLook.DEFAULT_INK, half.ink)
+        assertTrue(listOf(0xF6E4C8, 0xF9C6D0, 0xFF6A3A, 0xBDE4C6, 0xFFC73A).all { TurnAlertLayout.isLight(it) })
+        assertFalse(listOf(0x45132C, 0x2340E8).any { TurnAlertLayout.isLight(it) })
     }
 }

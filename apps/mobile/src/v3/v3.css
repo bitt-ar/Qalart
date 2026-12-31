@@ -698,8 +698,9 @@
 .v3 .mre { position:relative;background:var(--b);font-size:20px;padding:0 4px }
 .v3 .g2 { position:relative;background:var(--pg);color:var(--tx);border-radius:34px 34px 0 0;padding:6px 18px 110px }
 .v3 .end .dw, .v3 .dw { position:absolute;z-index:2;top:134px;inset-inline:0;text-align:center;font-size:84px;font-weight:900;line-height:1.25;white-space:nowrap }
-.v3 .trn { color:#FFF9EF;background:var(--b) }
-.v3 .rv { position:absolute;inset:0;background:radial-gradient(70% 36% at 50% 50%,color-mix(in srgb,var(--b) 62%,#1a0a04),#1a0a04 90%) }
+/* The turn screen is the colour of what was ordered; it opens as a circle out of the dark ink of the same pair. */
+.v3 .trn { color:var(--k);background:var(--k) }
+.v3 .rv { position:absolute;inset:0;background:var(--b) }
 .v3 .trn .dw { top:66px;font-size:min(70px,var(--fit,70px)) }
 /* One line in every language: these titles are longer than the Arabic one. */
 .v3[lang=en] .trn { --fit:15.6vw }
@@ -709,7 +710,7 @@
 .v3 .trn .gh { top:166px }
 .v3 .trn .pr { top:310px;height:258px }
 .v3 .trn .tx { top:580px }
-.v3 .trn .bt.p { background:#FFF9EF;color:#1C130C;height:64px;border-radius:32px;font-size:21px!important;font-weight:900!important }
+.v3 .trn .bt.p { height:64px;border-radius:32px;font-size:21px!important;font-weight:900!important }
 .v3 .shw { margin:4px 0 12px }
 .v3 .shw b { font-size:24px }
 .v3 .in9 .rv { animation:rv .8s cubic-bezier(.5,0,.1,1) }
@@ -1183,7 +1184,6 @@
 .v3 .trn.nn .dw { top:150px }
 .v3 .trn.nn .gh { top:262px }
 .v3 .trn.nn .tx { top:500px }
-.v3 .trn.nn .rv { background:radial-gradient(75% 40% at 50% 44%,color-mix(in srgb,var(--b) 78%,#1a0a04),#1a0a04 92%) }
 .v3 .KT div b { direction:ltr;text-align:center }
 .v3 .dwf button, .v3 .sgt>small button { min-width:44px;text-align:center }
 .v3 .st0 .tx { top:522px }
