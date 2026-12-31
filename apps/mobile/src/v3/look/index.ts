@@ -1,5 +1,8 @@
 import { normalizeStoreSpecialty, type CanonicalSpecialty, type LocaleCode } from '@qalart/shared';
 import { resolveSafeImageUrl } from '@/lib/images';
+import { parseItemLookKey } from './look-key';
+
+export { buildItemLookKey, parseItemLookKey, type ItemLookKey } from './look-key';
 
 export type LibraryColorKey = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g';
 
@@ -46,6 +49,8 @@ export interface ResolvedLook {
   cutout: string | null;
   texture: string;
   matchedBy: 'uploaded' | 'keyword' | 'fallback' | 'abstract';
+  /** An uploaded photo that still has its background: always shown as the framed card, never raw. */
+  framed?: boolean;
 }
 
 export interface LookItemInput {
@@ -639,6 +644,8 @@ export function lookForItem(
   specialty: string | null | undefined,
 ): ResolvedLook {
   const base = lookForItemByData(item, specialty);
+  // What was saved with the item wins; the note on this device is only for items saved before that.
+  if (parseItemLookKey(item?.foodArt)) return base;
   const picked = storedLookFor(item?.id);
   if (!picked) return base;
   const entry =
@@ -658,9 +665,13 @@ export function lookForItemByData(
   const fallbackSeed = item?.id || item?.name || business;
   const fallbackEntry = businessEntries[stableHash(fallbackSeed) % businessEntries.length] ?? LIBRARY_ENTRIES[0]!;
 
+  const key = parseItemLookKey(item?.foodArt);
+  const withColor = (look: ResolvedLook): ResolvedLook =>
+    key?.colorKey ? { ...look, colorKey: key.colorKey, colors: LIBRARY_COLORS[key.colorKey] } : look;
+
   const safeUrl = resolveSafeImageUrl(item?.imagePath);
   if (safeUrl) {
-    return {
+    return withColor({
       kind: 'uploaded',
       id: item?.id || safeUrl,
       business,
@@ -669,15 +680,19 @@ export function lookForItemByData(
       cutout: safeUrl,
       texture: fallbackEntry.texture,
       matchedBy: 'uploaded',
-    };
+      framed: !key?.prepared,
+    });
   }
+
+  const chosen = key?.libId ? LIBRARY_ENTRIES.find((entry) => entry.id === key.libId) : undefined;
+  if (chosen) return withColor(entryToResolved(chosen, 'keyword'));
 
   const matched = matchLibraryByName(item?.name, business);
   if (matched) {
-    return entryToResolved(matched, 'keyword');
+    return withColor(entryToResolved(matched, 'keyword'));
   }
 
-  return entryToResolved(fallbackEntry, 'fallback');
+  return withColor(entryToResolved(fallbackEntry, 'fallback'));
 }
 
 export function lookForTicket(
