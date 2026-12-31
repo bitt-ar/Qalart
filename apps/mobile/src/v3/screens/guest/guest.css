@@ -356,7 +356,7 @@
 }
 
 .v3 .v3-join-box.next {
-  background: color-mix(in srgb, var(--cd) 78%, var(--in));
+  background: color-mix(in srgb, var(--cd) 62%, var(--ac));
 }
 
 .v3 .v3-join-box.split {

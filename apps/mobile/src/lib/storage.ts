@@ -280,44 +280,61 @@ export async function loadGuestTicketSession(): Promise<SavedGuestTicketSession 
   return list[0] ?? null;
 }
 
-export async function saveGuestTicketSession(session: SavedGuestTicketSession): Promise<void> {
-  const existing = await loadGuestTicketSessions();
-  const next = [session, ...existing.filter((s) => s.ticketId !== session.ticketId)].slice(
-    0,
-    MAX_SAVED_GUEST_TICKET_SESSIONS,
-  );
-  await Promise.all([
-    writeKey(STORAGE_KEYS.guestTicketSessions, JSON.stringify(next)),
-    writeKey(STORAGE_KEYS.activeTicketId, session.ticketId),
-    writeKey(STORAGE_KEYS.activeTicketToken, session.ticketToken),
-  ]);
+// The list is read, changed and written back, so two changes at once would drop one of them
+// (a new ticket could vanish while an old one refreshes). They run one after the other.
+let guestSessionQueue: Promise<unknown> = Promise.resolve();
+function inGuestSessionQueue<T>(change: () => Promise<T>): Promise<T> {
+  const run = guestSessionQueue.then(change, change);
+  guestSessionQueue = run.catch(() => undefined);
+  return run;
 }
 
-export async function removeGuestTicketSession(ticketId: string): Promise<SavedGuestTicketSession[]> {
-  const existing = await loadGuestTicketSessions();
-  const next = existing.filter((s) => s.ticketId !== ticketId);
-  if (next.length === 0) {
+export function saveGuestTicketSession(session: SavedGuestTicketSession): Promise<void> {
+  return inGuestSessionQueue(async () => {
+    const existing = await loadGuestTicketSessions();
+    // A known ticket keeps its place, a new one goes first.
+    const next = (
+      existing.some((s) => s.ticketId === session.ticketId)
+        ? existing.map((s) => (s.ticketId === session.ticketId ? session : s))
+        : [session, ...existing]
+    ).slice(0, MAX_SAVED_GUEST_TICKET_SESSIONS);
+    await Promise.all([
+      writeKey(STORAGE_KEYS.guestTicketSessions, JSON.stringify(next)),
+      writeKey(STORAGE_KEYS.activeTicketId, session.ticketId),
+      writeKey(STORAGE_KEYS.activeTicketToken, session.ticketToken),
+    ]);
+  });
+}
+
+export function removeGuestTicketSession(ticketId: string): Promise<SavedGuestTicketSession[]> {
+  return inGuestSessionQueue(async () => {
+    const existing = await loadGuestTicketSessions();
+    const next = existing.filter((s) => s.ticketId !== ticketId);
+    if (next.length === 0) {
+      await Promise.all([
+        removeKey(STORAGE_KEYS.guestTicketSessions),
+        removeKey(STORAGE_KEYS.activeTicketId),
+        removeKey(STORAGE_KEYS.activeTicketToken),
+      ]);
+      return [];
+    }
+    await Promise.all([
+      writeKey(STORAGE_KEYS.guestTicketSessions, JSON.stringify(next)),
+      writeKey(STORAGE_KEYS.activeTicketId, next[0]!.ticketId),
+      writeKey(STORAGE_KEYS.activeTicketToken, next[0]!.ticketToken),
+    ]);
+    return next;
+  });
+}
+
+export function clearGuestTicketSession(): Promise<void> {
+  return inGuestSessionQueue(async () => {
     await Promise.all([
       removeKey(STORAGE_KEYS.guestTicketSessions),
       removeKey(STORAGE_KEYS.activeTicketId),
       removeKey(STORAGE_KEYS.activeTicketToken),
     ]);
-    return [];
-  }
-  await Promise.all([
-    writeKey(STORAGE_KEYS.guestTicketSessions, JSON.stringify(next)),
-    writeKey(STORAGE_KEYS.activeTicketId, next[0]!.ticketId),
-    writeKey(STORAGE_KEYS.activeTicketToken, next[0]!.ticketToken),
-  ]);
-  return next;
-}
-
-export async function clearGuestTicketSession(): Promise<void> {
-  await Promise.all([
-    removeKey(STORAGE_KEYS.guestTicketSessions),
-    removeKey(STORAGE_KEYS.activeTicketId),
-    removeKey(STORAGE_KEYS.activeTicketToken),
-  ]);
+  });
 }
 
 export async function loadPrinterConfig(): Promise<LocalPrinterConfig> {

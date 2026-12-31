@@ -2435,9 +2435,9 @@ export function GuestQueueView({
       st.ticket.status === 'en_route',
   );
   const activePassList = allActivePasses.filter(matchesPassSearch);
-  const completedPassList = ticketStates.filter(
-    (st) => st.ticket.status === 'completed' && !trimmedSearch,
-  );
+  const completedPassList = ticketStates
+    .filter((st) => st.ticket.status === 'completed' && !trimmedSearch)
+    .sort((a, b) => (b.ticket.completedAtMs ?? 0) - (a.ticket.completedAtMs ?? 0));
 
   const toBandItem = (st: GuestTicketStateResponse): GuestBandItem => {
     const tk = st.ticket;
