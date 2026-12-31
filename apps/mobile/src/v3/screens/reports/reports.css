@@ -323,19 +323,20 @@
 
 /* Keep net profit XL number readable on narrow 360px screens */
 .v3 .rpv .tl.net .mny.xl .num.v3-num-md {
-  font-size: 56px;
+  font-size: min(56px, calc((100vw - 64px - var(--mny-cur)) / var(--mny-em)));
 }
 
 .v3 .rpv .tl.net .mny.xl .num.v3-num-sm {
-  font-size: 42px;
+  font-size: min(42px, calc((100vw - 64px - var(--mny-cur)) / var(--mny-em)));
 }
 
 .v3 .rpv .tl .mny.lg .num.v3-num-md {
-  font-size: min(34px, 7.4vw); /* half a narrow phone */
+  /* Half a phone less the card edges, shared by the digits: millions stay inside the card. */
+  font-size: min(34px, calc((50vw - 54px - var(--mny-cur)) / var(--mny-em)));
 }
 
 .v3 .rpv .tl .mny.lg .num.v3-num-sm {
-  font-size: 26px;
+  font-size: min(26px, calc((50vw - 54px - var(--mny-cur)) / var(--mny-em)));
 }
 
 .v3 .v3-export-prog-meta {

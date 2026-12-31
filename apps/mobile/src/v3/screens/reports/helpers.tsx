@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type CSSProperties,
 } from 'react';
 import { formatCatalogMoney } from '@/lib/input-utils';
 import { prefersReducedMotion } from '@/v3/motion/reducedMotion';
@@ -119,6 +120,13 @@ export function formatDateShort(msOrIso: number | string, locale: LocaleCode): s
   }
 }
 
+/** Width of the amount in its own font size, and of the small currency in pixels, for the fit rules in reports.css. */
+function moneyFitVars(num: string, currency: string): CSSProperties {
+  let em = 0;
+  for (const char of num) em += /\d/.test(char) ? 0.54 : /[.,\s]/.test(char) ? 0.28 : 0.6;
+  return { '--mny-em': em.toFixed(2), '--mny-cur': `${currency.length * 9 + 6}px` } as CSSProperties;
+}
+
 function numScaleClass(text: string): string {
   const len = text.length;
   if (len >= 14) return ' v3-num-sm';
@@ -214,7 +222,10 @@ export function FormattedMoney({
     const { num, cur } = formatMoneyParts(absMinor, currency, locale);
     const scaleCls = size !== 'default' ? numScaleClass(`${effectiveSign}${num} ${cur}`) : '';
     return (
-      <bdi className={`mny${sizeCls}${className ? ` ${className}` : ''}`}>
+      <bdi
+        className={`mny${sizeCls}${className ? ` ${className}` : ''}`}
+        style={size === 'default' ? undefined : moneyFitVars(`${effectiveSign}${num}`, cur)}
+      >
         <span className={`num${scaleCls}`}>
           {signNode}
           {num}
@@ -231,7 +242,11 @@ export function FormattedMoney({
   const [, pre = '', gap = '', num = formatted, tail = '', post = ''] =
     (size === 'default' ? null : /^(\D*?)(\s*)(\d(?:.*\d)?)(\s*)(\D*)$/.exec(formatted)) ?? [];
   return (
-    <bdi className={`mny${sizeCls}${className ? ` ${className}` : ''}`} dir="ltr">
+    <bdi
+      className={`mny${sizeCls}${className ? ` ${className}` : ''}`}
+      dir="ltr"
+      style={size === 'default' ? undefined : moneyFitVars(`${effectiveSign}${num}`, pre || post)}
+    >
       {/* The sign stays in front of the currency, at the number's size. */}
       {pre && signNode && <span className={`num${scaleCls}`}>{signNode}</span>}
       {pre && <small>{pre}</small>}
