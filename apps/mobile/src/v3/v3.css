@@ -2734,6 +2734,10 @@
 /* Framed photo card: a square cut-out that keeps the slot's height. */
 .v3 .v3-own-crop { border-radius: 22px; object-fit: cover !important; aspect-ratio: 1; width: auto !important; margin-inline: auto; background: var(--b); box-shadow: 0 10px 20px -8px #0006; }
 .v3 .pr .v3-own-crop { margin-inline: 0; }
+/* A photo card is solid from edge to edge, so the big one stays below the ticket number. */
+.v3 .st0 .v3-stage .pr .cut.v3-own-crop:first-child { height: calc(170 * var(--pu)); }
+.v3 .trn .pr .cut.v3-own-crop:first-child { height: 170px; }
+@media (max-height: 780px) { .v3 .trn .pr .cut.v3-own-crop:first-child { height: calc(170 * var(--u)); } }
 .v3 .st0 .v3-stage .pr.n3:has(.v3-own-crop) .cut:nth-child(2) { margin-inline-start: calc(-72 * var(--pu)); }
 .v3 .st0 .v3-stage .pr.n3:has(.v3-own-crop) .cut:nth-child(3) { margin-inline-end: calc(-80 * var(--pu)); }
 .v3 .it:has(.has) > .cut.v3-own-crop { width: 86px !important; }

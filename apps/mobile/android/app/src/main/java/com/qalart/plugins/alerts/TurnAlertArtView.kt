@@ -250,13 +250,11 @@ class TurnAlertArtView(
     private fun fitPicture(source: TurnLookStore.LoadedPicture, box: TurnAlertLayout.Box, unit: Float): Picture {
         val bitmap = source.image
         val framed = source.framed
-        val scale = if (framed) {
-            box.height / min(bitmap.width, bitmap.height)
-        } else {
-            min(box.width / bitmap.width, box.height / bitmap.height)
-        }
-        val w = if (framed) box.height else bitmap.width * scale
-        val h = if (framed) box.height else bitmap.height * scale
+        val scale = min(box.width / bitmap.width, box.height / bitmap.height)
+        // A photo card is solid from edge to edge, so the big one stays below the ticket number (web: 170).
+        val card = if (box.index == 0) min(box.height, 170f * unit) else box.height
+        val w = if (framed) card else bitmap.width * scale
+        val h = if (framed) card else bitmap.height * scale
         val pad = 44f
         val shadow = Bitmap.createBitmap(
             (w + pad * 2).roundToInt().coerceAtLeast(1),
