@@ -378,14 +378,12 @@ export function V3CostSheet({
               <>
                 <Toggle
                   label={t(locale, 'burden.replenishTitle')}
-                  subtitle={t(locale, 'burden.replenishSub')}
                   disabled={!selectedItem.trackStock}
                   checked={selectedItem.trackStock && replenishStock}
                   onChange={onChangeReplenishStock}
                 />
                 <Toggle
                   label={t(locale, 'burden.updateCostTitle')}
-                  subtitle={t(locale, 'burden.updateCostSub')}
                   checked={updateCostPrice}
                   onChange={onChangeUpdateCostPrice}
                 />
@@ -408,7 +406,7 @@ export function V3CostSheet({
           {presets.length > 0 && (
             <>
               <div className="lbl">
-                {t(locale, 'burden.presetsLabel')} <small>{t(locale, 'burden.presetHint')}</small>
+                {t(locale, 'burden.presetsLabel')}
               </div>
               <div className="v3-cost-chips" role="group" aria-label={t(locale, 'burden.presetsLabel')}>
                 {presets.map((p) => (
@@ -506,7 +504,6 @@ export function V3CostSheet({
           <div className="rws">
             <Toggle
               label={t(locale, 'burden.fixedMonthlyTitle')}
-              subtitle={t(locale, 'burden.fixedMonthlySub')}
               checked={fixedMonthly}
               onChange={onChangeFixedMonthly}
             />
@@ -528,7 +525,6 @@ export function V3CostSheet({
             )}
             <Toggle
               label={t(locale, 'burden.saveAsPresetTitle')}
-              subtitle={t(locale, 'burden.saveAsPresetSub')}
               checked={saveAsPreset}
               onChange={onChangeSaveAsPreset}
             />

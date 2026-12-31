@@ -1,9 +1,4 @@
-export {
-  V3QueuesDirectory,
-  availabilityLabel,
-  queueStatusLabel,
-  type V3QueuesDirectoryProps,
-} from './V3QueuesDirectory';
+export { availabilityLabel, guestsInQueue, queueStatusLabel } from './labels';
 export {
   V3ConfirmActionSheet,
   V3CreateQueueSheet,

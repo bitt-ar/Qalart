@@ -244,7 +244,6 @@ export function V3CounterSign({
                   />
                 </div>
                 <b className="num">{displayCode}</b>
-                <small>{t(locale, 'printer.standHint')}</small>
               </button>
             </div>
 

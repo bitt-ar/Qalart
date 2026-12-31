@@ -19,6 +19,7 @@ import {
   resolveTicketLook,
   waitMinutesLabel,
 } from '@/v3/screens/operator/helpers';
+import { guestsInQueue } from '@/v3/screens/queues/labels';
 import { Button, Cut, Digits, Icon, IconButton } from '@/v3/ui';
 
 const NO_ORDER_YET_LABEL: Record<LocaleCode, string> = {
@@ -217,7 +218,9 @@ export function V3TabletLeftPane({
                 >
                   {q.name}{' '}
                   <b className="num">
-                    {isActive ? (queueState?.waitingCount ?? waitingTickets.length) : (q.waitingCount ?? 0)}
+                    {isActive && queueState
+                      ? queueState.waitingCount + queueState.servingCount
+                      : guestsInQueue(q)}
                   </b>
                 </button>
               );

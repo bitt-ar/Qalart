@@ -206,7 +206,6 @@ export function SpotlightTourLauncher({
     >
       <Page
         title={t(locale, 'tour.launcherTitle')}
-        subtitle={t(locale, 'tour.launcherSub')}
         onBack={handleClose}
         backLabel={t(locale, 'common.back')}
       >

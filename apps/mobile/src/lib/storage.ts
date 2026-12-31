@@ -76,7 +76,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   alertSound: DEFAULT_ALERT_SOUND_ID,
   locale: 'en',
   themeMode: 'light',
-  theme: 'forest',
+  theme: 'clay',
   queueListView: false,
   role: 'signed_out',
 };

@@ -165,12 +165,11 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
       />,
     );
 
-    // No queue yet: Menu + queues title. A QR button would have nothing to show.
+    // No queue yet: only the menu. A QR button would have nothing to show.
     const header = screen.getByRole('banner');
-    expect(header.querySelectorAll('button')).toHaveLength(2);
+    expect(header.querySelectorAll('button')).toHaveLength(1);
     expect(within(header).getByRole('button', { name: 'Menu' })).toBeInTheDocument();
     expect(within(header).queryByRole('button', { name: 'QR code' })).not.toBeInTheDocument();
-    expect(within(header).getByRole('button', { name: 'All queues' })).toBeInTheDocument();
     expect(within(header).queryByRole('button', { name: 'Search' })).not.toBeInTheDocument();
     expect(within(header).queryByRole('button', { name: 'Scan QR' })).not.toBeInTheDocument();
 
@@ -183,12 +182,12 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     });
     fireEvent.click(within(createDialog).getByRole('button', { name: 'Create Queue' }));
 
-    expect(await screen.findByTestId('active-queue-chip')).toHaveTextContent('Morning Counter');
+    expect(await screen.findByRole('button', { name: /^Queue Options/ })).toHaveTextContent('Morning Counter');
 
     // Active queue chip opens quick options sheet.
-    fireEvent.click(screen.getByTestId('active-queue-chip'));
+    fireEvent.click(screen.getByRole('button', { name: /^Queue Options/ }));
     const optionsDialog = await screen.findByRole('dialog', { name: 'Queue Options' });
-    for (const label of ['QR code', 'TV display', 'Pause', 'Settings', 'All queues', 'Close queue']) {
+    for (const label of ['QR code', 'TV display', 'Pause', 'Settings', 'Close queue']) {
       expect(within(optionsDialog).getByRole('button', { name: label })).toBeInTheDocument();
     }
 
@@ -200,7 +199,7 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     });
 
     // Open QR sheet and rotate invite token; raw inv_ token is never displayed.
-    fireEvent.click(screen.getByTestId('active-queue-chip'));
+    fireEvent.click(screen.getByRole('button', { name: /^Queue Options/ }));
     const reopenOptionsDialog = await screen.findByRole('dialog', { name: 'Queue Options' });
     fireEvent.click(within(reopenOptionsDialog).getByRole('button', { name: 'QR code' }));
     const qrDialog = await screen.findByRole('dialog', { name: 'QR code' });
@@ -218,7 +217,7 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     fireEvent.click(qrDialog);
 
     // Close queue with confirmation.
-    fireEvent.click(screen.getByTestId('active-queue-chip'));
+    fireEvent.click(screen.getByRole('button', { name: /^Queue Options/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Close queue' }));
     const confirmDialog = await screen.findByRole('dialog', { name: 'Close this queue?' });
     fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Close queue' }));
@@ -227,7 +226,7 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     });
   });
 
-  it('opens Queues directory options via long-press and right-click with zero 3-dots buttons', async () => {
+  it('home lists every queue and opens options via long-press and right-click or its button', async () => {
     const q1 = makeQueue({ id: 'q_1', name: 'Bakery Line', code: 'BAK123', waitingCount: 2 });
     const q2 = makeQueue({ id: 'q_2', name: 'Pickup Desk', code: 'PCK456', status: 'paused', waitingCount: 1 });
     const queueRepo: QueueRepository = {
@@ -263,28 +262,20 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
       />,
     );
 
-    // Navigate to Queues directory sub-screen via top-bar store button (.q-store).
-    fireEvent.click(await screen.findByRole('button', { name: 'All queues' }));
     const card1 = await screen.findByTestId('queue-card-BAK123');
     const card2 = screen.getByTestId('queue-card-PCK456');
 
-    // Sub-screen MUST hide shell .top-bar and .bottom-nav (v3 Page renders its own header.ph2).
-    expect(container.querySelector('.top-bar')).not.toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).not.toBeInTheDocument();
-
-    // v3 Queues Directory follows prototype SC.dir: clean card footer has QR + menu icon button (no literal ellipsis chars).
-    expect(container.textContent).not.toContain('⋯');
-    expect(container.textContent).not.toContain('⋮');
+    expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toBeInTheDocument();
     expect(screen.getByTestId('queue-dir-more-BAK123')).toBeInTheDocument();
 
     // Long-press opens options sheet on BAK123.
     vi.useFakeTimers();
     try {
-      fireEvent.pointerDown(card1);
+      fireEvent.pointerDown(card1.querySelector('.qbm')!);
       act(() => {
         vi.advanceTimersByTime(520);
       });
-      fireEvent.pointerUp(card1);
+      fireEvent.pointerUp(card1.querySelector('.qbm')!);
     } finally {
       vi.useRealTimers();
     }
@@ -300,9 +291,10 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     fireEvent.click(menu1);
 
     // Right-click opens options sheet on PCK456 (paused -> shows Resume).
-    fireEvent.contextMenu(card2);
+    fireEvent.pointerDown(card2.querySelector('.qbm')!);
+    fireEvent.contextMenu(card2.querySelector('.qbm')!);
     const menu2 = await screen.findByRole('dialog', { name: 'Queue Options' });
-    expect(within(menu2).getByText('Pickup Desk')).toBeInTheDocument();
+    expect(await within(menu2).findByText('Pickup Desk')).toBeInTheDocument();
     expect(within(menu2).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
   });
 
@@ -612,9 +604,11 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
       />,
     );
 
-    expect(await screen.findByTestId('active-queue-chip')).toHaveTextContent('First Queue');
+    // Two queues: Home shows both, a tap goes into one.
+    fireEvent.click(within(await screen.findByTestId('queue-card-FST111')).getByRole('button', { name: /First Queue FST111/ }));
+    expect(await screen.findByTestId('queue-back-btn')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('active-queue-chip'));
+    fireEvent.click(screen.getByRole('button', { name: /^Queue Options/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Close queue' }));
     const confirmDialog = await screen.findByRole('dialog', { name: 'Close this queue?' });
     fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Close queue' }));
@@ -622,7 +616,7 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     await waitFor(() => {
       expect(queueRepo.updateQueue).toHaveBeenCalledWith('q_1', { status: 'closed' });
       expect(getQueueState).toHaveBeenCalledWith('q_2');
-      expect(screen.getByTestId('active-queue-chip')).toHaveTextContent('Second Queue');
+      expect(screen.getByRole('button', { name: /^Queue Options/ })).toHaveTextContent('Second Queue');
     });
   });
 

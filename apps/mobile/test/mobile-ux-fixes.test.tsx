@@ -248,7 +248,7 @@ describe('V3ConfirmBanSheet & V3BlockedDevicesPage', () => {
     );
 
     expect(screen.getByTestId('blocked-devices-screen')).toBeTruthy();
-    expect(screen.getByText(/cannot rejoin/)).toBeTruthy();
+    expect(screen.queryByText(/cannot rejoin/)).toBeNull();
     expect(scope('All')).toBeTruthy();
     expect(scope('Main')).toBeTruthy();
     expect(scope('Table 1')).toBeTruthy();

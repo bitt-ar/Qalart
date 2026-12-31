@@ -46,7 +46,6 @@ export function V3GuestHubView({
       <div className="v3-guest-col">
         <Page
           title={t(locale, 'nav.hub')}
-          subtitle={hasStore ? (storeName || t(locale, 'app.name')) : t(locale, 'drawer.guestMode')}
           backLabel={t(locale, 'common.back')}
           onBack={onBack}
         >

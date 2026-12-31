@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { RealQrCode } from '../src/components/RealQrCode';
 import { encodeQrRoundedData } from '../src/lib/qr-encode';
-import { V3QueuesDirectory } from '../src/v3/screens/queues';
+import { OperatorQueuesHome } from '../src/v3/screens/operator';
 import { getLibraryEntriesByBusiness } from '../src/v3/look';
 import type { MainQueue } from '@qalart/shared';
 
@@ -39,41 +39,53 @@ describe('Part C verification', () => {
     expect(container.querySelectorAll('rect[fill="none"]').length).toBe(3);
   });
 
-  it('uses clinic and salon specialty artwork in QueuesDirectory (never coffee)', () => {
+  it('uses clinic and salon specialty artwork on the page of all queues (never coffee)', () => {
     const clinicHero = getLibraryEntriesByBusiness('clinic_pharmacy')[0]!.cutout;
     const salonHero = getLibraryEntriesByBusiness('barber_salon')[0]!.cutout;
     const cafeHero = getLibraryEntriesByBusiness('cafe_bakery')[0]!.cutout;
 
     const { container: c1 } = render(
-      <V3QueuesDirectory
+      <OperatorQueuesHome
         locale="en"
-        queues={[makeQueue()]}
-        activeQueueId="q-1"
+        storeName="Shop"
+        queues={[makeQueue({ waitingCount: 3, servingCount: 1 })]}
+        catalogItems={[]}
         specialty="clinic_pharmacy"
-        onSelectQueue={vi.fn()}
+        standardMode={false}
+        offline={false}
+        errorMessage={null}
+        onOpenDrawer={vi.fn()}
+        onOpenQueue={vi.fn()}
         onOpenOptions={vi.fn()}
-        onOpenCreate={vi.fn()}
+        onRefresh={vi.fn()}
       />,
     );
-    const clinicImgs = [...c1.querySelectorAll('.fan img')].map((el) => el.getAttribute('src'));
+    const clinicImgs = [...c1.querySelectorAll('.qbn img')].map((el) => el.getAttribute('src'));
     expect(clinicImgs[0]).toBe(clinicHero);
     expect(clinicImgs).not.toContain(cafeHero);
 
     const { container: c2 } = render(
-      <V3QueuesDirectory
+      <OperatorQueuesHome
         locale="en"
-        queues={[makeQueue()]}
-        activeQueueId="q-1"
+        storeName="Shop"
+        queues={[makeQueue({ waitingCount: 3, servingCount: 1 })]}
+        catalogItems={[]}
         specialty="barber_salon"
-        onSelectQueue={vi.fn()}
+        standardMode={false}
+        offline={false}
+        errorMessage={null}
+        onOpenDrawer={vi.fn()}
+        onOpenQueue={vi.fn()}
         onOpenOptions={vi.fn()}
-        onOpenCreate={vi.fn()}
+        onRefresh={vi.fn()}
       />,
     );
-    const salonImgs = [...c2.querySelectorAll('.fan img')].map((el) => el.getAttribute('src'));
+    const salonImgs = [...c2.querySelectorAll('.qbn img')].map((el) => el.getAttribute('src'));
     expect(salonImgs[0]).toBe(salonHero);
     expect(salonImgs).not.toContain(cafeHero);
 
     expect(screen.getAllByText('Reception').length).toBeGreaterThan(0);
+    // Three waiting and one at the counter are four guests in the queue.
+    expect(c1.querySelector('.qbn .dg')).toHaveTextContent('4');
   });
 });

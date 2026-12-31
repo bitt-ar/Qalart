@@ -320,7 +320,6 @@ export function OnboardingFlow({
                         locale,
                         notificationsEnabled ? 'onboarding.notifOn' : 'onboarding.notifOff',
                       )}
-                      subtitle={t(locale, 'onboarding.slide4.toggleHint')}
                       checked={notificationsEnabled}
                       onChange={handleToggleNotifications}
                     />

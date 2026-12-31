@@ -212,7 +212,6 @@ export function V3MemberProfileSheet({
           value={callerIdentity}
           onValueChange={setCallerIdentity}
         />
-        <p className="hint l">{t(locale, 'teams.callerIdentityHint')}</p>
         <Button type="submit" variant="p" disabled={busy}>
           {t(locale, 'teams.saveProfile')}
         </Button>

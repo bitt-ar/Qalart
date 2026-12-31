@@ -165,7 +165,6 @@ export function V3BlockedDevicesPage({
     <div data-testid="blocked-devices-screen" id="screen-blocked-devices" className="v3-bans-host">
       <Page
         title={t(locale, 'queue.bannedDevices')}
-        subtitle={safeText(locale, 'queue.blockedHint', BLOCKED_FALLBACK.hint)}
         backLabel={t(locale, 'common.back')}
         onBack={onBack}
       >

@@ -9,7 +9,7 @@ import {
   type PublicCatalogItem,
   type TicketOrderItem,
 } from '@qalart/shared';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { lookForItem } from '@/v3/look';
 import {
   GuestMenuScreenView,
@@ -40,9 +40,6 @@ function cartSignature(entries: Array<{ itemId: string; variantId?: string | nul
     .sort()
     .join('|');
 }
-
-// shortcut: public catalog projection omits lowStockThreshold, so guest low badge uses a fixed 5 until the worker exposes it.
-const GUEST_LOW_STOCK_THRESHOLD = 5;
 
 export interface GuestMenuViewProps {
   mode: 'join' | 'change_request';
@@ -90,7 +87,6 @@ export function GuestMenuView({
 }: GuestMenuViewProps) {
   const [activeCatId, setActiveCatId] = useState<string>('all');
   const [detailItemId, setDetailItemId] = useState<string | null>(null);
-  const pressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [cart, setCart] = useState<Record<string, OrderItemInput>>(() => {
     const initial: Record<string, OrderItemInput> = {};
@@ -182,12 +178,6 @@ export function GuestMenuView({
     adjustVariantCart(item, null, nextQty - current);
   };
 
-  useEffect(() => {
-    return () => {
-      if (pressTimerRef.current !== null) clearTimeout(pressTimerRef.current);
-    };
-  }, []);
-
   const summary = useMemo(() => {
     let count = 0;
     let totalMinor = 0;
@@ -213,8 +203,6 @@ export function GuestMenuView({
   const cardItems: GuestMenuCardItem[] = visibleItems.map((item) => {
     const stock = item.trackStock ? Math.max(0, Math.floor(item.stock ?? 0)) : null;
     const isOut = item.trackStock && stock !== null && stock <= 0;
-    const isLow =
-      item.trackStock && stock !== null && stock > 0 && stock <= GUEST_LOW_STOCK_THRESHOLD;
     const hasVariants = item.variants.length > 0;
     const itemQty = totalQtyForItem(item.id);
     const minDisplayPrice = hasVariants
@@ -231,26 +219,13 @@ export function GuestMenuView({
       cutoutUrl: look.cutout,
       uploadedImagePath: item.imagePath ?? null,
       disabled: isOut || busy,
-      badge: isOut
-        ? t(locale, 'order.outOfStock')
-        : isLow
-          ? t(locale, 'order.lowStock')
-          : null,
+      badge: isOut ? t(locale, 'order.outOfStock') : null,
       addAriaLabel: `${t(locale, 'order.addOneAria')} ${item.name}`,
-      removeAriaLabel: `${t(locale, 'order.removeOneAria')} ${item.name}`,
       onAdd: () => {
         if (hasVariants) {
           setDetailItemId(item.id);
         } else {
           adjustVariantCart(item, null, 1);
-        }
-      },
-      onRemove: () => {
-        if (hasVariants) {
-          const chosen = Object.values(cart).find((l) => l.itemId === item.id && l.qty > 0);
-          if (chosen) adjustVariantCart(item, chosen.variantId ?? null, -1);
-        } else {
-          adjustVariantCart(item, null, -1);
         }
       },
       onOpenDetail: () => setDetailItemId(item.id),
@@ -302,7 +277,6 @@ export function GuestMenuView({
       storeTitle={headerTitle}
       subtitle={mode === 'join' ? queueName : t(locale, 'order.requestChange')}
       backLabel={t(locale, 'common.back')}
-      hint={mode === 'join' ? t(locale, 'order.menuHintJoin') : t(locale, 'order.menuHintChange')}
       subQueueName={mode === 'join' ? subQueueName : null}
       changeSubQueueLabel={t(locale, 'order.changeSubQueue')}
       onEditSubQueue={onEditSubQueue}
@@ -334,33 +308,18 @@ export function GuestMenuView({
       detailSheet={
         detailItem && detailLook
           ? {
-              open: true,
-              title: t(locale, 'order.productDetailsTitle'),
               name: detailItem.name,
-              priceMajor: detailItem.price,
+              priceMajor:
+                detailItem.variants.length > 0
+                  ? Math.min(...detailItem.variants.map((v) => effectivePrice(detailItem, v)))
+                  : detailItem.price,
               colorKey: detailLook.colorKey,
               cutoutUrl: detailLook.cutout,
               uploadedImagePath: detailItem.imagePath ?? null,
-              descriptionLabel: t(locale, 'order.productDescriptionLabel'),
-              description:
-                detailItem.description?.trim() || t(locale, 'order.productNoDescription'),
-              stockLabel:
-                detailStock === undefined
-                  ? t(locale, 'nav.menu')
-                  : t(locale, 'order.productInStock').replace('{n}', String(detailStock)),
-              lowLabel:
-                detailStock !== undefined && detailStock <= GUEST_LOW_STOCK_THRESHOLD
-                  ? t(locale, 'order.lowStock')
-                  : null,
-              inTrayLabel:
-                detailQty > 0
-                  ? t(locale, 'order.productInTrayCount').replace('{n}', String(detailQty))
-                  : null,
-              priceLabel: t(locale, 'catalog.priceLabel'),
+              description: detailItem.description?.trim() || null,
               qty: detailQty,
               maxQty: detailStock,
               trayQtyAria: t(locale, 'order.productTrayQtyAria'),
-              variantsLabel: t(locale, 'catalog.variantsLabel'),
               variants: detailVariants,
               decreaseLabel: t(locale, 'order.removeOneAria'),
               increaseLabel: t(locale, 'order.addOneAria'),

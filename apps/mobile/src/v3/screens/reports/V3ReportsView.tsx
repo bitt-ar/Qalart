@@ -317,7 +317,6 @@ export function V3ReportsView({
             >
               <div>
                 <b>{t(locale, 'hub.monthlyDueTitle')}</b>
-                <small>{t(locale, 'hub.monthlyDueNeverAuto')}</small>
               </div>
               <FormattedMoney
                 minor={totalReminderMinor}

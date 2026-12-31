@@ -245,8 +245,9 @@ describe('Ticket #19 — Turn Alert Overlay, En Route, Loud Alarm Mode & OEM Dia
     await user.click(screen.getByTestId('loud-alarm-toggle'));
     expect(onToggleAlarm).toHaveBeenCalledWith(true);
 
-    // Inline 10-sound radiogroup replaces the nested picker sheet.
-    const soundGroup = screen.getByRole('radiogroup', { name: 'Alert Sound' });
+    // The ten sounds open in a sheet of their own.
+    await user.click(screen.getByTestId('alert-sound-row'));
+    const soundGroup = await screen.findByRole('radiogroup', { name: 'Alert Sound' });
     expect(soundGroup.querySelectorAll('[data-testid^="alert-sound-option-"]')).toHaveLength(10);
 
     await user.click(screen.getByTestId('alert-sound-option-qalart_sound_02_crystal_chime'));

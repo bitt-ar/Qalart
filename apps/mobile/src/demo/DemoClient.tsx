@@ -340,6 +340,24 @@ export function DemoClient() {
     return restore;
   }, [harness, mounted, parsed.role, parsed.scenario?.id, parsed.scenario?.index, storageSeed]);
 
+  // A shop scenario starts inside the first queue, except the ones about the page of all queues.
+  useEffect(() => {
+    const sc = parsed.scenario;
+    if (!mounted || !sc || sc.role !== 'operator' || sc.component === 'OperatorQueuesHome') return undefined;
+    const step = sc.mode === 'taps' ? sc.steps?.[0] : undefined;
+    const first = step && 'name' in step ? step.name : undefined;
+    if (first === 'nav.menu' || first === 'RB7K42') return undefined;
+    const deadline = Date.now() + 4000;
+    let timer: ReturnType<typeof setTimeout>;
+    const look = () => {
+      const band = document.querySelector<HTMLElement>('.qbm');
+      if (band) band.click();
+      else if (Date.now() < deadline) timer = setTimeout(look, 60);
+    };
+    look();
+    return () => clearTimeout(timer);
+  }, [mounted, parsed.scenario]);
+
   useEffect(() => {
     if (!mounted) return undefined;
 

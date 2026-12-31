@@ -346,8 +346,6 @@ export interface PlusMenuProps {
   buttonIcon?: IconName;
   dataTour?: string;
   hapticsEnabled?: boolean;
-  /** Rings the button a few times to point at it. */
-  nudge?: boolean;
 }
 
 /**
@@ -364,7 +362,6 @@ export function PlusMenu({
   buttonIcon = 'plus',
   dataTour,
   hapticsEnabled = true,
-  nudge = false,
 }: PlusMenuProps) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const slidingRef = useRef(false);
@@ -454,7 +451,7 @@ export function PlusMenu({
     <>
       <button
         type="button"
-        className={`add v3-add${open ? ' is-open' : nudge ? ' v3-nudge' : ''}`}
+        className={`add v3-add${open ? ' is-open' : ''}`}
         data-tour={dataTour}
         aria-label={open ? closeAriaLabel : buttonAriaLabel}
         aria-expanded={open}

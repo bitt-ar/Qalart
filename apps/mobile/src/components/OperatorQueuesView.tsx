@@ -9,42 +9,7 @@ import {
   V3QueueQrSheet,
   V3QueueSettingsSheet,
   V3QueueTvSheet,
-  V3QueuesDirectory,
 } from '@/v3/screens/queues';
-
-export interface QueuesDirectoryProps {
-  locale: LocaleCode;
-  queues: MainQueue[];
-  activeQueueId: string | null;
-  subQueuesByQueueId?: Record<string, SubQueue[]>;
-  specialty?: string;
-  onSelectQueue: (queue: MainQueue) => void;
-  onOpenOptions: (queue: MainQueue) => void;
-  onOpenQr?: (queue: MainQueue) => void;
-  onAddSubQueue?: (queueId: string) => void;
-  onOpenSubQueueOptions?: (queueId: string, subQueue: SubQueue) => void;
-  onOpenSubQueueQr?: (subQueue: SubQueue) => void;
-  onOpenCreate: () => void;
-  onBack?: () => void;
-}
-
-export function QueuesDirectory({
-  onAddSubQueue,
-  onOpenSubQueueOptions,
-  onOpenSubQueueQr,
-  ...rest
-}: QueuesDirectoryProps) {
-  return (
-    <V3QueuesDirectory
-      {...rest}
-      onAddSubQueue={onAddSubQueue ? (q) => onAddSubQueue(q.id) : undefined}
-      onOpenSubQueueOptions={
-        onOpenSubQueueOptions ? (q, sq) => onOpenSubQueueOptions(q.id, sq) : undefined
-      }
-      onOpenSubQueueQr={onOpenSubQueueQr ? (sq) => onOpenSubQueueQr(sq) : undefined}
-    />
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Operator Queue Sheets (1:1 Qalart Soft Bottom Sheets)
@@ -65,10 +30,7 @@ export function QueueOptionsSheet({
   queue,
   busy: _busy,
   waitingCount,
-  subQueues,
-  activeSubFilterId,
   bannedCount,
-  onSelectSubFilter,
   showAllQueuesAction = true,
   onClose,
   onQr,
@@ -83,10 +45,7 @@ export function QueueOptionsSheet({
   queue: MainQueue;
   busy?: boolean;
   waitingCount?: number;
-  subQueues?: SubQueue[];
-  activeSubFilterId?: string;
   bannedCount?: number;
-  onSelectSubFilter?: (subId: string) => void;
   showAllQueuesAction?: boolean;
   onClose: () => void;
   onQr: () => void;
@@ -102,10 +61,7 @@ export function QueueOptionsSheet({
       locale={locale}
       queue={queue}
       waitingCount={waitingCount}
-      subQueues={subQueues}
-      activeSubFilterId={activeSubFilterId}
       bannedCount={bannedCount}
-      onSelectSubFilter={onSelectSubFilter}
       showAllQueuesAction={showAllQueuesAction}
       onClose={onClose}
       onQr={onQr}

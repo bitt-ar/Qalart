@@ -103,7 +103,6 @@ import {
   QueueQrSheet,
   QueueSettingsSheet,
   QueueTvSheet,
-  QueuesDirectory,
 } from './OperatorQueuesView';
 import {
   DrawerEdgeTrigger,
@@ -116,6 +115,7 @@ import {
 import type { PlusMenuAction } from '@/v3/ui';
 import {
   OperatorListHome,
+  OperatorQueuesHome,
   OperatorStageHome,
   renderStageBanners,
   V3BlockedDevicesPage,
@@ -137,6 +137,7 @@ import { V3GuestHubView } from '@/v3/screens/guest/V3GuestHubView';
 import { lookForTicket } from '@/v3/look';
 import { turnLookForNative } from '@/v3/turn-look';
 import { resolveTicketLook } from '@/v3/screens/operator/helpers';
+import { guestsInQueue } from '@/v3/screens/queues/labels';
 import { getSpecialtyMeta } from '@/lib/specialty';
 import { SettingsView } from './SettingsView';
 import {
@@ -253,7 +254,6 @@ const BACK_TO_STORE_LABEL: Record<LocaleCode, string> = {
 
 type ActiveTab = 'home' | 'join' | 'store' | 'account';
 type OperatorSubScreen =
-  | 'queues'
   | 'blocked_devices'
   | 'settings'
   | 'guest_hub'
@@ -299,7 +299,7 @@ export function AppShell({
   role,
   locale,
   themeMode,
-  theme = 'forest',
+  theme = 'clay',
   queueListView = false,
   initialStageIndex,
   todayStatsOverride,
@@ -403,6 +403,8 @@ export function AppShell({
     return () => mq.removeEventListener?.('change', sync);
   }, []);
   const [subFilterId, setSubFilterId] = useState<string>('all');
+  /** Home is the page of all queues, or one queue. Null: nobody chose yet, a lone queue opens by itself. */
+  const [queueOpen, setQueueOpen] = useState<boolean | null>(null);
   const [ticketOptionsTicket, setTicketOptionsTicket] = useState<Ticket | null>(null);
   const [homeExitHint, setHomeExitHint] = useState<{
     key: string | number;
@@ -1495,7 +1497,7 @@ export function AppShell({
     }
   }, [queueRepository]);
   const queueListVisible =
-    role === 'operator' && ((subScreen === null && tab === 'join') || subScreen === 'queues');
+    role === 'operator' && subScreen === null && tab === 'home';
   useEffect(() => {
     if (!queueListVisible) return;
     void refreshQueueCounts();
@@ -1556,6 +1558,8 @@ export function AppShell({
       setSheet(null);
       setSubScreen(targetTeamId ? 'team_detail' : null);
       setTab('home');
+      setSubFilterId('all');
+      setQueueOpen(true);
     } catch (err) {
       if (targetTeamId && err instanceof D1AdapterError && err.status === 403) {
         setCreateQueueTarget(null);
@@ -1588,6 +1592,8 @@ export function AppShell({
         }));
       }
       if (activeQueueId === updated.id) {
+        setQueueOpen(null);
+        setSubFilterId('all');
         const fallback = next[0]?.id ?? null;
         setActiveQueueId(fallback);
         writeCachedActiveQueueId(cacheOwnerKeyRef.current, fallback);
@@ -2185,8 +2191,11 @@ export function AppShell({
 
   const specMeta = getSpecialtyMeta(store?.specialty);
 
-  const activeQueueWaitingCount =
-    queueState?.waitingCount ?? activeQueue?.waitingCount ?? 0;
+  const activeQueueWaitingCount = queueState
+    ? queueState.waitingCount + queueState.servingCount
+    : activeQueue
+      ? guestsInQueue(activeQueue)
+      : 0;
 
   // Single active-status-filtered Ticket shared by both the mobile Order tray
   // and the 1100px landscape split-pane POS tray (F6).
@@ -2314,6 +2323,10 @@ export function AppShell({
         navigateOperatorTab('home');
         return true;
       }
+      if (!isGuest && queues.length > 1 && queueOpen) {
+        backToQueues();
+        return true;
+      }
       return false;
     };
   });
@@ -2397,6 +2410,13 @@ export function AppShell({
         />
       </div>
     ) : null;
+  const showQueuesHome =
+    !isGuest && queues.length > 0 && !(queueOpen ?? queues.length === 1);
+  const backToQueues = () => {
+    setNavDirection('back');
+    setSubFilterId('all');
+    setQueueOpen(false);
+  };
   const showHomeSearch = !isGuest && tab === 'home' && (homeSearchOpen || searchQuery.length > 0);
   const ownerDisplayName =
     teamsData.teams.find((tm) => tm.role === 'owner')?.ownerName ||
@@ -2466,7 +2486,9 @@ export function AppShell({
         ? 'op:order'
         : showHomeSearch
           ? 'op:search'
-          : `op:${tab}`;
+          : tab === 'home' && !showQueuesHome
+            ? 'op:queue'
+            : `op:${tab}`;
 
   const guestOrdersOff = store?.queueMode === 'standard';
   // Orders taken before the switch went off must stay readable until those tickets are done.
@@ -2575,7 +2597,7 @@ export function AppShell({
             },
           },
           // A sub-queue needs a queue to sit in; without one this would only open "new queue" again.
-          ...(activeQueue
+          ...(activeQueue && !showQueuesHome
             ? [
                 {
                   id: 'subq',
@@ -2692,6 +2714,8 @@ export function AppShell({
   };
 
   const handleSelectQueueSafe = (q: MainQueue) => {
+    setNavDirection('forward');
+    setQueueOpen(true);
     setActiveQueueId(q.id);
     setSubFilterId('all');
     writeCachedActiveQueueId(cacheOwnerKeyRef.current, q.id);
@@ -2721,7 +2745,11 @@ export function AppShell({
           // A first page lies over nothing: reaching it is always a way back, whatever opened the
           // page before (a new queue, a deep link). Otherwise the left page stayed behind it.
           direction={
-            navDirection === 'forward' && !subScreen && !mobileOrderOpen && !showHomeSearch
+            navDirection === 'forward' &&
+            !subScreen &&
+            !mobileOrderOpen &&
+            !showHomeSearch &&
+            stageKey !== 'op:queue'
               ? 'back'
               : navDirection
           }
@@ -3065,6 +3093,8 @@ export function AppShell({
                 if (cached) setQueueState(cached);
                 popSubScreen(null);
                 setTab('home');
+                setSubFilterId('all');
+                setQueueOpen(true);
                 void silentRefreshQueueState(q.id);
               }}
               onOpenTeamQueueOptions={(q) => setQueueSheet({ kind: 'options', queue: q })}
@@ -3151,40 +3181,6 @@ export function AppShell({
                 onUnban={(ban) => void handleUnbanDevice(blockedQueue.queue.id, ban.guestDeviceId)}
               />
             </div>
-          ) : subScreen === 'queues' ? (
-            <QueuesDirectory
-              locale={locale}
-              queues={queues}
-              activeQueueId={activeQueue?.id ?? null}
-              specialty={store?.specialty ?? 'cafe_bakery'}
-              subQueuesByQueueId={
-                activeQueue && queueState?.subQueues
-                  ? { [activeQueue.id]: queueState.subQueues }
-                  : undefined
-              }
-              onSelectQueue={(q) => {
-                setActiveQueueId(q.id);
-                writeCachedActiveQueueId(cacheOwnerKeyRef.current, q.id);
-                const cached =
-                  queueStateCacheRef.current.get(q.id)?.state ??
-                  readCachedQueueState(cacheOwnerKeyRef.current, q.id);
-                if (cached) setQueueState(cached);
-                popSubScreen(null);
-                setTab('home');
-                void silentRefreshQueueState(q.id);
-              }}
-              onOpenOptions={(q) => setQueueSheet({ kind: 'options', queue: q })}
-              onOpenQr={(q) =>
-                setQueueSheet({ kind: 'qr', queue: q, rotatedNotice: false })
-              }
-              onAddSubQueue={(queueId) => setSubQueueSheet({ kind: 'create', queueId })}
-              onOpenSubQueueOptions={(queueId, subQueue) =>
-                setSubQueueSheet({ kind: 'options', queueId, subQueue })
-              }
-              onOpenSubQueueQr={(subQueue) => setSubQueueSheet({ kind: 'qr', subQueue })}
-              onOpenCreate={() => setSheet('create_queue')}
-              onBack={() => popSubScreen(null)}
-            />
           ) : mobileOrderOpen && activeQueue ? (
             <TicketOrderTray
               locale={locale}
@@ -3331,7 +3327,31 @@ export function AppShell({
                     zIndex: 10,
                   }}
                 >
-              {isTabletSplit &&
+              {showQueuesHome && !showHomeSearch ? (
+                <OperatorQueuesHome
+                  locale={locale}
+                  storeName={store?.displayName ?? t(locale, 'app.name')}
+                  queues={queues.map((q) =>
+                    q.id === queueState?.queue.id
+                      ? {
+                          ...q,
+                          waitingCount: queueState.waitingCount,
+                          servingCount: queueState.servingCount,
+                        }
+                      : q,
+                  )}
+                  catalogItems={operatorCatalog.items}
+                  specialty={store?.specialty ?? 'cafe_bakery'}
+                  standardMode={guestOrdersOff}
+                  offline={storeStatus === 'offline' || sseOffline}
+                  errorMessage={queueError}
+                  hapticsEnabled={notifVib}
+                  onOpenDrawer={() => setDrawerOpen(true)}
+                  onOpenQueue={handleSelectQueueSafe}
+                  onOpenOptions={(q) => setQueueSheet({ kind: 'options', queue: q })}
+                  onRefresh={loadOperatorQueues}
+                />
+              ) : isTabletSplit &&
               !standardMode &&
               !queueListView &&
               !showHomeSearch &&
@@ -3372,7 +3392,6 @@ export function AppShell({
                 <OperatorListHome
                   locale={locale}
                   storeName={store?.displayName ?? t(locale, 'app.name')}
-                  queues={queues}
                   activeQueue={activeQueue}
                   queueState={queueState}
                   catalogItems={operatorCatalog.items}
@@ -3390,11 +3409,8 @@ export function AppShell({
                   searchQuery={searchQuery}
                   hapticsEnabled={notifVib}
                   onSubFilterChange={setSubFilterId}
-                  onAddSubQueue={() => {
-                    if (activeQueue) setSubQueueSheet({ kind: 'create', queueId: activeQueue.id });
-                  }}
                   onOpenDrawer={() => setDrawerOpen(true)}
-                  onOpenDirectory={() => pushSubScreen('queues')}
+                  onBack={queues.length > 1 ? backToQueues : undefined}
                   onOpenSearch={openHomeSearch}
                   onCloseSearch={() => {
                     closeHomeSearch();
@@ -3405,7 +3421,11 @@ export function AppShell({
                       setQueueSheet({ kind: 'qr', queue: activeQueue, rotatedNotice: false });
                     }
                   }}
-                  onSelectQueue={handleSelectQueueSafe}
+                  onOpenSubQueue={(subQueue) => {
+                    if (activeQueue) {
+                      setSubQueueSheet({ kind: 'options', queueId: activeQueue.id, subQueue });
+                    }
+                  }}
                   onOpenQueueMenu={(q) => setQueueSheet({ kind: 'options', queue: q })}
                   onResumeQueue={(q) => {
                     if (q.status === 'paused') void handleTogglePause(q);
@@ -3438,7 +3458,6 @@ export function AppShell({
                 <OperatorStageHome
                   locale={locale}
                   storeName={store?.displayName ?? t(locale, 'app.name')}
-                  queues={queues}
                   activeQueue={activeQueue}
                   queueState={queueState}
                   catalogItems={operatorCatalog.items}
@@ -3449,13 +3468,14 @@ export function AppShell({
                   errorMessage={queueError}
                   busy={queueBusy}
                   subFilterId={subFilterId}
+                  onSubFilterChange={setSubFilterId}
                   searchOpen={showHomeSearch}
                   searchQuery={searchQuery}
                   hapticsEnabled={notifVib}
                   exitHint={homeExitHint}
                   initialStageIndex={initialStageIndex}
                   onOpenDrawer={() => setDrawerOpen(true)}
-                  onOpenDirectory={() => pushSubScreen('queues')}
+                  onBack={queues.length > 1 ? backToQueues : undefined}
                   onOpenSearch={openHomeSearch}
                   onCloseSearch={() => {
                     closeHomeSearch();
@@ -3466,12 +3486,15 @@ export function AppShell({
                       setQueueSheet({ kind: 'qr', queue: activeQueue, rotatedNotice: false });
                     }
                   }}
-                  onSelectQueue={handleSelectQueueSafe}
+                  onOpenSubQueue={(subQueue) => {
+                    if (activeQueue) {
+                      setSubQueueSheet({ kind: 'options', queueId: activeQueue.id, subQueue });
+                    }
+                  }}
                   onOpenQueueMenu={(q) => setQueueSheet({ kind: 'options', queue: q })}
                   onResumeQueue={(q) => {
                     if (q.status === 'paused') void handleTogglePause(q);
                   }}
-                  onOpenCreateQueue={() => setSheet('create_queue')}
                   onRefresh={() => {
                     if (activeQueue) return refreshQueueState(activeQueue.id);
                     return loadOperatorQueues();
@@ -3634,7 +3657,6 @@ export function AppShell({
                 locale={locale}
                 activeId={v3GuestActiveId}
                 hasActivePass={guestActivity.hasActivePass}
-                empty={!guestActivity.hasActivePass}
                 onSelect={(id) => {
                   if (id === 'ghome') setGuestView('home');
                   else if (id === 'gpass') setGuestPassSeq((n) => n + 1);
@@ -3647,17 +3669,14 @@ export function AppShell({
               <V3OperatorNav
                 locale={locale}
                 activeTab={tab as OperatorTabId}
-                empty={
-                  tab === 'home'
-                    ? queues.length === 0 && !queueError
-                    : tab === 'store'
-                      ? operatorCatalogLoaded && operatorCatalog.items.length === 0
-                      : tab === 'join' && !guestActivity.hasActivePass
-                }
                 arcOpen={arcOpen}
                 onArcOpenChange={setArcOpen}
                 onSelectTab={(next) => navigateOperatorTab(next)}
-                onActiveTabTap={() => {
+                onActiveTabTap={(id) => {
+                  if (id === 'home' && !showQueuesHome && queues.length > 1) {
+                    backToQueues();
+                    return;
+                  }
                   shellRef.current?.querySelector('.scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
                 onPrimaryAdd={() => {
@@ -3701,7 +3720,10 @@ export function AppShell({
                     : null)
             }
             onBackToStore={() => onSwitchRole('operator')}
-            onOpenQueues={() => pushSubScreen('queues')}
+            onOpenQueues={() => {
+              navigateOperatorTab('home');
+              backToQueues();
+            }}
             onOpenArchive={() => pushSubScreen('archive')}
             onOpenTeams={() => {
               setTeamsNotice(null);
@@ -3822,21 +3844,11 @@ export function AppShell({
         <QueueOptionsSheet
           locale={locale}
           queue={queueSheet.queue}
-          showAllQueuesAction={subScreen !== 'queues'}
+          showAllQueuesAction={!subScreen && !showQueuesHome && queues.length > 1}
           waitingCount={
             queueSheet.queue.id === activeQueue?.id ? activeQueueWaitingCount : undefined
           }
           bannedCount={optionsBannedCount}
-          subQueues={
-            subScreen !== 'queues' && queueSheet.queue.id === activeQueue?.id
-              ? (queueState?.subQueues ?? [])
-              : []
-          }
-          activeSubFilterId={subFilterId === 'all' ? '' : subFilterId}
-          onSelectSubFilter={(id) => {
-            setSubFilterId(id || 'all');
-            setQueueSheet(null);
-          }}
           onClose={() => setQueueSheet(null)}
           onQr={() =>
             setQueueSheet({ kind: 'qr', queue: queueSheet.queue, rotatedNotice: false })
@@ -3850,7 +3862,7 @@ export function AppShell({
           onBlockedDevices={() => void openBlockedDevicesScreen(queueSheet.queue)}
           onAllQueues={() => {
             setQueueSheet(null);
-            pushSubScreen('queues');
+            backToQueues();
           }}
           onCloseQueue={() =>
             setQueueSheet({ kind: 'confirm_close', queue: queueSheet.queue })
@@ -3881,7 +3893,7 @@ export function AppShell({
           waitingCount={
             queueSheet.queue.id === activeQueue?.id
               ? activeQueueWaitingCount
-              : (queueSheet.queue.waitingCount ?? 0)
+              : guestsInQueue(queueSheet.queue)
           }
           tickets={queueSheet.queue.id === activeQueue?.id ? (queueState?.tickets ?? []) : []}
           catalogItems={operatorCatalog.items}
@@ -4123,6 +4135,8 @@ export function AppShell({
             setSubScreen(null);
             if (!isGuest && step.tab) {
               setTab(step.tab);
+              // The menu button sits on the page of all queues, the other home steps show one queue.
+              setQueueOpen(step.target !== 'drawer-btn');
             }
           }}
           onSwitchPart={(nextPart) => {

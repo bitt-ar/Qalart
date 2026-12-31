@@ -171,12 +171,6 @@ export function V3SettingsScreen({
             hapticsEnabled={hapticsEnabled}
             onChange={onToggleDarkMode}
           />
-          <Row
-            icon="bell"
-            title={t(locale, 'notif.title')}
-            subtitle={t(locale, 'settings.notificationsSub')}
-            onClick={onOpenNotifications}
-          />
           {role === 'operator' && onToggleQueueListView && (
             <span data-testid="settings-queue-list-row" data-no-back="">
               <V3SwitchRow
@@ -185,25 +179,27 @@ export function V3SettingsScreen({
                 icon="list"
                 ariaLabel={t(locale, 'v3.qlist')}
                 label={t(locale, 'v3.qlist')}
-                subtitle={t(locale, 'v3.qlistS')}
                 checked={queueListView}
                 hapticsEnabled={hapticsEnabled}
                 onChange={onToggleQueueListView}
               />
             </span>
           )}
+          <Row
+            icon="bell"
+            title={t(locale, 'notif.title')}
+            onClick={onOpenNotifications}
+          />
           {role === 'operator' && (
             <Row
               icon="store"
               title={t(locale, 'settings.storeAndPrinter')}
-              subtitle={t(locale, 'storeIdentity.basicInfoSub')}
               onClick={onOpenStoreIdentity}
             />
           )}
           <Row
             icon="play"
             title={t(locale, 'settings.replayWalkthrough')}
-            subtitle={t(locale, 'tour.launcherSub')}
             onClick={onReplayWalkthrough}
           />
           <button
@@ -269,16 +265,6 @@ export function V3SettingsScreen({
                 </button>
               );
             })}
-          </div>
-          <div className="rws" data-no-back="">
-            <V3SwitchRow
-              icon="moon"
-              ariaLabel={t(locale, 'settings.darkMode')}
-              label={t(locale, 'settings.darkMode')}
-              checked={isDark}
-              hapticsEnabled={hapticsEnabled}
-              onChange={onToggleDarkMode}
-            />
           </div>
         </Page>
       </div>
@@ -346,19 +332,16 @@ export function V3SettingsScreen({
             <Row
               icon="help"
               title={t(locale, 'drawer.faq')}
-              subtitle={t(locale, 'about.faqSub')}
               onClick={() => onOpenLegal('faq')}
             />
             <Row
               icon="edit"
               title={t(locale, 'auth.terms')}
-              subtitle={t(locale, 'about.termsSub')}
               onClick={() => onOpenLegal('terms')}
             />
             <Row
               icon="box"
               title={t(locale, 'auth.privacy')}
-              subtitle={t(locale, 'about.privacySub')}
               onClick={() => onOpenLegal('privacy')}
             />
             <a

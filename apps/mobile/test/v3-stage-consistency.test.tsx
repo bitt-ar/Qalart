@@ -80,7 +80,6 @@ function StageHarness({
       <OperatorStageHome
         locale={locale}
         storeName={world.state.store.displayName}
-        queues={queues}
         activeQueue={activeQueue}
         queueState={queueState}
         catalogItems={world.state.items}
@@ -94,15 +93,13 @@ function StageHarness({
         searchOpen={false}
         searchQuery=""
         onOpenDrawer={vi.fn()}
-        onOpenDirectory={vi.fn()}
+        onBack={vi.fn()} onOpenSubQueue={vi.fn()} onSubFilterChange={vi.fn()}
         onOpenSearch={vi.fn()}
         onCloseSearch={vi.fn()}
         onSearchChange={vi.fn()}
         onOpenQr={vi.fn()}
-        onSelectQueue={vi.fn()}
         onOpenQueueMenu={vi.fn()}
         onResumeQueue={vi.fn()}
-        onOpenCreateQueue={vi.fn()}
         onRefresh={vi.fn()}
         onCallTicket={(tk) =>
           mutate(() => harness.queueRepository.callTicket(DEMO_MAIN_QUEUE_ID, tk.id))

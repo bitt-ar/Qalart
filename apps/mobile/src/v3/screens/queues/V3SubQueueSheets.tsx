@@ -22,7 +22,7 @@ import {
   Segmented,
   Toggle,
 } from '@/v3/ui';
-import { availabilityLabel } from './V3QueuesDirectory';
+import { availabilityLabel } from './labels';
 import './queues.css';
 
 const POSITIVE_INT_RE = /^[1-9]\d*$/;
@@ -102,7 +102,6 @@ export function V3CreateSubQueueSheet({
         />
         <Toggle
           label={t(locale, 'subq.manualReleaseLabel')}
-          subtitle={t(locale, 'subq.manualReleaseHint')}
           checked={manualRelease}
           onChange={setManualRelease}
         />
@@ -389,7 +388,6 @@ export function V3SubQueueSettingsSheet({
         )}
         <Toggle
           label={t(locale, 'subq.manualReleaseLabel')}
-          subtitle={t(locale, 'subq.manualReleaseHint')}
           checked={manualRelease}
           onChange={setManualRelease}
         />

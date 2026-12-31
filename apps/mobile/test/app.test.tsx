@@ -171,12 +171,10 @@ describe('Qalart v2.0 mobile client seams', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
     expect((await screen.findAllByText('Garden Bistro')).length).toBeGreaterThanOrEqual(1);
 
-    // No queue yet: Menu + queues title. A QR button would have nothing to show.
+    // No queue yet: only the menu. A QR button would have nothing to show.
     const header = screen.getByRole('banner');
-    const headerButtons = header.querySelectorAll('button');
-    expect(headerButtons).toHaveLength(2);
+    expect(header.querySelectorAll('button')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Menu' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'All queues' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'QR code' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Notifications' })).not.toBeInTheDocument();
@@ -210,7 +208,7 @@ describe('Qalart v2.0 mobile client seams', () => {
       expect(screen.queryByTestId('app-drawer')).not.toBeInTheDocument();
     });
     fireEvent.click(screen.getByRole('button', { name: 'Home' }));
-    expect(await screen.findByRole('button', { name: 'All queues' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Menu' })).toBeInTheDocument();
 
     // Exact 1:1 Drawer opens from Menu button — NO × close button, NO Language/Dark Mode inside Drawer.
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
@@ -268,8 +266,8 @@ describe('Qalart v2.0 mobile client seams', () => {
       />,
     );
 
-    // Colour theme defaults to forest.
-    expect(document.documentElement.getAttribute('data-theme')).toBe('forest');
+    // Colour theme defaults to clay.
+    expect(document.documentElement.getAttribute('data-theme')).toBe('clay');
 
     // Navigate to Guest Hub -> Settings sub-screen (hides top-bar & bottom-nav).
     fireEvent.click(screen.getByRole('button', { name: 'Hub' }));
@@ -320,7 +318,7 @@ describe('Qalart v2.0 mobile client seams', () => {
     const { loadPreferences, savePreference } = await import('@/lib/storage');
     window.localStorage.clear();
     const defaults = await loadPreferences();
-    expect(defaults.theme).toBe('forest');
+    expect(defaults.theme).toBe('clay');
 
     await savePreference('theme', 'lavender');
     const saved = await loadPreferences();
@@ -519,7 +517,14 @@ describe('Qalart v2.0 mobile client seams', () => {
         />,
       );
 
-      expect(screen.getAllByRole('radio')).toHaveLength(10);
+      // The sounds are in a sheet of their own; Back closes the sheet, then the page.
+      fireEvent.click(screen.getByTestId('alert-sound-row'));
+      expect(await screen.findAllByRole('radio')).toHaveLength(10);
+      act(() => {
+        dispatchBackHandler();
+      });
+      expect(onClose).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.queryByRole('radio')).not.toBeInTheDocument());
 
       let handled = false;
       act(() => {

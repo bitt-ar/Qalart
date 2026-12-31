@@ -2509,7 +2509,6 @@ export function GuestQueueView({
       }}
       onSearchQueryChange={setEffectiveSearch}
       operatorJoinMode={isOperatorJoinTab}
-      activeHeading={t(locale, 'guest.activePasses')}
       completedHeading={t(locale, 'guest.statusCompleted')}
       emptyTitle={t(locale, 'guest.noActivePasses')}
       emptyBody={t(locale, 'guest.noTicketBody')}

@@ -39,7 +39,6 @@ export interface GuestPassBandsViewProps {
   onCloseSearch?: () => void;
   onSearchQueryChange?: (q: string) => void;
   operatorJoinMode?: boolean;
-  activeHeading: string;
   completedHeading: string;
   emptyTitle: string;
   emptyBody?: string;
@@ -69,7 +68,6 @@ export function GuestPassBandsView({
   onCloseSearch,
   onSearchQueryChange,
   operatorJoinMode = false,
-  activeHeading,
   completedHeading,
   emptyTitle,
   emptyBody,
@@ -156,6 +154,8 @@ export function GuestPassBandsView({
   );
 
   const hasQuery = searchOpen && searchQuery.trim().length > 0;
+  // The header is one piece with the first ticket, as the owner's screen is with the first guest.
+  const lead = activeBands[0] ?? null;
   const hasAny = activeBands.length > 0 || completedBands.length > 0;
 
   return (
@@ -166,7 +166,7 @@ export function GuestPassBandsView({
       id="screen-guest-home"
       data-tour="guest-join-area"
     >
-      <div className="vw gho gls v3-guest-col">
+      <div className={`vw gho gls v3-guest-col${lead ? ` on k-${lead.colorKey}` : ''}`}>
         {searchOpen && !operatorJoinMode ? (
           <header className="hd sr">
             <label className="sf">
@@ -222,13 +222,7 @@ export function GuestPassBandsView({
           {hasAny ? (
             <div ref={listRef}>
               {activeBands.length > 0 && (
-                <>
-                  <div className="tabb plain">
-                    <h2>{activeHeading}</h2>
-                    <b className="num">{activeBands.length}</b>
-                  </div>
-                  <div className="pss">{activeBands.map(renderBand)}</div>
-                </>
+                <div className="pss">{activeBands.map(renderBand)}</div>
               )}
               {completedBands.length > 0 && (
                 <>

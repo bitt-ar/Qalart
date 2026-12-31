@@ -24,7 +24,7 @@ import {
   Icon,
   Row,
 } from '@/v3/ui';
-import { queueStatusLabel } from './V3QueuesDirectory';
+import { guestsInQueue, queueStatusLabel } from './labels';
 import './queues.css';
 
 export function V3CreateQueueSheet({
@@ -98,11 +98,8 @@ export function V3QueueOptionsSheet({
   locale,
   queue,
   waitingCount,
-  subQueues = [],
-  activeSubFilterId = '',
   bannedCount,
   showAllQueuesAction = true,
-  onSelectSubFilter,
   onClose,
   onQr,
   onTv,
@@ -115,11 +112,8 @@ export function V3QueueOptionsSheet({
   locale: LocaleCode;
   queue: MainQueue;
   waitingCount?: number;
-  subQueues?: SubQueue[];
-  activeSubFilterId?: string;
   bannedCount?: number;
   showAllQueuesAction?: boolean;
-  onSelectSubFilter?: (subId: string) => void;
   onClose: () => void;
   onQr: () => void;
   onTv: () => void;
@@ -129,7 +123,7 @@ export function V3QueueOptionsSheet({
   onAllQueues: () => void;
   onCloseQueue: () => void;
 }) {
-  const waitNum = waitingCount ?? queue.waitingCount ?? 0;
+  const waitNum = waitingCount ?? guestsInQueue(queue);
 
   return (
     <Sheet
@@ -146,25 +140,6 @@ export function V3QueueOptionsSheet({
         </div>
       }
     >
-      {subQueues.length > 0 && onSelectSubFilter && (
-        <Chips
-          items={[
-            {
-              id: '',
-              label: t(locale, 'printer.allChip'),
-              count: waitNum,
-            },
-            ...subQueues.map((sq) => ({
-              id: sq.id,
-              label: sq.name,
-              count: sq.waitingCount ?? sq.activeCount ?? 0,
-            })),
-          ]}
-          activeId={activeSubFilterId}
-          ariaLabel={t(locale, 'subq.sectionTitle')}
-          onChange={onSelectSubFilter}
-        />
-      )}
       <div className="rws">
         <Row
           icon="qr"

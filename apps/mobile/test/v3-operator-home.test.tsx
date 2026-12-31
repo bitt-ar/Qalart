@@ -167,7 +167,7 @@ describe('queueListView preference & Settings switch', () => {
       />,
     );
     expect(screen.getByText(t('en', 'v3.qlist'))).toBeInTheDocument();
-    expect(screen.getByText(t('en', 'v3.qlistS'))).toBeInTheDocument();
+    expect(screen.queryByText(t('en', 'v3.qlistS'))).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('settings-queue-list-toggle'));
     expect(onToggle).toHaveBeenCalledWith(true);
 
@@ -194,13 +194,12 @@ describe('queueListView preference & Settings switch', () => {
 });
 
 describe('V3OperatorNav', () => {
-  it('always has the store tab and beckons with the round button on an empty page', () => {
+  it('always has the store tab, and the round button stays still', () => {
     const { container } = render(
       <div className="v3">
         <V3OperatorNav
           locale="en"
           activeTab="home"
-          empty
           arcOpen={false}
           onArcOpenChange={vi.fn()}
           onSelectTab={vi.fn()}
@@ -210,22 +209,22 @@ describe('V3OperatorNav', () => {
       </div>,
     );
     expect(screen.getByRole('button', { name: t('en', 'nav.store') })).toBeInTheDocument();
-    expect(container.querySelector('.add.v3-nudge')).not.toBeNull();
+    expect(container.querySelector('.v3-nudge')).toBeNull();
   });
 });
 
 describe('OperatorStageHome states', () => {
   const baseHandlers = {
     onOpenDrawer: vi.fn(),
-    onOpenDirectory: vi.fn(),
+    onBack: vi.fn(),
+    onOpenSubQueue: vi.fn(),
+    onSubFilterChange: vi.fn(),
     onOpenSearch: vi.fn(),
     onCloseSearch: vi.fn(),
     onSearchChange: vi.fn(),
     onOpenQr: vi.fn(),
-    onSelectQueue: vi.fn(),
     onOpenQueueMenu: vi.fn(),
     onResumeQueue: vi.fn(),
-    onOpenCreateQueue: vi.fn(),
     onRefresh: vi.fn(),
     onCallTicket: vi.fn(),
     onRingTicket: vi.fn(),
@@ -242,7 +241,6 @@ describe('OperatorStageHome states', () => {
         <OperatorStageHome
           locale="en"
           storeName="Corner Coffee"
-          queues={[]}
           activeQueue={null}
           queueState={null}
           catalogItems={SAMPLE_ITEMS}
@@ -266,7 +264,6 @@ describe('OperatorStageHome states', () => {
         <OperatorStageHome
           locale="en"
           storeName="Corner Coffee"
-          queues={[makeQueue({ status: 'paused' })]}
           activeQueue={makeQueue({ status: 'paused' })}
           queueState={{ queue: makeQueue({ status: 'paused' }), tickets: [], subQueues: [], waitingCount: 0, servingCount: 0 }}
           catalogItems={SAMPLE_ITEMS}
@@ -304,7 +301,6 @@ describe('OperatorStageHome states', () => {
         <OperatorStageHome
           locale="de"
           storeName="Ecke Café"
-          queues={[state.queue]}
           activeQueue={state.queue}
           queueState={state}
           catalogItems={SAMPLE_ITEMS}
@@ -336,7 +332,6 @@ describe('OperatorStageHome states', () => {
         <OperatorStageHome
           locale="en"
           storeName="Corner Coffee"
-          queues={[queue]}
           activeQueue={queue}
           queueState={{ queue, tickets: [serving, next], subQueues: [], waitingCount: 1, servingCount: 1 }}
           catalogItems={SAMPLE_ITEMS}
@@ -368,43 +363,59 @@ describe('OperatorStageHome states', () => {
   });
 
 
-  it('counts the active queue chip from waiting tickets instead of the stale count', () => {
+  it('sub-queue chips count called guests too, and the chosen one shows only its own guests', () => {
     const queue = makeQueue({ nowServingSeq: 42, nextTicketSeq: 45, waitingCount: 99 });
-    const serving = makeTicket(42, { status: 'called', guestName: 'Layan' });
+    const sub = {
+      id: 'sq1', queueId: queue.id, operatorId: 'op', name: 'Patio', code: 'PAT222', capacity: null,
+      manualRelease: false, availability: 'open', effectiveAvailability: 'open', activeCount: 1,
+      waitingCount: 0, createdAtMs: 1, updatedAtMs: 1,
+    } as unknown as NonNullable<QueueStateResponse['subQueues']>[number];
+    const serving = makeTicket(42, { status: 'called', guestName: 'Layan', subQueueId: 'sq1' });
     const wait1 = makeTicket(43, { status: 'waiting', guestName: 'Sami' });
-    const wait2 = makeTicket(44, { status: 'waiting', guestName: 'Noura' });
-    render(
+    const onOpenSubQueue = vi.fn();
+    const onSubFilterChange = vi.fn();
+    const stage = (subFilterId: string) => (
       <div className="v3 th-clay">
         <OperatorStageHome
           locale="en"
           storeName="Corner Coffee"
-          queues={[queue]}
           activeQueue={queue}
-          queueState={{ queue, tickets: [serving, wait1, wait2], subQueues: [], waitingCount: 99, servingCount: 1 }}
+          queueState={{ queue, tickets: [serving, wait1], subQueues: [sub], waitingCount: 1, servingCount: 1 }}
           catalogItems={SAMPLE_ITEMS}
           currency="USD"
           standardMode={false}
           offline={false}
           errorMessage={null}
           busy={false}
-          subFilterId="all"
           searchOpen={false}
           searchQuery=""
           {...baseHandlers}
+          subFilterId={subFilterId}
+          onSubFilterChange={onSubFilterChange}
+          onOpenSubQueue={onOpenSubQueue}
         />
-      </div>,
+      </div>
     );
-    expect(screen.getByTestId('active-queue-chip')).toHaveTextContent('2');
+    const { rerender } = render(stage('all'));
+    expect(screen.getByTestId('sub-chip-all')).toHaveTextContent('2');
+    expect(screen.getByTestId('sub-chip-PAT222')).toHaveTextContent('1');
+    expect(screen.getByText('Sami')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('sub-chip-PAT222'));
+    expect(onSubFilterChange).toHaveBeenCalledWith('sq1');
+    rerender(stage('sq1'));
+    expect(screen.queryByText('Sami')).not.toBeInTheDocument();
+    expect(screen.getByText('Layan')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('sub-chip-PAT222'));
+    expect(onOpenSubQueue).toHaveBeenCalledWith(sub);
   });
-  it('opens the queue directory from the no-queue title and leaves adding to the round nav button', () => {
-    const onOpenDirectory = vi.fn();
+
+  it('without a queue the header has only the menu and leaves adding to the round nav button', () => {
     const onOpenSearch = vi.fn();
     render(
       <div className="v3 th-clay">
         <OperatorStageHome
           locale="en"
           storeName="Corner Coffee"
-          queues={[]}
           activeQueue={null}
           queueState={null}
           catalogItems={SAMPLE_ITEMS}
@@ -417,18 +428,13 @@ describe('OperatorStageHome states', () => {
           searchOpen={false}
           searchQuery=""
           {...baseHandlers}
-          onOpenDirectory={onOpenDirectory}
           onOpenSearch={onOpenSearch}
         />
       </div>,
     );
     const header = screen.getByRole('banner');
-    expect(screen.getAllByRole('button')).toHaveLength(2);
-    expect(header.querySelectorAll('button')).toHaveLength(2);
-    const title = screen.getByRole('button', { name: 'All queues' });
-    expect(title).toHaveTextContent('Corner Coffee');
-    fireEvent.click(title);
-    expect(onOpenDirectory).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(header).toHaveTextContent('Corner Coffee');
     expect(onOpenSearch).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: t('en', 'common.search') })).not.toBeInTheDocument();
   });
@@ -446,7 +452,6 @@ describe('OperatorListHome row discipline', () => {
         <OperatorListHome
           locale="en"
           storeName="Corner Coffee"
-          queues={[queue]}
           activeQueue={queue}
           queueState={{ queue, tickets, subQueues: [], waitingCount: 1, servingCount: 1 }}
           catalogItems={SAMPLE_ITEMS}
@@ -463,12 +468,12 @@ describe('OperatorListHome row discipline', () => {
           searchQuery=""
           onSubFilterChange={vi.fn()}
           onOpenDrawer={vi.fn()}
-          onOpenDirectory={vi.fn()}
+          onBack={vi.fn()}
+          onOpenSubQueue={vi.fn()}
           onOpenSearch={vi.fn()}
           onCloseSearch={vi.fn()}
           onSearchChange={vi.fn()}
           onOpenQr={vi.fn()}
-          onSelectQueue={vi.fn()}
           onOpenQueueMenu={vi.fn()}
           onResumeQueue={vi.fn()}
           onOpenReports={vi.fn()}
@@ -613,7 +618,6 @@ describe('V3TicketOptionsSheet, V3ConfirmBanSheet, V3BlockedDevicesPage', () => 
         <OperatorStageHome
           locale="en"
           storeName="Corner Coffee"
-          queues={[closed, makeQueue({ id: 'q2', name: 'Next queue' })]}
           activeQueue={closed}
           queueState={{ queue: closed, tickets: [called], subQueues: [], waitingCount: 0, servingCount: 1 }}
           catalogItems={SAMPLE_ITEMS}
@@ -626,15 +630,15 @@ describe('V3TicketOptionsSheet, V3ConfirmBanSheet, V3BlockedDevicesPage', () => 
           searchOpen={false}
           searchQuery=""
           onOpenDrawer={vi.fn()}
-          onOpenDirectory={vi.fn()}
+          onBack={vi.fn()}
+          onOpenSubQueue={vi.fn()}
+          onSubFilterChange={vi.fn()}
           onOpenSearch={vi.fn()}
           onCloseSearch={vi.fn()}
           onSearchChange={vi.fn()}
           onOpenQr={vi.fn()}
-          onSelectQueue={vi.fn()}
           onOpenQueueMenu={vi.fn()}
           onResumeQueue={vi.fn()}
-          onOpenCreateQueue={vi.fn()}
           onRefresh={vi.fn()}
           onCallTicket={vi.fn()}
           onRingTicket={vi.fn()}
@@ -645,14 +649,10 @@ describe('V3TicketOptionsSheet, V3ConfirmBanSheet, V3BlockedDevicesPage', () => 
         />
       </div>,
     );
-    expect(screen.getByRole('button', { name: t('en', 'queue.allQueues') })).toHaveTextContent(
+    expect(screen.getByRole('button', { name: /^Queue Options/ })).toHaveTextContent(
       t('en', 'queue.statusClosed'),
     );
     expect(screen.getByText('Layan')).toBeInTheDocument();
-    expect(screen.getByText('Next queue').closest('[role="tab"]')).toHaveAttribute(
-      'aria-selected',
-      'false',
-    );
   });
 
   it('renders the drawer contact action as a button opening the site', () => {

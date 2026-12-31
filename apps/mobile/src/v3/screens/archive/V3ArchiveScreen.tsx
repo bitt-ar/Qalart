@@ -324,6 +324,16 @@ export function V3ArchiveScreen({
     else onBack();
   };
 
+  const rowColor = (first: ArchivedTicket['orderItems'][number] | undefined, id: string, name: string, i: number) =>
+    lookForItem(
+      first ? { id: first.itemId, name: first.name, imagePath: first.imagePath } : { id, name },
+      specialty,
+    ).colorKey ?? TICKET_COLOR_CYCLE[i % TICKET_COLOR_CYCLE.length]!;
+  const passColor = (pass: GuestArchivedPass, i: number) =>
+    rowColor(pass.orderItems[0], pass.id, pass.queueName, i);
+  const ticketColor = (tk: ArchivedTicket, i: number) =>
+    rowColor(tk.orderItems[0], tk.id, tk.queueName, i);
+
   /** `drill` is the queue whose tickets are listed; a list lying under another one is only looked at. */
   const renderMainList = (drill: ArchivedQueue | null, live: boolean) => {
     const picking = live && selecting;
@@ -331,6 +341,16 @@ export function V3ArchiveScreen({
     const listCount = live ? currentListCount : visibleQueues.length;
     const listIds = live ? visibleListIds : visibleQueues.map((q) => q.id);
     const isTicketList = Boolean(isGuest || ticketList);
+    // The header, its search field and the first row are one piece of colour.
+    const firstPass = isGuest ? visibleGuestPasses[0] : undefined;
+    const firstTicket = !isGuest && ticketList ? visibleTickets[0] : undefined;
+    const leadKey = firstPass
+      ? passColor(firstPass, 0)
+      : firstTicket
+        ? ticketColor(firstTicket, 0)
+        : !isGuest && !ticketList && listIds.length > 0
+          ? QUEUE_COLOR_CYCLE[0]
+          : 'a';
     const itemWord =
       locale === 'en' && listIds.length === 1
         ? isTicketList
@@ -340,7 +360,7 @@ export function V3ArchiveScreen({
           ? t(locale, 'archive.tabTickets').toLowerCase()
           : t(locale, 'archive.tabQueues').toLowerCase();
     return (
-    <div className="vw pg arv k-a" style={{ position: 'absolute', inset: 0 }}>
+    <div className={`vw pg arv ar1 k-${leadKey}`} style={{ position: 'absolute', inset: 0 }}>
       <header className="ph2">
         <div className="ph2r">
           <IconButton icon="bk" ariaLabel={t(locale, 'common.back')} onClick={onBack} />
@@ -368,13 +388,6 @@ export function V3ArchiveScreen({
           )}
         </div>
         <h1>{drill ? drill.name : t(locale, 'drawer.archive')}</h1>
-        <p>
-          {t(locale, 'archive.readOnly')}
-          {listCount > 0 ? ` · ${t(locale, 'archive.holdToSelect')}` : null}
-        </p>
-      </header>
-
-      <div className={`scroll pb${picking ? ' v3-arch-scroll-pad' : ''}`}>
         {!isGuest && !drill && (
           <div data-no-back="">
             <Chips
@@ -406,7 +419,7 @@ export function V3ArchiveScreen({
         )}
 
         {drill && (
-          <div className="rws" style={{ marginBottom: 10 }}>
+          <div className="rws" >
             <div className="qst">
               <div>
                 <b className="num">{drill.servedCount}</b>
@@ -456,7 +469,9 @@ export function V3ArchiveScreen({
             ) : null
           }
         />
+      </header>
 
+      <div className={`scroll pb${picking ? ' v3-arch-scroll-pad' : ''}`}>
         {error && (
           <p className="errt" role="alert">
             <Icon name="warn" />
@@ -504,14 +519,7 @@ export function V3ArchiveScreen({
             {isGuest
               ? visibleGuestPasses.map((pass, i) => {
                   const on = selectedIds.includes(pass.id);
-                  const firstItem = pass.orderItems[0];
-                  const look = lookForItem(
-                    firstItem
-                      ? { id: firstItem.itemId, name: firstItem.name, imagePath: firstItem.imagePath }
-                      : { id: pass.id, name: pass.queueName },
-                    specialty,
-                  );
-                  const colorKey = look.colorKey ?? TICKET_COLOR_CYCLE[i % TICKET_COLOR_CYCLE.length];
+                  const colorKey = passColor(pass, i);
                   return (
                     <button
                       key={pass.id}
@@ -582,14 +590,7 @@ export function V3ArchiveScreen({
               : ticketList
                 ? visibleTickets.map((tk, i) => {
                     const on = selectedIds.includes(tk.id);
-                    const firstItem = tk.orderItems[0];
-                    const look = lookForItem(
-                      firstItem
-                        ? { id: firstItem.itemId, name: firstItem.name, imagePath: firstItem.imagePath }
-                        : { id: tk.id, name: tk.queueName },
-                      specialty,
-                    );
-                    const colorKey = look.colorKey ?? TICKET_COLOR_CYCLE[i % TICKET_COLOR_CYCLE.length];
+                    const colorKey = ticketColor(tk, i);
                     return (
                       <button
                         key={tk.id}

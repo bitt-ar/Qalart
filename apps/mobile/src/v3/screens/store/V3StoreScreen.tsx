@@ -522,9 +522,6 @@ export function V3StoreScreen({
                     {t(locale, 'catalog.selectAll')}
                   </button>
                 ) : null}
-                <button type="button" onClick={onClearSelect}>
-                  {t(locale, 'catalog.doneSelecting')}
-                </button>
               </div>
               <div>
                 <button

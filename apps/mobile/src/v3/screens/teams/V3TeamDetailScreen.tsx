@@ -14,7 +14,7 @@ import {
 import { useEffect, useRef, type FormEvent } from 'react';
 import { Sheet } from '@/v3/motion';
 import { getLibraryEntriesByBusiness } from '@/v3/look';
-import { availabilityLabel, queueStatusLabel } from '@/v3/screens/queues/V3QueuesDirectory';
+import { availabilityLabel, queueStatusLabel } from '@/v3/screens/queues/labels';
 import { V3BackSwipeHost } from '@/v3/screens/settings';
 import { Button, Empty, Field, Icon, IconButton, Page, Section, Skeleton } from '@/v3/ui';
 import { V3MemberProfileSheet, V3TeamFormSheet } from './V3TeamSheets';

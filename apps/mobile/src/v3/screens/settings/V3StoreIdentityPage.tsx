@@ -151,7 +151,6 @@ export function V3StoreIdentityPage({
     render: () => (
       <Page
         title={t(locale, 'storeIdentity.title')}
-        subtitle={t(locale, 'storeIdentity.subtitle')}
         colorKey="t"
         headerImageSrc={headerCut}
         backLabel={t(locale, 'common.back')}
@@ -290,7 +289,6 @@ export function V3StoreIdentityPage({
           <V3SwitchRow
             ariaLabel={t(locale, 'subq.pickerSettingTitle')}
             label={t(locale, 'subq.pickerSettingTitle')}
-            subtitle={t(locale, 'subq.pickerSettingHint')}
             checked={Boolean(store?.subQueuePickerEnabled)}
             hapticsEnabled={hapticsEnabled}
             onChange={onToggleSubQueuePicker}
@@ -408,7 +406,6 @@ export function V3StoreIdentityPage({
                 >
                   {entry?.cutout ? <img src={entry.cutout} alt="" draggable={false} /> : null}
                   <b>{t(locale, item.nameKey)}</b>
-                  <small>{t(locale, item.subKey)}</small>
                 </button>
               );
             })}

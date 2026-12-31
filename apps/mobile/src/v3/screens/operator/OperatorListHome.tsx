@@ -10,11 +10,11 @@ import {
   type SubQueue,
   type Ticket,
 } from '@qalart/shared';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import { ImeInput } from '@/lib/input-utils';
-import { QCallClock, registerBackHandler } from '@/lib/motion';
+import { QCallClock } from '@/lib/motion';
 import { filterWaitingTicketsLowestFirst, pickNowServingTicket } from '@/lib/tv-board';
-import { HoldButton, SwipeRow, useFlip, useLeave } from '@/v3/motion';
+import { HoldButton, SwipeRow, useFlip } from '@/v3/motion';
 import {
   Button,
   Digits,
@@ -40,11 +40,11 @@ import {
 } from './helpers';
 import { PausedBanner } from './OperatorStageHome';
 import { OrderSummary } from './OrderSummary';
+import { SubQueueStrip } from './SubQueueStrip';
 
 export interface OperatorListHomeProps {
   locale: LocaleCode;
   storeName: string;
-  queues: MainQueue[];
   activeQueue: MainQueue | null;
   queueState: QueueStateResponse | null;
   catalogItems: readonly CatalogItem[];
@@ -62,14 +62,14 @@ export interface OperatorListHomeProps {
   searchQuery: string;
   hapticsEnabled?: boolean;
   onSubFilterChange: (subId: string) => void;
-  onAddSubQueue?: () => void;
+  onOpenSubQueue: (subQueue: SubQueue) => void;
   onOpenDrawer: () => void;
-  onOpenDirectory: () => void;
+  /** Back to the page with every queue; absent when this is the only one. */
+  onBack?: () => void;
   onOpenSearch: () => void;
   onCloseSearch: () => void;
   onSearchChange: (next: string) => void;
   onOpenQr: () => void;
-  onSelectQueue: (queue: MainQueue) => void;
   onOpenQueueMenu: (queue: MainQueue) => void;
   onResumeQueue: (queue: MainQueue) => void;
   onOpenReports: () => void;
@@ -87,7 +87,6 @@ export interface OperatorListHomeProps {
 export function OperatorListHome({
   locale,
   storeName,
-  queues,
   activeQueue,
   queueState,
   catalogItems,
@@ -105,14 +104,13 @@ export function OperatorListHome({
   searchQuery,
   hapticsEnabled = true,
   onSubFilterChange,
-  onAddSubQueue,
+  onOpenSubQueue,
   onOpenDrawer,
-  onOpenDirectory,
+  onBack,
   onOpenSearch,
   onCloseSearch,
   onSearchChange,
   onOpenQr,
-  onSelectQueue,
   onOpenQueueMenu,
   onResumeQueue,
   onOpenReports,
@@ -126,41 +124,7 @@ export function OperatorListHome({
   onOpenTicket,
   onOpenTicketOptions,
 }: OperatorListHomeProps) {
-  const rootRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
-  const subBtnRef = useRef<HTMLButtonElement | null>(null);
-  const menuRef = useLeave<HTMLDivElement>('menu');
-  const [subMenuTop, setSubMenuTop] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (subMenuTop === null) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSubMenuTop(null);
-    };
-    window.addEventListener('keydown', onKey);
-    const unregisterBack = registerBackHandler(() => {
-      setSubMenuTop(null);
-      return true;
-    });
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      unregisterBack();
-    };
-  }, [subMenuTop]);
-
-  const openSubMenu = () => {
-    if (subMenuTop !== null) {
-      setSubMenuTop(null);
-      return;
-    }
-    const button = subBtnRef.current;
-    const root = rootRef.current;
-    if (!button || !root) return;
-    const anchorRect = button.getBoundingClientRect();
-    const rootRect = root.getBoundingClientRect();
-    const scale = rootRect.width / 390 || 1;
-    setSubMenuTop(Math.min((anchorRect.bottom - rootRect.top) / scale + 4, 540));
-  };
 
   const subQueues: SubQueue[] = useMemo(
     () => queueState?.subQueues ?? [],
@@ -180,31 +144,30 @@ export function OperatorListHome({
     );
   }, [queueState?.tickets]);
 
-  const servingTicket = useMemo(
-    () => (activeQueue ? pickNowServingTicket(activeTickets, activeQueue.nowServingSeq) : null),
-    [activeQueue, activeTickets],
-  );
-  const waitingLowest = useMemo(
-    () => filterWaitingTicketsLowestFirst(activeTickets),
-    [activeTickets],
-  );
-
-  const filteredWaiting = useMemo(
+  // A chosen sub-queue is a list of its own: its guest at the counter and its own line.
+  const shownTickets = useMemo(
     () =>
       activeSubFilter
-        ? waitingLowest.filter((tk) => tk.subQueueId === activeSubFilter.id)
-        : waitingLowest,
-    [activeSubFilter, waitingLowest],
+        ? activeTickets.filter((tk) => tk.subQueueId === activeSubFilter.id)
+        : activeTickets,
+    [activeSubFilter, activeTickets],
+  );
+
+  const servingTicket = useMemo(
+    () => (activeQueue ? pickNowServingTicket(shownTickets, activeQueue.nowServingSeq) : null),
+    [activeQueue, shownTickets],
+  );
+  const waitingLowest = useMemo(
+    () => filterWaitingTicketsLowestFirst(shownTickets),
+    [shownTickets],
   );
 
   const needle = searchQuery.trim().toLowerCase();
-  const isSearching = searchOpen && needle.length > 0;
-
   const rows = useMemo(() => {
-    if (isSearching) {
-      const base = servingTicket ? [servingTicket, ...waitingLowest] : waitingLowest;
-      return base.filter((tk) => {
-        if (activeSubFilter && tk.subQueueId !== activeSubFilter.id) return false;
+    if (searchOpen) {
+      // Searching looks through the whole queue, whatever sub-queue is chosen.
+      const serving = activeTickets.filter((tk) => tk.status !== 'waiting');
+      return [...serving, ...filterWaitingTicketsLowestFirst(activeTickets)].filter((tk) => {
         const sqName = tk.subQueueId ? (subQueueById.get(tk.subQueueId)?.name ?? '') : '';
         return `${tk.code} ${tk.ticketSeq} ${tk.guestName ?? ''} ${sqName}`
           .toLowerCase()
@@ -212,16 +175,8 @@ export function OperatorListHome({
       });
     }
     const leadId = servingTicket ? null : (waitingLowest[0]?.id ?? null);
-    return filteredWaiting.filter((tk) => tk.id !== leadId);
-  }, [
-    activeSubFilter,
-    filteredWaiting,
-    isSearching,
-    needle,
-    servingTicket,
-    subQueueById,
-    waitingLowest,
-  ]);
+    return waitingLowest.filter((tk) => tk.id !== leadId);
+  }, [activeTickets, needle, searchOpen, servingTicket, subQueueById, waitingLowest]);
 
   const flipKey = rows.map((r) => r.id).join('|');
   useFlip(listRef, flipKey);
@@ -235,7 +190,6 @@ export function OperatorListHome({
     standardMode,
     activeQueue?.nextTicketSeq ?? 1,
   );
-  const chipQueues = queues.length > 0 ? queues : activeQueue ? [activeQueue] : [];
   const waitingCount = queueState?.waitingCount ?? activeQueue?.waitingCount ?? 0;
 
   const renderHeader = () => {
@@ -271,14 +225,33 @@ export function OperatorListHome({
     return (
       <Header
         left={
-          <IconButton
-            icon="menu"
-            data-tour="drawer-btn"
-            ariaLabel={t(locale, 'nav.menu')}
-            onClick={onOpenDrawer}
-          />
+          activeQueue && onBack ? (
+            <IconButton
+              icon="bk"
+              data-testid="queue-back-btn"
+              ariaLabel={t(locale, 'queue.allQueues')}
+              onClick={onBack}
+            />
+          ) : (
+            <IconButton
+              icon="menu"
+              data-tour="drawer-btn"
+              ariaLabel={t(locale, 'nav.menu')}
+              onClick={onOpenDrawer}
+            />
+          )
         }
-        title={storeName || t(locale, 'app.name')}
+        className={activeQueue ? 'qh' : undefined}
+        title={
+          activeQueue ? (
+            <>
+              <span>{activeQueue.name}</span>
+              <Icon name="dn" />
+            </>
+          ) : (
+            storeName || t(locale, 'app.name')
+          )
+        }
         subtitle={
           activeQueue ? (
             <>
@@ -286,8 +259,10 @@ export function OperatorListHome({
             </>
           ) : statusText
         }
-        onTitleClick={activeQueue ? onOpenDirectory : undefined}
-        titleAriaLabel={activeQueue ? t(locale, 'queue.allQueues') : undefined}
+        onTitleClick={activeQueue ? () => onOpenQueueMenu(activeQueue) : undefined}
+        titleAriaLabel={
+          activeQueue ? `${t(locale, 'queue.menuTitle')} ${activeQueue.name}` : undefined
+        }
         right={
           activeQueue ? (
             <>
@@ -313,7 +288,7 @@ export function OperatorListHome({
   };
 
   const renderHero = () => {
-    if (!activeQueue || isSearching) return null;
+    if (!activeQueue || searchOpen) return null;
 
     if (activeQueue.status === 'paused' && !heroTicket) {
       const pausedDigits = formatStageDigits(activeQueue.nextTicketSeq);
@@ -514,8 +489,7 @@ export function OperatorListHome({
 
   return (
     <div
-      ref={rootRef}
-      className={`vw pst k-${heroLook.colorKey}${standardMode ? ' ns' : ''}`}
+      className={`vw pst${searchOpen ? ' srm' : ` k-${heroLook.colorKey}`}${standardMode ? ' ns' : ''}`}
       id="screen-home"
       data-tour="operator-stage"
     >
@@ -557,51 +531,19 @@ export function OperatorListHome({
 
             {renderHero()}
 
-            {activeQueue && (
+            {activeQueue && subQueues.length > 0 && !searchOpen ? (
               <div className="tabb">
-                <div className="tbs" role="tablist" data-hscroll="">
-                  {chipQueues.map((q) => {
-                    const isActive = q.id === activeQueue.id;
-                    const count = isActive
-                      ? waitingLowest.length
-                      : (q.waitingCount ?? 0);
-                    return (
-                      <button
-                        key={q.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={isActive}
-                        data-testid={isActive ? 'active-queue-chip' : `queue-chip-${q.code}`}
-                        onClick={() => {
-                          if (isActive) onOpenQueueMenu(q);
-                          else onSelectQueue(q);
-                        }}
-                      >
-                        {q.name}
-                        <b className="num">{count}</b>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {subQueues.length > 0 && (
-                  <>
-                    <button
-                      ref={subBtnRef}
-                      type="button"
-                      className={`fil${activeSubFilter ? ' on' : ''}`}
-                      aria-haspopup="menu"
-                      aria-expanded={subMenuTop !== null}
-                      aria-label={activeSubFilter ? activeSubFilter.name : OPERATOR_LABELS.all[locale]}
-                      onClick={openSubMenu}
-                    >
-                      <Icon name="filt" />
-                      {activeSubFilter ? <span>{activeSubFilter.name}</span> : null}
-                    </button>
-                  </>
-                )}
+                <SubQueueStrip
+                  locale={locale}
+                  subQueues={subQueues}
+                  activeTickets={activeTickets}
+                  activeId={activeSubFilter ? activeSubFilter.id : 'all'}
+                  variant="tabs"
+                  onSelect={onSubFilterChange}
+                  onOpenOptions={onOpenSubQueue}
+                />
               </div>
-            )}
+            ) : null}
 
             <div
               ref={listRef}
@@ -611,7 +553,7 @@ export function OperatorListHome({
             >
               {rows.length === 0 ? (
                 <p className="nob">
-                  {isSearching
+                  {searchOpen
                     ? t(locale, 'common.noResults')
                     : activeSubFilter
                       ? NO_GUESTS_IN_SUB[locale](activeSubFilter.name)
@@ -696,6 +638,7 @@ export function OperatorListHome({
               )}
             </div>
 
+            {searchOpen ? null : (
             <section className="tdy" data-testid="operator-day-summary">
               {rows.length > 0 ? (
                 <p className="hint">{OPERATOR_LABELS.swipeHint[locale]}</p>
@@ -727,67 +670,11 @@ export function OperatorListHome({
                 )}
               </div>
             </section>
+            )}
           </div>
         </PullRefresh>
       </div>
 
-      {subMenuTop !== null && activeQueue ? (
-        <div
-          ref={menuRef}
-          className="mnu"
-          style={{ '--mt': `${subMenuTop}px` } as React.CSSProperties}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSubMenuTop(null);
-          }}
-        >
-          <div role="menu" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              role="menuitemradio"
-              aria-checked={subFilterId === 'all'}
-              onClick={() => {
-                setSubMenuTop(null);
-                onSubFilterChange('all');
-              }}
-            >
-              {subFilterId === 'all' ? <Icon name="check" /> : <i aria-hidden="true" />}
-              <span>{OPERATOR_LABELS.all[locale]}</span>
-              <b className="num">{waitingLowest.length}</b>
-            </button>
-            {subQueues.map((sq) => (
-              <button
-                key={sq.id}
-                type="button"
-                role="menuitemradio"
-                aria-checked={subFilterId === sq.id}
-                onClick={() => {
-                  setSubMenuTop(null);
-                  onSubFilterChange(sq.id);
-                }}
-              >
-                {subFilterId === sq.id ? <Icon name="check" /> : <i aria-hidden="true" />}
-                <span>{sq.name}</span>
-                <b className="num">
-                  {waitingLowest.filter((tk) => tk.subQueueId === sq.id).length}
-                </b>
-              </button>
-            ))}
-            {onAddSubQueue ? (
-              <button
-                type="button"
-                className="nwm"
-                onClick={() => {
-                  setSubMenuTop(null);
-                  onAddSubQueue();
-                }}
-              >
-                <Icon name="plus" />
-                <span>{OPERATOR_LABELS.newSubQueue[locale]}</span>
-              </button>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 export { OperatorListHome, type OperatorListHomeProps } from './OperatorListHome';
+export { OperatorQueuesHome, type OperatorQueuesHomeProps } from './OperatorQueuesHome';
 export { OperatorStageHome, renderStageBanners, type OperatorStageHomeProps } from './OperatorStageHome';
 export {
   V3ConfirmBanSheet,

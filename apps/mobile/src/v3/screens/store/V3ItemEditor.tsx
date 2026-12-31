@@ -318,7 +318,6 @@ export function V3ItemEditor({
 
           <div className="lbl">{t(locale, 'catalog.categoryLabel')}</div>
           <Chips
-            wrap
             items={categoryChips}
             activeId={draft.categoryId}
             ariaLabel={t(locale, 'catalog.categoryLabel')}

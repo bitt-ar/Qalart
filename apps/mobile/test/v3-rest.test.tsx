@@ -58,7 +58,6 @@ describe('v3 guest ticket list, hub, operator join & toasts', () => {
         closeSearchLabel={t('ar', 'nav.closeSearch')}
         searchPlaceholder={t('ar', 'nav.searchPasses')}
         showSearchBtn
-        activeHeading={t('ar', 'guest.activePasses')}
         completedHeading={t('ar', 'guest.statusCompleted')}
         emptyTitle={t('ar', 'guest.noActivePasses')}
         emptyBody={t('ar', 'guest.noTicketBody')}
@@ -100,7 +99,6 @@ describe('v3 guest ticket list, hub, operator join & toasts', () => {
         showSearchBtn
         searchOpen
         searchQuery="044"
-        activeHeading={t('en', 'guest.activePasses')}
         completedHeading={t('en', 'guest.statusCompleted')}
         emptyTitle={t('en', 'guest.noActivePasses')}
         emptyBody={t('en', 'guest.noTicketBody')}
@@ -129,7 +127,6 @@ describe('v3 guest ticket list, hub, operator join & toasts', () => {
         searchBtnLabel={t('ar', 'common.search')}
         closeSearchLabel={t('ar', 'nav.closeSearch')}
         searchPlaceholder={t('ar', 'nav.searchPasses')}
-        activeHeading={t('ar', 'guest.activePasses')}
         completedHeading={t('ar', 'guest.statusCompleted')}
         emptyTitle={t('ar', 'guest.noActivePasses')}
         emptyBody={t('ar', 'guest.noTicketBody')}
@@ -153,7 +150,6 @@ describe('v3 guest ticket list, hub, operator join & toasts', () => {
         closeSearchLabel={t('ar', 'nav.closeSearch')}
         searchPlaceholder={t('ar', 'nav.searchPasses')}
         operatorJoinMode
-        activeHeading={t('ar', 'guest.activePasses')}
         completedHeading={t('ar', 'guest.statusCompleted')}
         emptyTitle={t('ar', 'guest.noActivePasses')}
         emptyBody={t('ar', 'guest.noTicketBody')}
@@ -184,7 +180,6 @@ describe('v3 guest ticket list, hub, operator join & toasts', () => {
     );
 
     expect(screen.getByTestId('guest-hub-screen')).toBeInTheDocument();
-    expect(screen.getByText(t('ar', 'drawer.guestMode'))).toBeInTheDocument();
     expect(screen.queryByTestId('guest-back-to-store-btn')).not.toBeInTheDocument();
     const loginBtn = screen.getByRole('button', { name: t('ar', 'drawer.logIn') });
     expect(loginBtn.querySelector('svg.i.ch') || loginBtn.querySelector('svg:last-child')).not.toBeNull();
@@ -206,7 +201,6 @@ describe('v3 guest ticket list, hub, operator join & toasts', () => {
       />,
     );
 
-    expect(screen.getByText('قهوة الركن')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('guest-back-to-store-btn'));
     expect(onBackToStore).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: t('ar', 'drawer.logOut') }));

@@ -10,8 +10,6 @@ export type GuestNavId = 'ghome' | 'gpass' | 'arch' | 'ghub';
 export interface V3OperatorNavProps {
   locale: LocaleCode;
   activeTab: OperatorTabId;
-  /** The open page has nothing on it yet: the round button beckons, because it is the only way to add. */
-  empty?: boolean;
   arcOpen: boolean;
   onArcOpenChange: (open: boolean) => void;
   onSelectTab: (tab: OperatorTabId) => void;
@@ -24,7 +22,6 @@ export interface V3OperatorNavProps {
 export function V3OperatorNav({
   locale,
   activeTab,
-  empty = false,
   arcOpen,
   onArcOpenChange,
   onSelectTab,
@@ -69,12 +66,11 @@ export function V3OperatorNav({
             closeAriaLabel={t(locale, 'common.close')}
             dataTour={activeTab === 'home' ? 'fab-add' : undefined}
             hapticsEnabled={hapticsEnabled}
-            nudge={empty}
           />
         ) : (
           <button
             type="button"
-            className={`add v3-add${empty ? ' v3-nudge' : ''}`}
+            className="add v3-add"
             aria-label={addAriaLabel}
             onClick={onPrimaryAdd}
           >
@@ -90,7 +86,6 @@ export interface V3GuestNavProps {
   locale: LocaleCode;
   activeId: GuestNavId;
   hasActivePass: boolean;
-  empty?: boolean;
   onSelect: (id: GuestNavId) => void;
   onActiveTap?: (id: GuestNavId) => void;
   onJoinTap: () => void;
@@ -100,7 +95,6 @@ export function V3GuestNav({
   locale,
   activeId,
   hasActivePass,
-  empty = false,
   onSelect,
   onActiveTap,
   onJoinTap,
@@ -125,7 +119,7 @@ export function V3GuestNav({
       actionButton={
         <button
           type="button"
-          className={`add v3-add${empty ? ' v3-nudge' : ''}`}
+          className="add v3-add"
           aria-label={t(locale, 'nav.joinQueue')}
           onClick={onJoinTap}
         >

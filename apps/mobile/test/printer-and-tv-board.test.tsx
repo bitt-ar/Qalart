@@ -549,7 +549,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
       />,
     );
 
-    await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
+    await screen.findByText('Team B Bar');
 
     // Start TV Board while on Personal queue (teamId: null)
     await user.click(screen.getByRole('button', { name: /menu/i }));
@@ -559,9 +559,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
 
     // Switch active queue to Team B mid-broadcast
     await user.click(screen.getByRole('button', { name: /back/i }));
-    await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: /all queues/i }));
-    await user.click(screen.getByText('Team B Bar'));
+    await user.click(await screen.findByText('Team B Bar'));
     await waitFor(() => {
       expect(tvBoard.pushState).toHaveBeenCalledWith(expect.objectContaining({ queueCode: 'TMB002' }));
     });

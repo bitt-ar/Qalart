@@ -2,7 +2,9 @@
 
 import { t, type AlertDiagnosticsResult, type LocaleCode, type ThemePalette } from '@qalart/shared';
 import { ALERT_SOUNDS, type AlertSoundId } from '@/lib/alert-sounds';
-import { Button, Icon, Page, Row, Section } from '@/v3/ui';
+import { useState } from 'react';
+import { Sheet } from '@/v3/motion';
+import { Button, Icon, Page, Row } from '@/v3/ui';
 import { V3BackSwipeHost } from './V3BackSwipeStack';
 import { V3SwitchRow } from './V3SwitchRow';
 
@@ -65,6 +67,7 @@ export function V3NotificationSettingsPage({
   onPickSound,
   onClose,
 }: V3NotificationSettingsPageProps) {
+  const [soundsOpen, setSoundsOpen] = useState(false);
   const issuesList =
     diagnostics?.issues && diagnostics.issues.length > 0
       ? diagnostics.issues.map(describeIssue)
@@ -86,7 +89,6 @@ export function V3NotificationSettingsPage({
           render: () => (
             <Page
               title={t(locale, 'notif.title')}
-              subtitle={t(locale, 'notif.subtitle')}
               colorKey="t"
               backLabel={t(locale, 'common.back')}
               onBack={onClose}
@@ -120,7 +122,6 @@ export function V3NotificationSettingsPage({
                 <V3SwitchRow
                   ariaLabel={t(locale, 'notif.enabled')}
                   label={t(locale, 'notif.enabled')}
-                  subtitle={t(locale, 'notif.enabledSub')}
                   checked={notificationsEnabled}
                   hapticsEnabled={notifVib}
                   onChange={onToggleNotifications}
@@ -128,7 +129,6 @@ export function V3NotificationSettingsPage({
                 <V3SwitchRow
                   ariaLabel={t(locale, 'notif.vibration')}
                   label={t(locale, 'notif.vibration')}
-                  subtitle={t(locale, 'notif.vibrationSub')}
                   checked={notifVib}
                   disabled={!notificationsEnabled}
                   hapticsEnabled={notifVib}
@@ -137,7 +137,6 @@ export function V3NotificationSettingsPage({
                 <V3SwitchRow
                   ariaLabel={t(locale, 'notif.sound')}
                   label={t(locale, 'notif.sound')}
-                  subtitle={t(locale, 'notif.soundSub')}
                   checked={notifSound}
                   disabled={!notificationsEnabled}
                   hapticsEnabled={notifVib}
@@ -147,7 +146,6 @@ export function V3NotificationSettingsPage({
                   testId="loud-alarm-toggle"
                   ariaLabel={t(locale, 'notif.loudAlarm')}
                   label={t(locale, 'notif.loudAlarm')}
-                  subtitle={t(locale, 'notif.loudAlarmSub')}
                   checked={alarmMode}
                   disabled={!notificationsEnabled}
                   hapticsEnabled={notifVib}
@@ -158,7 +156,6 @@ export function V3NotificationSettingsPage({
                     testId="full-screen-alarm-btn"
                     ariaLabel={fullScreenAlarmTitle}
                     label={fullScreenAlarmTitle}
-                    subtitle={fullScreenAlarmStatus}
                     checked={Boolean(diagnostics?.canUseFullScreenIntent)}
                     hapticsEnabled={notifVib}
                     onChange={onOpenFullScreenAlarm}
@@ -175,67 +172,79 @@ export function V3NotificationSettingsPage({
                   </span>
                   <span className="rt">
                     <b>{t(locale, 'notif.systemSettings')}</b>
-                    <small>{t(locale, 'notif.systemSettingsSub')}</small>
                   </span>
                   <Icon name="fw" />
                 </button>
                 <Row
                   icon="bell"
                   title={t(locale, 'notif.testChime')}
-                  subtitle={t(locale, 'notif.testChimeSub')}
                   showChevron={false}
                   onClick={onTestChime}
                 />
+                <Row
+                  icon="play"
+                  title={t(locale, 'notif.alertSound')}
+                  end={ALERT_SOUNDS.find((s) => s.id === selectedSoundId)?.name[locale]}
+                  testId="alert-sound-row"
+                  onClick={() => setSoundsOpen(true)}
+                />
               </div>
 
-              <Section title={t(locale, 'notif.alertSound')} />
-              <p className="hint l">{t(locale, 'notif.alertSoundHint')}</p>
-              <div
-                className="snds"
-                role="radiogroup"
-                aria-label={t(locale, 'notif.alertSound')}
-              >
-                {ALERT_SOUNDS.map((sound, idx) => {
-                  const selected = sound.id === selectedSoundId;
-                  const playing = playingSoundId === sound.id;
-                  const colorKey = SOUND_COLOR_CYCLE[idx % SOUND_COLOR_CYCLE.length];
-                  return (
-                    <button
-                      key={sound.id}
-                      type="button"
-                      className={`k-${colorKey}`}
-                      role="radio"
-                      aria-checked={selected}
-                      data-testid={`alert-sound-option-${sound.id}`}
-                      onClick={() => onPickSound(sound.id)}
-                    >
-                      <b className="num">{idx + 1}</b>
-                      <span>{sound.name[locale]}</span>
-                      <small>
-                        {playing ? (
-                          t(locale, 'notif.soundPlaying')
-                        ) : selected ? (
-                          <Icon name="check" />
-                        ) : (
-                          <Icon name="play" />
-                        )}
-                      </small>
-                      {playing ? (
-                        <i className="eq" aria-hidden="true">
-                          <u />
-                          <u />
-                          <u />
-                          <u />
-                        </i>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
             </Page>
           ),
         },
       ]}
+      overlay={
+        <Sheet
+          open={soundsOpen}
+          onClose={() => setSoundsOpen(false)}
+          ariaLabel={t(locale, 'notif.alertSound')}
+          title={t(locale, 'notif.alertSound')}
+        >
+          <div
+            className="snds"
+            role="radiogroup"
+            aria-label={t(locale, 'notif.alertSound')}
+          >
+            {ALERT_SOUNDS.map((sound, idx) => {
+              const selected = sound.id === selectedSoundId;
+              const playing = playingSoundId === sound.id;
+              const colorKey = SOUND_COLOR_CYCLE[idx % SOUND_COLOR_CYCLE.length];
+              return (
+                <button
+                  key={sound.id}
+                  type="button"
+                  className={`k-${colorKey}`}
+                  role="radio"
+                  aria-checked={selected}
+                  data-testid={`alert-sound-option-${sound.id}`}
+                  onClick={() => onPickSound(sound.id)}
+                >
+                  <b className="num">{idx + 1}</b>
+                  <span>{sound.name[locale]}</span>
+                  <small>
+                    {playing ? (
+                      t(locale, 'notif.soundPlaying')
+                    ) : selected ? (
+                      <Icon name="check" />
+                    ) : (
+                      <Icon name="play" />
+                    )}
+                  </small>
+                  {playing ? (
+                    <i className="eq" aria-hidden="true">
+                      <u />
+                      <u />
+                      <u />
+                      <u />
+                    </i>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </Sheet>
+      }
     />
   );
 }

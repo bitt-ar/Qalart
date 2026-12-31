@@ -74,8 +74,9 @@ describe('ItemPhoto & GuestMenuView safe image rendering', () => {
     expect(img?.getAttribute('src')).toBe('https://api.example.test/v1/images/opAbc-1/img_1234');
     expect(img?.getAttribute('referrerpolicy')).toBe('no-referrer');
     expect(img?.getAttribute('draggable')).toBe('false');
-    expect(img?.style.pointerEvents).toBe('none');
-    expect(screen.getByTestId('fallback-art')).toBeInTheDocument();
+    // The photo stands in the place of the picture, it does not lie over the card.
+    expect(img?.className).toBe('cut v3-own-crop');
+    expect(screen.queryByTestId('fallback-art')).not.toBeInTheDocument();
 
     fireEvent.error(img!);
     expect(container.querySelector('img')).toBeNull();

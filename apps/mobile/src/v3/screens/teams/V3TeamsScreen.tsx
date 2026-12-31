@@ -83,7 +83,6 @@ export function V3TeamsScreen({
           render: () => (
             <Page
               title={t(locale, 'teams.title')}
-              subtitle={t(locale, 'teams.rowSub')}
               colorKey="t"
               backLabel={t(locale, 'common.back')}
               onBack={onBack}

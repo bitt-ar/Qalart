@@ -102,7 +102,6 @@ export function V3LegalPage({
               >
                 <Icon name={card.icon} />
                 <b>{tabLabels[card.id]}</b>
-                <small>{t(locale, card.subKey)}</small>
               </button>
             ))}
           </div>
@@ -118,7 +117,6 @@ export function V3LegalPage({
       return (
         <Page
           title={tabLabels.faq}
-          subtitle={t(locale, 'about.faqSub')}
           colorKey="t"
           className="lgp"
           backLabel={t(locale, 'common.back')}
@@ -156,7 +154,6 @@ export function V3LegalPage({
     return (
       <Page
         title={title}
-        subtitle={subtitle}
         colorKey="t"
         className="lgp"
         backLabel={t(locale, 'common.back')}

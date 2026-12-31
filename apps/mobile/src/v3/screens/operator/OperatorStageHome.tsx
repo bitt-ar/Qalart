@@ -58,11 +58,11 @@ import {
   waitMinutesLabel,
 } from './helpers';
 import { OrderSummary } from './OrderSummary';
+import { SubQueueStrip } from './SubQueueStrip';
 
 export interface OperatorStageHomeProps {
   locale: LocaleCode;
   storeName: string;
-  queues: MainQueue[];
   activeQueue: MainQueue | null;
   queueState: QueueStateResponse | null;
   catalogItems: readonly CatalogItem[];
@@ -79,15 +79,16 @@ export interface OperatorStageHomeProps {
   exitHint?: { key: string | number; reason: StageExitReason } | null;
   initialStageIndex?: number;
   onOpenDrawer: () => void;
-  onOpenDirectory: () => void;
+  /** Back to the page with every queue; absent when this is the only one. */
+  onBack?: () => void;
   onOpenSearch: () => void;
   onCloseSearch: () => void;
   onSearchChange: (next: string) => void;
   onOpenQr: () => void;
-  onSelectQueue: (queue: MainQueue) => void;
+  onSubFilterChange: (subId: string) => void;
+  onOpenSubQueue: (subQueue: SubQueue) => void;
   onOpenQueueMenu: (queue: MainQueue) => void;
   onResumeQueue: (queue: MainQueue) => void;
-  onOpenCreateQueue: () => void;
   onRefresh: () => void | Promise<unknown>;
   onCallTicket: (ticket: Ticket) => void | Promise<unknown>;
   onRingTicket: (ticket: Ticket) => void | Promise<unknown>;
@@ -213,7 +214,6 @@ function StageTapButton({
 export function OperatorStageHome({
   locale,
   storeName,
-  queues,
   activeQueue,
   queueState,
   catalogItems,
@@ -230,15 +230,15 @@ export function OperatorStageHome({
   exitHint = null,
   initialStageIndex = 0,
   onOpenDrawer,
-  onOpenDirectory,
+  onBack,
   onOpenSearch,
   onCloseSearch,
   onSearchChange,
   onOpenQr,
-  onSelectQueue,
+  onSubFilterChange,
+  onOpenSubQueue,
   onOpenQueueMenu,
   onResumeQueue,
-  onOpenCreateQueue,
   onRefresh,
   onCallTicket,
   onRingTicket,
@@ -253,8 +253,8 @@ export function OperatorStageHome({
   const bellRef = useRef<HTMLButtonElement | null>(null);
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
   const [nowTick, setNowTick] = useState(() => Date.now());
-  const [queueSlideDir, setQueueSlideDir] = useState<'none' | 'next' | 'prev'>('none');
-  const prevQueueIdRef = useRef<string | null>(activeQueue?.id ?? null);
+  const [filterSlideDir, setFilterSlideDir] = useState<'none' | 'next' | 'prev'>('none');
+  const prevFilterRef = useRef(subFilterId);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   // Subtle 1s chained timeout clock (never setInterval) so late pill flips cleanly at NO_SHOW_LATE_MS
@@ -263,22 +263,6 @@ export function OperatorStageHome({
     return () => window.clearTimeout(timer);
   }, [nowTick]);
 
-  // Track queue switch direction for horizontal slide-in
-  useEffect(() => {
-    const nextId = activeQueue?.id ?? null;
-    const prevId = prevQueueIdRef.current;
-    if (prevId && nextId && prevId !== nextId) {
-      const prevIdx = queues.findIndex((q) => q.id === prevId);
-      const nextIdx = queues.findIndex((q) => q.id === nextId);
-      setQueueSlideDir(nextIdx >= prevIdx ? 'next' : 'prev');
-    }
-    prevQueueIdRef.current = nextId;
-  }, [activeQueue?.id, queues]);
-
-  const chipQueues = useMemo(
-    () => (queues.length > 0 ? queues : activeQueue ? [activeQueue] : []),
-    [activeQueue, queues],
-  );
   const subQueues: SubQueue[] = useMemo(
     () => queueState?.subQueues ?? [],
     [queueState?.subQueues],
@@ -290,6 +274,15 @@ export function OperatorStageHome({
   const activeSubFilter =
     subFilterId !== 'all' ? (subQueueById.get(subFilterId) ?? null) : null;
 
+  // The stage comes in from the side the chosen sub-queue sits on.
+  useEffect(() => {
+    const prev = prevFilterRef.current;
+    if (prev === subFilterId) return;
+    const at = (id: string) => subQueues.findIndex((sq) => sq.id === id);
+    setFilterSlideDir(at(subFilterId) >= at(prev) ? 'next' : 'prev');
+    prevFilterRef.current = subFilterId;
+  }, [subFilterId, subQueues]);
+
   const activeTickets = useMemo(() => {
     const all = queueState?.tickets ?? [];
     return all.filter(
@@ -297,26 +290,24 @@ export function OperatorStageHome({
     );
   }, [queueState?.tickets]);
 
-  const servingTicket = useMemo(
-    () => (activeQueue ? pickNowServingTicket(activeTickets, activeQueue.nowServingSeq) : null),
-    [activeQueue, activeTickets],
+  // A chosen sub-queue is a stage of its own: its guest at the counter and its own line.
+  const shownTickets = useMemo(
+    () =>
+      activeSubFilter
+        ? activeTickets.filter((tk) => tk.subQueueId === activeSubFilter.id)
+        : activeTickets,
+    [activeSubFilter, activeTickets],
   );
 
-  const waitingTickets = useMemo(() => {
-    const lowest = filterWaitingTicketsLowestFirst(activeTickets);
-    const filtered = activeSubFilter
-      ? lowest.filter((tk) => tk.subQueueId === activeSubFilter.id)
-      : lowest;
-    return filtered;
-  }, [activeSubFilter, activeTickets]);
+  const servingTicket = useMemo(
+    () => (activeQueue ? pickNowServingTicket(shownTickets, activeQueue.nowServingSeq) : null),
+    [activeQueue, shownTickets],
+  );
 
   const stageTickets = useMemo(() => {
-    if (!servingTicket) return waitingTickets;
-    if (activeSubFilter && servingTicket.subQueueId !== activeSubFilter.id) {
-      return [servingTicket, ...waitingTickets];
-    }
-    return [servingTicket, ...waitingTickets];
-  }, [activeSubFilter, servingTicket, waitingTickets]);
+    const waiting = filterWaitingTicketsLowestFirst(shownTickets);
+    return servingTicket ? [servingTicket, ...waiting] : waiting;
+  }, [servingTicket, shownTickets]);
 
   const waitingCount = queueState?.waitingCount ?? activeQueue?.waitingCount ?? 0;
   const hasTickets = activeTickets.length > 0;
@@ -384,29 +375,6 @@ export function OperatorStageHome({
     [onRingTicket],
   );
 
-  // Sliding highlight pill on queue chips
-  const qcsRef = useRef<HTMLDivElement | null>(null);
-  const qChipPillRef = useRef<HTMLSpanElement | null>(null);
-  const qChipBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
-  useEffect(() => {
-    const activeId = activeQueue?.id;
-    const pill = qChipPillRef.current;
-    const activeBtn = activeId ? qChipBtnRefs.current.get(activeId) : null;
-    if (!pill || !activeBtn) return;
-    const place = () => {
-      pill.style.width = `${activeBtn.offsetWidth}px`;
-      pill.style.height = `${activeBtn.offsetHeight}px`;
-      pill.style.transform = `translate3d(${activeBtn.offsetLeft}px, ${activeBtn.offsetTop}px, 0)`;
-      pill.style.opacity = '1';
-    };
-    place();
-    // Fonts, rotation and text size change the chip after the first paint.
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(place);
-    ro.observe(activeBtn);
-    return () => ro.disconnect();
-  }, [activeQueue?.id, activeQueue?.status, activeSubFilter?.name, chipQueues.length, stageTickets.length, waitingCount]);
-
   // Header markup (search mode vs normal mode)
   const renderHeader = () => {
     if (searchOpen) {
@@ -448,8 +416,6 @@ export function OperatorStageHome({
           }
           title={storeName || t(locale, 'app.name')}
           subtitle={t(locale, 'operator.badge')}
-          onTitleClick={onOpenDirectory}
-          titleAriaLabel={t(locale, 'queue.allQueues')}
         />
       );
     }
@@ -459,21 +425,36 @@ export function OperatorStageHome({
     return (
       <Header
         left={
-          <IconButton
-            icon="menu"
-            data-tour="drawer-btn"
-            ariaLabel={t(locale, 'nav.menu')}
-            onClick={onOpenDrawer}
-          />
+          onBack ? (
+            <IconButton
+              icon="bk"
+              data-testid="queue-back-btn"
+              ariaLabel={t(locale, 'queue.allQueues')}
+              onClick={onBack}
+            />
+          ) : (
+            <IconButton
+              icon="menu"
+              data-tour="drawer-btn"
+              ariaLabel={t(locale, 'nav.menu')}
+              onClick={onOpenDrawer}
+            />
+          )
         }
-        title={storeName || t(locale, 'app.name')}
+        title={
+          <>
+            <span>{activeQueue.name}</span>
+            <Icon name="dn" />
+          </>
+        }
+        className="qh"
         subtitle={
           <>
             {statusText} · <bdi className="num">{activeQueue.code}</bdi>
           </>
         }
-        onTitleClick={onOpenDirectory}
-        titleAriaLabel={t(locale, 'queue.allQueues')}
+        onTitleClick={() => onOpenQueueMenu(activeQueue)}
+        titleAriaLabel={`${t(locale, 'queue.menuTitle')} ${activeQueue.name}`}
         right={
           <>
             {hasTickets ? (
@@ -496,49 +477,21 @@ export function OperatorStageHome({
     );
   };
 
-  const renderQueueChips = () => {
-    if (!activeQueue) return null;
-    return (
+  const hasSubs = subQueues.length > 0;
+  const renderSubQueues = () =>
+    hasSubs ? (
       <div className="qch">
-        <div
-          ref={qcsRef}
-          className="qcs v3-qcs"
-          id="homeQueueTabs"
-          role="tablist"
-          data-hscroll=""
-        >
-          <span ref={qChipPillRef} className="v3-qchip-pill" aria-hidden="true" />
-          {chipQueues.map((q) => {
-            const isActive = q.id === activeQueue.id;
-            const chipCount = isActive ? waitingTickets.length : (q.waitingCount ?? 0);
-            return (
-              <button
-                key={q.id}
-                ref={(node) => {
-                  if (node) qChipBtnRefs.current.set(q.id, node);
-                  else qChipBtnRefs.current.delete(q.id);
-                }}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                data-testid={isActive ? 'active-queue-chip' : `queue-chip-${q.code}`}
-                onClick={() => {
-                  if (isActive) onOpenQueueMenu(q);
-                  else onSelectQueue(q);
-                }}
-              >
-                <span className="v3-qch-lbl">
-                  {q.name}
-                  {isActive && activeSubFilter ? ` · ${activeSubFilter.name}` : ''}
-                </span>
-                <b className="num">{chipCount}</b>
-              </button>
-            );
-          })}
-        </div>
+        <SubQueueStrip
+          locale={locale}
+          subQueues={subQueues}
+          activeTickets={activeTickets}
+          activeId={activeSubFilter ? activeSubFilter.id : 'all'}
+          variant="pills"
+          onSelect={onSubFilterChange}
+          onOpenOptions={onOpenSubQueue}
+        />
       </div>
-    );
-  };
+    ) : null;
 
   const specMeta = getSpecialtyMeta(specialty);
   const specId = specMeta.id;
@@ -550,7 +503,7 @@ export function OperatorStageHome({
     return (
       <div
         ref={surfaceRef}
-        className={`vw st0 k-${emptyLook.colorKey}${standardMode ? ' ns' : ''} v3-stage-surface`}
+        className={`vw st0 k-${emptyLook.colorKey}${standardMode ? ' ns' : ''}${hasSubs ? '' : ' no-ch'} v3-stage-surface`}
         id="screen-home"
         data-tour="operator-stage"
         data-specialty={specId}
@@ -597,7 +550,7 @@ export function OperatorStageHome({
     return (
       <div
         ref={surfaceRef}
-        className={`vw st0 k-${pausedLook.colorKey}${standardMode ? ' ns' : ''} psd v3-stage-surface`}
+        className={`vw st0 k-${pausedLook.colorKey}${standardMode ? ' ns' : ''}${hasSubs ? '' : ' no-ch'} psd v3-stage-surface`}
         id="screen-home"
         data-tour="operator-stage"
         data-specialty={specId}
@@ -605,7 +558,7 @@ export function OperatorStageHome({
       >
         <div className="stg" aria-hidden="true" />
         {renderHeader()}
-        {renderQueueChips()}
+        {renderSubQueues()}
         <PullRefresh onRefresh={onRefresh} ariaLabel={t(locale, 'queue.refreshBtn')} hapticsEnabled={hapticsEnabled}>
           <div className="v3-solo-body">
             {renderStageBanners({ locale, offline, errorMessage, onRefresh: () => void onRefresh() })}
@@ -650,14 +603,14 @@ export function OperatorStageHome({
     return (
       <div
         ref={surfaceRef}
-        className={`vw st0 k-${emptyLook.colorKey}${standardMode ? ' ns' : ''} v3-stage-surface`}
+        className={`vw st0 k-${emptyLook.colorKey}${standardMode ? ' ns' : ''}${hasSubs ? '' : ' no-ch'} v3-stage-surface`}
         id="screen-home"
         data-tour="operator-stage"
         data-testid="operator-hero-card"
       >
         <div className="stg" aria-hidden="true" />
         {renderHeader()}
-        {renderQueueChips()}
+        {renderSubQueues()}
         <PullRefresh onRefresh={onRefresh} ariaLabel={t(locale, 'queue.refreshBtn')} hapticsEnabled={hapticsEnabled}>
           <div className="v3-solo-body">
             {renderStageBanners({ locale, offline, errorMessage, onRefresh: () => void onRefresh() })}
@@ -923,17 +876,17 @@ export function OperatorStageHome({
   return (
     <div
       ref={surfaceRef}
-      className={`vw st0 k-${activeLook.colorKey}${standardMode ? ' ns' : ''} v3-stage-surface`}
+      className={`vw st0 k-${activeLook.colorKey}${standardMode ? ' ns' : ''}${hasSubs ? '' : ' no-ch'} v3-stage-surface`}
       id="screen-home"
       data-tour="operator-stage"
     >
       {renderHeader()}
-      {renderQueueChips()}
+      {renderSubQueues()}
       {bannersNode}
 
       <div
-        key={activeQueue.id}
-        className={`v3-stage-wrap${queueSlideDir === 'next' ? ' is-from-end' : queueSlideDir === 'prev' ? ' is-from-start' : ''}`}
+        key={`${activeQueue.id}:${activeSubFilter?.id ?? 'all'}`}
+        className={`v3-stage-wrap${filterSlideDir === 'next' ? ' is-from-end' : filterSlideDir === 'prev' ? ' is-from-start' : ''}`}
       >
         <Stage
           slides={slides}

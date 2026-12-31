@@ -242,13 +242,9 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
       />,
     );
 
-    // Home stays 1:1 clean (no Sub-Queues list on Home); Sub-Queues live inside Queues directory
+    // The only queue opens by itself; its sub-queues are the row under its name.
     await screen.findByTestId('operator-hero-card');
-    expect(screen.queryByTestId('subq-row-TBL111')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'All queues' }));
-
-    const row = await screen.findByTestId('subq-row-TBL111');
-    expect(within(row).getByTestId('subq-qr-TBL111')).toBeInTheDocument();
+    const row = await screen.findByTestId('sub-chip-TBL111');
     // Zero 3-dots menu button clutter
     expect(within(row).queryByText('...')).not.toBeInTheDocument();
     expect(within(row).queryByText('⋮')).not.toBeInTheDocument();
@@ -274,10 +270,9 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
     await waitFor(() => {
       expect(queueRepo.restoreSubQueue).toHaveBeenCalledWith('q_1', 'sq_1', 'signed.undo_abc');
     });
-    expect(await screen.findByTestId('subq-row-TBL111')).toBeInTheDocument();
+    expect(await screen.findByTestId('sub-chip-TBL111')).toBeInTheDocument();
 
-    // Store Identity Preferences exposes Sub-Queue Picker toggle (back to Home -> Drawer -> Settings)
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    // Store Identity Preferences exposes Sub-Queue Picker toggle (Drawer -> Settings)
     fireEvent.click(await screen.findByRole('button', { name: 'Menu' }));
     fireEvent.click(await screen.findByRole('button', { name: /^Settings$/i }));
     fireEvent.click(await screen.findByRole('button', { name: /Store/i }));
@@ -329,12 +324,9 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
       />,
     );
 
-    // Home stays 1:1 clean (no Sub-Queues list on Home); Sub-Queues live inside Queues directory
+    // The only queue opens by itself; its sub-queues are the row under its name.
     await screen.findByTestId('operator-hero-card');
-    expect(screen.queryByTestId('subq-row-TBL111')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'All queues' }));
-
-    const row = await screen.findByTestId('subq-row-TBL111');
+    const row = await screen.findByTestId('sub-chip-TBL111');
     vi.useFakeTimers();
 
     fireEvent.contextMenu(row);
@@ -394,13 +386,9 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
       />,
     );
 
-    // Home stays 1:1 clean (no Sub-Queues list on Home); Sub-Queues live inside Queues directory
+    // The only queue opens by itself; its sub-queues are the row under its name.
     await screen.findByTestId('operator-hero-card');
-    expect(screen.queryByTestId('subq-row-TBL111')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    fireEvent.click(within(screen.getByTestId('app-drawer')).getByRole('button', { name: /^Queues/ }));
-
-    const row = await screen.findByTestId('subq-row-TBL111');
+    const row = await screen.findByTestId('sub-chip-TBL111');
     fireEvent.contextMenu(row);
     const dlg = await screen.findByRole('dialog', { name: 'Sub-Queue Options' });
     fireEvent.click(within(dlg).getByRole('button', { name: 'Delete sub-queue' }));

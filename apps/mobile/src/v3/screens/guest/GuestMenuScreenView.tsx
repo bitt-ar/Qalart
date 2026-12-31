@@ -3,11 +3,12 @@
 import type { CurrencyCode, LocaleCode } from '@qalart/shared';
 import { useRef } from 'react';
 import { ItemPhoto } from '@/components/ItemPhoto';
-import { useFlip, type SurfaceKey } from '@/v3/motion';
-import { Button, Chips, CountUp, Cut, Icon, IconButton, Page, Section, Stepper } from '@/v3/ui';
+import { Sheet, useFlip, type SurfaceKey } from '@/v3/motion';
+import { useTapHold } from '@/v3/motion/tapHold';
+import { Button, Chips, CountUp, Cut, Icon, IconButton, Stepper } from '@/v3/ui';
 import { currencyLabel } from '../operator/helpers';
-import { useV3SlidePage } from '../store/useV3SlidePage';
 import { useV3RootProps } from '../entry/v3Scope';
+import { GuestSheetPortal } from './GuestSheetPortal';
 import './guest.css';
 
 export interface GuestMenuCategoryChip {
@@ -26,9 +27,9 @@ export interface GuestMenuCardItem {
   disabled: boolean;
   badge?: string | null;
   addAriaLabel: string;
-  removeAriaLabel: string;
+  /** A tap: one more, or the choices when the product has several. */
   onAdd: () => void;
-  onRemove: () => void;
+  /** A long press. */
   onOpenDetail: () => void;
 }
 
@@ -52,7 +53,6 @@ export interface GuestMenuScreenViewProps {
   storeTitle: string;
   subtitle: string;
   backLabel: string;
-  hint: string;
   subQueueName?: string | null;
   changeSubQueueLabel: string;
   onEditSubQueue?: () => void;
@@ -76,23 +76,15 @@ export interface GuestMenuScreenViewProps {
   onJoinWithoutOrdering?: () => void;
   onBack: () => void;
   detailSheet?: {
-    open: boolean;
-    title: string;
     name: string;
     priceMajor: number;
     colorKey: SurfaceKey;
     cutoutUrl: string | null;
     uploadedImagePath?: string | null;
-    descriptionLabel: string;
-    description: string;
-    stockLabel: string;
-    lowLabel?: string | null;
-    inTrayLabel?: string | null;
-    priceLabel: string;
+    description: string | null;
     qty: number;
     maxQty?: number;
     trayQtyAria: string;
-    variantsLabel?: string;
     variants?: readonly GuestMenuVariantOption[];
     decreaseLabel: string;
     increaseLabel: string;
@@ -110,7 +102,6 @@ export function GuestMenuScreenView({
   storeTitle,
   subtitle,
   backLabel,
-  hint,
   subQueueName,
   changeSubQueueLabel,
   onEditSubQueue,
@@ -138,6 +129,7 @@ export function GuestMenuScreenView({
   const { className, dir, lang } = useV3RootProps(locale, 'v3-guest-fixed');
   const currencyText = currencyLabel(currency, locale);
   const gridRef = useRef<HTMLDivElement | null>(null);
+  const bind = useTapHold();
   useFlip(gridRef, `${activeCategoryId}:${items.map((i) => i.id).join(',')}`);
 
   return (
@@ -166,7 +158,6 @@ export function GuestMenuScreenView({
             </button>
           )}
 
-          <p className="lead">{hint}</p>
           {error && (
             <p className="errt" role="alert">
               {error}
@@ -186,60 +177,30 @@ export function GuestMenuScreenView({
               </p>
             ) : (
               items.map((item) => (
-                <div
+                <button
                   key={item.id}
-                  className={`it k-${item.colorKey}${item.disabled ? ' off' : ''}`}
+                  type="button"
+                  className={`it k-${item.colorKey}${item.disabled ? ' off' : ''}${item.qty > 0 ? ' has' : ''}`}
                   data-flip={item.id}
                   data-testid={`menu-item-${item.id}`}
-                  role="button"
-                  tabIndex={0}
-                  onClick={item.onOpenDetail}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      item.onOpenDetail();
-                    }
-                  }}
+                  aria-label={item.addAriaLabel}
+                  disabled={item.disabled}
+                  {...bind(item.onAdd, item.onOpenDetail)}
                 >
-                  {item.uploadedImagePath ? (
-                    <ItemPhoto imagePath={item.uploadedImagePath}>
-                      {item.cutoutUrl ? <Cut src={item.cutoutUrl} alt="" /> : null}
-                    </ItemPhoto>
-                  ) : (
-                    item.cutoutUrl && <Cut src={item.cutoutUrl} alt="" />
-                  )}
+                  <ItemPhoto imagePath={item.uploadedImagePath}>
+                    {item.cutoutUrl ? <Cut src={item.cutoutUrl} alt="" /> : null}
+                  </ItemPhoto>
                   <strong>{item.name}</strong>
-                  <div className="itp">
+                  <span className="itp">
                     <CountUp value={item.priceMajor} currency={currencyText} />
-                  </div>
-                  {item.badge && <span className="avb p">{item.badge}</span>}
-                  {!item.disabled && (
-                    <span
-                      className={`qs nh${item.qty > 0 ? ' has' : ''}`}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {item.qty > 0 && (
-                        <>
-                          <button
-                            type="button"
-                            aria-label={item.removeAriaLabel}
-                            onClick={item.onRemove}
-                          >
-                            <Icon name="minus" />
-                          </button>
-                          <b className="num">{item.qty}</b>
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        aria-label={item.addAriaLabel}
-                        onClick={item.onAdd}
-                      >
-                        <Icon name="plus" />
-                      </button>
-                    </span>
-                  )}
-                </div>
+                  </span>
+                  {item.badge ? <span className="avb p">{item.badge}</span> : null}
+                  {item.qty > 0 ? (
+                    <b key={item.qty} className="num itc">
+                      {item.qty}
+                    </b>
+                  ) : null}
+                </button>
               ))
             )}
           </div>
@@ -284,81 +245,54 @@ export function GuestMenuScreenView({
       </div>
 
       {detailSheet ? (
-        <GuestProductPage detailSheet={detailSheet} backLabel={backLabel} currencyText={currencyText} />
+        <GuestProductSheet locale={locale} detail={detailSheet} currencyText={currencyText} />
       ) : null}
     </div>
   );
 }
 
-/** One product as a page over the menu: slides in, follows the finger back. */
-function GuestProductPage({
-  detailSheet,
-  backLabel,
+/** One product over the menu: picture, price, its choices and how many. */
+function GuestProductSheet({
+  locale,
+  detail,
   currencyText,
 }: {
-  detailSheet: NonNullable<GuestMenuScreenViewProps['detailSheet']>;
-  backLabel: string;
+  locale: LocaleCode;
+  detail: NonNullable<GuestMenuScreenViewProps['detailSheet']>;
   currencyText: string;
 }) {
-  const slide = useV3SlidePage({ onClose: detailSheet.onClose, systemBack: true });
-  const hasVariants = Boolean(detailSheet.variants && detailSheet.variants.length > 0);
-  const showDone = detailSheet.qty > 0 || hasVariants;
+  const variants = detail.variants ?? [];
+  const showDone = detail.qty > 0 || variants.length > 0;
   return (
-    <Page
-      title={detailSheet.title}
-      colorKey="t"
-      className="lp pdp v3-slide-page"
-      backLabel={backLabel}
-      rootProps={{ ref: slide.ref, ...slide.handlers }}
-      onBack={slide.dismiss}
-      footer={
-        <Button
-          variant="p"
-          onClick={showDone ? slide.dismiss : detailSheet.onAddToTray}
-        >
-          {showDone ? detailSheet.doneLabel : detailSheet.addLabel}
-        </Button>
-      }
-    >
-      <div
-        className={`pdi k-${detailSheet.colorKey}`}
-        data-testid="guest-variant-sheet"
+    <GuestSheetPortal locale={locale}>
+      <Sheet
+        open
+        onClose={detail.onClose}
+        ariaLabel={detail.name}
+        className="v3-gps"
+        footer={
+          <Button variant="p" onClick={showDone ? detail.onClose : detail.onAddToTray}>
+            {showDone ? detail.doneLabel : detail.addLabel}
+          </Button>
+        }
       >
-        {detailSheet.uploadedImagePath ? (
-          <ItemPhoto imagePath={detailSheet.uploadedImagePath}>
-            {detailSheet.cutoutUrl ? <Cut src={detailSheet.cutoutUrl} alt="" /> : null}
+        <div className={`pdi k-${detail.colorKey}`} data-testid="guest-variant-sheet">
+          <ItemPhoto imagePath={detail.uploadedImagePath}>
+            {detail.cutoutUrl ? <Cut src={detail.cutoutUrl} alt="" /> : null}
           </ItemPhoto>
-        ) : (
-          detailSheet.cutoutUrl && <Cut src={detailSheet.cutoutUrl} alt="" />
-        )}
-      </div>
-      <div className="pdh">
-        <h2>{detailSheet.name}</h2>
-        <CountUp value={detailSheet.priceMajor} currency={currencyText} />
-      </div>
-      <div className="mt l">
-        <span className="pi">{detailSheet.stockLabel}</span>
-        {detailSheet.lowLabel && <span className="pi wr">{detailSheet.lowLabel}</span>}
-        {detailSheet.inTrayLabel && (
-          <span className="pi act">{detailSheet.inTrayLabel}</span>
-        )}
-      </div>
-      <Section title={detailSheet.descriptionLabel} />
-      <p className="lead">{detailSheet.description}</p>
-      {hasVariants && detailSheet.variants ? (
-        <>
-          {detailSheet.variantsLabel && <Section title={detailSheet.variantsLabel} />}
+        </div>
+        <div className="pdh">
+          <h2>{detail.name}</h2>
+          <CountUp value={detail.priceMajor} currency={currencyText} />
+        </div>
+        {detail.description ? <p className="lead">{detail.description}</p> : null}
+        {variants.length > 0 ? (
           <div className="rws">
-            {detailSheet.variants.map((v) => (
-              <div
-                key={v.id}
-                className="rw"
-                data-testid={`variant-pill-${v.itemId}-${v.id}`}
-              >
+            {variants.map((v) => (
+              <div key={v.id} className="rw" data-testid={`variant-pill-${v.itemId}-${v.id}`}>
                 <span className="rt">
                   <b>{v.label}</b>
                   <small>
-                    {detailSheet.priceLabel}{' '}
                     <CountUp value={v.priceMajor} currency={currencyText} />
                   </small>
                 </span>
@@ -377,10 +311,7 @@ function GuestProductPage({
                       type="button"
                       aria-label={v.addAriaLabel}
                       data-testid={`variant-add-${v.itemId}-${v.id}`}
-                      disabled={
-                        v.disabled ||
-                        (v.maxQty !== undefined && v.qty >= v.maxQty)
-                      }
+                      disabled={v.disabled || (v.maxQty !== undefined && v.qty >= v.maxQty)}
                       onClick={v.onAdd}
                     >
                       <Icon name="plus" />
@@ -390,19 +321,19 @@ function GuestProductPage({
               </div>
             ))}
           </div>
-        </>
-      ) : (
-        <div className="pdq" aria-label={detailSheet.trayQtyAria}>
-          <Stepper
-            value={detailSheet.qty}
-            min={0}
-            max={detailSheet.maxQty}
-            onChange={detailSheet.onChangeQty}
-            decreaseLabel={detailSheet.decreaseLabel}
-            increaseLabel={detailSheet.increaseLabel}
-          />
-        </div>
-      )}
-    </Page>
+        ) : (
+          <div className="pdq" aria-label={detail.trayQtyAria}>
+            <Stepper
+              value={detail.qty}
+              min={0}
+              max={detail.maxQty}
+              onChange={detail.onChangeQty}
+              decreaseLabel={detail.decreaseLabel}
+              increaseLabel={detail.increaseLabel}
+            />
+          </div>
+        )}
+      </Sheet>
+    </GuestSheetPortal>
   );
 }
