@@ -551,12 +551,14 @@ export function V3ArchiveScreen({
                               {pass.orderItems.map((it, idx) => (
                                 <span key={idx}>
                                   {idx > 0 ? (locale === 'ar' ? '، ' : ', ') : null}
-                                  {it.qty > 1 ? (
-                                    <>
-                                      <bdi className="num">{it.qty}×</bdi>{' '}
-                                    </>
-                                  ) : null}
-                                  {it.name}
+                                  <bdi>
+                                    {it.qty > 1 ? (
+                                      <>
+                                        <bdi className="num">{it.qty}×</bdi>{' '}
+                                      </>
+                                    ) : null}
+                                    {it.name}
+                                  </bdi>
                                 </span>
                               ))}
                             </>
@@ -622,12 +624,14 @@ export function V3ArchiveScreen({
                                 {tk.orderItems.map((it, idx) => (
                                   <span key={idx}>
                                     {idx > 0 ? (locale === 'ar' ? '، ' : ', ') : null}
-                                    {it.qty > 1 ? (
-                                      <>
-                                        <bdi className="num">{it.qty}×</bdi>{' '}
-                                      </>
-                                    ) : null}
-                                    {it.name}
+                                    <bdi>
+                                      {it.qty > 1 ? (
+                                        <>
+                                          <bdi className="num">{it.qty}×</bdi>{' '}
+                                        </>
+                                      ) : null}
+                                      {it.name}
+                                    </bdi>
                                   </span>
                                 ))}
                               </>

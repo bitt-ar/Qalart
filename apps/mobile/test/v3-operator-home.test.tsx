@@ -322,6 +322,36 @@ describe('OperatorStageHome states', () => {
     expect(screen.getByTestId('operator-noshow-row')).toHaveTextContent('Ans Ende setzen');
   });
 
+  it('gives the page its own colour back when the last guest leaves the stage', async () => {
+    const queue = makeQueue({ nowServingSeq: 42, nextTicketSeq: 42 });
+    const serving = makeTicket(42, { status: 'called', guestName: 'Layan' });
+    const stage = (tickets: Ticket[]) => (
+      <div className="v3 th-clay">
+        <OperatorStageHome
+          locale="en"
+          storeName="Corner Coffee"
+          activeQueue={queue}
+          queueState={{ queue, tickets, subQueues: [], waitingCount: 0, servingCount: tickets.length }}
+          catalogItems={SAMPLE_ITEMS}
+          currency="USD"
+          standardMode={false}
+          offline={false}
+          errorMessage={null}
+          busy={false}
+          subFilterId="all"
+          searchOpen={false}
+          searchQuery=""
+          {...baseHandlers}
+        />
+      </div>
+    );
+    const { container, rerender } = render(stage([serving]));
+    const surface = () => container.querySelector<HTMLElement>('.v3-stage-surface')!;
+    await waitFor(() => expect(surface().style.getPropertyValue('--b')).not.toBe(''));
+    rerender(stage([]));
+    await waitFor(() => expect(surface().style.getPropertyValue('--b')).toBe(''));
+  });
+
   it('jumps the stage to the requested ticket index on mount', async () => {
     const queue = makeQueue({ nowServingSeq: 42, nextTicketSeq: 44 });
     const serving = makeTicket(42, { status: 'called', guestName: 'Layan' });

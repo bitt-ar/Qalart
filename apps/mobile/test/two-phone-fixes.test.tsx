@@ -92,7 +92,6 @@ describe('findings of the two-phone test', () => {
         open
         locale="en"
         title="Join"
-        body=""
         scanQrLabel="Scan QR"
         scanNotice="The camera is blocked"
         scanNoticeAction={{ label: 'Settings', onPress: vi.fn() }}

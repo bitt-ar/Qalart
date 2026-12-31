@@ -393,6 +393,17 @@ export function Stage({
     [slides, surfaceRef],
   );
 
+  // The page outlives the stage: with the last guest gone it goes back to its own colour.
+  useEffect(() => {
+    const surf = surfaceRef?.current;
+    if (!surf) return undefined;
+    return () => {
+      surf.style.removeProperty('--k');
+      surf.style.removeProperty('--b');
+      delete surf.dataset.activeColor;
+    };
+  }, [surfaceRef]);
+
   const usedHintRef = useRef<typeof exitHint>(null);
 
   useLayoutEffect(() => {

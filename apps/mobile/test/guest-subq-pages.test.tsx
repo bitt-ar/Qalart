@@ -73,7 +73,6 @@ describe('Guest sub-queue pages and confirm sheet', () => {
         locale="en"
         title="Choose a Sub-Queue"
         subtitle="Corner Coffee · Morning line"
-        body="Pick an available option to join this Main Queue."
         backLabel="Back"
         items={pickerItems}
         onClose={onClose}
@@ -85,9 +84,6 @@ describe('Guest sub-queue pages and confirm sheet', () => {
     expect(dlg).toHaveClass('v3', 'v3-guest-fixed', 'v3-subq-overlay');
     expect(within(dlg).getByRole('heading', { name: 'Choose a Sub-Queue' })).toBeInTheDocument();
     expect(within(dlg).getByText('Corner Coffee · Morning line')).toBeInTheDocument();
-    expect(
-      within(dlg).getByText('Pick an available option to join this Main Queue.'),
-    ).toBeInTheDocument();
 
     const list = within(dlg).getByTestId('subqueue-picker-list');
     expect(list).toHaveClass('sbs');

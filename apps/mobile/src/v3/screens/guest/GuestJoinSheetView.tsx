@@ -11,7 +11,6 @@ export interface GuestJoinSheetViewProps {
   open: boolean;
   locale: LocaleCode;
   title: string;
-  body: string;
   scanQrLabel: string;
   scanNotice: string | null;
   scanNoticeAction?: { label: string; onPress: () => void } | null;
@@ -37,7 +36,6 @@ export function GuestJoinSheetView({
   open,
   locale,
   title,
-  body,
   scanQrLabel,
   scanNotice,
   scanNoticeAction = null,
@@ -75,7 +73,6 @@ export function GuestJoinSheetView({
     <GuestSheetPortal locale={locale}>
       <Sheet open={open} onClose={onClose} ariaLabel={title} title={title}>
         <form onSubmit={onSubmit}>
-          <p className="lead">{body}</p>
           <Button variant="p" icon="scan" disabled={busy} onClick={onScanQr}>
             {scanQrLabel}
           </Button>

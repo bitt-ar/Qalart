@@ -353,7 +353,6 @@ export function V3QueueTvSheet({
         {waitingCount} {t(locale, 'operator.waitingLabel')} ·{' '}
         <bdi className="num">{queue.code}</bdi>
       </p>
-      <p className="lead">{t(locale, 'queue.tvPreviewHint')}</p>
       {onOpenTvBoard && (
         <Button variant="p" icon="tv" onClick={onOpenTvBoard}>
           {t(locale, 'tv.openBoard')}

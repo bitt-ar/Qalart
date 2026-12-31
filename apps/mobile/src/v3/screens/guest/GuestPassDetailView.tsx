@@ -256,7 +256,7 @@ export function GuestPassDetailView({
       <b className="num">{`${line.qty}×`}</b>
       <span>
         <strong>{line.name}</strong>
-        {line.variantLabel && <small>{line.variantLabel}</small>}
+        {line.variantLabel && <small>{line.variantLabel} · </small>}
         <Money minor={line.lineTotalMinor} currency={currency} locale={locale} />
       </span>
       <Cut src={line.cutoutUrl ?? undefined} alt="" />

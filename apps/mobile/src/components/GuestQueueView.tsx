@@ -139,13 +139,16 @@ function summarizeOrder(
   const parts: ReactNode[] = [];
   entries.slice(0, max).forEach((entry, idx) => {
     if (idx > 0) parts.push(sep);
-    if (entry.qty > 1) {
-      parts.push(
-        <bdi key={`q-${idx}`} className="num">{`${entry.qty}×`}</bdi>,
-        ' ',
-      );
-    }
-    parts.push(entry.variantLabel ? `${entry.name} (${entry.variantLabel})` : entry.name);
+    parts.push(
+      <bdi key={`e-${idx}`}>
+        {entry.qty > 1 ? (
+          <>
+            <bdi className="num">{`${entry.qty}×`}</bdi>{' '}
+          </>
+        ) : null}
+        {entry.variantLabel ? `${entry.name} (${entry.variantLabel})` : entry.name}
+      </bdi>,
+    );
   });
   if (entries.length > max) {
     parts.push(
@@ -1784,7 +1787,6 @@ export function GuestQueueView({
         open={joinSheetOpen}
         locale={locale}
         title={t(locale, 'guest.joinTitle')}
-        body={t(locale, 'guest.noTicketBody')}
         scanQrLabel={t(locale, 'guest.scanQrBtn')}
         scanNotice={scanNotice}
         scanNoticeAction={
@@ -1891,7 +1893,6 @@ export function GuestQueueView({
           subtitle={
             pickerState ? `${pickerStoreName} · ${pickerState.queue.name}` : ''
           }
-          body={t(locale, 'subq.pickerBody')}
           backLabel={t(locale, 'common.back')}
           items={pickerItems}
           onClose={() => {

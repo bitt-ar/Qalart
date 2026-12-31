@@ -26,12 +26,15 @@ export function OrderSummary({
       {shown.map((entry, index) => (
         <Fragment key={index}>
           {index > 0 ? sep : null}
-          {entry.qty > 1 ? (
-            <>
-              <bdi className="num">{entry.qty}×</bdi>{' '}
-            </>
-          ) : null}
-          {entry.name}
+          {/* One piece per product: a name in the other direction must not take its neighbour's number. */}
+          <bdi>
+            {entry.qty > 1 ? (
+              <>
+                <bdi className="num">{entry.qty}×</bdi>{' '}
+              </>
+            ) : null}
+            {entry.name}
+          </bdi>
         </Fragment>
       ))}
       {entries.length > maxLines ? (

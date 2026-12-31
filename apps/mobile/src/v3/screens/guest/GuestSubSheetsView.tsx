@@ -88,7 +88,6 @@ export interface GuestSubQueuePickerPageProps {
   locale: LocaleCode;
   title: string;
   subtitle: string;
-  body: string;
   backLabel: string;
   items: readonly SubQueueOptionItem[];
   onClose: () => void;
@@ -99,7 +98,6 @@ export function GuestSubQueuePickerPage({
   locale,
   title,
   subtitle,
-  body,
   backLabel,
   items,
   onClose,
@@ -116,7 +114,6 @@ export function GuestSubQueuePickerPage({
         onBack={onClose}
         className="lp"
       >
-        <p className="lead">{body}</p>
         <div className="sbs" data-testid="subqueue-picker-list">
           {items.map((item) => {
             const closed = item.availability !== 'open';

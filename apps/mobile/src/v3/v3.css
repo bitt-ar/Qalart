@@ -32,6 +32,8 @@
 .v3 img { display:block;-webkit-user-drag:none }
 .v3 ul, .v3 ol { list-style:none }
 .v3 :focus-visible { outline:3px solid var(--ac);outline-offset:2px }
+/* A finger needs no ring: the browser drew one on buttons after the keyboard closed. */
+@media (hover:none) { .v3 :focus-visible { outline:0 } }
 /* Writing in a field draws no ring around it; the caret shows where the text goes. */
 .v3 :is(input,textarea,select):is(:focus,:focus-visible) { outline:0 }
 .v3 .num, .v3 .mny .num { font-family:'Barlow Condensed','Cairo Variable','Cairo Variable','Cairo',sans-serif;font-variant-numeric:tabular-nums;font-weight:700 }

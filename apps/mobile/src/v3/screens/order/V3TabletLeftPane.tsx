@@ -9,7 +9,7 @@ import {
   type SubQueue,
   type Ticket,
 } from '@qalart/shared';
-import { useMemo, type ReactNode } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 import { filterWaitingTicketsLowestFirst, pickNowServingTicket } from '@/lib/tv-board';
 import { HoldButton, SwipeRow } from '@/v3/motion';
 import {
@@ -49,35 +49,26 @@ function renderOrderSummary(
   if (list.length === 0) return NO_ORDER_YET_LABEL[locale];
   const sep = locale === 'ar' ? '، ' : ', ';
   const shown = list.slice(0, list.length > max ? max : 99);
-  const nodes: ReactNode[] = [];
-  let buf = '';
-  let key = 0;
-  shown.forEach((entry, idx) => {
-    if (idx > 0) buf += sep;
-    if (entry.qty > 1) {
-      if (buf) {
-        nodes.push(buf);
-        buf = '';
-      }
-      nodes.push(
-        <bdi key={`q${key++}`} className="num">
-          {entry.qty}×
-        </bdi>,
-      );
-      buf = ' ';
-    }
-    buf += entry.name;
-  });
+  const nodes: ReactNode[] = shown.map((entry, idx) => (
+    <Fragment key={idx}>
+      {idx > 0 ? sep : null}
+      <bdi>
+        {entry.qty > 1 ? (
+          <>
+            <bdi className="num">{entry.qty}×</bdi>{' '}
+          </>
+        ) : null}
+        {entry.name}
+      </bdi>
+    </Fragment>
+  ));
   if (list.length > max) {
-    buf += ' ';
-    nodes.push(buf);
+    nodes.push(' ');
     nodes.push(
-      <bdi key={`m${key++}`} className="num mor">
+      <bdi key="more" className="num mor">
         {`+${list.length - max}`}
       </bdi>,
     );
-  } else {
-    nodes.push(buf);
   }
   return nodes;
 }
