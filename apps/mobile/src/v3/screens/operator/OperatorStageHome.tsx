@@ -486,7 +486,6 @@ export function OperatorStageHome({
           subQueues={subQueues}
           activeTickets={activeTickets}
           activeId={activeSubFilter ? activeSubFilter.id : 'all'}
-          variant="pills"
           onSelect={onSubFilterChange}
           onOpenOptions={onOpenSubQueue}
         />

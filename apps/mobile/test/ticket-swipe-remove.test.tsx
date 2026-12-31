@@ -192,13 +192,14 @@ describe('Queue ticket swipe-remove & plain action sheet icons', () => {
         skipPreferencesLoad
         initialOnboardingDone
         initialRole="operator"
-        initialQueueListView
         authBridge={makeAuthBridge()}
         storeRepository={makeStoreRepo()}
         queueRepository={queueRepo}
       />,
     );
 
+    await screen.findByTestId('operator-hero-card');
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     const row = await screen.findByTestId('ticket-row-#002');
     const body = row.querySelector('.swi');
     if (!body) throw new Error('Missing .swi');
@@ -215,6 +216,9 @@ describe('Queue ticket swipe-remove & plain action sheet icons', () => {
       expect(screen.queryByTestId('ticket-row-#002')).not.toBeInTheDocument();
     });
     expect(await screen.findByTestId('remove-notice-toast')).toHaveTextContent(/Ticket removed · .?002/);
-    expect(screen.getByTestId('operator-hero-card')).toHaveTextContent('001');
+    fireEvent.click(screen.getByRole('button', { name: 'Close search' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('operator-hero-card')).toHaveTextContent('001');
+    });
   });
 });

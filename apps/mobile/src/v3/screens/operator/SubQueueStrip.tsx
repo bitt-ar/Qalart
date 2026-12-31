@@ -12,8 +12,6 @@ export interface SubQueueStripProps {
   /** Guests still in the queue: waiting, called or on their way. */
   activeTickets: readonly Ticket[];
   activeId: string;
-  /** `pills` sits on the stage colour, `tabs` in the dark bar of the list. */
-  variant: 'pills' | 'tabs';
   onSelect: (id: string) => void;
   onOpenOptions: (subQueue: SubQueue) => void;
 }
@@ -24,7 +22,6 @@ export function SubQueueStrip({
   subQueues,
   activeTickets,
   activeId,
-  variant,
   onSelect,
   onOpenOptions,
 }: SubQueueStripProps) {
@@ -69,12 +66,12 @@ export function SubQueueStrip({
   return (
     <div
       ref={rowRef}
-      className={variant === 'pills' ? 'qcs v3-qcs' : 'tbs'}
+      className="qcs v3-qcs"
       role="tablist"
       data-hscroll=""
       data-testid="sub-queue-strip"
     >
-      {variant === 'pills' ? <span ref={pillRef} className="v3-qchip-pill" aria-hidden="true" /> : null}
+      <span ref={pillRef} className="v3-qchip-pill" aria-hidden="true" />
       {items.map(({ id, name, count, sub }) => {
         const selected = id === activeId;
         const closed = sub !== null && sub.effectiveAvailability !== 'open';

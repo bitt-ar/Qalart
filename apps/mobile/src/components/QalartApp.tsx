@@ -83,9 +83,7 @@ export interface QalartAppProps {
   initialLocale?: LocaleCode;
   initialThemeMode?: ThemeMode;
   initialTheme?: ThemePalette;
-  initialQueueListView?: boolean;
   initialStageIndex?: number;
-  todayStatsOverride?: { servedCount: number; salesTotalMinor: number };
   initialHubPeriod?: 'day' | '7d' | '30d' | 'month';
   initialTvAnnouncement?: {
     ticketCode: string;
@@ -129,9 +127,7 @@ export function QalartApp({
   initialLocale,
   initialThemeMode,
   initialTheme,
-  initialQueueListView,
   initialStageIndex,
-  todayStatsOverride,
   initialHubPeriod,
   initialTvAnnouncement,
   initialSuggestedCost,
@@ -166,9 +162,6 @@ export function QalartApp({
     initialTheme ?? DEFAULT_PREFERENCES.theme,
   );
   useKeyboardInset();
-  const [queueListView, setQueueListView] = useState<boolean>(
-    initialQueueListView ?? DEFAULT_PREFERENCES.queueListView,
-  );
   const [role, setRole] = useState<'signed_out' | 'operator' | 'guest'>(
     initialRole ?? DEFAULT_PREFERENCES.role,
   );
@@ -500,7 +493,6 @@ export function QalartApp({
       setLocale(prefs.locale);
       setThemeMode(prefs.themeMode);
       setTheme(prefs.theme);
-      setQueueListView(prefs.queueListView);
       setRole(prefs.role);
       setReady(true);
     });
@@ -607,11 +599,6 @@ export function QalartApp({
   const handleChangePalette = (nextPalette: ThemePalette) => {
     fadeTheme(() => setTheme(nextPalette));
     void savePreference('theme', nextPalette);
-  };
-
-  const handleToggleQueueListView = (next: boolean) => {
-    setQueueListView(next);
-    void savePreference('queueListView', next);
   };
 
   const handleGoogleSignIn = async () => {
@@ -721,10 +708,8 @@ export function QalartApp({
           locale={locale}
           themeMode={themeMode}
           theme={theme}
-          queueListView={queueListView}
           initialStageIndex={initialStageIndex}
           initialTab={initialTab}
-          todayStatsOverride={todayStatsOverride}
           initialHubPeriod={initialHubPeriod}
           initialTvAnnouncement={initialTvAnnouncement}
           initialSuggestedCost={initialSuggestedCost}
@@ -760,7 +745,6 @@ export function QalartApp({
           onChangeLocale={handleChangeLocale}
           onChangeTheme={handleChangeTheme}
           onChangePalette={handleChangePalette}
-          onToggleQueueListView={handleToggleQueueListView}
           onToggleNotifications={handleToggleNotifications}
           onToggleNotifSound={handleToggleNotifSound}
           onToggleNotifVib={handleToggleNotifVib}

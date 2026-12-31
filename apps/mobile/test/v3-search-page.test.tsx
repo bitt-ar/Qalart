@@ -1,9 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CatalogItem, MainQueue, Ticket } from '@qalart/shared';
-import { findDemoScenario } from '@/demo/scenarios';
 import { SwipeRow } from '@/v3/motion';
-import { OperatorListHome } from '@/v3/screens/operator';
+import { OperatorSearchPage } from '@/v3/screens/operator';
 
 function pointer(type: string, x: number, y = 20) {
   const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
@@ -106,46 +105,25 @@ function makeTicket(seq: number, overrides: Partial<Ticket> = {}): Ticket {
   };
 }
 
-function renderList(overrides: Partial<Parameters<typeof OperatorListHome>[0]> = {}) {
+function renderSearchPage(overrides: Partial<Parameters<typeof OperatorSearchPage>[0]> = {}) {
   const queue = makeQueue();
   const tickets = [
     makeTicket(42, { status: 'called', calledAtMs: Date.now() - 20_000, guestName: 'Layan' }),
     makeTicket(43, { status: 'waiting', guestName: 'Sami' }),
   ];
-  const props: Parameters<typeof OperatorListHome>[0] = {
+  const props: Parameters<typeof OperatorSearchPage>[0] = {
     locale: 'en',
-    storeName: 'Corner Coffee',
-    activeQueue: queue,
     queueState: { queue, tickets, subQueues: [], waitingCount: 1, servingCount: 1 },
     catalogItems: SAMPLE_ITEMS,
-    currency: 'USD',
     standardMode: false,
     offline: false,
     errorMessage: null,
     busy: false,
-    servedCount: 5,
-    salesTotalMinor: 4200,
-    lowStockCount: 1,
-    subFilterId: 'all',
-    searchOpen: false,
     searchQuery: '',
-    onSubFilterChange: vi.fn(),
-    onOpenDrawer: vi.fn(),
-    onBack: vi.fn(),
-    onOpenSubQueue: vi.fn(),
-    onOpenSearch: vi.fn(),
     onCloseSearch: vi.fn(),
     onSearchChange: vi.fn(),
-    onOpenQr: vi.fn(),
-    onOpenQueueMenu: vi.fn(),
-    onResumeQueue: vi.fn(),
-    onOpenReports: vi.fn(),
-    onOpenStore: vi.fn(),
     onRefresh: vi.fn(),
     onCallTicket: vi.fn(),
-    onRingTicket: vi.fn(),
-    onCompleteTicket: vi.fn(),
-    onMoveBackTicket: vi.fn(),
     onRemoveTicket: vi.fn(),
     onOpenTicket: vi.fn(),
     onOpenTicketOptions: vi.fn(),
@@ -153,20 +131,15 @@ function renderList(overrides: Partial<Parameters<typeof OperatorListHome>[0]> =
   };
   render(
     <div className="v3 th-clay">
-      <OperatorListHome {...props} />
+      <OperatorSearchPage {...props} />
     </div>,
   );
   return props;
 }
 
-describe('line 32 list view interactions', () => {
+describe('search page interactions', () => {
   afterEach(() => {
     vi.restoreAllMocks();
-  });
-
-  it('demo scenario 32 turns the list view on', () => {
-    expect(findDemoScenario('32')?.listView).toBe(true);
-    expect(findDemoScenario('home-list')?.listView).toBe(true);
   });
 
   it('1:1 finger drag and RTL/LTR mirrored call and remove directions', async () => {
@@ -249,7 +222,7 @@ describe('line 32 list view interactions', () => {
   });
 
   it('tap opens the order, hold opens ticket options, and swipes call/remove the same ticket', async () => {
-    const props = renderList();
+    const props = renderSearchPage();
     const row = screen.getByTestId('ticket-row-043');
     const body = row.querySelector('.swi') as HTMLElement;
 

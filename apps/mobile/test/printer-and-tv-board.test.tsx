@@ -264,6 +264,16 @@ function makeMockTvBoardBridge(): QalartTvBoardBridge {
   };
 }
 
+async function openHeroOptions() {
+  const tap = screen.getByTestId('operator-hero-card').querySelector('.tap');
+  if (!tap) throw new Error('Missing hero tap button');
+  fireEvent.pointerDown(tap);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 520));
+  });
+  fireEvent.pointerUp(tap);
+}
+
 describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
   it('populates printer and tv i18n keys across all 6 locales', () => {
     const keys = [
@@ -398,7 +408,6 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
 
     const { container } = render(
       <AppShell
-        queueListView
         role="operator"
         locale="en"
         themeMode="light"
@@ -418,10 +427,10 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
       />,
     );
 
-    await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('operator-hero-card')).toBeInTheDocument());
 
-    // Print receipt from clean Ticket Actions sheet (long-press / context-menu on hero row)
-    fireEvent.contextMenu(screen.getByTestId('operator-hero-card').querySelector('.hrt')!);
+    // Print receipt from clean Ticket Actions sheet (long-press on hero)
+    await openHeroOptions();
     await user.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: /Print receipt/i }));
     await waitFor(() => {
       expect(printer.printReceipt).toHaveBeenCalledWith(
@@ -430,7 +439,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     });
 
     // Print order prints the kitchen ticket, never a second receipt
-    fireEvent.contextMenu(screen.getByTestId('operator-hero-card').querySelector('.hrt')!);
+    await openHeroOptions();
     await user.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: /Print order/i }));
     await waitFor(() => {
       expect(printer.printKitchenTicket).toHaveBeenCalledWith(
@@ -471,8 +480,10 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
       expect(tvBoard.pushState).toHaveBeenCalledWith(expect.objectContaining({ isOffline: true }));
     });
 
-    // Go back home and call ticket -> announceCall invoked with Caller Identity & 10s duration
+    // Go back home, open search and call ticket -> announceCall invoked with Caller Identity & 10s duration
     await user.click(screen.getByRole('button', { name: /back/i }));
+    await waitFor(() => expect(screen.getByTestId('operator-hero-card')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Search' }));
     await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
     fireEvent.contextMenu(screen.getByTestId('ticket-row-#A-002').querySelector('.str')!);
     await user.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: 'Call' }));
@@ -530,7 +541,6 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
 
     render(
       <AppShell
-        queueListView
         role="operator"
         locale="en"
         themeMode="light"
@@ -604,7 +614,6 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     // Case 1: unmount while broadcasting
     const first = render(
       <AppShell
-        queueListView
         role="operator"
         locale="en"
         themeMode="light"
@@ -622,7 +631,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
         onReplayOnboarding={() => undefined}
       />,
     );
-    await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('operator-hero-card')).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: /menu/i }));
     await user.click(screen.getByTestId('drawer-tv-board-item'));
     await user.click(screen.getByTestId('tv-broadcast-toggle'));
@@ -635,7 +644,6 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     const tvBoard2 = makeMockTvBoardBridge();
     const second = render(
       <AppShell
-        queueListView
         role="operator"
         locale="en"
         themeMode="light"
@@ -653,7 +661,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
         onReplayOnboarding={() => undefined}
       />,
     );
-    await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('operator-hero-card')).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: /menu/i }));
     await user.click(screen.getByTestId('drawer-tv-board-item'));
     await user.click(screen.getByTestId('tv-broadcast-toggle'));
@@ -937,7 +945,6 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
 
     const app = render(
       <AppShell
-        queueListView
         role="operator"
         locale="en"
         themeMode="light"
@@ -956,7 +963,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
       />,
     );
 
-    await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('operator-hero-card')).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: /menu/i }));
     await user.click(screen.getByTestId('drawer-tv-board-item'));
     await user.click(screen.getByTestId('tv-broadcast-toggle'));
@@ -993,7 +1000,6 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
 
     render(
       <AppShell
-        queueListView
         role="operator"
         locale="en"
         themeMode="light"
@@ -1012,7 +1018,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
       />,
     );
 
-    await waitFor(() => expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('operator-hero-card')).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: /menu/i }));
     await user.click(screen.getByTestId('drawer-tv-board-item'));
     await user.click(screen.getByTestId('tv-info-btn'));
@@ -1030,60 +1036,6 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
       expect(handleBack?.()).toBe(true);
     });
     await waitFor(() => expect(screen.queryByTestId('tv-board-screen')).toBeNull());
-    expect(screen.getByTestId('ticket-row-#A-002')).toBeInTheDocument();
-  });
-
-  it('bounds Home Today served count strictly to today local calendar day', async () => {
-    const now = new Date();
-    const todayNoon = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0).getTime();
-    const yesterdayNoon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0).getTime();
-    const tomorrowNoon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0).getTime();
-    const base = makeTickets()[0]!;
-    const completed = (id: string, code: string, completedAtMs: number): Ticket => ({
-      ...base,
-      id,
-      code,
-      status: 'completed',
-      completedAtMs,
-      createdAtMs: completedAtMs - 10_000,
-    });
-    const state: QueueStateResponse = {
-      queue: makeQueue({ teamId: null }),
-      tickets: [
-        completed('tk_today', '#C-1', todayNoon),
-        completed('tk_yesterday', '#C-2', yesterdayNoon),
-        completed('tk_tomorrow', '#C-3', tomorrowNoon),
-      ],
-      subQueues: [],
-      waitingCount: 0,
-      servingCount: 0,
-    };
-
-    render(
-      <AppShell
-        queueListView
-        role="operator"
-        locale="en"
-        themeMode="light"
-        notificationsEnabled
-        store={makeStore()}
-        storeStatus="synced"
-        queueRepository={makeQueueRepo(state)}
-        catalogRepository={makeCatalogRepo()}
-        tvBoardBridge={makeMockTvBoardBridge()}
-        onChangeLocale={() => undefined}
-        onChangeTheme={() => undefined}
-        onToggleNotifications={() => undefined}
-        onUpdateStore={async () => undefined}
-        onSwitchRole={() => undefined}
-        onReplayOnboarding={() => undefined}
-      />,
-    );
-
-    await waitFor(() => {
-      const daySummary = screen.getByTestId('operator-day-summary');
-      const servedButton = within(daySummary).getByText('Served').closest('button');
-      expect(servedButton?.querySelector('b')?.textContent).toBe('1');
-    });
+    expect(screen.getByTestId('operator-hero-card')).toBeInTheDocument();
   });
 });

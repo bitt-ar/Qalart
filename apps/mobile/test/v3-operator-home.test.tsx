@@ -1,18 +1,21 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   t,
   type CatalogItem,
+  type CatalogRepository,
   type MainQueue,
   type QueueBanRecord,
+  type QueueRepository,
   type QueueStateResponse,
+  type Store,
   type Ticket,
 } from '@qalart/shared';
 import { NO_SHOW_LATE_MS } from '@/lib/motion';
-import { DEFAULT_PREFERENCES, loadPreferences, savePreference } from '@/lib/storage';
+import { AppShell } from '@/components/AppShell';
 import { SettingsView, THEME_CARDS } from '@/components/SettingsView';
 import {
-  OperatorListHome,
+  OperatorSearchPage,
   OperatorStageHome,
   V3BlockedDevicesPage,
   V3ConfirmBanSheet,
@@ -92,6 +95,28 @@ const SAMPLE_ITEMS: CatalogItem[] = [
   },
 ];
 
+const SAMPLE_STORE: Store = {
+  id: 'store_1',
+  ownerUid: 'uid-1',
+  displayName: 'Corner Coffee',
+  specialty: 'cafe',
+  phone: '',
+  address: '',
+  openingHours: '08:00 - 22:00',
+  locale: 'en',
+  currency: 'USD',
+  queueMode: 'standard',
+  themeMode: 'light',
+  subQueuePickerEnabled: false,
+  allowGuestOrders: false,
+  allowJoinWithoutOrdering: true,
+  printerIp: null,
+  printerPort: 9100,
+  receiptFooter: '',
+  createdAtMs: 0,
+  updatedAtMs: 0,
+};
+
 describe('v3 operator home helpers & theme mapping', () => {
   it('maps every THEME_CARDS palette to a v3 theme class', () => {
     for (const card of THEME_CARDS) {
@@ -129,67 +154,6 @@ describe('v3 operator home helpers & theme mapping', () => {
     expect(waitMinutesLabel(now - 16 * 60_000, 'tr')).toBe('16 dakika');
     expect(waitMinutesLabel(now - 3 * 60_000, 'ar')).toBe('3 دقائق');
     expect(waitMinutesLabel(now - 1 * 60_000, 'en')).toBe('1 minute');
-  });
-});
-
-describe('queueListView preference & Settings switch', () => {
-  beforeEach(() => {
-    window.localStorage.clear();
-  });
-
-  it('defaults queueListView to false and persists true', async () => {
-    expect(DEFAULT_PREFERENCES.queueListView).toBe(false);
-    const initial = await loadPreferences();
-    expect(initial.queueListView).toBe(false);
-    await savePreference('queueListView', true);
-    const loaded = await loadPreferences();
-    expect(loaded.queueListView).toBe(true);
-  });
-
-  it('renders v3.qlist switch in SettingsView only for operators', () => {
-    const onToggle = vi.fn();
-    const { rerender } = render(
-      <SettingsView
-        role="operator"
-        locale="en"
-        isDark={false}
-        theme="clay"
-        queueListView={false}
-        onToggleQueueListView={onToggle}
-        onBack={vi.fn()}
-        onChangeLocale={vi.fn()}
-        onChangeTheme={vi.fn()}
-        onToggleDarkMode={vi.fn()}
-        onOpenNotifications={vi.fn()}
-        onOpenStoreIdentity={vi.fn()}
-        onReplayWalkthrough={vi.fn()}
-        onOpenLegal={vi.fn()}
-      />,
-    );
-    expect(screen.getByText(t('en', 'v3.qlist'))).toBeInTheDocument();
-    expect(screen.queryByText(t('en', 'v3.qlistS'))).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('settings-queue-list-toggle'));
-    expect(onToggle).toHaveBeenCalledWith(true);
-
-    rerender(
-      <SettingsView
-        role="guest"
-        locale="en"
-        isDark={false}
-        theme="clay"
-        queueListView={false}
-        onToggleQueueListView={onToggle}
-        onBack={vi.fn()}
-        onChangeLocale={vi.fn()}
-        onChangeTheme={vi.fn()}
-        onToggleDarkMode={vi.fn()}
-        onOpenNotifications={vi.fn()}
-        onOpenStoreIdentity={vi.fn()}
-        onReplayWalkthrough={vi.fn()}
-        onOpenLegal={vi.fn()}
-      />,
-    );
-    expect(screen.queryByTestId('settings-queue-list-row')).not.toBeInTheDocument();
   });
 });
 
@@ -471,7 +435,7 @@ describe('OperatorStageHome states', () => {
   });
 });
 
-describe('OperatorListHome row discipline', () => {
+describe('OperatorSearchPage row discipline', () => {
   it('renders NO buttons inside queue rows (.str)', () => {
     const queue = makeQueue({ nowServingSeq: 42 });
     const tickets = [
@@ -480,40 +444,19 @@ describe('OperatorListHome row discipline', () => {
     ];
     render(
       <div className="v3 th-clay">
-        <OperatorListHome
+        <OperatorSearchPage
           locale="en"
-          storeName="Corner Coffee"
-          activeQueue={queue}
           queueState={{ queue, tickets, subQueues: [], waitingCount: 1, servingCount: 1 }}
           catalogItems={SAMPLE_ITEMS}
-          currency="USD"
           standardMode={false}
           offline={false}
           errorMessage={null}
           busy={false}
-          servedCount={5}
-          salesTotalMinor={4200}
-          lowStockCount={1}
-          subFilterId="all"
-          searchOpen={false}
           searchQuery=""
-          onSubFilterChange={vi.fn()}
-          onOpenDrawer={vi.fn()}
-          onBack={vi.fn()}
-          onOpenSubQueue={vi.fn()}
-          onOpenSearch={vi.fn()}
           onCloseSearch={vi.fn()}
           onSearchChange={vi.fn()}
-          onOpenQr={vi.fn()}
-          onOpenQueueMenu={vi.fn()}
-          onResumeQueue={vi.fn()}
-          onOpenReports={vi.fn()}
-          onOpenStore={vi.fn()}
           onRefresh={vi.fn()}
           onCallTicket={vi.fn()}
-          onRingTicket={vi.fn()}
-          onCompleteTicket={vi.fn()}
-          onMoveBackTicket={vi.fn()}
           onRemoveTicket={vi.fn()}
           onOpenTicket={vi.fn()}
           onOpenTicketOptions={vi.fn()}
@@ -522,6 +465,97 @@ describe('OperatorListHome row discipline', () => {
     );
     const row = screen.getByTestId('ticket-row-043');
     expect(row.querySelector('.str button')).toBeNull();
+  });
+});
+
+describe('Settings and home search', () => {
+  it('has no queue list switch in Settings, and search opens from the stage home and closes back to it', async () => {
+    const settings = render(
+      <SettingsView
+        role="operator"
+        locale="en"
+        isDark={false}
+        theme="clay"
+        onBack={vi.fn()}
+        onChangeLocale={vi.fn()}
+        onChangeTheme={vi.fn()}
+        onToggleDarkMode={vi.fn()}
+        onOpenNotifications={vi.fn()}
+        onOpenStoreIdentity={vi.fn()}
+        onReplayWalkthrough={vi.fn()}
+        onOpenLegal={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
+    expect(screen.getByRole('switch', { name: t('en', 'settings.darkMode') })).toBeInTheDocument();
+    settings.unmount();
+
+    const queue = makeQueue({ id: 'q1', nowServingSeq: 0, waitingCount: 1, servingCount: 0 });
+    const state: QueueStateResponse = {
+      queue,
+      tickets: [makeTicket(43, { queueId: 'q1', code: '#043' })],
+      subQueues: [],
+      waitingCount: 1,
+      servingCount: 0,
+    };
+    const queueRepository: QueueRepository = {
+      createQueue: vi.fn(),
+      listQueues: vi.fn(async () => [queue]),
+      getQueueState: vi.fn(async () => state),
+      updateQueue: vi.fn(),
+      rotateInviteToken: vi.fn(),
+      callTicket: vi.fn(),
+      completeTicket: vi.fn(),
+      moveTicketToBack: vi.fn(),
+      banTicketDevice: vi.fn(),
+      createSubQueue: vi.fn(),
+      updateSubQueue: vi.fn(),
+      deleteSubQueue: vi.fn(),
+      restoreSubQueue: vi.fn(),
+      lookupPublicQueue: vi.fn(),
+      lookupPublicQueueDetails: vi.fn(),
+      joinQueueAsGuest: vi.fn(),
+      getGuestTicketState: vi.fn(),
+      cancelGuestTicket: vi.fn(),
+      switchTicketSubQueue: vi.fn(),
+    };
+    const catalogRepository: CatalogRepository = {
+      getCatalog: vi.fn(async () => ({ categories: [], items: [] })),
+      createCategory: vi.fn(),
+      updateCategory: vi.fn(),
+      deleteCategory: vi.fn(),
+      createItem: vi.fn(),
+      updateItem: vi.fn(),
+      deleteItem: vi.fn(),
+      bulkItems: vi.fn(),
+      importCsvRows: vi.fn(),
+      mintImageUploadToken: vi.fn(),
+    };
+    render(
+      <AppShell
+        role="operator"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled
+        store={SAMPLE_STORE}
+        storeStatus="synced"
+        queueRepository={queueRepository}
+        catalogRepository={catalogRepository}
+        onChangeLocale={vi.fn()}
+        onChangeTheme={vi.fn()}
+        onToggleNotifications={vi.fn()}
+        onUpdateStore={async () => undefined}
+        onSwitchRole={vi.fn()}
+        onReplayOnboarding={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByTestId('operator-hero-card')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: t('en', 'common.search') }));
+    expect(await screen.findByTestId('ticket-row-#043')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: t('en', 'nav.closeSearch') }));
+    expect(await screen.findByTestId('operator-hero-card')).toBeInTheDocument();
+    expect(screen.queryByTestId('ticket-row-#043')).not.toBeInTheDocument();
   });
 });
 

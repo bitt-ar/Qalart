@@ -91,13 +91,11 @@ export interface SettingsViewProps {
   locale: LocaleCode;
   isDark: boolean;
   theme: ThemePalette;
-  queueListView?: boolean;
   specialty?: string;
   onBack: () => void;
   onChangeLocale: (locale: LocaleCode) => void;
   onChangeTheme: (theme: ThemePalette) => void;
   onToggleDarkMode: (dark: boolean) => void;
-  onToggleQueueListView?: (next: boolean) => void;
   onOpenNotifications: () => void;
   onOpenStoreIdentity: () => void;
   onReplayWalkthrough: () => void;
@@ -114,13 +112,11 @@ export function SettingsView({
   locale,
   isDark,
   theme,
-  queueListView = false,
   specialty,
   onBack,
   onChangeLocale,
   onChangeTheme,
   onToggleDarkMode,
-  onToggleQueueListView,
   onOpenNotifications,
   onOpenStoreIdentity,
   onReplayWalkthrough,
@@ -189,7 +185,6 @@ export function SettingsView({
       locale={locale}
       isDark={isDark}
       theme={theme}
-      queueListView={queueListView}
       specialty={specialty}
       aboutNotice={aboutNotice}
       deleteConfirmOpen={deleteConfirmOpen}
@@ -199,7 +194,6 @@ export function SettingsView({
       onChangeLocale={onChangeLocale}
       onChangeTheme={onChangeTheme}
       onToggleDarkMode={onToggleDarkMode}
-      onToggleQueueListView={onToggleQueueListView}
       onOpenNotifications={onOpenNotifications}
       onOpenStoreIdentity={onOpenStoreIdentity}
       onReplayWalkthrough={onReplayWalkthrough}

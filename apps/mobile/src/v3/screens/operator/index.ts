@@ -1,4 +1,4 @@
-export { OperatorListHome, type OperatorListHomeProps } from './OperatorListHome';
+export { OperatorSearchPage, type OperatorSearchPageProps } from './OperatorSearchPage';
 export { OperatorQueuesHome, type OperatorQueuesHomeProps } from './OperatorQueuesHome';
 export { OperatorStageHome, renderStageBanners, type OperatorStageHomeProps } from './OperatorStageHome';
 export {

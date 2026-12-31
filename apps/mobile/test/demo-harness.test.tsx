@@ -7,8 +7,6 @@ import { DEMO_BUSINESS_SPECS, DEMO_MAIN_QUEUE_ID, type DemoSpec } from '@/demo/s
 import { DemoWorld, isTicketLate } from '@/demo/world';
 
 const V3_KEYS: readonly MessageKey[] = [
-  'v3.qlist',
-  'v3.qlistS',
   'v3.deliver',
   'v3.finish',
   'v3.hold',
@@ -126,10 +124,10 @@ describe('v3 demo harness, scenarios, and i18n wording', () => {
     world.dispose();
   });
 
-  it('maps all 249 PARITY.md lines with typed executable steps resolved across all 6 locales', () => {
-    expect(DEMO_SCENARIOS).toHaveLength(249);
+  it('maps all 248 PARITY.md lines with typed executable steps resolved across all 6 locales', () => {
+    expect(DEMO_SCENARIOS).toHaveLength(248);
     const ids = new Set(DEMO_SCENARIOS.map((s) => s.id));
-    expect(ids.size).toBe(249);
+    expect(ids.size).toBe(248);
     expect(UNMAPPED_SCENARIOS).toHaveLength(11);
     expect(findDemoScenario('home-late')?.index).toBe(28);
     expect(findDemoScenario('28')?.id).toBe('home-late');
@@ -154,8 +152,8 @@ describe('v3 demo harness, scenarios, and i18n wording', () => {
     }
   });
 
-  it('ships all 27 v3.* keys in all 6 languages and updated operator tour step 4 wording', () => {
-    expect(V3_KEYS).toHaveLength(27);
+  it('ships all 25 v3.* keys in all 6 languages and updated operator tour step 4 wording', () => {
+    expect(V3_KEYS).toHaveLength(25);
     for (const loc of SUPPORTED_LOCALES) {
       for (const key of V3_KEYS) {
         expect(t(loc, key), `${loc}:${key}`).toBeTruthy();
