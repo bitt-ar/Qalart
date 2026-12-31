@@ -7,239 +7,239 @@
 
 ## الدخول
 
-- [ ] المقدمة 1: إدارة الطوابير `OnboardingFlow`
-- [ ] المقدمة 2: الطلب بسهولة `OnboardingFlow`
-- [ ] المقدمة 3: الاستلام السريع `OnboardingFlow`
-- [ ] المقدمة 4: تنبيهات الدور `OnboardingFlow`
-- [ ] المقدمة: الإشعارات غير مفعلة `OnboardingFlow`
-- [ ] مساعدة الجولة `OnboardingFlow`
-- [ ] تسجيل الدخول `SignInScreen`
-- [ ] تعذر الدخول `SignInScreen`
-- [ ] انتهت الجلسة `SignInScreen`
-- [ ] جارٍ الدخول `SignInScreen`
-- [ ] تأكيد رابط طابور `DeepLinkConfirmModal`
-- [ ] رابط قيد التحقق `DeepLinkConfirmModal`
-- [ ] رابط غير صالح `DeepLinkConfirmModal`
-- [ ] جولة الزائر: خطوة 1 `SpotlightTour`
-- [ ] جولة الزائر: خطوة 2 `SpotlightTour`
-- [ ] جولة الزائر: خطوة 3 `SpotlightTour`
-- [ ] جولة الزائر: خطوة 4 `SpotlightTour`
-- [ ] جولة الزائر: خطوة 5 `SpotlightTour`
-- [ ] جولة المشغّل: خطوة 1 `SpotlightTour`
-- [ ] جولة المشغّل: خطوة 2 `SpotlightTour`
-- [ ] جولة المشغّل: خطوة 3 `SpotlightTour`
-- [ ] جولة المشغّل: خطوة 4 `SpotlightTour`
-- [ ] جولة المشغّل: خطوة 5 `SpotlightTour`
-- [ ] جولة المشغّل: خطوة 6 `SpotlightTour`
-- [ ] جولة المشغّل: خطوة 7 `SpotlightTour`
-- [ ] جولة المشغّل: خطوة 8 `SpotlightTour`
+- [x] المقدمة 1: إدارة الطوابير `OnboardingFlow`
+- [x] المقدمة 2: الطلب بسهولة `OnboardingFlow`
+- [x] المقدمة 3: الاستلام السريع `OnboardingFlow`
+- [x] المقدمة 4: تنبيهات الدور `OnboardingFlow`
+- [x] المقدمة: الإشعارات غير مفعلة `OnboardingFlow`
+- [x] مساعدة الجولة `OnboardingFlow`
+- [x] تسجيل الدخول `SignInScreen`
+- [x] تعذر الدخول `SignInScreen`
+- [x] انتهت الجلسة `SignInScreen`
+- [x] جارٍ الدخول `SignInScreen`
+- [x] تأكيد رابط طابور `DeepLinkConfirmModal`
+- [x] رابط قيد التحقق `DeepLinkConfirmModal`
+- [x] رابط غير صالح `DeepLinkConfirmModal`
+- [x] جولة الزائر: خطوة 1 `SpotlightTour`
+- [x] جولة الزائر: خطوة 2 `SpotlightTour`
+- [x] جولة الزائر: خطوة 3 `SpotlightTour`
+- [x] جولة الزائر: خطوة 4 `SpotlightTour`
+- [x] جولة الزائر: خطوة 5 `SpotlightTour`
+- [x] جولة المشغّل: خطوة 1 `SpotlightTour`
+- [x] جولة المشغّل: خطوة 2 `SpotlightTour`
+- [x] جولة المشغّل: خطوة 3 `SpotlightTour`
+- [x] جولة المشغّل: خطوة 4 `SpotlightTour`
+- [x] جولة المشغّل: خطوة 5 `SpotlightTour`
+- [x] جولة المشغّل: خطوة 6 `SpotlightTour`
+- [x] جولة المشغّل: خطوة 7 `SpotlightTour`
+- [x] جولة المشغّل: خطوة 8 `SpotlightTour`
 
 ## الطابور والنداء
 
-- [ ] التذكرة قيد الخدمة: اضغط باستمرار للتسليم `ActiveQueueLivePanel`
-- [ ] الضيف في طريقه `ActiveQueueLivePanel`
-- [ ] لم يحضر: نقل للنهاية `ActiveQueueLivePanel`
-- [ ] لا أحد على الشباك: نادِ التالي `ActiveQueueLivePanel`
-- [ ] الضيف التالي على المسرح `ActiveQueueLivePanel`
-- [ ] طلب كبير على المسرح `ActiveQueueLivePanel`
-- [ ] عرض القائمة: اسحب للنداء أو الإزالة `SwipeQueueRow`
-- [ ] المسرح: طابور فرعي واحد `ActiveQueueLivePanel`
-- [ ] ضيف بلا اسم `ActiveQueueLivePanel`
-- [ ] تصفية بالطابور الفرعي `QDropdownMenu`
-- [ ] فرعي بلا ضيوف `ActiveQueueLivePanel`
-- [ ] لا منتظرين `ActiveQueueLivePanel`
-- [ ] لا يوجد طابور `ActiveQueueLivePanel`
-- [ ] الطابور متوقف `ActiveQueueLivePanel`
-- [ ] بحث في التذاكر `AppShell`
-- [ ] بلا اتصال وخطأ تحديث `AppShell`
-- [ ] طلب تقييم التطبيق `LifecyclePromptCard`
-- [ ] إجراءات التذكرة `OperatorQueuesView`
-- [ ] حظر الجهاز `ConfirmBanSheet`
-- [ ] حظر ضيف بلا اسم `ConfirmBanSheet`
-- [ ] الأجهزة المحظورة `BlockedDevicesScreen`
-- [ ] لا أجهزة محظورة `BlockedDevicesScreen`
-- [ ] الطابور مغلق `ActiveQueueLivePanel`
-- [ ] إجراءات سريعة (+) `AppShell`
-- [ ] القائمة الجانبية `AppShell`
+- [x] التذكرة قيد الخدمة: اضغط باستمرار للتسليم `ActiveQueueLivePanel`
+- [x] الضيف في طريقه `ActiveQueueLivePanel`
+- [x] لم يحضر: نقل للنهاية `ActiveQueueLivePanel`
+- [x] لا أحد على الشباك: نادِ التالي `ActiveQueueLivePanel`
+- [x] الضيف التالي على المسرح `ActiveQueueLivePanel`
+- [x] طلب كبير على المسرح `ActiveQueueLivePanel`
+- [x] عرض القائمة: اسحب للنداء أو الإزالة `SwipeQueueRow`
+- [x] المسرح: طابور فرعي واحد `ActiveQueueLivePanel`
+- [x] ضيف بلا اسم `ActiveQueueLivePanel`
+- [x] تصفية بالطابور الفرعي `QDropdownMenu`
+- [x] فرعي بلا ضيوف `ActiveQueueLivePanel`
+- [x] لا منتظرين `ActiveQueueLivePanel`
+- [x] لا يوجد طابور `ActiveQueueLivePanel`
+- [x] الطابور متوقف `ActiveQueueLivePanel`
+- [x] بحث في التذاكر `AppShell`
+- [x] بلا اتصال وخطأ تحديث `AppShell`
+- [x] طلب تقييم التطبيق `LifecyclePromptCard`
+- [x] إجراءات التذكرة `OperatorQueuesView`
+- [x] حظر الجهاز `ConfirmBanSheet`
+- [x] حظر ضيف بلا اسم `ConfirmBanSheet`
+- [x] الأجهزة المحظورة `BlockedDevicesScreen`
+- [x] لا أجهزة محظورة `BlockedDevicesScreen`
+- [x] الطابور مغلق `ActiveQueueLivePanel`
+- [x] إجراءات سريعة (+) `AppShell`
+- [x] القائمة الجانبية `AppShell`
 
 ## الطلب والتعديل
 
-- [ ] ★ الطلب: قائمة المشتريات `TicketOrderTray`
-- [ ] ★ طلب كبير `TicketOrderTray`
-- [ ] ★ طلب تعديل: ما تغيّر عن الأصل `ChangeRequestDiffCard`
-- [ ] طلب التعديل على شاشة الطابور `ChangeRequestDiffCard`
-- [ ] ★ تذكرة المطبخ 80 مم `lib/printer`
-- [ ] تعديل الطلب (الصينية) `TicketOrderTray`
-- [ ] طلب فارغ `TicketOrderTray`
-- [ ] تفاصيل المنتج والخيارات `TicketOrderTray`
-- [ ] منتج غير مضاف بعد `TicketOrderTray`
-- [ ] قسم بلا أصناف في الصينية `TicketOrderTray`
-- [ ] صنف نفد في الصينية `TicketOrderTray`
-- [ ] لم تُختر تذكرة `TicketOrderTray`
-- [ ] شاشة لوحية بعرض مقسوم `AppShell`
+- [x] ★ الطلب: قائمة المشتريات `TicketOrderTray`
+- [x] ★ طلب كبير `TicketOrderTray`
+- [x] ★ طلب تعديل: ما تغيّر عن الأصل `ChangeRequestDiffCard`
+- [x] طلب التعديل على شاشة الطابور `ChangeRequestDiffCard`
+- [x] ★ تذكرة المطبخ 80 مم `lib/printer`
+- [x] تعديل الطلب (الصينية) `TicketOrderTray`
+- [x] طلب فارغ `TicketOrderTray`
+- [x] تفاصيل المنتج والخيارات `TicketOrderTray`
+- [x] منتج غير مضاف بعد `TicketOrderTray`
+- [x] قسم بلا أصناف في الصينية `TicketOrderTray`
+- [x] صنف نفد في الصينية `TicketOrderTray`
+- [x] لم تُختر تذكرة `TicketOrderTray`
+- [x] شاشة لوحية بعرض مقسوم `AppShell`
 - [ ] إيصال 80 مم `lib/printer`
 
 ## الطوابير والفروع
 
-- [ ] جميع الطوابير `QueuesDirectory`
-- [ ] بلا طوابير فرعية `QueuesDirectory`
-- [ ] لا طوابير بعد `QueuesDirectory`
-- [ ] طابور جديد `CreateQueueSheet`
-- [ ] خيارات الطابور `QueueOptionsSheet`
-- [ ] رمز QR للطابور `QueueQrSheet`
-- [ ] شاشة العرض من الطابور `QueueTvSheet`
-- [ ] إعدادات الطابور `QueueSettingsSheet`
-- [ ] إغلاق الطابور `ConfirmActionSheet`
-- [ ] طابور فرعي جديد `CreateSubQueueSheet`
-- [ ] سعة غير صحيحة `CreateSubQueueSheet`
-- [ ] خيارات الفرعي `SubQueueOptionsSheet`
-- [ ] خيارات فرعي مشغول `SubQueueOptionsSheet`
-- [ ] رمز QR للفرعي `SubQueueQrSheet`
-- [ ] إعادة تسمية الفرعي `SubQueueRenameSheet`
-- [ ] حالة الفرعي وسعته `SubQueueSettingsSheet`
-- [ ] لوحة QR للكاونتر `CounterSignView`
-- [ ] لا طابور للوحة `CounterSignView`
-- [ ] ملصق A4 `lib/printer`
-- [ ] حامل A5 `lib/printer`
-- [ ] بطاقة طاولة `lib/printer`
+- [x] جميع الطوابير `QueuesDirectory`
+- [x] بلا طوابير فرعية `QueuesDirectory`
+- [x] لا طوابير بعد `QueuesDirectory`
+- [x] طابور جديد `CreateQueueSheet`
+- [x] خيارات الطابور `QueueOptionsSheet`
+- [x] رمز QR للطابور `QueueQrSheet`
+- [x] شاشة العرض من الطابور `QueueTvSheet`
+- [x] إعدادات الطابور `QueueSettingsSheet`
+- [x] إغلاق الطابور `ConfirmActionSheet`
+- [x] طابور فرعي جديد `CreateSubQueueSheet`
+- [x] سعة غير صحيحة `CreateSubQueueSheet`
+- [x] خيارات الفرعي `SubQueueOptionsSheet`
+- [x] خيارات فرعي مشغول `SubQueueOptionsSheet`
+- [x] رمز QR للفرعي `SubQueueQrSheet`
+- [x] إعادة تسمية الفرعي `SubQueueRenameSheet`
+- [x] حالة الفرعي وسعته `SubQueueSettingsSheet`
+- [x] لوحة QR للكاونتر `CounterSignView`
+- [x] لا طابور للوحة `CounterSignView`
+- [x] ملصق A4 `lib/printer`
+- [x] حامل A5 `lib/printer`
+- [x] بطاقة طاولة `lib/printer`
 
 ## شاشة العرض
 
-- [ ] التحكم بالبث `TvBoardView`
-- [ ] البث متوقف `TvBoardView`
-- [ ] إبقاء الشاشة تعمل `TvBoardView`
-- [ ] نداء على الشاشة `TvBoardView`
-- [ ] لا طابور للبث `TvBoardView`
-- [ ] شاشة التلفاز `TvBoardAssets.kt`
-- [ ] التلفاز بلا اتصال `TvBoardAssets.kt`
-- [ ] التلفاز ينتظر الضيف التالي `TvBoardAssets.kt`
+- [x] التحكم بالبث `TvBoardView`
+- [x] البث متوقف `TvBoardView`
+- [x] إبقاء الشاشة تعمل `TvBoardView`
+- [x] نداء على الشاشة `TvBoardView`
+- [x] لا طابور للبث `TvBoardView`
+- [x] شاشة التلفاز `TvBoardAssets.kt`
+- [x] التلفاز بلا اتصال `TvBoardAssets.kt`
+- [x] التلفاز ينتظر الضيف التالي `TvBoardAssets.kt`
 
 ## المتجر والصور
 
-- [ ] المتجر `CatalogView`
-- [ ] مخزون منخفض `CatalogView`
-- [ ] نفد أو متوقف `CatalogView`
-- [ ] بحث بلا نتيجة `CatalogView`
-- [ ] متجر فارغ `CatalogView`
-- [ ] تحديد عدة عناصر `CatalogView`
-- [ ] نقل إلى قسم `CatalogView`
-- [ ] حذف المحدد `CatalogView`
-- [ ] إضافة (+) في المتجر `AppShell`
-- [ ] قسم جديد `CatalogView`
-- [ ] تعديل عنصر `CatalogView`
-- [ ] خيارات العنصر (أحجام) `CatalogView`
-- [ ] جارٍ رفع الصورة `CatalogView`
-- [ ] عنصر جديد `CatalogView`
-- [ ] حذف العنصر `CatalogView`
-- [ ] تعديلات غير محفوظة `CatalogView`
-- [ ] ★ صورة من المكتبة `جديد`
-- [ ] ★ صورة من هاتفك `جديد`
-- [ ] استيراد CSV: اختيار `CsvImportView`
-- [ ] استيراد CSV: معاينة `CsvImportView`
-- [ ] استيراد CSV: جارٍ `CsvImportView`
-- [ ] استيراد CSV: اكتمل `CsvImportView`
+- [x] المتجر `CatalogView`
+- [x] مخزون منخفض `CatalogView`
+- [x] نفد أو متوقف `CatalogView`
+- [x] بحث بلا نتيجة `CatalogView`
+- [x] متجر فارغ `CatalogView`
+- [x] تحديد عدة عناصر `CatalogView`
+- [x] نقل إلى قسم `CatalogView`
+- [x] حذف المحدد `CatalogView`
+- [x] إضافة (+) في المتجر `AppShell`
+- [x] قسم جديد `CatalogView`
+- [x] تعديل عنصر `CatalogView`
+- [x] خيارات العنصر (أحجام) `CatalogView`
+- [x] جارٍ رفع الصورة `CatalogView`
+- [x] عنصر جديد `CatalogView`
+- [x] حذف العنصر `CatalogView`
+- [x] تعديلات غير محفوظة `CatalogView`
+- [x] ★ صورة من المكتبة `جديد`
+- [x] ★ صورة من هاتفك `جديد`
+- [x] استيراد CSV: اختيار `CsvImportView`
+- [x] استيراد CSV: معاينة `CsvImportView`
+- [x] استيراد CSV: جارٍ `CsvImportView`
+- [x] استيراد CSV: اكتمل `CsvImportView`
 
 ## التقارير
 
-- [ ] لوحة التقارير `HubView`
-- [ ] فترة مخصصة `HubView`
-- [ ] فترة أطول من سنة `HubView`
-- [ ] تعذر التحميل `HubView`
-- [ ] اقتراح تحديث التكلفة `HubView`
-- [ ] تحليل الأرباح `HubView`
-- [ ] لا مبيعات في الفترة `HubView`
-- [ ] مزامنة ملف المتجر `HubView`
-- [ ] لا أعباء في الفترة `HubView`
-- [ ] صنف بلا سعر تكلفة `HubView`
-- [ ] التكاليف `HubView`
-- [ ] الأكثر مبيعًا `HubView`
-- [ ] عمليات الطابور `HubView`
-- [ ] لا نشاط للفروع والمنادين `HubView`
-- [ ] السجل `HubView`
-- [ ] سجل فارغ `HubView`
-- [ ] تكلفة: مصروف `HubView`
-- [ ] تكلفة: فئة مخصصة وتكرار شهري `HubView`
-- [ ] تكلفة: مخزون `HubView`
-- [ ] فئة مخصصة وحذفها `HubView`
-- [ ] أخطاء التكلفة `HubView`
-- [ ] حذف سجل `HubView`
-- [ ] الهدف الشهري `HubView`
-- [ ] بدون هدف `HubView`
-- [ ] تصدير Excel `HubView`
-- [ ] جارٍ التصدير `HubView`
-- [ ] اكتمل التصدير `HubView`
+- [x] لوحة التقارير `HubView`
+- [x] فترة مخصصة `HubView`
+- [x] فترة أطول من سنة `HubView`
+- [x] تعذر التحميل `HubView`
+- [x] اقتراح تحديث التكلفة `HubView`
+- [x] تحليل الأرباح `HubView`
+- [x] لا مبيعات في الفترة `HubView`
+- [x] مزامنة ملف المتجر `HubView`
+- [x] لا أعباء في الفترة `HubView`
+- [x] صنف بلا سعر تكلفة `HubView`
+- [x] التكاليف `HubView`
+- [x] الأكثر مبيعًا `HubView`
+- [x] عمليات الطابور `HubView`
+- [x] لا نشاط للفروع والمنادين `HubView`
+- [x] السجل `HubView`
+- [x] سجل فارغ `HubView`
+- [x] تكلفة: مصروف `HubView`
+- [x] تكلفة: فئة مخصصة وتكرار شهري `HubView`
+- [x] تكلفة: مخزون `HubView`
+- [x] فئة مخصصة وحذفها `HubView`
+- [x] أخطاء التكلفة `HubView`
+- [x] حذف سجل `HubView`
+- [x] الهدف الشهري `HubView`
+- [x] بدون هدف `HubView`
+- [x] تصدير Excel `HubView`
+- [x] جارٍ التصدير `HubView`
+- [x] اكتمل التصدير `HubView`
 
 ## الفرق
 
-- [ ] فرقك `TeamsView`
-- [ ] الدعوات `TeamsView`
-- [ ] لا دعوات `TeamsView`
-- [ ] لا فرق بعد `TeamsView`
-- [ ] إنشاء فريق `TeamsView`
-- [ ] تعديل فريق `TeamsView`
-- [ ] فريق تملكه `TeamDetailView`
-- [ ] فريق أنت عضو فيه `TeamDetailView`
-- [ ] لا طابور للفريق `TeamDetailView`
-- [ ] بريد غير صحيح `TeamDetailView`
-- [ ] ملف العضو وهوية المنادي `TeamDetailView`
-- [ ] إزالة عضو `TeamDetailView`
-- [ ] مغادرة الفريق `TeamDetailView`
-- [ ] لم تعد عضوًا `TeamDetailView`
+- [x] فرقك `TeamsView`
+- [x] الدعوات `TeamsView`
+- [x] لا دعوات `TeamsView`
+- [x] لا فرق بعد `TeamsView`
+- [x] إنشاء فريق `TeamsView`
+- [x] تعديل فريق `TeamsView`
+- [x] فريق تملكه `TeamDetailView`
+- [x] فريق أنت عضو فيه `TeamDetailView`
+- [x] لا طابور للفريق `TeamDetailView`
+- [x] بريد غير صحيح `TeamDetailView`
+- [x] ملف العضو وهوية المنادي `TeamDetailView`
+- [x] إزالة عضو `TeamDetailView`
+- [x] مغادرة الفريق `TeamDetailView`
+- [x] لم تعد عضوًا `TeamDetailView`
 
 ## الأرشيف
 
-- [ ] الطوابير المؤرشفة `ArchiveView`
-- [ ] التذاكر المؤرشفة `ArchiveView`
-- [ ] تحديد وحذف `ArchiveView`
-- [ ] تحديد الكل `ArchiveView`
-- [ ] تأكيد الحذف `ArchiveView`
-- [ ] تأكيد حذف الطوابير `ArchiveView`
-- [ ] بحث بلا نتيجة `ArchiveView`
-- [ ] أرشيف فارغ `ArchiveView`
-- [ ] تذاكر فارغة `ArchiveView`
-- [ ] تفاصيل طابور `ArchiveView`
-- [ ] تفاصيل تذكرة `ArchiveView`
-- [ ] تذكرة بلا عناصر `ArchiveView`
-- [ ] أرشيف الضيف `ArchiveView`
-- [ ] أرشيف الضيف الفارغ `ArchiveView`
+- [x] الطوابير المؤرشفة `ArchiveView`
+- [x] التذاكر المؤرشفة `ArchiveView`
+- [x] تحديد وحذف `ArchiveView`
+- [x] تحديد الكل `ArchiveView`
+- [x] تأكيد الحذف `ArchiveView`
+- [x] تأكيد حذف الطوابير `ArchiveView`
+- [x] بحث بلا نتيجة `ArchiveView`
+- [x] أرشيف فارغ `ArchiveView`
+- [x] تذاكر فارغة `ArchiveView`
+- [x] تفاصيل طابور `ArchiveView`
+- [x] تفاصيل تذكرة `ArchiveView`
+- [x] تذكرة بلا عناصر `ArchiveView`
+- [x] أرشيف الضيف `ArchiveView`
+- [x] أرشيف الضيف الفارغ `ArchiveView`
 
 ## الإعدادات
 
-- [ ] الإعدادات `SettingsView`
-- [ ] عرض الطابور كقائمة: المفتاح `SettingsView`
-- [ ] اللغات الست `SettingsView`
-- [ ] المظهر والخلفية `SettingsView`
-- [ ] حول التطبيق `SettingsView`
-- [ ] حذف الحساب `SettingsView`
-- [ ] جارٍ حذف الحساب `SettingsView`
-- [ ] الجولة التفاعلية `SpotlightTour`
-- [ ] الجولة التفاعلية للضيف `SpotlightTour`
-- [ ] هوية المتجر `StoreIdentitySheet`
-- [ ] خطأ ساعات العمل `StoreIdentitySheet`
-- [ ] ساعات ناقصة `StoreIdentitySheet`
-- [ ] نوع النشاط `StoreIdentitySheet`
-- [ ] العملات الـ32 `StoreIdentitySheet`
-- [ ] الإشعارات والنغمات `NotificationSettingsSheet`
-- [ ] تجربة نغمة `NotificationSettingsSheet`
-- [ ] كل تنبيهات التشخيص `NotificationSettingsSheet`
-- [ ] المساعدة `LegalModal`
-- [ ] الأسئلة الشائعة `LegalModal`
-- [ ] الشروط `LegalModal`
-- [ ] الخصوصية `LegalModal`
+- [x] الإعدادات `SettingsView`
+- [x] عرض الطابور كقائمة: المفتاح `SettingsView`
+- [x] اللغات الست `SettingsView`
+- [x] المظهر والخلفية `SettingsView`
+- [x] حول التطبيق `SettingsView`
+- [x] حذف الحساب `SettingsView`
+- [x] جارٍ حذف الحساب `SettingsView`
+- [x] الجولة التفاعلية `SpotlightTour`
+- [x] الجولة التفاعلية للضيف `SpotlightTour`
+- [x] هوية المتجر `StoreIdentitySheet`
+- [x] خطأ ساعات العمل `StoreIdentitySheet`
+- [x] ساعات ناقصة `StoreIdentitySheet`
+- [x] نوع النشاط `StoreIdentitySheet`
+- [x] العملات الـ32 `StoreIdentitySheet`
+- [x] الإشعارات والنغمات `NotificationSettingsSheet`
+- [x] تجربة نغمة `NotificationSettingsSheet`
+- [x] كل تنبيهات التشخيص `NotificationSettingsSheet`
+- [x] المساعدة `LegalModal`
+- [x] الأسئلة الشائعة `LegalModal`
+- [x] الشروط `LegalModal`
+- [x] الخصوصية `LegalModal`
 
 ## بدون متجر: أرقام فقط
 
-- [ ] المفتاح في الإعدادات `StoreIdentitySheet`
-- [ ] شاشة الطابور `ActiveQueueLivePanel`
-- [ ] عرض القائمة `SwipeQueueRow`
-- [ ] لا أحد على الشباك `ActiveQueueLivePanel`
-- [ ] إجراءات التذكرة `OperatorQueuesView`
-- [ ] التقارير `HubView`
-- [ ] شاشة التلفاز `TvBoardAssets.kt`
-- [ ] الضيف: الانضمام بالرمز `GuestQueueView`
-- [ ] الضيف: التذكرة `GuestQueueView`
-- [ ] الضيف: حان دورك `TurnAlertOverlay`
-- [ ] الضيف: تذاكرك `GuestQueueView`
+- [x] المفتاح في الإعدادات `StoreIdentitySheet`
+- [x] شاشة الطابور `ActiveQueueLivePanel`
+- [x] عرض القائمة `SwipeQueueRow`
+- [x] لا أحد على الشباك `ActiveQueueLivePanel`
+- [x] إجراءات التذكرة `OperatorQueuesView`
+- [x] التقارير `HubView`
+- [x] شاشة التلفاز `TvBoardAssets.kt`
+- [x] الضيف: الانضمام بالرمز `GuestQueueView`
+- [x] الضيف: التذكرة `GuestQueueView`
+- [x] الضيف: حان دورك `TurnAlertOverlay`
+- [x] الضيف: تذاكرك `GuestQueueView`
 
 ## الرسائل العابرة
 
@@ -248,80 +248,80 @@
 
 ## الضيف
 
-- [ ] تذاكرك `GuestQueueView`
-- [ ] لا تذاكر `GuestQueueView`
-- [ ] خيارات التذكرة `GuestQueueView`
-- [ ] طلب تقييم من الضيف `LifecyclePromptCard`
-- [ ] الانضمام بالرمز `GuestQueueView`
-- [ ] رمز غير صحيح `GuestQueueView`
-- [ ] لا طابور لهذا الرمز `GuestQueueView`
-- [ ] الطابور متوقف `GuestQueueView`
-- [ ] الطابور مغلق `GuestQueueView`
-- [ ] الطابور ممتلئ `GuestQueueView`
-- [ ] الجهاز محظور `GuestQueueView`
-- [ ] جارٍ الانضمام `GuestQueueView`
-- [ ] ماسح QR `qr-scanner`
-- [ ] رمز ليس لـQalart `qr-scanner`
-- [ ] الكاميرا غير متاحة `qr-scanner`
-- [ ] اختيار الطابور الفرعي `GuestQueueView`
-- [ ] القائمة والطلب المسبق `GuestMenuView`
-- [ ] الانضمام بدون طلب `GuestMenuView`
-- [ ] قسم بلا أصناف `GuestMenuView`
-- [ ] تفاصيل المنتج للضيف `GuestMenuView`
-- [ ] منتج غير مضاف للضيف `GuestMenuView`
-- [ ] الانتظار `GuestQueueView`
-- [ ] أنت التالي `GuestQueueView`
-- [ ] تذكرة بلا اسم `GuestQueueView`
-- [ ] أُعيد فتح التذكرة `GuestQueueView`
-- [ ] تعديل الطلب `GuestMenuView`
-- [ ] التعديل بانتظار الموافقة `GuestQueueView`
-- [ ] تبديل الطابور الفرعي `GuestQueueView`
-- [ ] التبديل برمز فقط `GuestQueueView`
-- [ ] تأكيد التبديل `GuestQueueView`
-- [ ] مغادرة الطابور `GuestQueueView`
-- [ ] حان دورك `TurnAlertOverlay`
-- [ ] تم النداء داخل التذكرة `GuestQueueView`
-- [ ] في الطريق `GuestQueueView`
-- [ ] اكتملت `GuestQueueView`
-- [ ] أُلغيت `GuestQueueView`
-- [ ] لا تذكرة نشطة `GuestQueueView`
-- [ ] إضافة أصناف لتذكرة فارغة `GuestQueueView`
-- [ ] جارٍ الإرسال `TurnAlertOverlay`
-- [ ] البحث في التذاكر `GuestQueueView`
-- [ ] مركز الضيف `AppShell`
-- [ ] قائمة الضيف `AppShell`
-- [ ] مشغّل يتصفح كضيف `AppShell`
-- [ ] انضمام المشغّل لطابور آخر `AppShell`
+- [x] تذاكرك `GuestQueueView`
+- [x] لا تذاكر `GuestQueueView`
+- [x] خيارات التذكرة `GuestQueueView`
+- [x] طلب تقييم من الضيف `LifecyclePromptCard`
+- [x] الانضمام بالرمز `GuestQueueView`
+- [x] رمز غير صحيح `GuestQueueView`
+- [x] لا طابور لهذا الرمز `GuestQueueView`
+- [x] الطابور متوقف `GuestQueueView`
+- [x] الطابور مغلق `GuestQueueView`
+- [x] الطابور ممتلئ `GuestQueueView`
+- [x] الجهاز محظور `GuestQueueView`
+- [x] جارٍ الانضمام `GuestQueueView`
+- [x] ماسح QR `qr-scanner`
+- [x] رمز ليس لـQalart `qr-scanner`
+- [x] الكاميرا غير متاحة `qr-scanner`
+- [x] اختيار الطابور الفرعي `GuestQueueView`
+- [x] القائمة والطلب المسبق `GuestMenuView`
+- [x] الانضمام بدون طلب `GuestMenuView`
+- [x] قسم بلا أصناف `GuestMenuView`
+- [x] تفاصيل المنتج للضيف `GuestMenuView`
+- [x] منتج غير مضاف للضيف `GuestMenuView`
+- [x] الانتظار `GuestQueueView`
+- [x] أنت التالي `GuestQueueView`
+- [x] تذكرة بلا اسم `GuestQueueView`
+- [x] أُعيد فتح التذكرة `GuestQueueView`
+- [x] تعديل الطلب `GuestMenuView`
+- [x] التعديل بانتظار الموافقة `GuestQueueView`
+- [x] تبديل الطابور الفرعي `GuestQueueView`
+- [x] التبديل برمز فقط `GuestQueueView`
+- [x] تأكيد التبديل `GuestQueueView`
+- [x] مغادرة الطابور `GuestQueueView`
+- [x] حان دورك `TurnAlertOverlay`
+- [x] تم النداء داخل التذكرة `GuestQueueView`
+- [x] في الطريق `GuestQueueView`
+- [x] اكتملت `GuestQueueView`
+- [x] أُلغيت `GuestQueueView`
+- [x] لا تذكرة نشطة `GuestQueueView`
+- [x] إضافة أصناف لتذكرة فارغة `GuestQueueView`
+- [x] جارٍ الإرسال `TurnAlertOverlay`
+- [x] البحث في التذاكر `GuestQueueView`
+- [x] مركز الضيف `AppShell`
+- [x] قائمة الضيف `AppShell`
+- [x] مشغّل يتصفح كضيف `AppShell`
+- [x] انضمام المشغّل لطابور آخر `AppShell`
 
 ## كلمات جديدة تُضاف إلى i18n (بست لغات في الملف)
 
-- [ ] `qlist`: عرض الطابور كقائمة / Show the queue as a list
-- [ ] `qlistS`: بدل ضيف واحد بصورة كبيرة / Instead of one guest with a large picture
-- [ ] `deliver`: سلّم الطلب / Hand over
-- [ ] `finish`: إنهاء الخدمة / Finish
-- [ ] `hold`: اضغط باستمرار / Press and hold
-- [ ] `kprint`: اطبع الطلب / Print order
-- [ ] `kprinted`: أُرسل الطلب إلى الطابعة الحرارية / Order sent to the thermal printer
-- [ ] `editOrd`: تعديل / Edit
-- [ ] `added`: أُضيف / Added
-- [ ] `removed`: حُذف / Removed
-- [ ] `was`: كان / Was
-- [ ] `banNote`: ملاحظة (اختياري) / Note (optional)
-- [ ] `sessT`: انتهت الجلسة / Session expired
-- [ ] `pieces`: قطعة / items
-- [ ] `noStore`: بدون متجر: أرقام فقط / No store: numbers only
-- [ ] `youNext`: أنت التالي / You are next
-- [ ] `photo`: صورة الصنف / Item picture
-- [ ] `lib`: من مكتبة Qalart / From the Qalart library
-- [ ] `libS`: صور جاهزة تطابق اسم الصنف / Ready pictures that match the name
-- [ ] `mine`: صوّر بهاتفك / Take a photo
-- [ ] `mineS`: نقصّ الخلفية ونختار اللون تلقائيًا / We cut out the background and pick the colour
-- [ ] `colour`: لون البطاقة / Card colour
-- [ ] `before`: قبل / Before
-- [ ] `after`: بعد / After
-- [ ] `use`: استخدم هذه / Use this
-- [ ] `another`: صورة أخرى / Another photo
-- [ ] `nomatch`: لا صورة مطابقة بعد. اختر من كل المكتبة: / No match yet. Pick from the whole library:
+- [x] `qlist`: عرض الطابور كقائمة / Show the queue as a list
+- [x] `qlistS`: بدل ضيف واحد بصورة كبيرة / Instead of one guest with a large picture
+- [x] `deliver`: سلّم الطلب / Hand over
+- [x] `finish`: إنهاء الخدمة / Finish
+- [x] `hold`: اضغط باستمرار / Press and hold
+- [x] `kprint`: اطبع الطلب / Print order
+- [x] `kprinted`: أُرسل الطلب إلى الطابعة الحرارية / Order sent to the thermal printer
+- [x] `editOrd`: تعديل / Edit
+- [x] `added`: أُضيف / Added
+- [x] `removed`: حُذف / Removed
+- [x] `was`: كان / Was
+- [x] `banNote`: ملاحظة (اختياري) / Note (optional)
+- [x] `sessT`: انتهت الجلسة / Session expired
+- [x] `pieces`: قطعة / items
+- [x] `noStore`: بدون متجر: أرقام فقط / No store: numbers only
+- [x] `youNext`: أنت التالي / You are next
+- [x] `photo`: صورة الصنف / Item picture
+- [x] `lib`: من مكتبة Qalart / From the Qalart library
+- [x] `libS`: صور جاهزة تطابق اسم الصنف / Ready pictures that match the name
+- [x] `mine`: صوّر بهاتفك / Take a photo
+- [x] `mineS`: نقصّ الخلفية ونختار اللون تلقائيًا / We cut out the background and pick the colour
+- [x] `colour`: لون البطاقة / Card colour
+- [x] `before`: قبل / Before
+- [x] `after`: بعد / After
+- [x] `use`: استخدم هذه / Use this
+- [x] `another`: صورة أخرى / Another photo
+- [x] `nomatch`: لا صورة مطابقة بعد. اختر من كل المكتبة: / No match yet. Pick from the whole library:
 
 ## ما تغيّر عمدًا
 
