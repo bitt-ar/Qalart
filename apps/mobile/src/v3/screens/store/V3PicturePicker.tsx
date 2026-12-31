@@ -184,7 +184,8 @@ export interface V3PicturePickerProps {
 function libraryEntryLabel(entry: LibraryEntry, locale: LocaleCode): string {
   if (entry.labelKey) return t(locale, entry.labelKey as Parameters<typeof t>[1]);
   const list = entry.keywords[locale] ?? entry.keywords.en;
-  return list[0] ?? entry.id;
+  const label = list[0] ?? entry.id;
+  return label.charAt(0).toLocaleUpperCase(locale) + label.slice(1);
 }
 
 type PhotoSampleId = 'p_cake' | 'p_shoe' | 'p_shampoo';
