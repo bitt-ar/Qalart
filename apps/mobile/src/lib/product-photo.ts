@@ -2,8 +2,8 @@ import type { SubjectCutoutReason } from './subject-cutout';
 
 export const PREPARED_SIZE = 1024;
 export const ALPHA_THRESHOLD = 48;
-export const FIT_RATIO = 0.88;
-export const BOTTOM_MARGIN_RATIO = 0.06;
+/** Clear edge around the product, the same share the library cut-outs have. */
+export const EDGE_PX = 10;
 export const MAX_SOURCE_SIDE = 2048;
 export const SMALL_PRODUCT_PX = 320;
 export const PLUGIN_MAX_BITMAP_SIDE = 1536;
@@ -20,9 +20,10 @@ export interface AlphaBounds {
   maxY: number;
 }
 
-export interface NormalizedRect {
-  x: number;
-  y: number;
+export interface NormalizedFrame {
+  canvasWidth: number;
+  canvasHeight: number;
+  /** Size of the product inside the canvas, `EDGE_PX` from every edge. */
   width: number;
   height: number;
 }
@@ -40,7 +41,7 @@ export interface NormalizedSubjectCutout {
   dataUrl: string;
   blob: Blob;
   mime: string;
-  bounds: NormalizedRect;
+  frame: NormalizedFrame;
   subjectBounds: AlphaBounds;
   subjectSourceLongestPx: number;
   tooSmall: boolean;
@@ -85,27 +86,22 @@ export function findAlphaBounds(
 }
 
 /**
- * Fits the subject bounds into the 1024 canvas at 88% max, centred horizontally and
- * resting 6% above the bottom edge so every product sits at the base of its card.
+ * The base size: the product is trimmed to its own bounds and its longest side fills the 1024
+ * canvas side, exactly as the library cut-outs are made. Every slot in the design then gives an
+ * uploaded product the size it gives a library one, however small it was in its photo.
  */
-export function computeNormalizedRect(
+export function computeNormalizedFrame(
   bounds: AlphaBounds,
-  canvasSize = PREPARED_SIZE,
-  fitRatio = FIT_RATIO,
-  bottomMarginRatio = BOTTOM_MARGIN_RATIO,
-): NormalizedRect {
+  baseSize = PREPARED_SIZE,
+  edge = EDGE_PX,
+): NormalizedFrame | null {
   const w = bounds.maxX - bounds.minX;
   const h = bounds.maxY - bounds.minY;
-  if (w <= 0 || h <= 0) return { x: 0, y: 0, width: 0, height: 0 };
-  const scale = Math.min((canvasSize * fitRatio) / w, (canvasSize * fitRatio) / h);
-  const width = w * scale;
-  const height = h * scale;
-  return {
-    x: (canvasSize - width) / 2,
-    y: canvasSize * (1 - bottomMarginRatio) - height,
-    width,
-    height,
-  };
+  if (w <= 0 || h <= 0) return null;
+  const scale = (baseSize - edge * 2) / Math.max(w, h);
+  const width = Math.max(1, Math.round(w * scale));
+  const height = Math.max(1, Math.round(h * scale));
+  return { canvasWidth: width + edge * 2, canvasHeight: height + edge * 2, width, height };
 }
 
 export function dataUrlToBlob(dataUrl: string): Blob {
@@ -228,8 +224,8 @@ export function subjectSourceLongestPx(
 }
 
 /**
- * Trims the transparent border of the ML Kit cutout, places the subject on a transparent
- * 1024×1024 canvas at the base position and encodes WebP (PNG fallback) with alpha.
+ * Trims the transparent border of the ML Kit cutout, scales the subject to the base size and
+ * encodes WebP (PNG fallback) with alpha.
  * Returns null when the cutout has no visible subject.
  */
 export async function normalizeSubjectCutout(
@@ -251,10 +247,11 @@ export async function normalizeSubjectCutout(
   const subjectBounds = findAlphaBounds(pixels, w, h, ALPHA_THRESHOLD);
   if (!subjectBounds) return null;
 
-  const bounds = computeNormalizedRect(subjectBounds, PREPARED_SIZE, FIT_RATIO, BOTTOM_MARGIN_RATIO);
+  const frame = computeNormalizedFrame(subjectBounds);
+  if (!frame) return null;
   const out = document.createElement('canvas');
-  out.width = PREPARED_SIZE;
-  out.height = PREPARED_SIZE;
+  out.width = frame.canvasWidth;
+  out.height = frame.canvasHeight;
   const outCtx = out.getContext('2d');
   if (!outCtx) throw new Error('canvas_unavailable');
   outCtx.imageSmoothingEnabled = true;
@@ -265,10 +262,10 @@ export async function normalizeSubjectCutout(
     subjectBounds.minY,
     subjectBounds.maxX - subjectBounds.minX,
     subjectBounds.maxY - subjectBounds.minY,
-    bounds.x,
-    bounds.y,
-    bounds.width,
-    bounds.height,
+    EDGE_PX,
+    EDGE_PX,
+    frame.width,
+    frame.height,
   );
 
   let dataUrl = out.toDataURL('image/webp', 0.92);
@@ -291,7 +288,7 @@ export async function normalizeSubjectCutout(
     dataUrl,
     blob,
     mime: blob.type,
-    bounds,
+    frame,
     subjectBounds,
     subjectSourceLongestPx: sourceLongestPx,
     tooSmall: sourceLongestPx < SMALL_PRODUCT_PX,

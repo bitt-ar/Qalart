@@ -23,7 +23,7 @@ export function resolveItemPicture(
 ): { look: ResolvedLook; framed: boolean; fallbackSrc?: string } {
   const look = lookForItem(item, specialty);
   const framed = look.framed === true;
-  if (!framed) return { look, framed };
+  if (look.kind !== 'uploaded') return { look, framed };
   return {
     look,
     framed,
@@ -280,7 +280,7 @@ export function resolveTicketCutouts(
       out.push({
         src: look.cutout,
         framed: look.framed === true,
-        fallbackSrc: look.framed === true && library.cutout ? library.cutout : undefined,
+        fallbackSrc: look.kind === 'uploaded' ? (library.cutout ?? undefined) : undefined,
       });
       if (out.length >= 3) break;
     }

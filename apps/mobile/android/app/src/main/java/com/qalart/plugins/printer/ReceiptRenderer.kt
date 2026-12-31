@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -1025,15 +1026,10 @@ class ReceiptRenderer(private val context: Context) {
                 val clipPath = android.graphics.Path().apply {
                     addRoundRect(framedRect, side * 0.11f, side * 0.11f, android.graphics.Path.Direction.CW)
                 }
-                val srcW = picture.width.toFloat()
-                val srcH = picture.height.toFloat()
-                val cropSide = minOf(srcW, srcH)
-                val srcRect = RectF(
-                    (srcW - cropSide) / 2f,
-                    (srcH - cropSide) / 2f,
-                    (srcW + cropSide) / 2f,
-                    (srcH + cropSide) / 2f,
-                )
+                val cropSide = minOf(picture.width, picture.height)
+                val cropLeft = (picture.width - cropSide) / 2
+                val cropTop = (picture.height - cropSide) / 2
+                val srcRect = Rect(cropLeft, cropTop, cropLeft + cropSide, cropTop + cropSide)
                 canvas.save()
                 canvas.clipPath(clipPath)
                 canvas.drawBitmap(picture, srcRect, framedRect, picPaint)

@@ -74,7 +74,7 @@ describe('item look key', () => {
         'cafe_bakery',
       );
       const guestFallback =
-        guestLook.framed === true
+        guestLook.kind === 'uploaded'
           ? lookForItem(
               { id: line.itemId, name: line.name, imagePath: null, foodArt: line.foodArt },
               'cafe_bakery',

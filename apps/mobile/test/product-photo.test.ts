@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALPHA_THRESHOLD,
-  BOTTOM_MARGIN_RATIO,
-  FIT_RATIO,
+  EDGE_PX,
   PLUGIN_MAX_BITMAP_SIDE,
   PREPARED_SIZE,
   SMALL_PRODUCT_PX,
-  computeNormalizedRect,
+  computeNormalizedFrame,
   dataUrlToBlob,
   findAlphaBounds,
   subjectSourceLongestPx,
@@ -59,65 +58,32 @@ describe('findAlphaBounds', () => {
   });
 });
 
-describe('computeNormalizedRect', () => {
-  const bottom = PREPARED_SIZE * (1 - BOTTOM_MARGIN_RATIO);
-  const maxSide = PREPARED_SIZE * FIT_RATIO;
+describe('computeNormalizedFrame', () => {
+  const box = (width: number, height: number, at = 0) => ({
+    minX: at,
+    minY: at,
+    maxX: at + width,
+    maxY: at + height,
+  });
+  const full = PREPARED_SIZE - EDGE_PX * 2;
 
-  it('returns an empty rect for empty bounds', () => {
-    expect(computeNormalizedRect({ minX: 3, minY: 3, maxX: 3, maxY: 3 })).toEqual({
-      x: 0,
-      y: 0,
-      width: 0,
-      height: 0,
-    });
-    expect(computeNormalizedRect({ minX: 5, minY: 5, maxX: 2, maxY: 2 })).toEqual({
-      x: 0,
-      y: 0,
-      width: 0,
-      height: 0,
-    });
+  it('gives the same product the same size whether it was tiny or huge in its photo', () => {
+    const tiny = computeNormalizedFrame(box(40, 30, 700));
+    const huge = computeNormalizedFrame(box(4000, 3000));
+    expect(tiny).toEqual(huge);
+    expect(tiny).toMatchObject({ canvasWidth: PREPARED_SIZE, width: full });
   });
 
-  it('scales a tiny 1×1 subject up to the fit box at the base line', () => {
-    const rect = computeNormalizedRect({ minX: 0, minY: 0, maxX: 1, maxY: 1 });
-    expect(rect.width).toBeCloseTo(maxSide, 6);
-    expect(rect.height).toBeCloseTo(maxSide, 6);
-    expect(rect.x).toBeCloseTo((PREPARED_SIZE - maxSide) / 2, 6);
-    expect(rect.y + rect.height).toBeCloseTo(bottom, 6);
+  it('keeps the proportions of wide and tall products, trimmed on all sides', () => {
+    const wide = computeNormalizedFrame(box(2000, 500))!;
+    expect(wide).toMatchObject({ width: full, height: full / 4, canvasHeight: full / 4 + EDGE_PX * 2 });
+    const tall = computeNormalizedFrame(box(500, 2000))!;
+    expect(tall).toMatchObject({ height: full, width: full / 4, canvasWidth: full / 4 + EDGE_PX * 2 });
   });
 
-  it('scales a huge 5000×5000 subject down into the canvas', () => {
-    const rect = computeNormalizedRect({ minX: 100, minY: 200, maxX: 5100, maxY: 5200 });
-    expect(rect.width).toBeCloseTo(maxSide, 6);
-    expect(rect.height).toBeCloseTo(maxSide, 6);
-    expect(rect.x).toBeGreaterThanOrEqual(0);
-    expect(rect.y).toBeGreaterThanOrEqual(0);
-    expect(rect.x + rect.width).toBeLessThanOrEqual(PREPARED_SIZE);
-    expect(rect.y + rect.height).toBeCloseTo(bottom, 6);
-  });
-
-  it('fits a wide 2000×100 subject by width, centred, resting on the base line', () => {
-    const rect = computeNormalizedRect({ minX: 10, minY: 50, maxX: 2010, maxY: 150 });
-    expect(rect.width).toBeCloseTo(maxSide, 6);
-    expect(rect.height).toBeCloseTo((100 / 2000) * maxSide, 6);
-    expect(rect.x).toBeCloseTo((PREPARED_SIZE - maxSide) / 2, 6);
-    expect(rect.y + rect.height).toBeCloseTo(bottom, 6);
-    expect(rect.y).toBeGreaterThan(0);
-  });
-
-  it('fits a tall 100×2000 subject by height, centred, resting on the base line', () => {
-    const rect = computeNormalizedRect({ minX: 0, minY: 0, maxX: 100, maxY: 2000 });
-    expect(rect.height).toBeCloseTo(maxSide, 6);
-    expect(rect.width).toBeCloseTo((100 / 2000) * maxSide, 6);
-    expect(rect.x + rect.width / 2).toBeCloseTo(PREPARED_SIZE / 2, 6);
-    expect(rect.y).toBeCloseTo(bottom - maxSide, 6);
-  });
-
-  it('keeps horizontal centring and the base line for an edge-touching subject', () => {
-    const rect = computeNormalizedRect({ minX: 0, minY: 0, maxX: 300, maxY: 200 });
-    expect(rect.x + rect.width / 2).toBeCloseTo(PREPARED_SIZE / 2, 6);
-    expect(rect.y + rect.height).toBeCloseTo(bottom, 6);
-    expect(rect.width / rect.height).toBeCloseTo(300 / 200, 6);
+  it('never makes an empty side and refuses empty bounds', () => {
+    expect(computeNormalizedFrame(box(5000, 1))!.height).toBe(1);
+    expect(computeNormalizedFrame(box(0, 0, 3))).toBeNull();
   });
 });
 

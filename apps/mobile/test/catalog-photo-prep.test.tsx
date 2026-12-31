@@ -72,7 +72,7 @@ function normalizedResult(overrides: Record<string, unknown> = {}) {
     dataUrl: PREPARED_DATA_URL,
     blob: PREPARED_BLOB,
     mime: 'image/webp',
-    bounds: { x: 61.44, y: 61.44, width: 901.12, height: 901.12 },
+    frame: { canvasWidth: 1024, canvasHeight: 1024, width: 1004, height: 1004 },
     subjectBounds: { minX: 0, minY: 0, maxX: 100, maxY: 100 },
     subjectSourceLongestPx: 800,
     tooSmall: false,

@@ -135,7 +135,6 @@ class TurnAlertArtView(
         val shadow: Bitmap,
         val pad: Float,
         val box: TurnAlertLayout.Box,
-        val framed: Boolean,
     )
 
     private val density = resources.displayMetrics.density
@@ -286,14 +285,8 @@ class TurnAlertArtView(
             Canvas(rounded).drawRoundRect(0f, 0f, px.toFloat(), px.toFloat(), radius, radius, paint)
             image = rounded
         } else {
-            val small = Bitmap.createScaledBitmap(
-                bitmap,
-                w.roundToInt().coerceAtLeast(1),
-                h.roundToInt().coerceAtLeast(1),
-                true,
-            )
             image = Bitmap.createScaledBitmap(
-                small,
+                bitmap,
                 (w * density).roundToInt().coerceAtLeast(1),
                 (h * density).roundToInt().coerceAtLeast(1),
                 true,
@@ -317,7 +310,6 @@ class TurnAlertArtView(
             shadow,
             pad,
             TurnAlertLayout.Box(box.index, box.left + (box.width - w) / 2, box.bottom, w, h),
-            framed,
         )
     }
 

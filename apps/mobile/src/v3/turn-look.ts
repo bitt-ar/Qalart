@@ -85,7 +85,7 @@ export function resolveTurnLook(source: TurnLookSource): ResolvedTurnLook {
       imagePath: uploaded ? (line.imagePath ?? null) : null,
       libraryId: uploaded && library ? library.id : shown.id,
       framed,
-      fallbackSrc: framed ? (library?.cutout ?? null) : null,
+      fallbackSrc: library?.cutout ?? null,
     });
   }
   return { look, pictures };

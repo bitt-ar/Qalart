@@ -2239,7 +2239,7 @@ export function GuestQueueView({
         guestSpecialty,
       );
       const framed = look.framed === true;
-      const fallbackCutout = framed
+      const fallbackCutout = look.kind === 'uploaded'
         ? lookForItem(
             { id: it.itemId, name: it.name, imagePath: null, foodArt: it.foodArt },
             guestSpecialty,
