@@ -3,7 +3,9 @@
 import { t, type LocaleCode } from '@qalart/shared';
 import { useEffect } from 'react';
 import { lookForItem, lookForTicket, type LookTicketOrderLineInput } from '@/v3/look';
+import { capacitorAlertsBridge } from '@/lib/alerts';
 import { TurnAlertView } from '@/v3/screens/guest/TurnAlertView';
+import { formatStageDigits } from '@/v3/screens/operator/helpers';
 
 export interface TurnAlertOverlayProps {
   locale: LocaleCode;
@@ -48,10 +50,22 @@ export function TurnAlertOverlay({
     return () => document.removeEventListener('keydown', handleKey);
   }, [busy, onDismiss]);
 
+  // This screen is dark in every theme, so the clock and battery turn light while it is open.
+  useEffect(() => {
+    void capacitorAlertsBridge.setStatusBarStyle(true);
+    return () => {
+      const dark = Boolean(document.querySelector('.q-root.q-dark'));
+      void capacitorAlertsBridge.setStatusBarStyle(dark);
+    };
+  }, []);
+
+  // The server sends "#003"; the big number shows the digits only.
+  const digits = formatStageDigits(ticketCode);
+
   const look = lookForTicket(
     {
       id: ticketId ?? ticketCode,
-      ticketSeq: ticketSeq ?? Number.parseInt(ticketCode, 10),
+      ticketSeq: ticketSeq ?? Number.parseInt(digits, 10),
       orderItems: orderItems ?? null,
     },
     [],
@@ -98,7 +112,7 @@ export function TurnAlertOverlay({
       locale={locale}
       ariaLabel={t(locale, 'turn.ariaLabel')}
       title={t(locale, 'turn.title')}
-      ticketCode={ticketCode}
+      ticketCode={digits}
       callerLabel={counterLabel}
       subtitle={subtitle}
       showCodeLabel={t(locale, 'turn.showCode')}

@@ -276,7 +276,7 @@ describe('shop home stage consistency after every gesture', () => {
     const firstTap = activeSlide(container).querySelector<HTMLButtonElement>('button.tap')!;
     await tapElement(firstTap, 195, 320);
     await settle();
-    expect(onOpenTicket).toHaveBeenLastCalledWith(expect.objectContaining({ code: '042' }));
+    expect(onOpenTicket).toHaveBeenLastCalledWith(expect.objectContaining({ code: '#042' }));
     await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t42`), { timeout: 5000 });
 
     // Tap thumb 043.
@@ -300,14 +300,14 @@ describe('shop home stage consistency after every gesture', () => {
     // Hold a different thumb: its options open, but the active slide and thumb stay in sync.
     await holdThumb(container, 1);
     await settle();
-    expect(onOpenTicketOptions).toHaveBeenLastCalledWith(expect.objectContaining({ code: '043' }));
+    expect(onOpenTicketOptions).toHaveBeenLastCalledWith(expect.objectContaining({ code: '#043' }));
     await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t45`), { timeout: 5000 });
 
     // Hold the active slide: its options open, and the release does not also open the order.
     const openCallsBeforeHold = onOpenTicket.mock.calls.length;
     await holdActiveTap(container);
     await settle();
-    expect(onOpenTicketOptions).toHaveBeenLastCalledWith(expect.objectContaining({ code: '045' }));
+    expect(onOpenTicketOptions).toHaveBeenLastCalledWith(expect.objectContaining({ code: '#045' }));
     expect(onOpenTicket).toHaveBeenCalledTimes(openCallsBeforeHold);
     await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t45`), { timeout: 5000 });
 
@@ -321,8 +321,8 @@ describe('shop home stage consistency after every gesture', () => {
       fireEvent.click(callBtn);
     });
     await settle();
-    expect(onOpenTicket).not.toHaveBeenCalledWith(expect.objectContaining({ code: '043' }));
-    expect(world.state.tickets.find((tk) => tk.code === '043')?.status).toBe('called');
+    expect(onOpenTicket).not.toHaveBeenCalledWith(expect.objectContaining({ code: '#043' }));
+    expect(world.state.tickets.find((tk) => tk.code === '#043')?.status).toBe('called');
     await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t43`), { timeout: 5000 });
 
     // Hold-to-deliver 043; the next waiting guest takes the stage.
@@ -343,7 +343,7 @@ describe('shop home stage consistency after every gesture', () => {
       holdBtn.dispatchEvent(pointer('pointerup', 140, 610));
     });
     await settle();
-    expect(world.state.tickets.find((tk) => tk.code === '043')?.status).toBe('completed');
+    expect(world.state.tickets.find((tk) => tk.code === '#043')?.status).toBe('completed');
     await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t42`), { timeout: 5000 });
   }, 40_000);
 
@@ -376,7 +376,7 @@ describe('shop home stage consistency after every gesture', () => {
     });
     await tapElement(orderTap, 195, 320);
     await settle();
-    expect(onOpenTicket).toHaveBeenLastCalledWith(expect.objectContaining({ code: '047' }));
+    expect(onOpenTicket).toHaveBeenLastCalledWith(expect.objectContaining({ code: '#047' }));
     await waitFor(() => assertStageMatches(container, world, `${DEMO_MAIN_QUEUE_ID}-t47`, 'ar'), { timeout: 5000 });
   }, 40_000);
 });

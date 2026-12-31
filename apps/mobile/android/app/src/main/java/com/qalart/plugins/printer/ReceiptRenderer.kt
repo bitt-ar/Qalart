@@ -327,7 +327,7 @@ class ReceiptRenderer(private val context: Context) {
 
         // Ticket number, the largest thing on the paper
         y += 14f
-        y += drawHeroNumber(canvas, doc.ticketCode.ifBlank { "—" }, widthPx, contentW * 0.94f, 80f, y, draw)
+        y += drawHeroNumber(canvas, doc.ticketCode.removePrefix("#").ifBlank { "—" }, widthPx, contentW * 0.94f, 80f, y, draw)
         y += 10f
 
         // Guest, queue, time
@@ -561,7 +561,7 @@ class ReceiptRenderer(private val context: Context) {
 
         // Hero ticket number, clear of the lines above and below it
         y += 12f
-        y += drawHeroNumber(canvas, doc.ticketCode.ifBlank { "000" }, widthPx, contentW * 0.94f, 105f, y, draw)
+        y += drawHeroNumber(canvas, doc.ticketCode.removePrefix("#").ifBlank { "000" }, widthPx, contentW * 0.94f, 105f, y, draw)
         y += 10f
 
         // Optional guest name

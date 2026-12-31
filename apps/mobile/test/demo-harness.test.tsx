@@ -44,7 +44,7 @@ describe('v3 demo harness, scenarios, and i18n wording', () => {
       expect(world.state.store.specialty).toBe(DEMO_BUSINESS_SPECS[spec].specialty);
       const q0Tickets = world.state.tickets.filter((tk) => tk.queueId === DEMO_MAIN_QUEUE_ID);
       expect(q0Tickets).toHaveLength(7);
-      expect(q0Tickets[0]?.code).toBe('042');
+      expect(q0Tickets[0]?.code).toBe('#042');
       expect(q0Tickets[0]?.status).toBe('called');
       expect(q0Tickets.some((tk) => tk.guestName === '')).toBe(true);
       expect(q0Tickets.some((tk) => tk.pendingChange !== null)).toBe(true);
@@ -72,7 +72,7 @@ describe('v3 demo harness, scenarios, and i18n wording', () => {
     const afterCall = await harness.queueRepository.getQueueState(DEMO_MAIN_QUEUE_ID);
     const calledList = afterCall.tickets.filter((tk) => tk.status === 'called');
     expect(calledList).toHaveLength(1);
-    expect(calledList[0]?.code).toBe('043');
+    expect(calledList[0]?.code).toBe('#043');
 
     // Late detection uses NO_SHOW_LATE_MS (2 minutes)
     const now = Date.now();

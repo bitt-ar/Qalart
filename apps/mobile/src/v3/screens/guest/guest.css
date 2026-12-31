@@ -419,6 +419,11 @@
 /* The last order row runs on under the tab bar so it can be read in full. */
 .v3 .v3-guest-col > .pst > .scroll > .obd:last-child { padding-bottom: 110px; }
 
+/* Long ticket numbers (1000 and up) stay inside the turn screen. */
+.v3 .trn .gh.v3-gh-md { font-size: calc(184 * var(--u, 1px)); }
+.v3 .trn .gh.v3-gh-sm { font-size: calc(152 * var(--u, 1px)); }
+.v3 .trn .gh.v3-gh-xs { font-size: calc(120 * var(--u, 1px)); }
+
 /* Turn screen on short phones: everything shrinks with the height, the button stays whole. */
 @media (max-height: 780px) {
   .v3 .trn { --u: calc(100dvh / 844); }

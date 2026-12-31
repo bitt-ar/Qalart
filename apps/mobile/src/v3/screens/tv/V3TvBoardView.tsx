@@ -242,7 +242,7 @@ export function V3TvBoardView({
               <Icon name="bell" />
               <span>
                 {t(locale, 'tv.liveCallBanner')}:{' '}
-                <b className="num">{lastAnnouncement.ticketCode}</b>
+                <b className="num">{formatStageDigits(lastAnnouncement.ticketCode)}</b>
                 {lastAnnouncement.subQueueName ? ` · ${lastAnnouncement.subQueueName}` : ''}
                 {lastAnnouncement.calledByIdentity ? ` · ${lastAnnouncement.calledByIdentity}` : ''}
               </span>

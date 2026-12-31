@@ -75,7 +75,7 @@ function statusKey(status: string): 'archive.statusCompleted' | 'archive.statusC
 
 function padTicketDigits(code: string, seq?: number): string {
   const digits = code.replace(/\D/g, '');
-  if (digits.length > 0) return digits.slice(-3).padStart(3, '0');
+  if (digits.length > 0) return digits.padStart(3, '0');
   if (seq !== undefined) return String(seq).padStart(3, '0');
   return code;
 }

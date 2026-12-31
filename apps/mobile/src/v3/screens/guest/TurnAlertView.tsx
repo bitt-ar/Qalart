@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { Button, Cut } from '@/v3/ui';
 import { useLeave, type SurfaceKey } from '@/v3/motion';
 import { useV3RootProps } from '../entry/v3Scope';
+import { stageDigitScaleClass } from '../operator/helpers';
 import './guest.css';
 
 export interface TurnAlertViewProps {
@@ -71,7 +72,7 @@ export function TurnAlertView({
           <div className="rv" aria-hidden="true" />
           <div className="dw">{title}</div>
           <b
-            className="gh num"
+            className={`gh num ${stageDigitScaleClass(ticketCode)}`.trimEnd()}
             style={{ backgroundImage: `url("${textureUrl}")` }}
           >
             {ticketCode}

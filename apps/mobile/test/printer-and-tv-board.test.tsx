@@ -780,7 +780,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
       />,
     );
     expect(viewB.container.querySelector('.tvs .tva .dg')).toHaveTextContent('002');
-    expect(viewB.getByTestId('tv-call-banner')).toHaveTextContent('#005');
+    expect(viewB.getByTestId('tv-call-banner')).toHaveTextContent('005');
     expect(
       Array.from(viewB.container.querySelectorAll('.tvs .tvb b')).map((el) =>
         el.textContent?.trim(),

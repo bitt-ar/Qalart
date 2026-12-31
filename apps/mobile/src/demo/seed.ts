@@ -410,7 +410,7 @@ export function createDemoSeed(
       subQueueId,
       ticketSeq: seq,
       eventSeq: 1,
-      code: String(seq).padStart(3, '0'),
+      code: `#${String(seq).padStart(3, '0')}`,
       status,
       guestDeviceId: seq === 44 ? DEMO_GUEST_DEVICE_ID : `demo-guest-dev-${seq}`,
       guestName: personIdx >= 0 ? pickLabel(PEOPLE[personIdx]!, locale) : '',
@@ -593,7 +593,7 @@ export function createDemoSeed(
       subQueueId: 's0',
       subQueueName: pickLabel(def.subs[0], locale),
       ticketSeq: seq,
-      code: String(seq).padStart(3, '0'),
+      code: `#${String(seq).padStart(3, '0')}`,
       status,
       guestName: pickLabel(PEOPLE[personIdx]!, locale),
       calledByIdentity: pickLabel(def.caller, locale),
@@ -941,7 +941,7 @@ export function createExtraGuestPassStates(
     status: 'waiting' | 'completed',
     aheadCount: number,
   ): GuestTicketStateResponse => {
-    const code = String(seq).padStart(3, '0');
+    const code = `#${String(seq).padStart(3, '0')}`;
     const storeId = `demo-ext-store-${sp}`;
     const queueId = `demo-ext-q-${sp}`;
     const ticketId = `demo-ext-t-${sp}-${seq}`;

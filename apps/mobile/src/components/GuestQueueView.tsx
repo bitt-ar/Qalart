@@ -56,6 +56,7 @@ import {
   GuestSubQueuePickerPage,
   GuestSwitchSubQueuePage,
 } from '@/v3/screens/guest/GuestSubSheetsView';
+import { formatStageDigits } from '@/v3/screens/operator/helpers';
 import { GuestMenuView } from './GuestMenuView';
 import { TurnAlertOverlay } from './TurnAlertOverlay';
 
@@ -2417,7 +2418,7 @@ export function GuestQueueView({
 
     return {
       id: tk.id,
-      code: tk.code,
+      code: formatStageDigits(tk.code),
       colorKey: look.colorKey,
       textureUrl: look.texture,
       statusLine: cardStatusText,

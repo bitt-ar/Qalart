@@ -570,7 +570,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         subQueueId: targetSub?.id ?? null,
         ticketSeq: seq,
         eventSeq: 1,
-        code: String(seq).padStart(3, '0'),
+        code: `#${String(seq).padStart(3, '0')}`,
         status: 'waiting',
         guestDeviceId: input.guestDeviceId,
         guestName: (input.guestName ?? '').trim(),
