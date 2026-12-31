@@ -155,7 +155,9 @@ export function GuestPassBandsView({
 
   const hasQuery = searchOpen && searchQuery.trim().length > 0;
   // The header is one piece with the first ticket, as the owner's screen is with the first guest.
-  const lead = activeBands[0] ?? null;
+  const searchView = searchOpen && !operatorJoinMode;
+  const completedLead = completedBands[0] ?? null;
+  const lead = searchView ? null : (activeBands[0] ?? completedLead);
   const hasAny = activeBands.length > 0 || completedBands.length > 0;
 
   return (
@@ -226,7 +228,7 @@ export function GuestPassBandsView({
               )}
               {completedBands.length > 0 && (
                 <>
-                  <div className="tabb plain">
+                  <div className={`tabb plain${completedLead ? ` k-${completedLead.colorKey}` : ''}`}>
                     <h2>{completedHeading}</h2>
                     <b className="num">{completedBands.length}</b>
                   </div>

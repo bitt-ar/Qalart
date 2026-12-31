@@ -2712,10 +2712,12 @@
 .v3 .pst.srm .sts .nob { background: none; padding-top: 72px; font-size: 17px; }
 
 /* guest home: the header is one piece with the first ticket */
+.v3 .gls { transition: --b .5s, background .5s, color .5s; }
 .v3 .gls.on { background: var(--b); color: var(--k); }
 .v3 .gls.on > .hd { color: var(--k); }
 .v3 .gls.on > .hd .ib { background: var(--k); color: var(--b); }
 .v3 .gls.on > .scroll { background: var(--pg); color: var(--tx); }
+.v3 .gls .tabb { background: var(--b); color: var(--k); transition: --b .5s, background .5s, color .5s; }
 
 /* guest menu: a tap adds one, the count sits on the card, a long press opens the product */
 .v3 .gmn button.it { text-align: start; font: inherit; border: 0; -webkit-touch-callout: none; user-select: none; }

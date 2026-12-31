@@ -640,10 +640,14 @@ export function GuestQueueView({
         st.ticket.status === 'waiting' ||
         st.ticket.status === 'called' ||
         st.ticket.status === 'en_route',
-    ) ?? null;
+    ) ??
+    ticketStates
+      .filter((st) => st.ticket.status === 'completed')
+      .sort((a, b) => (b.ticket.completedAtMs ?? 0) - (a.ticket.completedAtMs ?? 0))[0] ??
+    null;
   useEffect(() => {
     const cb = onSurfaceChangeRef.current;
-    if (!cb) return;
+    if (!cb || !sessionResolved) return;
     if (!firstActivePassForSurface) {
       cb('a', null);
       return;
@@ -662,7 +666,7 @@ export function GuestQueueView({
       { standard: isStd },
     );
     cb(look.colorKey, isStd ? null : look.cutout);
-  }, [firstActivePassForSurface]);
+  }, [firstActivePassForSurface, sessionResolved]);
 
   const [isScanning, setIsScanning] = useState(false);
   const [scannerPhase, setScannerPhase] = useState<GuestScannerPhase | null>(null);
