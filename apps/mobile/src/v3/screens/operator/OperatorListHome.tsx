@@ -225,6 +225,7 @@ export function OperatorListHome({
   const flipKey = rows.map((r) => r.id).join('|');
   useFlip(listRef, flipKey);
 
+  const hasTickets = activeTickets.length > 0;
   const heroTicket = servingTicket ?? waitingLowest[0] ?? null;
   const heroLook = resolveTicketLook(
     heroTicket,
@@ -289,11 +290,13 @@ export function OperatorListHome({
         right={
           activeQueue ? (
             <>
-              <IconButton
-                icon="search"
-                ariaLabel={t(locale, 'common.search')}
-                onClick={onOpenSearch}
-              />
+              {hasTickets ? (
+                <IconButton
+                  icon="search"
+                  ariaLabel={t(locale, 'common.search')}
+                  onClick={onOpenSearch}
+                />
+              ) : null}
               <IconButton
                 icon="qr"
                 data-testid="home-qr-btn"
@@ -359,11 +362,6 @@ export function OperatorListHome({
                 <em>{OPERATOR_LABELS.noOneWaiting[locale]}</em>
               </span>
             </span>
-          </div>
-          <div className="cta">
-            <Button variant="p" icon="qr" onClick={onOpenQr}>
-              {t(locale, 'queue.qrCode')}
-            </Button>
           </div>
         </section>
       );

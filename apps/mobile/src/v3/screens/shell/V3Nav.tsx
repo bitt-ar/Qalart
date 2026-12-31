@@ -10,7 +10,8 @@ export type GuestNavId = 'ghome' | 'gpass' | 'gmenu' | 'arch' | 'ghub';
 export interface V3OperatorNavProps {
   locale: LocaleCode;
   activeTab: OperatorTabId;
-  standardMode: boolean;
+  /** The open page has nothing on it yet: the round button beckons, because it is the only way to add. */
+  empty?: boolean;
   arcOpen: boolean;
   onArcOpenChange: (open: boolean) => void;
   onSelectTab: (tab: OperatorTabId) => void;
@@ -23,7 +24,7 @@ export interface V3OperatorNavProps {
 export function V3OperatorNav({
   locale,
   activeTab,
-  standardMode,
+  empty = false,
   arcOpen,
   onArcOpenChange,
   onSelectTab,
@@ -35,9 +36,7 @@ export function V3OperatorNav({
   const items: TabBarItem[] = [
     { id: 'home', label: t(locale, 'nav.home'), icon: 'home' },
     { id: 'join', label: OPERATOR_LABELS.footerJoin[locale], ariaLabel: t(locale, 'nav.joinQueue'), icon: 'scan' },
-    ...(!standardMode
-      ? [{ id: 'store', label: t(locale, 'nav.store'), icon: 'store' as const }]
-      : []),
+    { id: 'store', label: t(locale, 'nav.store'), icon: 'store' },
     { id: 'account', label: t(locale, 'nav.reports'), icon: 'chart' },
   ];
 
@@ -70,11 +69,12 @@ export function V3OperatorNav({
             closeAriaLabel={t(locale, 'common.close')}
             dataTour={activeTab === 'home' ? 'fab-add' : undefined}
             hapticsEnabled={hapticsEnabled}
+            nudge={empty}
           />
         ) : (
           <button
             type="button"
-            className="add v3-add"
+            className={`add v3-add${empty ? ' v3-nudge' : ''}`}
             aria-label={addAriaLabel}
             onClick={onPrimaryAdd}
           >
@@ -91,6 +91,7 @@ export interface V3GuestNavProps {
   activeId: GuestNavId;
   hasActivePass: boolean;
   canOrderMenu: boolean;
+  empty?: boolean;
   onSelect: (id: GuestNavId) => void;
   onActiveTap?: (id: GuestNavId) => void;
   onJoinTap: () => void;
@@ -101,6 +102,7 @@ export function V3GuestNav({
   activeId,
   hasActivePass,
   canOrderMenu,
+  empty = false,
   onSelect,
   onActiveTap,
   onJoinTap,
@@ -127,7 +129,7 @@ export function V3GuestNav({
       actionButton={
         <button
           type="button"
-          className="add v3-add"
+          className={`add v3-add${empty ? ' v3-nudge' : ''}`}
           aria-label={t(locale, 'nav.joinQueue')}
           onClick={onJoinTap}
         >

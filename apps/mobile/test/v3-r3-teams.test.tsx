@@ -94,13 +94,11 @@ describe('Round 3 v3 port fixes', () => {
       />,
     );
 
-    const createButtons = screen.getAllByRole('button', { name: t('ar', 'teams.createBtn') });
-    expect(createButtons.length).toBeGreaterThanOrEqual(2);
-    fireEvent.click(createButtons[createButtons.length - 1]!);
+    fireEvent.click(screen.getByRole('button', { name: t('ar', 'teams.createBtn') }));
     expect(onOpenCreate).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the Select button rendered but disabled on empty Archive and omits redundant count in confirm body', () => {
+  it('has no Select button on an empty Archive and omits redundant count in confirm body', () => {
     const { rerender } = render(
       <V3ArchiveScreen
         role="operator"
@@ -147,7 +145,7 @@ describe('Round 3 v3 port fixes', () => {
       />,
     );
 
-    expect(screen.getByTestId('archive-enter-select')).toBeDisabled();
+    expect(screen.queryByTestId('archive-enter-select')).not.toBeInTheDocument();
 
     rerender(
       <V3ArchiveScreen

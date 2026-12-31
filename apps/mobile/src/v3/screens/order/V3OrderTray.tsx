@@ -264,13 +264,6 @@ export function V3OrderTray({
           imageSrc={resolveStoreItemLook(null, specialty).cutout ?? undefined}
           title={t(locale, 'order.noTicketSelected')}
           body={t(locale, 'order.noTicketSelectedHint')}
-          action={
-            !embedded && onBack ? (
-              <Button variant="p" onClick={onBack}>
-                {t(locale, 'order.backToCounters')}
-              </Button>
-            ) : undefined
-          }
         />
       </div>
     </div>

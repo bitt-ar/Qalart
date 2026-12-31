@@ -1,5 +1,14 @@
 /* Qalart v3 — ported from docs/app-redesign/full-source/full.css, strictly scoped under .v3 */
 @property --b { syntax:'<color>';inherits:true;initial-value:#F6E4C8 }
+/* Typed so that changing the theme or dark mode blends from the old colours into the new ones. */
+@property --pg { syntax:'<color>';inherits:true;initial-value:#FFF9EF }
+@property --cd { syntax:'<color>';inherits:true;initial-value:#F3E9D8 }
+@property --tx { syntax:'<color>';inherits:true;initial-value:#1C130C }
+@property --mu { syntax:'<color>';inherits:true;initial-value:#5F5044 }
+@property --in { syntax:'<color>';inherits:true;initial-value:#1C130C }
+@property --ip { syntax:'<color>';inherits:true;initial-value:#FFF9EF }
+@property --ac { syntax:'<color>';inherits:true;initial-value:#FF6A3A }
+@property --ak { syntax:'<color>';inherits:true;initial-value:#1C130C }
 .v3.k-a, .v3 .k-a { --b:#F6E4C8;--k:#2A1608;--fl:#8a4a12 }
 .v3.k-b, .v3 .k-b { --b:#F9C6D0;--k:#3A0E1B;--fl:#a11d45 }
 .v3.k-c, .v3 .k-c { --b:#45132C;--k:#FFE9CF;--fl:#000 }
@@ -1273,6 +1282,17 @@
 .v3 .st0 .mt { margin:6px 0 10px }
 .v3 .st0.ns .car .gh { top:204px }
 .v3 .st0.ns .car .lbt { top:466px }
+
+/* Changing the theme or dark mode: every colour melts from the old one into the chosen one. */
+.v3 { --blend: --pg .7s ease-in-out, --cd .7s ease-in-out, --tx .7s ease-in-out, --mu .7s ease-in-out, --in .7s ease-in-out, --ip .7s ease-in-out, --ac .7s ease-in-out, --ak .7s ease-in-out; transition: var(--blend) }
+
+/* The only add button of an empty page points at itself with three soft rings. */
+.v3 .nb .v3-nudge { position: relative }
+.v3 .nb .v3-nudge::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 3px solid var(--ac); opacity: 0; pointer-events: none; animation: v3-nudge 1.5s var(--e-out) .9s 3 }
+@keyframes v3-nudge {
+  0% { opacity: .75; transform: scale(1) }
+  100% { opacity: 0; transform: scale(1.65) }
+}
 
 /* ==================== v3 fluid frame & motion layer ==================== */
 

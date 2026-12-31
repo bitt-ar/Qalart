@@ -400,7 +400,7 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     );
 
     // Open Quick Join sheet first in 1:1 Guest Home UI.
-    fireEvent.click(screen.getByRole('button', { name: 'Join Queue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join queue' }));
     const joinDialog = await screen.findByRole('dialog', { name: 'Join a Queue' });
 
     // Web/manual fallback surfaces the scanner overlay above the sheet; manual fallback focuses the code input.
@@ -459,7 +459,7 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Join Queue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join queue' }));
     const joinDialog = await screen.findByRole('dialog', { name: 'Join a Queue' });
 
     fireEvent.click(within(joinDialog).getByRole('button', { name: 'Scan QR' }));
@@ -867,13 +867,14 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     );
 
     // Completed pass is visible on the Pass screen with the goodbye headline, Completed
-    // status and "Join Another Queue" action, without replaying confetti/stamp or
+    // status, without replaying confetti/stamp or
     // inflating completedTicketsCount on mount.
     expect(await screen.findByTestId('guest-ticket-card')).toBeInTheDocument();
     expect(document.querySelector('.stpb')).toBeNull();
     expect(document.querySelector('.hro .pi.act')?.textContent).toContain('Completed');
     expect(screen.getByText('Enjoy')).toBeInTheDocument();
-    expect(screen.getByTestId('guest-new-join-btn')).toHaveTextContent('Join Another Queue');
+    // The round nav button on this screen already joins another queue.
+    expect(screen.queryByTestId('guest-new-join-btn')).not.toBeInTheDocument();
     expect(onTicketCompleted).not.toHaveBeenCalled();
     expect(document.querySelector('.fx-stamp')).toBeNull();
     expect(document.querySelector('.fx-rain')).toBeNull();
@@ -891,8 +892,8 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     expect(passMenu).toHaveTextContent('Move to Archive');
     expect(passMenu).not.toHaveTextContent('Leave Queue');
     fireEvent.click(within(passMenu).getByRole('button', { name: /Open Pass/i }));
-    // Terminal pass keeps the "Join Another Queue" primary action.
-    expect(screen.getByRole('button', { name: 'Join Another Queue' })).toBeInTheDocument();
+    // Joining again is the round nav button; the finished pass does not repeat it.
+    expect(screen.queryByRole('button', { name: 'Join Another Queue' })).not.toBeInTheDocument();
     expect(screen.getByTestId('guest-ticket-card')).toBeInTheDocument();
     // Moving to Archive explicitly clears it from Join Home back to "No active passes".
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
@@ -921,7 +922,7 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     expect(document.querySelector('.hd small')?.textContent).toBe('Cancelled');
     expect(document.querySelector('.stpb')).toBeNull();
     expect(document.querySelector('.hro .pi')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Join Another Queue' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Join Another Queue' })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Back' }));
     expect(await screen.findByText('No active passes')).toBeInTheDocument();
   });

@@ -343,21 +343,23 @@ export function V3ArchiveScreen({
             >
               {t(locale, 'archive.done')}
             </button>
-          ) : (
+          ) : currentListCount > 0 ? (
             <button
               type="button"
               className="lk"
               data-testid="archive-enter-select"
-              disabled={currentListCount === 0}
               onClick={onEnterSelect}
             >
               {t(locale, 'archive.select')}
             </button>
+          ) : (
+            <span />
           )}
         </div>
         <h1>{drillQueue ? drillQueue.name : t(locale, 'drawer.archive')}</h1>
         <p>
-          {t(locale, 'archive.readOnly')} · {t(locale, 'archive.holdToSelect')}
+          {t(locale, 'archive.readOnly')}
+          {currentListCount > 0 ? ` · ${t(locale, 'archive.holdToSelect')}` : null}
         </p>
       </header>
 

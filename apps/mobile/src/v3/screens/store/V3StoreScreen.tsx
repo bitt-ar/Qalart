@@ -45,6 +45,7 @@ import {
   useV3RootClass,
   type ItemLookOverride,
 } from './v3Root';
+import { V3SwitchRow } from '../settings/V3SwitchRow';
 import './store.css';
 
 export interface V3StoreScreenProps {
@@ -74,6 +75,9 @@ export interface V3StoreScreenProps {
   lookOverrides: Record<string, ItemLookOverride>;
   hapticsEnabled?: boolean;
   newCatInputRef: MutableRefObject<HTMLInputElement | null>;
+  /** Whether guests can order from the shop; the switch shows only when this was off on arrival. */
+  guestOrdersOn?: boolean;
+  onToggleGuestOrders?: (on: boolean) => void;
   onOpenDrawer?: () => void;
   onCatChange: (id: string) => void;
   onToggleLowOnly: () => void;
@@ -147,6 +151,8 @@ export function V3StoreScreen({
   lookOverrides,
   hapticsEnabled = true,
   newCatInputRef,
+  guestOrdersOn = true,
+  onToggleGuestOrders,
   onOpenDrawer,
   onCatChange,
   onToggleLowOnly,
@@ -224,6 +230,10 @@ export function V3StoreScreen({
   const flipKey = `${activeCatId}|${lowOnly ? 1 : 0}|${displayItems.map((i) => i.id).join(',')}`;
   useFlip(gridRef, flipKey);
 
+  // Stays after it is switched on, so a wrong tap can be undone in the same place.
+  const [showOrdersSwitch, setShowOrdersSwitch] = useState(!guestOrdersOn);
+  if (!guestOrdersOn && !showOrdersSwitch) setShowOrdersSwitch(true);
+
   const LOW_CHIP_ID = '__low__';
   const chipItems = [
     { id: 'all', label: t(locale, 'catalog.all'), ...(items.length > 0 ? { count: items.length } : {}) },
@@ -286,17 +296,34 @@ export function V3StoreScreen({
                 <StoreItemCount count={items.length} locale={locale} />
               }
               right={
-                <IconButton
-                  icon="search"
-                  ariaLabel={t(locale, 'common.search')}
-                  onClick={() => setSearchOpen(true)}
-                />
+                items.length > 0 ? (
+                  <IconButton
+                    icon="search"
+                    ariaLabel={t(locale, 'common.search')}
+                    onClick={() => setSearchOpen(true)}
+                  />
+                ) : undefined
               }
             />
           </div>
         )}
 
         <div className="scroll pb">
+          {showOrdersSwitch && onToggleGuestOrders ? (
+            <div className="rws v3-store-orders" data-no-back="">
+              <V3SwitchRow
+                testId="store-guest-orders-switch"
+                icon="bag"
+                ariaLabel={t(locale, 'catalog.guestOrders')}
+                label={t(locale, 'catalog.guestOrders')}
+                subtitle={t(locale, guestOrdersOn ? 'catalog.guestOrdersOn' : 'catalog.guestOrdersOff')}
+                checked={guestOrdersOn}
+                hapticsEnabled={hapticsEnabled}
+                onChange={onToggleGuestOrders}
+              />
+            </div>
+          ) : null}
+
           {categories.length > 0 && (
             <Chips
               items={chipItems}
@@ -324,31 +351,13 @@ export function V3StoreScreen({
             items.length === 0 ? (
               <Empty
                 title={t(locale, 'catalog.emptyTitle')}
-                body={t(locale, 'onboarding.slide2.body')}
+                body={t(locale, 'catalog.emptyBody')}
                 imageSrc={fallbackEmptyLook.cutout ?? undefined}
-                action={
-                  <Button variant="p" icon="plus" onClick={onOpenNewItem}>
-                    {t(locale, 'catalog.addItem')}
-                  </Button>
-                }
               />
             ) : (
               <Empty
                 title={t(locale, 'catalog.emptySearchTitle')}
                 imageSrc={fallbackEmptyLook.cutout ?? undefined}
-                action={
-                  <Button
-                    variant="s"
-                    onClick={() => {
-                      setLocalQuery('');
-                      setSearchOpen(false);
-                      onSearchChange?.('');
-                      onShowAll();
-                    }}
-                  >
-                    {t(locale, 'catalog.showAll')}
-                  </Button>
-                }
               />
             )
           ) : (

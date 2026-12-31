@@ -596,7 +596,7 @@ describe('Ticket #23 — Product Menu Mode, Split-Pane POS Tray & Change Request
     const menu = await screen.findByRole('menu', { name: 'Quick actions' });
     expect(menu.querySelectorAll('[role="menuitem"]')).toHaveLength(3);
     expect(menu).toHaveTextContent('Add item');
-    expect(menu).toHaveTextContent('+ Category');
+    expect(menu).toHaveTextContent('Add category');
     expect(menu).toHaveTextContent('Import CSV');
   });
 

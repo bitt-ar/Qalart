@@ -309,7 +309,7 @@ export function V3QueuesDirectory({
     >
       <Page
         title={t(locale, 'queue.directoryTitle')}
-        subtitle={t(locale, 'queue.directoryHint')}
+        subtitle={queues.length > 0 ? t(locale, 'queue.directoryHint') : undefined}
         colorKey="t"
         backLabel={t(locale, 'common.back')}
         onBack={onBack}
@@ -326,11 +326,6 @@ export function V3QueuesDirectory({
             imageSrc={cutoutPool[0]}
             title={t(locale, 'queue.noQueuesYet')}
             body={t(locale, 'queue.noQueuesBody')}
-            action={
-              <Button variant="p" icon="plus" onClick={onOpenCreate}>
-                {t(locale, 'queue.createBtn')}
-              </Button>
-            }
           />
         ) : (
           <>

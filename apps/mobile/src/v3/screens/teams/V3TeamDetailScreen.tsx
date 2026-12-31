@@ -161,11 +161,6 @@ export function V3TeamDetailScreen({
                     imageSrc={getLibraryEntriesByBusiness('cafe_bakery')[0]?.cutout ?? undefined}
                     title={t(locale, 'teams.notFound')}
                     body={t(locale, 'teams.evictedNotice')}
-                    action={
-                      <Button variant="p" onClick={onBack}>
-                        {t(locale, 'teams.backToTeams')}
-                      </Button>
-                    }
                   />
                 )}
               </Page>

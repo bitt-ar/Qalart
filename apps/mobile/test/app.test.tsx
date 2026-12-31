@@ -119,7 +119,7 @@ describe('Qalart v2.0 mobile client seams', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue as Guest' }));
     expect(screen.getByText('No active passes')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Join Queue' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Join queue' })).toBeInTheDocument();
   });
 
   it('handles Google Sign-In failure fallback, retry, and Operator Home with Menu + QR only', async () => {
@@ -171,32 +171,33 @@ describe('Qalart v2.0 mobile client seams', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
     expect((await screen.findAllByText('Garden Bistro')).length).toBeGreaterThanOrEqual(1);
 
-    // No-queue top bar matches the approved prototype: Menu + queues title + QR only.
+    // No queue yet: Menu + queues title. A QR button would have nothing to show.
     const header = screen.getByRole('banner');
     const headerButtons = header.querySelectorAll('button');
-    expect(headerButtons).toHaveLength(3);
+    expect(headerButtons).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Menu' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'All queues' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'QR code' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'QR code' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Notifications' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Scan QR' })).not.toBeInTheDocument();
 
-    // Exact v3 Operator bottom-nav tabs in standard mode: Home | Join | Reports | + (Store hidden).
+    // Exact v3 Operator bottom-nav tabs in every queue mode: Home | Join | Store | Reports | +.
     const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
-    expect(nav.querySelectorAll('button')).toHaveLength(4);
+    expect(nav.querySelectorAll('button')).toHaveLength(5);
     expect(nav).toHaveTextContent('Home');
     expect(nav).toHaveTextContent('Join');
-    expect(nav).not.toHaveTextContent('Store');
+    expect(nav).toHaveTextContent('Store');
     expect(nav).toHaveTextContent('Reports');
 
     // Opening Join keeps the owner signed in inside the operator shell (no switch to Guest mode / logout).
     fireEvent.click(screen.getByRole('button', { name: 'Join queue' }));
     expect(await screen.findByText('No active passes')).toBeInTheDocument();
-    // v3 operator join screen (SC.ojoin) has Scan QR in both the header and the empty-state CTA.
-    expect(screen.getAllByRole('button', { name: 'Scan QR' }).length).toBeGreaterThanOrEqual(1);
+    // Scanning and typing a code both live in the sheet the round button opens.
+    expect(screen.queryByRole('button', { name: 'Scan QR' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enter Code' })).toBeInTheDocument();
     const navOnJoin = screen.getByRole('navigation', { name: 'Primary navigation' });
-    expect(navOnJoin).not.toHaveTextContent('Store');
+    expect(navOnJoin).toHaveTextContent('Store');
     expect(navOnJoin).toHaveTextContent('Reports');
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     const joinDrawer = screen.getByTestId('app-drawer');
@@ -245,10 +246,10 @@ describe('Qalart v2.0 mobile client seams', () => {
       expect(screen.queryByTestId('app-drawer')).not.toBeInTheDocument();
     });
 
-    // Tapping + opens the v3 PlusMenu with 4 quick actions (no extra close menuitem).
+    // Without a queue, + offers a new queue and a cost: no sub-queue, and joining has its own tab.
     fireEvent.click(screen.getByRole('button', { name: 'Quick actions' }));
     expect(screen.getByRole('menu', { name: 'Quick actions' })).toBeInTheDocument();
-    expect(screen.getAllByRole('menuitem')).toHaveLength(4);
+    expect(screen.getAllByRole('menuitem')).toHaveLength(2);
   });
 
   it('renders full SettingsView sub-screen, 6 color themes, Arabic RTL, Dark Mode & About App', () => {

@@ -70,6 +70,8 @@ export interface GuestPassDetailViewProps {
   errorMessage?: string | null;
   onMyWayLabel: string;
   sendingLabel: string;
+  /** Off when the round nav button on the same screen already joins a queue. */
+  showNewJoin?: boolean;
   newJoinLabel: string;
   onNewJoin: () => void;
   menuMode: boolean;
@@ -167,6 +169,7 @@ export function GuestPassDetailView({
   errorMessage,
   onMyWayLabel,
   sendingLabel,
+  showNewJoin = true,
   newJoinLabel,
   onNewJoin,
   menuMode,
@@ -330,7 +333,7 @@ export function GuestPassDetailView({
                 </span>
               </button>
 
-              {(isTerminal || statusTone === 'called' || isWaiting) && (
+              {((isTerminal && showNewJoin) || statusTone === 'called' || isWaiting) && (
                 <div className="cta">
                   {isTerminal ? (
                     <Button
@@ -532,6 +535,7 @@ export interface GuestPassNoTicketViewProps {
   appName: string;
   headline: string;
   body: string;
+  showJoin?: boolean;
   joinLabel: string;
   onBack: () => void;
   onJoin: () => void;
@@ -547,6 +551,7 @@ export function GuestPassNoTicketView({
   appName,
   headline,
   body,
+  showJoin = true,
   joinLabel,
   onBack,
   onJoin,
@@ -581,11 +586,13 @@ export function GuestPassNoTicketView({
                   </span>
                 </span>
               </button>
-              <div className="cta">
-                <Button variant="p" icon="scan" onClick={onJoin}>
-                  {joinLabel}
-                </Button>
-              </div>
+              {showJoin ? (
+                <div className="cta">
+                  <Button variant="p" icon="scan" onClick={onJoin}>
+                    {joinLabel}
+                  </Button>
+                </div>
+              ) : null}
             </section>
             {children}
           </div>

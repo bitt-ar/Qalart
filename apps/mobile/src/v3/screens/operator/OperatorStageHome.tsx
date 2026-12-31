@@ -292,6 +292,7 @@ export function OperatorStageHome({
   }, [activeSubFilter, servingTicket, waitingTickets]);
 
   const waitingCount = queueState?.waitingCount ?? activeQueue?.waitingCount ?? 0;
+  const hasTickets = activeTickets.length > 0;
 
   // Keep active slide index clamped when list shrinks
   useEffect(() => {
@@ -422,14 +423,6 @@ export function OperatorStageHome({
           subtitle={t(locale, 'operator.badge')}
           onTitleClick={onOpenDirectory}
           titleAriaLabel={t(locale, 'queue.allQueues')}
-          right={
-            <IconButton
-              icon="qr"
-              ariaLabel={t(locale, 'queue.qrCode')}
-              disabled
-              onClick={onOpenQr}
-            />
-          }
         />
       );
     }
@@ -456,11 +449,13 @@ export function OperatorStageHome({
         titleAriaLabel={t(locale, 'queue.allQueues')}
         right={
           <>
-            <IconButton
-              icon="search"
-              ariaLabel={t(locale, 'common.search')}
-              onClick={onOpenSearch}
-            />
+            {hasTickets ? (
+              <IconButton
+                icon="search"
+                ariaLabel={t(locale, 'common.search')}
+                onClick={onOpenSearch}
+              />
+            ) : null}
             <IconButton
               icon="qr"
               data-testid="home-qr-btn"
@@ -553,11 +548,6 @@ export function OperatorStageHome({
             <div className="tx">
               <h2>{t(locale, 'operator.emptyQueueTitle')}</h2>
               <p>{t(locale, 'operator.emptyQueueBody')}</p>
-              <div className="cta">
-                <Button variant="p" icon="plus" onClick={onOpenCreateQueue}>
-                  {t(locale, 'queue.createBtn')}
-                </Button>
-              </div>
             </div>
           </div>
         </PullRefresh>
@@ -663,11 +653,6 @@ export function OperatorStageHome({
                   ? NO_GUESTS_IN_SUB[locale](activeSubFilter.name)
                   : OPERATOR_LABELS.noOneWaiting[locale]}
               </p>
-              <div className="cta">
-                <Button variant="p" icon="qr" onClick={onOpenQr}>
-                  {t(locale, 'queue.qrCode')}
-                </Button>
-              </div>
             </div>
           </div>
         </PullRefresh>

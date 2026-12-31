@@ -203,18 +203,6 @@ export function V3TeamsScreen({
                   imageSrc={emptyCutout}
                   title={t(locale, 'teams.emptyTitle')}
                   body={t(locale, 'teams.emptyBody')}
-                  action={
-                    canCreate ? (
-                      <Button
-                        variant="p"
-                        icon="plus"
-                        disabled={busy}
-                        onClick={onOpenCreate}
-                      >
-                        {t(locale, 'teams.createBtn')}
-                      </Button>
-                    ) : undefined
-                  }
                 />
               ) : (
                 <div data-testid="teams-list" aria-label={t(locale, 'teams.title')}>

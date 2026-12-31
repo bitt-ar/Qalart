@@ -165,11 +165,11 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
       />,
     );
 
-    // No-queue top bar matches the approved prototype: Menu + queues title + QR only.
+    // No queue yet: Menu + queues title. A QR button would have nothing to show.
     const header = screen.getByRole('banner');
-    expect(header.querySelectorAll('button')).toHaveLength(3);
+    expect(header.querySelectorAll('button')).toHaveLength(2);
     expect(within(header).getByRole('button', { name: 'Menu' })).toBeInTheDocument();
-    expect(within(header).getByRole('button', { name: 'QR code' })).toBeInTheDocument();
+    expect(within(header).queryByRole('button', { name: 'QR code' })).not.toBeInTheDocument();
     expect(within(header).getByRole('button', { name: 'All queues' })).toBeInTheDocument();
     expect(within(header).queryByRole('button', { name: 'Search' })).not.toBeInTheDocument();
     expect(within(header).queryByRole('button', { name: 'Scan QR' })).not.toBeInTheDocument();
@@ -491,7 +491,7 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     );
 
     // Open Quick Join sheet from Guest Home empty state.
-    fireEvent.click(screen.getByRole('button', { name: 'Join Queue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join queue' }));
     const joinDialog = await screen.findByRole('dialog', { name: 'Join a Queue' });
 
     // Join using lowercase 6-char code -> auto-uppercased.
@@ -961,7 +961,7 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
       switchTicketSubQueue: vi.fn(),
     };
 
-    render(
+    const { rerender } = render(
       <GuestQueueView
         locale="en"
         notificationsEnabled
@@ -977,7 +977,14 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     });
 
     // Re-open, submit an in-flight join, and confirm Escape does not dismiss while busy.
-    fireEvent.click(screen.getByRole('button', { name: 'Join Queue' }));
+    rerender(
+      <GuestQueueView
+        locale="en"
+        notificationsEnabled
+        queueRepository={queueRepo}
+        openJoinRequestSeq={2}
+      />,
+    );
     const reopenedDialog = await screen.findByRole('dialog', { name: 'Join a Queue' });
     expect(reopenedDialog).toBeInTheDocument();
     fireEvent.change(within(reopenedDialog).getByLabelText('6-Character Code'), {

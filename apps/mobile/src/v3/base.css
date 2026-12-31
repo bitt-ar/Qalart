@@ -93,19 +93,6 @@ p { margin: 0; }
 .fx-rain { position: fixed; z-index: 2000; pointer-events: none; overflow: hidden; }
 .fx-bit { position: absolute; left: 0; top: 0; }
 
-.q-theme-wave {
-  position: fixed;
-  inset: 0;
-  z-index: 990;
-  pointer-events: none;
-  background: var(--fx-color, #FFC73A);
-  animation: v3-theme-wave 460ms cubic-bezier(.22, 1, .36, 1) both;
-}
-@keyframes v3-theme-wave {
-  from { opacity: .3; clip-path: circle(0 at var(--fx-x, 50%) var(--fx-y, 50%)); }
-  to { opacity: 0; clip-path: circle(150% at var(--fx-x, 50%) var(--fx-y, 50%)); }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .01ms !important;

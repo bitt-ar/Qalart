@@ -2,21 +2,10 @@
  * Prototype geometry (.lgs, .ths, .abt, .biz, .bzs, .snds, .eq, .hlp, .askb, .fqs, .faq, .lgx, .due)
  * lives in src/v3/v3.css. */
 
-.v3.v3-settings-host {
-  transition: background-color 320ms cubic-bezier(.2, .9, .25, 1), color 260ms ease;
-}
-
 /* Dragging the last page away shows the screen it came from, not an empty sheet. */
 .v3.v3-settings-host.is-last {
   background: transparent;
-  transition-delay: 360ms;
-}
-
-.v3.v3-settings-host .vw.pg,
-.v3.v3-settings-host .ph2,
-.v3.v3-settings-host .fd input,
-.v3.v3-settings-host .ths button {
-  transition: background-color 300ms cubic-bezier(.2, .9, .25, 1), color 240ms ease, border-color 240ms ease;
+  transition: var(--blend), background-color 320ms cubic-bezier(.2, .9, .25, 1) 360ms;
 }
 
 .v3 .v3-exit-layer {
@@ -50,7 +39,10 @@
   transform: scale(0.97);
 }
 
-.v3.v3-settings-host .ths button,
+.v3.v3-settings-host .ths button {
+  transition: transform 120ms ease, box-shadow 180ms ease;
+}
+
 .v3.v3-settings-host .bzs button,
 .v3.v3-settings-host .snds button,
 .v3.v3-settings-host .hlp button {

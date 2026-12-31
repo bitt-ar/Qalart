@@ -91,29 +91,6 @@ export function useDelayedPresence(
   return { mounted, shown };
 }
 
-/**
- * Triggers a smooth circular reveal wave (`fxWave`) when switching theme palette
- * or toggling dark mode, anchored near the interaction point.
- */
-export function triggerThemeWave(color?: string, origin?: { x: number; y: number }): void {
-  if (typeof document === 'undefined' || isJsdomEnv() || prefersReducedMotion()) return;
-  const host = document.querySelector('.q-root') as HTMLElement | null;
-  if (!host) return;
-
-  const wave = document.createElement('div');
-  wave.className = 'q-theme-wave';
-  wave.setAttribute('aria-hidden', 'true');
-  if (origin) {
-    wave.style.setProperty('--fx-x', `${Math.round(origin.x)}px`);
-    wave.style.setProperty('--fx-y', `${Math.round(origin.y)}px`);
-  }
-  if (color) {
-    wave.style.setProperty('--fx-color', color);
-  }
-  host.appendChild(wave);
-  window.setTimeout(() => wave.remove(), 520);
-}
-
 const backHandlers: Array<() => boolean> = [];
 
 /**

@@ -489,7 +489,7 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Join Queue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join queue' }));
     const joinDlg = await screen.findByRole('dialog', { name: 'Join a Queue' });
     fireEvent.change(within(joinDlg).getByLabelText('6-Character Code'), {
       target: { value: 'MAIN22' },
@@ -597,7 +597,7 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Join Queue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join queue' }));
     const joinDlg = await screen.findByRole('dialog', { name: 'Join a Queue' });
     fireEvent.change(within(joinDlg).getByLabelText('6-Character Code'), {
       target: { value: 'TBL111' },
@@ -700,7 +700,7 @@ describe('Sub-Queues, Picker, Manual Release & Switch client seams (Ticket #20)'
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Join Queue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Join queue' }));
     const joinDlg = await screen.findByRole('dialog', { name: 'Join a Queue' });
     fireEvent.change(within(joinDlg).getByLabelText('6-Character Code'), {
       target: { value: 'EXP999' },

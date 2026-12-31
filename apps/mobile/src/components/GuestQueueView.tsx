@@ -2082,6 +2082,7 @@ export function GuestQueueView({
           appName={t(locale, 'app.name')}
           headline={t(locale, 'guest.noTicketTitle')}
           body={t(locale, 'guest.noTicketBody')}
+          showJoin={isOperatorJoinTab}
           joinLabel={t(locale, 'guest.joinBtn')}
           onBack={() => setView('home')}
           onJoin={() => {
@@ -2307,6 +2308,7 @@ export function GuestQueueView({
         errorMessage={error}
         onMyWayLabel={t(locale, 'turn.onMyWay')}
         sendingLabel={t(locale, 'turn.sending')}
+        showNewJoin={isOperatorJoinTab}
         newJoinLabel={t(locale, 'guest.newJoinBtn')}
         onNewJoin={() => {
           setError(null);
@@ -2461,7 +2463,6 @@ export function GuestQueueView({
       searchBtnLabel={t(locale, 'common.search')}
       closeSearchLabel={t(locale, 'nav.closeSearch')}
       searchPlaceholder={t(locale, 'nav.searchPasses')}
-      scanBtnLabel={t(locale, 'guest.scanQrBtn')}
       showSearchBtn={allActivePasses.length > 1}
       searchOpen={searchOpen}
       searchQuery={effectiveSearch}
@@ -2472,21 +2473,14 @@ export function GuestQueueView({
         setEffectiveSearch('');
       }}
       onSearchQueryChange={setEffectiveSearch}
-      onOpenScan={() => void handleScanQr()}
       operatorJoinMode={isOperatorJoinTab}
-      joinCodeBtnLabel={t(locale, 'guest.joinCodeBtn')}
       activeHeading={t(locale, 'guest.activePasses')}
       completedHeading={t(locale, 'guest.statusCompleted')}
       emptyTitle={t(locale, 'guest.noActivePasses')}
       emptyBody={t(locale, 'guest.noTicketBody')}
-      joinBtnLabel={t(locale, 'guest.joinBtn')}
       activeBands={activePassList.map(toBandItem)}
       completedBands={completedPassList.map(toBandItem)}
       errorMessage={!joinSheetOpen ? error : null}
-      onOpenJoin={() => {
-        setError(null);
-        setJoinSheetOpen(true);
-      }}
       lifecycleSlot={lifecycleSlot}
     >
       {renderPassMenuSheet()}

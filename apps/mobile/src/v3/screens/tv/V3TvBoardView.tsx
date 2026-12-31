@@ -172,12 +172,6 @@ export function V3TvBoardView({
           <div className="ph2r">
             <IconButton icon="bk" ariaLabel={t(locale, 'common.back')} onClick={onBack} />
             <span />
-            <IconButton
-              icon="help"
-              ariaLabel={t(locale, 'tv.keepOnLabel')}
-              data-testid="tv-info-btn"
-              onClick={onOpenInfo}
-            />
           </div>
           <h1>{t(locale, 'tv.title')}</h1>
         </header>
@@ -392,6 +386,7 @@ export function V3TvBoardView({
 
           <Row
             icon="help"
+            testId="tv-info-btn"
             title={t(locale, 'tv.keepOnLabel')}
             onClick={onOpenInfo}
           />

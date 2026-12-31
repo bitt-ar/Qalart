@@ -5,7 +5,7 @@ import { useRef, type ReactNode } from 'react';
 import { ImeInput } from '@/lib/input-utils';
 import { useFlip } from '@/v3/motion';
 import type { SurfaceKey } from '@/v3/motion';
-import { Button, Empty, Header, Icon, IconButton } from '@/v3/ui';
+import { Empty, Header, Icon, IconButton } from '@/v3/ui';
 import { useV3RootProps } from '../entry/v3Scope';
 import './guest.css';
 
@@ -31,7 +31,6 @@ export interface GuestPassBandsViewProps {
   searchBtnLabel: string;
   closeSearchLabel: string;
   searchPlaceholder: string;
-  scanBtnLabel: string;
   showSearchBtn?: boolean;
   searchOpen?: boolean;
   searchQuery?: string;
@@ -39,19 +38,15 @@ export interface GuestPassBandsViewProps {
   onOpenSearch?: () => void;
   onCloseSearch?: () => void;
   onSearchQueryChange?: (q: string) => void;
-  onOpenScan?: () => void;
   operatorJoinMode?: boolean;
-  joinCodeBtnLabel?: string;
   activeHeading: string;
   completedHeading: string;
   emptyTitle: string;
   emptyBody?: string;
   emptyImageUrl?: string;
-  joinBtnLabel: string;
   activeBands: readonly GuestBandItem[];
   completedBands: readonly GuestBandItem[];
   errorMessage?: string | null;
-  onOpenJoin: () => void;
   lifecycleSlot?: ReactNode;
   children?: ReactNode;
 }
@@ -66,7 +61,6 @@ export function GuestPassBandsView({
   searchBtnLabel,
   closeSearchLabel,
   searchPlaceholder,
-  scanBtnLabel,
   showSearchBtn = false,
   searchOpen = false,
   searchQuery = '',
@@ -74,19 +68,15 @@ export function GuestPassBandsView({
   onOpenSearch,
   onCloseSearch,
   onSearchQueryChange,
-  onOpenScan,
   operatorJoinMode = false,
-  joinCodeBtnLabel,
   activeHeading,
   completedHeading,
   emptyTitle,
   emptyBody,
   emptyImageUrl = '/assets/library/c_cafe0.webp',
-  joinBtnLabel,
   activeBands,
   completedBands,
   errorMessage,
-  onOpenJoin,
   lifecycleSlot,
   children,
 }: GuestPassBandsViewProps) {
@@ -211,20 +201,13 @@ export function GuestPassBandsView({
             title={headerTitle}
             subtitle={headerSubtitle}
             right={
-              <>
-                {showSearchBtn && !operatorJoinMode && (
-                  <IconButton
-                    icon="search"
-                    ariaLabel={searchBtnLabel}
-                    onClick={() => onOpenSearch?.()}
-                  />
-                )}
+              showSearchBtn && !operatorJoinMode ? (
                 <IconButton
-                  icon="scan"
-                  ariaLabel={scanBtnLabel}
-                  onClick={() => onOpenScan?.()}
+                  icon="search"
+                  ariaLabel={searchBtnLabel}
+                  onClick={() => onOpenSearch?.()}
                 />
-              </>
+              ) : undefined
             }
           />
         )}
@@ -265,22 +248,6 @@ export function GuestPassBandsView({
                 title={emptyTitle}
                 body={emptyBody}
                 imageSrc={emptyImageUrl}
-                action={
-                  operatorJoinMode ? (
-                    <>
-                      <Button variant="p" icon="scan" onClick={() => onOpenScan?.()}>
-                        {scanBtnLabel}
-                      </Button>
-                      <Button variant="s" onClick={onOpenJoin}>
-                        {joinCodeBtnLabel || joinBtnLabel}
-                      </Button>
-                    </>
-                  ) : (
-                    <Button variant="p" icon="scan" onClick={onOpenJoin}>
-                      {joinBtnLabel}
-                    </Button>
-                  )
-                }
               />
             </div>
           )}

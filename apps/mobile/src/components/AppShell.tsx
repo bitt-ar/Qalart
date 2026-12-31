@@ -37,7 +37,6 @@ import { getApiBaseUrl } from '@/lib/config';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
 import {
   dispatchBackHandler,
-  triggerThemeWave,
 } from '@/lib/motion';
 import {
   buildKitchenTicketOptionsFromTicket,
@@ -2537,21 +2536,18 @@ export function AppShell({
               else setGuestJoinSeq((n) => n + 1);
             },
           },
-          {
-            id: 'subq',
-            label: t(locale, 'arc.newSubQueue'),
-            icon: 'door',
-            colorKey: 'e',
-            onSelect: () => {
-              if (role === 'operator' && activeQueue) {
-                setSubQueueSheet({ kind: 'create', queueId: activeQueue.id });
-              } else if (role === 'operator') {
-                setSheet('create_queue');
-              } else {
-                setGuestJoinSeq((n) => n + 1);
-              }
-            },
-          },
+          // A sub-queue needs a queue to sit in; without one this would only open "new queue" again.
+          ...(activeQueue
+            ? [
+                {
+                  id: 'subq',
+                  label: t(locale, 'arc.newSubQueue'),
+                  icon: 'door' as const,
+                  colorKey: 'e' as const,
+                  onSelect: () => setSubQueueSheet({ kind: 'create', queueId: activeQueue.id }),
+                },
+              ]
+            : []),
           {
             id: 'burden',
             label: t(locale, 'arc.recordBurden'),
@@ -2562,20 +2558,6 @@ export function AppShell({
                 navigateOperatorTab('account');
                 setHubAddCostSeq((n) => n + 1);
               } else {
-                setGuestJoinSeq((n) => n + 1);
-              }
-            },
-          },
-          {
-            id: 'join',
-            label: t(locale, 'arc.joinTicket'),
-            icon: 'scan',
-            colorKey: 'f',
-            onSelect: () => {
-              if (role === 'guest') {
-                setGuestJoinSeq((n) => n + 1);
-              } else {
-                navigateOperatorTab('join');
                 setGuestJoinSeq((n) => n + 1);
               }
             },
@@ -2732,12 +2714,10 @@ export function AppShell({
             onBack={() => popSubScreen(isGuest ? null : null)}
             onChangeLocale={onChangeLocale}
             onChangeTheme={(nextPalette) => {
-              triggerThemeWave();
               onChangePalette(nextPalette);
             }}
             onToggleQueueListView={onToggleQueueListView}
             onToggleDarkMode={(dark) => {
-              triggerThemeWave(dark ? '#17110C' : '#FFF9EF');
               onChangeTheme(dark ? 'dark' : 'light');
             }}
             onOpenNotifications={() => setSheet('bell')}
@@ -3258,6 +3238,14 @@ export function AppShell({
               onCsvImportOpenChange={handleCsvImportOpenChange}
               onEditorOpenChange={handleCatalogEditorOpenChange}
               onOpenDrawer={() => setDrawerOpen(true)}
+              specialty={store?.specialty}
+              hapticsEnabled={notifVib}
+              guestOrdersOn={!standardMode}
+              onToggleGuestOrders={(on) =>
+                void onUpdateStore({ queueMode: on ? 'product_menu' : 'standard' }).catch(() =>
+                  setLifecycleToast(t(locale, 'operator.storeOffline')),
+                )
+              }
               backHandlerRef={catalogBackRef}
             />
           ) : tab === 'account' ? (
@@ -3611,6 +3599,7 @@ export function AppShell({
                 activeId={v3GuestActiveId}
                 hasActivePass={guestActivity.hasActivePass}
                 canOrderMenu={guestActivity.canOrderMenu}
+                empty={!guestActivity.hasActivePass}
                 onSelect={(id) => {
                   if (id === 'ghome') setGuestView('home');
                   else if (id === 'gpass') setGuestPassSeq((n) => n + 1);
@@ -3624,7 +3613,13 @@ export function AppShell({
               <V3OperatorNav
                 locale={locale}
                 activeTab={tab as OperatorTabId}
-                standardMode={standardMode}
+                empty={
+                  tab === 'home'
+                    ? queues.length === 0 && !queueError
+                    : tab === 'store'
+                      ? operatorCatalogLoaded && operatorCatalog.items.length === 0
+                      : tab === 'join' && !guestActivity.hasActivePass
+                }
                 arcOpen={arcOpen}
                 onArcOpenChange={setArcOpen}
                 onSelectTab={(next) => navigateOperatorTab(next)}

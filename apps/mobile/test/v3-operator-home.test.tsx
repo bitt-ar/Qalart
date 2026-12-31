@@ -193,31 +193,14 @@ describe('queueListView preference & Settings switch', () => {
   });
 });
 
-describe('V3OperatorNav standard mode', () => {
-  it('hides Store tab in standard mode and shows it in menu mode', () => {
-    const { rerender } = render(
+describe('V3OperatorNav', () => {
+  it('always has the store tab and beckons with the round button on an empty page', () => {
+    const { container } = render(
       <div className="v3">
         <V3OperatorNav
           locale="en"
           activeTab="home"
-          standardMode={true}
-          arcOpen={false}
-          onArcOpenChange={vi.fn()}
-          onSelectTab={vi.fn()}
-          onPrimaryAdd={vi.fn()}
-          arcActions={[]}
-        />
-      </div>,
-    );
-    expect(screen.queryByRole('button', { name: t('en', 'nav.store') })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: t('en', 'nav.home') })).toBeInTheDocument();
-
-    rerender(
-      <div className="v3">
-        <V3OperatorNav
-          locale="en"
-          activeTab="home"
-          standardMode={false}
+          empty
           arcOpen={false}
           onArcOpenChange={vi.fn()}
           onSelectTab={vi.fn()}
@@ -227,6 +210,7 @@ describe('V3OperatorNav standard mode', () => {
       </div>,
     );
     expect(screen.getByRole('button', { name: t('en', 'nav.store') })).toBeInTheDocument();
+    expect(container.querySelector('.add.v3-nudge')).not.toBeNull();
   });
 });
 
@@ -412,7 +396,7 @@ describe('OperatorStageHome states', () => {
     );
     expect(screen.getByTestId('active-queue-chip')).toHaveTextContent('2');
   });
-  it('opens the queue directory from the no-queue title and offers a single QR action', () => {
+  it('opens the queue directory from the no-queue title and leaves adding to the round nav button', () => {
     const onOpenDirectory = vi.fn();
     const onOpenSearch = vi.fn();
     render(
@@ -439,7 +423,8 @@ describe('OperatorStageHome states', () => {
       </div>,
     );
     const header = screen.getByRole('banner');
-    expect(header.querySelectorAll('button')).toHaveLength(3);
+    expect(screen.getAllByRole('button')).toHaveLength(2);
+    expect(header.querySelectorAll('button')).toHaveLength(2);
     const title = screen.getByRole('button', { name: 'All queues' });
     expect(title).toHaveTextContent('Corner Coffee');
     fireEvent.click(title);

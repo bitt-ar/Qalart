@@ -29,7 +29,6 @@ describe('v3 guest ticket list, hub, operator join & toasts', () => {
   it('renders active and completed guest bands with combined status+subqueue line and search toggle', () => {
     const onOpenMenu = vi.fn();
     const onOpenSearch = vi.fn();
-    const onOpenScan = vi.fn();
     const active1 = makeBand();
     const active2 = makeBand({
       id: 't12',
@@ -58,19 +57,15 @@ describe('v3 guest ticket list, hub, operator join & toasts', () => {
         searchBtnLabel={t('ar', 'common.search')}
         closeSearchLabel={t('ar', 'nav.closeSearch')}
         searchPlaceholder={t('ar', 'nav.searchPasses')}
-        scanBtnLabel={t('ar', 'guest.scanQrBtn')}
         showSearchBtn
         activeHeading={t('ar', 'guest.activePasses')}
         completedHeading={t('ar', 'guest.statusCompleted')}
         emptyTitle={t('ar', 'guest.noActivePasses')}
         emptyBody={t('ar', 'guest.noTicketBody')}
-        joinBtnLabel={t('ar', 'guest.joinBtn')}
         activeBands={[active1, active2]}
         completedBands={[done1]}
         onOpenMenu={onOpenMenu}
         onOpenSearch={onOpenSearch}
-        onOpenScan={onOpenScan}
-        onOpenJoin={vi.fn()}
       />,
     );
 
@@ -85,10 +80,8 @@ describe('v3 guest ticket list, hub, operator join & toasts', () => {
 
     fireEvent.click(screen.getByRole('button', { name: t('ar', 'nav.menu') }));
     fireEvent.click(screen.getByRole('button', { name: t('ar', 'common.search') }));
-    fireEvent.click(screen.getByRole('button', { name: t('ar', 'guest.scanQrBtn') }));
     expect(onOpenMenu).toHaveBeenCalledTimes(1);
     expect(onOpenSearch).toHaveBeenCalledTimes(1);
-    expect(onOpenScan).toHaveBeenCalledTimes(1);
   });
 
   it('switches header into search mode and invokes close/change callbacks', () => {
@@ -104,7 +97,6 @@ describe('v3 guest ticket list, hub, operator join & toasts', () => {
         searchBtnLabel={t('en', 'common.search')}
         closeSearchLabel={t('en', 'nav.closeSearch')}
         searchPlaceholder={t('en', 'nav.searchPasses')}
-        scanBtnLabel={t('en', 'guest.scanQrBtn')}
         showSearchBtn
         searchOpen
         searchQuery="044"
@@ -112,12 +104,10 @@ describe('v3 guest ticket list, hub, operator join & toasts', () => {
         completedHeading={t('en', 'guest.statusCompleted')}
         emptyTitle={t('en', 'guest.noActivePasses')}
         emptyBody={t('en', 'guest.noTicketBody')}
-        joinBtnLabel={t('en', 'guest.joinBtn')}
         activeBands={[makeBand({ title: 'Corner Roastery', subQueueName: 'Seating' })]}
         completedBands={[]}
         onSearchQueryChange={onSearchQueryChange}
         onCloseSearch={onCloseSearch}
-        onOpenJoin={vi.fn()}
       />,
     );
 
@@ -129,9 +119,7 @@ describe('v3 guest ticket list, hub, operator join & toasts', () => {
     expect(onCloseSearch).toHaveBeenCalledTimes(1);
   });
 
-  it('renders empty state with body text in guest mode and dual scan/code buttons in operator join mode', () => {
-    const onOpenScan = vi.fn();
-    const onOpenJoin = vi.fn();
+  it('renders empty state with body text in guest mode and leaves joining to the round nav button in both modes', () => {
     const { rerender } = render(
       <GuestPassBandsView
         locale="ar"
@@ -141,22 +129,19 @@ describe('v3 guest ticket list, hub, operator join & toasts', () => {
         searchBtnLabel={t('ar', 'common.search')}
         closeSearchLabel={t('ar', 'nav.closeSearch')}
         searchPlaceholder={t('ar', 'nav.searchPasses')}
-        scanBtnLabel={t('ar', 'guest.scanQrBtn')}
         activeHeading={t('ar', 'guest.activePasses')}
         completedHeading={t('ar', 'guest.statusCompleted')}
         emptyTitle={t('ar', 'guest.noActivePasses')}
         emptyBody={t('ar', 'guest.noTicketBody')}
-        joinBtnLabel={t('ar', 'guest.joinBtn')}
         activeBands={[]}
         completedBands={[]}
-        onOpenScan={onOpenScan}
-        onOpenJoin={onOpenJoin}
       />,
     );
 
     expect(screen.getByText(t('ar', 'guest.noTicketBody'))).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: t('ar', 'guest.joinBtn') }));
-    expect(onOpenJoin).toHaveBeenCalledTimes(1);
+    const emptyButtons = () =>
+      within(document.querySelector('.emp') as HTMLElement).queryAllByRole('button');
+    expect(emptyButtons()).toHaveLength(0);
 
     rerender(
       <GuestPassBandsView
@@ -167,27 +152,17 @@ describe('v3 guest ticket list, hub, operator join & toasts', () => {
         searchBtnLabel={t('ar', 'common.search')}
         closeSearchLabel={t('ar', 'nav.closeSearch')}
         searchPlaceholder={t('ar', 'nav.searchPasses')}
-        scanBtnLabel={t('ar', 'guest.scanQrBtn')}
         operatorJoinMode
-        joinCodeBtnLabel={t('ar', 'guest.joinCodeBtn')}
         activeHeading={t('ar', 'guest.activePasses')}
         completedHeading={t('ar', 'guest.statusCompleted')}
         emptyTitle={t('ar', 'guest.noActivePasses')}
         emptyBody={t('ar', 'guest.noTicketBody')}
-        joinBtnLabel={t('ar', 'guest.joinBtn')}
         activeBands={[]}
         completedBands={[]}
-        onOpenScan={onOpenScan}
-        onOpenJoin={onOpenJoin}
       />,
     );
 
-    const empButtons = within(document.querySelector('.emp') as HTMLElement).getAllByRole('button');
-    expect(empButtons).toHaveLength(2);
-    fireEvent.click(empButtons[0]!);
-    fireEvent.click(empButtons[1]!);
-    expect(onOpenScan).toHaveBeenCalledTimes(1);
-    expect(onOpenJoin).toHaveBeenCalledTimes(2);
+    expect(emptyButtons()).toHaveLength(0);
   });
 
   it('renders V3GuestHubView for signed-out guests and signed-in operators browsing as guest', () => {
