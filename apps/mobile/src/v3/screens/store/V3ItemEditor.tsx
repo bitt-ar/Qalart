@@ -4,7 +4,6 @@ import {
   CATALOG_LIMITS,
   t,
   type CatalogCategory,
-  type CatalogFoodArt,
   type CurrencyCode,
   type LocaleCode,
 } from '@qalart/shared';
@@ -16,7 +15,8 @@ import {
 import { resolveSafeImageUrl } from '@/lib/images';
 import { ImeInput, normalizeLocalizedNumber, parseLocalizedInt } from '@/lib/input-utils';
 import { useDelayedPresence } from '@/lib/motion';
-import type { LibraryColorKey, LibraryEntry } from '@/v3/look';
+import { buildItemLookKey, type LibraryColorKey, type LibraryEntry } from '@/v3/look';
+import type { PhotoChoice, PhotoPickState } from '@/lib/product-photo';
 import { Sheet } from '@/v3/motion';
 import {
   Button,
@@ -54,7 +54,7 @@ export interface V3ItemDraft {
   isAvailable: boolean;
   variants: Array<{ id: string; label: string; price: string }>;
   imagePath: string | null;
-  foodArt: CatalogFoodArt;
+  prepared: boolean;
   libId?: string | null;
   colorKey?: LibraryColorKey;
 }
@@ -70,6 +70,8 @@ export interface V3ItemEditorProps {
   closing?: boolean;
   saving: boolean;
   uploadingPhoto: boolean;
+  photoUploading: boolean;
+  photoPick: PhotoPickState | null;
   canUploadPhoto: boolean;
   editorError: string | null;
   marginPercent: number | null;
@@ -99,6 +101,7 @@ export interface V3ItemEditorProps {
   onInlineCatNameChange: (val: string) => void;
   onCreateInlineCategory: () => void;
   onPhotoUpload: (event: ChangeEvent<HTMLInputElement>) => void;
+  onPhotoChoiceChange: (choice: PhotoChoice) => void;
   onRemovePhoto: () => void;
 }
 
@@ -116,6 +119,8 @@ export function V3ItemEditor({
   closing = false,
   saving,
   uploadingPhoto,
+  photoUploading,
+  photoPick,
   canUploadPhoto,
   editorError,
   marginPercent,
@@ -145,6 +150,7 @@ export function V3ItemEditor({
   onInlineCatNameChange,
   onCreateInlineCategory,
   onPhotoUpload,
+  onPhotoChoiceChange,
   onRemovePhoto,
 }: V3ItemEditorProps) {
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
@@ -162,7 +168,11 @@ export function V3ItemEditor({
       id: draft.id ?? draft.name,
       name: draft.name,
       imagePath: draft.imagePath,
-      foodArt: draft.foodArt,
+      foodArt: buildItemLookKey({
+        colorKey: draft.colorKey ?? null,
+        prepared: Boolean(draft.imagePath) && draft.prepared,
+        libId: draft.libId ?? null,
+      }),
     },
     specialty,
     { libId: draft.libId ?? undefined, colorKey: draft.colorKey },
@@ -189,9 +199,11 @@ export function V3ItemEditor({
   ];
 
   const handleSelectLibrary = (entry: LibraryEntry) => {
+    onRemovePhoto();
     onUpdateDraft((prev) => ({
       ...prev,
       imagePath: null,
+      prepared: false,
       libId: entry.id,
       colorKey: entry.colorKey,
     }));
@@ -241,13 +253,7 @@ export function V3ItemEditor({
             data-testid="editor-photo-picker-btn"
             onClick={() => setPhotoPickerOpen(true)}
           >
-            {look.cutout ? (
-              <Cut
-                src={look.cutout}
-                alt=""
-                className={uploadedUrl ? 'v3-own-crop' : undefined}
-              />
-            ) : null}
+            {look.cutout ? <Cut src={look.cutout} alt="" framed={look.framed === true} /> : null}
             <span>
               {uploadingPhoto ? (
                 t(locale, 'catalog.uploadingPhoto')
@@ -505,19 +511,19 @@ export function V3ItemEditor({
           )}
           {isNewItem ? (
             <>
-              <Button variant="s" disabled={saving} onClick={() => onSave(true)}>
+              <Button variant="s" disabled={saving || uploadingPhoto} onClick={() => onSave(true)}>
                 {t(locale, 'catalog.saveAndAddAnother')}
               </Button>
-              <Button variant="p" disabled={saving} onClick={() => onSave(false)}>
+              <Button variant="p" disabled={saving || uploadingPhoto} onClick={() => onSave(false)}>
                 {t(locale, 'catalog.addItem')}
               </Button>
             </>
           ) : (
             <>
-              <Button variant="s" disabled={saving || !showDirtyDot} onClick={onDiscard}>
+              <Button variant="s" disabled={saving || uploadingPhoto || !showDirtyDot} onClick={onDiscard}>
                 {t(locale, 'common.discard')}
               </Button>
-              <Button variant="p" disabled={saving} onClick={() => onSave(false)}>
+              <Button variant="p" disabled={saving || uploadingPhoto} onClick={() => onSave(false)}>
                 {t(locale, 'common.save')}
               </Button>
             </>
@@ -534,12 +540,15 @@ export function V3ItemEditor({
           colorKey={look.colorKey}
           selectedLibId={draft.libId ?? (look.kind === 'library' ? look.id : null)}
           uploadedPhotoUrl={uploadedUrl}
-          uploading={uploadingPhoto}
+          uploadedFramed={look.framed !== false}
+          photoPick={photoPick}
+          uploading={photoPick ? photoUploading : uploadingPhoto}
           canUpload={canUploadPhoto}
           hapticsEnabled={hapticsEnabled}
           onSelectLibrary={handleSelectLibrary}
           onSelectColor={(nextKey) => onUpdateDraft((prev) => ({ ...prev, colorKey: nextKey }))}
           onUploadFile={onPhotoUpload}
+          onPhotoChoiceChange={onPhotoChoiceChange}
           onRemovePhoto={onRemovePhoto}
           onClose={() => setPhotoPickerOpen(false)}
         />

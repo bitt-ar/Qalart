@@ -43,7 +43,7 @@ import kotlin.math.min
 class QalartSubjectCutoutPlugin : Plugin() {
     companion object {
         private const val MAX_BASE64_BYTES = 10 * 1024 * 1024
-        private const val MAX_BITMAP_SIDE = 768
+        private const val MAX_BITMAP_SIDE = 1536
         private const val ALPHA_THRESHOLD = 48
         private val ALLOWED_MIME_PREFIXES = listOf(
             "data:image/jpeg;base64,",
@@ -320,7 +320,12 @@ class QalartSubjectCutoutPlugin : Plugin() {
             if (flipX) postScale(-1f, 1f)
             if (degrees != 0f) postRotate(degrees)
         }
-        val transformed = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+        val transformed = try {
+            Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+        } catch (_: Throwable) {
+            safeRecycle(decoded)
+            return null
+        }
         if (transformed !== decoded) safeRecycle(decoded)
         return transformed
     }

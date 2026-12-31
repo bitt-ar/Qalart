@@ -21,8 +21,10 @@ import {
   subscribeCutoutModuleState,
   type SubjectCutoutReason,
 } from '@/lib/subject-cutout';
+import type { PhotoChoice, PhotoPickState } from '@/lib/product-photo';
 import {
   Button,
+  Chips,
   Cut,
   Icon,
   Page,
@@ -148,12 +150,15 @@ export interface V3PicturePickerProps {
   colorKey: LibraryColorKey;
   selectedLibId: string | null;
   uploadedPhotoUrl: string | null;
+  uploadedFramed?: boolean;
+  photoPick?: PhotoPickState | null;
   uploading?: boolean;
   canUpload?: boolean;
   hapticsEnabled?: boolean;
   onSelectLibrary: (entry: LibraryEntry) => void;
   onSelectColor: (colorKey: LibraryColorKey) => void;
   onUploadFile?: (event: ChangeEvent<HTMLInputElement>) => void;
+  onPhotoChoiceChange?: (choice: PhotoChoice) => void;
   onRemovePhoto?: () => void;
   onClose: () => void;
 }
@@ -209,16 +214,21 @@ export function V3PicturePicker({
   colorKey,
   selectedLibId,
   uploadedPhotoUrl,
+  uploadedFramed = true,
+  photoPick = null,
   uploading = false,
   canUpload = false,
   hapticsEnabled = true,
   onSelectLibrary,
   onSelectColor,
   onUploadFile,
+  onPhotoChoiceChange,
   onRemovePhoto,
   onClose,
 }: V3PicturePickerProps) {
-  const [mode, setMode] = useState<'lib' | 'mine'>(uploadedPhotoUrl ? 'mine' : 'lib');
+  const [mode, setMode] = useState<'lib' | 'mine'>(
+    uploadedPhotoUrl || photoPick ? 'mine' : 'lib',
+  );
   const [sample, setSample] = useState<{
     id: PhotoSampleId;
     src: string;
@@ -248,6 +258,7 @@ export function V3PicturePicker({
     return { status: 'idle', sourceUrl: null, cutoutDataUrl: null };
   });
   const previewRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const onSelectColorRef = useRef(onSelectColor);
   onSelectColorRef.current = onSelectColor;
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
@@ -382,6 +393,8 @@ export function V3PicturePicker({
     cutoutState.sourceUrl === uploadedPhotoUrl &&
     Boolean(cutoutState.cutoutDataUrl);
 
+  const previewUrl = photoPick?.sourceUrl ?? uploadedPhotoUrl;
+
   const baf = sample
     ? { before: sample.src, cutout: sample.cutout, texture: sample.texture as string | null }
     : showCutout && uploadedPhotoUrl && cutoutState.cutoutDataUrl
@@ -469,7 +482,134 @@ export function V3PicturePicker({
             <p className="lead" role="status" aria-live="polite">
               {t(locale, 'v3.mineS')}
             </p>
-            {baf ? (
+            {photoPick && !sample ? (
+              <>
+                {photoPick.phase === 'preparing' ? (
+                  <div
+                    ref={previewRef}
+                    key={floodState?.id ?? 'preparing'}
+                    className={`v3-photo-preview-card v3-picker-flood k-${colorKey}${floodState ? ' is-flooding' : ''}`}
+                    style={floodStyle}
+                  >
+                    {previewUrl ? (
+                      <img
+                        src={previewUrl}
+                        alt={itemName || t(locale, 'v3.photo')}
+                        className="v3-own-crop"
+                        draggable={false}
+                      />
+                    ) : null}
+                    <span className="v3-store-upl-badge" role="status" aria-live="polite">
+                      {uploading ? t(locale, 'catalog.uploadingPhoto') : copy.processing}
+                    </span>
+                  </div>
+                ) : photoPick.phase === 'ready' &&
+                  photoPick.choice === 'prepared' &&
+                  photoPick.preparedUrl ? (
+                  <div className="baf" ref={previewRef} data-testid="v3-cutout-compare">
+                    <figure>
+                      <img
+                        src={previewUrl ?? ''}
+                        alt={t(locale, 'v3.before')}
+                        draggable={false}
+                      />
+                      <figcaption>{t(locale, 'v3.before')}</figcaption>
+                    </figure>
+                    <figure
+                      key={floodState?.id ?? 'cutout'}
+                      className={`k-${colorKey} v3-picker-flood${floodState ? ' is-flooding' : ''}`}
+                      style={floodStyle}
+                    >
+                      {activePreviewLib?.texture ? (
+                        <b
+                          className="num dg"
+                          style={{ backgroundImage: `url(${activePreviewLib.texture})` }}
+                          aria-hidden="true"
+                        >
+                          07
+                        </b>
+                      ) : null}
+                      <Cut src={photoPick.preparedUrl} alt={t(locale, 'v3.after')} />
+                      <figcaption>{t(locale, 'v3.after')}</figcaption>
+                      {uploading ? (
+                        <span className="v3-store-upl-badge" role="status" aria-live="polite">
+                          {t(locale, 'catalog.uploadingPhoto')}
+                        </span>
+                      ) : null}
+                    </figure>
+                  </div>
+                ) : (
+                  <div
+                    ref={previewRef}
+                    key={floodState?.id ?? 'preview'}
+                    className={`v3-photo-preview-card v3-picker-flood k-${colorKey}${floodState ? ' is-flooding' : ''}`}
+                    style={floodStyle}
+                  >
+                    {previewUrl ? (
+                      <img
+                        src={previewUrl}
+                        alt={itemName || t(locale, 'v3.photo')}
+                        className="v3-own-crop"
+                        draggable={false}
+                      />
+                    ) : null}
+                    {uploading ? (
+                      <span className="v3-store-upl-badge" role="status" aria-live="polite">
+                        {t(locale, 'catalog.uploadingPhoto')}
+                      </span>
+                    ) : null}
+                  </div>
+                )}
+
+                {photoPick.phase === 'preparing' && photoPick.moduleDownloading ? (
+                  <p className="v3-photo-fallback-note" role="status" aria-live="polite">
+                    {fallbackNoteForReason(locale, 'downloading')}
+                  </p>
+                ) : null}
+
+                {photoPick.phase === 'fallback' ? (
+                  <p className="v3-photo-fallback-note" role="status" aria-live="polite">
+                    {fallbackNoteForReason(locale, photoPick.fallbackReason)}
+                  </p>
+                ) : null}
+
+                {photoPick.tooSmall ? (
+                  <>
+                    <p className="v3-photo-fallback-note" role="status" aria-live="polite">
+                      {t(locale, 'v3.smallPhoto')}
+                    </p>
+                    <div className="b2">
+                      <button
+                        type="button"
+                        className="lk"
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        {t(locale, 'v3.another')}
+                      </button>
+                      <button
+                        type="button"
+                        className="lk"
+                        onClick={() => setMode('lib')}
+                      >
+                        {t(locale, 'v3.chooseLibrary')}
+                      </button>
+                    </div>
+                  </>
+                ) : null}
+
+                {photoPick.phase === 'ready' && onPhotoChoiceChange ? (
+                  <Chips
+                    items={[
+                      { id: 'prepared', label: t(locale, 'v3.withoutBg') },
+                      { id: 'original', label: t(locale, 'v3.originalPhoto') },
+                    ]}
+                    activeId={photoPick.choice}
+                    onChange={(id) => onPhotoChoiceChange(id as PhotoChoice)}
+                    ariaLabel={t(locale, 'v3.photo')}
+                  />
+                ) : null}
+              </>
+            ) : baf ? (
               <div className="baf" ref={previewRef} data-testid="v3-cutout-compare">
                 <figure>
                   <img src={baf.before} alt={t(locale, 'v3.before')} draggable={false} />
@@ -503,7 +643,7 @@ export function V3PicturePicker({
                 <img
                   src={uploadedPhotoUrl}
                   alt={itemName || t(locale, 'v3.photo')}
-                  className="v3-own-crop"
+                  className={uploadedFramed ? 'v3-own-crop' : undefined}
                   draggable={false}
                 />
                 {(uploading || cutoutState.status === 'processing') && (
@@ -514,7 +654,7 @@ export function V3PicturePicker({
               </div>
             ) : null}
 
-            {uploadedPhotoUrl && cutoutState.status === 'fallback' && !sample ? (
+            {!photoPick && uploadedPhotoUrl && cutoutState.status === 'fallback' && !sample ? (
               <p className="v3-photo-fallback-note" role="status" aria-live="polite">
                 {fallbackNoteForReason(locale, cutoutState.reason)}
               </p>
@@ -553,6 +693,7 @@ export function V3PicturePicker({
                 <Icon name="cam" />
                 <span>{uploading ? t(locale, 'catalog.uploadingPhoto') : t(locale, 'catalog.uploadPhoto')}</span>
                 <input
+                  ref={fileInputRef}
                   type="file"
                   accept="image/*"
                   disabled={uploading || !canUpload}
@@ -562,7 +703,7 @@ export function V3PicturePicker({
               </label>
             </div>
 
-            {(sample || uploadedPhotoUrl) && onRemovePhoto && (
+            {(sample || uploadedPhotoUrl || photoPick) && onRemovePhoto && (
               <Button
                 variant="s"
                 icon="trash"

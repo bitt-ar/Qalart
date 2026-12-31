@@ -17,7 +17,6 @@ import {
   type MutableRefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { resolveSafeImageUrl } from '@/lib/images';
 import { ImeInput } from '@/lib/input-utils';
 import { useBackHandler } from '@/lib/motion';
 import { OverlayRootContext, Sheet, triggerHaptic, useFlip } from '@/v3/motion';
@@ -370,7 +369,6 @@ export function V3StoreScreen({
                   specialty,
                   lookOverrides[item.id] ?? undefined,
                 );
-                const isUploaded = Boolean(resolveSafeImageUrl(item.imagePath));
                 const priceParts = formatMoneyParts(Math.round(item.price * 100), currency, locale);
 
                 return (
@@ -430,11 +428,7 @@ export function V3StoreScreen({
                     }}
                   >
                     {look.cutout ? (
-                      <Cut
-                        src={look.cutout}
-                        alt=""
-                        className={isUploaded ? 'v3-own-crop' : undefined}
-                      />
+                      <Cut src={look.cutout} alt="" framed={look.framed === true} />
                     ) : null}
 
                     <strong>{item.name}</strong>

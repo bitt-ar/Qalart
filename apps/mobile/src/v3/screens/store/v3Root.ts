@@ -13,6 +13,7 @@ import {
   ITEM_LOOK_STORAGE_KEY,
   lookForItem,
   lookForItemByData,
+  parseItemLookKey,
   specialtyToLibraryBusiness,
   type LibraryColorKey,
   type LibraryEntry,
@@ -204,8 +205,10 @@ export function resolveStoreItemLook(
   const business = specialtyToLibraryBusiness(specialty);
   const hasItemIdentity = Boolean(item && (item.id || item.name || item.imagePath));
   const heroEntry = getLibraryEntriesByBusiness(specialty)[0] ?? LIBRARY_ENTRIES[0]!;
+  // A valid key saved with the item is authoritative; the device override is only a fallback.
+  const activeOverride = parseItemLookKey(item?.foodArt) ? undefined : override;
   const base: ResolvedLook = hasItemIdentity
-    ? (override === undefined ? lookForItem : lookForItemByData)(item, specialty)
+    ? (activeOverride === undefined ? lookForItem : lookForItemByData)(item, specialty)
     : {
         kind: 'library',
         id: heroEntry.id,
@@ -216,9 +219,9 @@ export function resolveStoreItemLook(
         texture: heroEntry.texture,
         matchedBy: 'fallback',
       };
-  const chosenLib = getLibraryEntryById(override?.libId);
+  const chosenLib = getLibraryEntryById(activeOverride?.libId);
   const colorKey: LibraryColorKey =
-    override?.colorKey ??
+    activeOverride?.colorKey ??
     (base.kind === 'uploaded' ? base.colorKey : chosenLib?.colorKey ?? base.colorKey);
 
   if (base.kind === 'uploaded') {

@@ -1,11 +1,9 @@
 'use client';
 
 import {
-  CATALOG_FOOD_ARTS,
   CATALOG_LIMITS,
   t,
   type CatalogCategory,
-  type CatalogFoodArt,
   type CatalogItem,
   type CatalogItemVariant,
   type CatalogRepository,
@@ -28,6 +26,20 @@ import {
   parseLocalizedNumber,
 } from '@/lib/input-utils';
 import { useDelayedPresence } from '@/lib/motion';
+import {
+  normalizeSubjectCutout,
+  preparePhotoSource,
+  type NormalizedSubjectCutout,
+  type PhotoChoice,
+  type PhotoPickState,
+  type PreparedPhotoSource,
+} from '@/lib/product-photo';
+import {
+  segmentSubjectCutout,
+  subscribeCutoutModuleState,
+  type SubjectCutoutReason,
+} from '@/lib/subject-cutout';
+import { buildItemLookKey, parseItemLookKey } from '@/v3/look';
 import { V3ItemEditor, type V3ItemDraft } from '@/v3/screens/store/V3ItemEditor';
 import { V3StoreScreen } from '@/v3/screens/store/V3StoreScreen';
 import {
@@ -98,7 +110,7 @@ function areDraftsEqual(a: V3ItemDraft | null, b: V3ItemDraft | null): boolean {
     a.lowStockThreshold !== b.lowStockThreshold ||
     a.isAvailable !== b.isAvailable ||
     a.imagePath !== b.imagePath ||
-    a.foodArt !== b.foodArt ||
+    a.prepared !== b.prepared ||
     a.libId !== b.libId ||
     a.colorKey !== b.colorKey ||
     a.variants.length !== b.variants.length
@@ -136,16 +148,14 @@ function emptyDraft(defaultCategoryId: string): V3ItemDraft {
     isAvailable: true,
     variants: [],
     imagePath: null,
-    foodArt: 'coffee_cup',
+    prepared: false,
     libId: null,
     colorKey: undefined,
   };
 }
 
 function draftFromItem(item: CatalogItem, override?: ItemLookOverride): V3ItemDraft {
-  const art = CATALOG_FOOD_ARTS.includes(item.foodArt as CatalogFoodArt)
-    ? (item.foodArt as CatalogFoodArt)
-    : 'coffee_cup';
+  const key = parseItemLookKey(item.foodArt);
   return {
     id: item.id,
     categoryId: item.categoryId,
@@ -166,9 +176,9 @@ function draftFromItem(item: CatalogItem, override?: ItemLookOverride): V3ItemDr
       price: v.price > 0 ? String(v.price) : '',
     })),
     imagePath: item.imagePath,
-    foodArt: art,
-    libId: override?.libId ?? null,
-    colorKey: override?.colorKey,
+    prepared: Boolean(item.imagePath) && Boolean(key?.prepared),
+    libId: key ? key.libId : (override?.libId ?? null),
+    colorKey: key ? (key.colorKey ?? undefined) : override?.colorKey,
   };
 }
 
@@ -236,6 +246,8 @@ export function CatalogView({
   const [editorError, setEditorError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const [photoPick, setPhotoPick] = useState<PhotoPickState | null>(null);
   const [confirmDeleteItem, setConfirmDeleteItem] = useState(false);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
 
@@ -255,6 +267,12 @@ export function CatalogView({
   const inlineCatInputRef = useRef<HTMLInputElement | null>(null);
   const variantInputRefs = useRef<Map<string, HTMLInputElement>>(new Map());
   const unsavedUploadsRef = useRef<Set<string>>(new Set());
+  const photoSessionRef = useRef(0);
+  const photoUploadSeqRef = useRef(0);
+  const photoAssetsRef = useRef<{ file: File; preparedBlob: Blob | null } | null>(null);
+  const photoPickRef = useRef<PhotoPickState | null>(null);
+  const editorDraftRef = useRef<V3ItemDraft | null>(null);
+  editorDraftRef.current = editorDraft;
 
   const cleanupUnsavedUploads = useCallback(
     (keepPath?: string | null) => {
@@ -272,6 +290,88 @@ export function CatalogView({
     [catalogRepository],
   );
 
+  const applyEditorDraft = useCallback(
+    (updater: (prev: V3ItemDraft) => V3ItemDraft) => {
+      setEditorDraft((prev) => (prev ? updater(prev) : prev));
+    },
+    [],
+  );
+
+  const cancelPhotoWork = useCallback(() => {
+    photoSessionRef.current += 1;
+    photoUploadSeqRef.current += 1;
+    photoAssetsRef.current = null;
+    photoPickRef.current = null;
+    setPhotoPick(null);
+    setUploadingPhoto(false);
+    setPhotoUploading(false);
+  }, []);
+
+  const uploadPhotoVariant = useCallback(
+    async (
+      session: number,
+      variant: number,
+      asset: { file: File; preparedBlob: Blob | null },
+      choice: PhotoChoice,
+    ) => {
+      const uploadImage = catalogRepository.uploadImage;
+      if (!uploadImage) return;
+      setPhotoUploading(true);
+      try {
+        const payload: Blob | File =
+          choice === 'prepared' && asset.preparedBlob ? asset.preparedBlob : asset.file;
+        const uploaded = await uploadImage(payload);
+        if (session !== photoSessionRef.current || variant !== photoUploadSeqRef.current) {
+          if (typeof catalogRepository.deleteImage === 'function') {
+            void catalogRepository.deleteImage(uploaded.path).catch(() => undefined);
+          }
+          return;
+        }
+        const prevUnsaved = editorDraftRef.current?.imagePath;
+        if (
+          prevUnsaved &&
+          prevUnsaved !== uploaded.path &&
+          unsavedUploadsRef.current.has(prevUnsaved)
+        ) {
+          unsavedUploadsRef.current.delete(prevUnsaved);
+          if (typeof catalogRepository.deleteImage === 'function') {
+            void catalogRepository.deleteImage(prevUnsaved).catch(() => undefined);
+          }
+        }
+        unsavedUploadsRef.current.add(uploaded.path);
+        applyEditorDraft((prev) => ({
+          ...prev,
+          imagePath: uploaded.path,
+          prepared: choice === 'prepared' && Boolean(asset.preparedBlob),
+        }));
+        setPhotoUploading(false);
+        setUploadingPhoto(false);
+      } catch (err) {
+        if (session !== photoSessionRef.current || variant !== photoUploadSeqRef.current) return;
+        setPhotoUploading(false);
+        setUploadingPhoto(false);
+        setEditorError(err instanceof Error ? err.message : t(locale, 'catalog.errorGeneric'));
+      }
+    },
+    [applyEditorDraft, catalogRepository, locale],
+  );
+
+  const handlePhotoChoiceChange = useCallback(
+    (choice: PhotoChoice) => {
+      const cur = photoPickRef.current;
+      const asset = photoAssetsRef.current;
+      if (!cur || cur.phase !== 'ready' || !asset || cur.choice === choice) return;
+      if (choice === 'prepared' && !asset.preparedBlob) return;
+      const next: PhotoPickState = { ...cur, choice };
+      photoPickRef.current = next;
+      setPhotoPick(next);
+      photoUploadSeqRef.current += 1;
+      setUploadingPhoto(true);
+      void uploadPhotoVariant(photoSessionRef.current, photoUploadSeqRef.current, asset, choice);
+    },
+    [uploadPhotoVariant],
+  );
+
   const isNewItem = Boolean(editorDraft && !editorDraft.id);
   const isEditorDirty = !areDraftsEqual(editorDraft, editorBase);
   const hasNewDraftContent = Boolean(
@@ -286,6 +386,7 @@ export function CatalogView({
   const showDirtyDot = Boolean(editorDraft && (isNewItem ? hasNewDraftContent : isEditorDirty));
 
   const performCloseEditor = useCallback(() => {
+    cancelPhotoWork();
     cleanupUnsavedUploads(null);
     setConfirmDeleteItem(false);
     setConfirmDiscardOpen(false);
@@ -293,7 +394,7 @@ export function CatalogView({
     setEditorError(null);
     setEditorDraft(null);
     setEditorBase(null);
-  }, [cleanupUnsavedUploads]);
+  }, [cancelPhotoWork, cleanupUnsavedUploads]);
 
   const requestCloseEditor = useCallback(() => {
     if (saving || uploadingPhoto) return;
@@ -306,11 +407,12 @@ export function CatalogView({
 
   const handleDiscardChanges = useCallback(() => {
     if (!editorBase) return;
+    cancelPhotoWork();
     cleanupUnsavedUploads(editorBase.imagePath);
     setEditorDraft(editorBase);
     setEditorError(null);
     setConfirmDiscardOpen(false);
-  }, [cleanupUnsavedUploads, editorBase]);
+  }, [cancelPhotoWork, cleanupUnsavedUploads, editorBase]);
 
   const loadCatalog = useCallback(
     async (opts?: { silent?: boolean }) => {
@@ -385,6 +487,7 @@ export function CatalogView({
     setConfirmDeleteItem(false);
     setConfirmDiscardOpen(false);
     setInlineCatOpen(false);
+    cancelPhotoWork();
     unsavedUploadsRef.current.clear();
     setEditorDraft(nextDraft);
     setEditorBase(nextDraft);
@@ -481,6 +584,7 @@ export function CatalogView({
     setConfirmDeleteItem(false);
     setConfirmDiscardOpen(false);
     setInlineCatOpen(false);
+    cancelPhotoWork();
     unsavedUploadsRef.current.clear();
     setEditorDraft(next);
     setEditorBase(next);
@@ -492,6 +596,7 @@ export function CatalogView({
     setConfirmDeleteItem(false);
     setConfirmDiscardOpen(false);
     setInlineCatOpen(false);
+    cancelPhotoWork();
     unsavedUploadsRef.current.clear();
     setEditorDraft(next);
     setEditorBase(next);
@@ -638,40 +743,141 @@ export function CatalogView({
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file || !catalogRepository.uploadImage) return;
-    setUploadingPhoto(true);
+    const session = ++photoSessionRef.current;
+    const variant = ++photoUploadSeqRef.current;
+    photoAssetsRef.current = null;
+    photoPickRef.current = null;
     setEditorError(null);
+    setUploadingPhoto(true);
+    setPhotoUploading(false);
+    const preparing: PhotoPickState = {
+      phase: 'preparing',
+      sourceUrl: null,
+      preparedUrl: null,
+      choice: 'prepared',
+      tooSmall: false,
+      moduleDownloading: false,
+    };
+    photoPickRef.current = preparing;
+    setPhotoPick(preparing);
+
+    const fallbackToOriginal = (
+      sourceUrl: string | null,
+      reason: SubjectCutoutReason,
+    ) => {
+      const asset = { file, preparedBlob: null };
+      photoAssetsRef.current = asset;
+      const next: PhotoPickState = {
+        phase: 'fallback',
+        sourceUrl,
+        preparedUrl: null,
+        choice: 'original',
+        tooSmall: false,
+        moduleDownloading: false,
+        fallbackReason: reason,
+      };
+      photoPickRef.current = next;
+      setPhotoPick(next);
+      void uploadPhotoVariant(session, variant, asset, 'original');
+    };
+
+    let source: PreparedPhotoSource;
     try {
-      const uploaded = await catalogRepository.uploadImage(file);
-      const prevUnsaved = editorDraft?.imagePath;
-      if (prevUnsaved && unsavedUploadsRef.current.has(prevUnsaved) && prevUnsaved !== uploaded.path) {
-        unsavedUploadsRef.current.delete(prevUnsaved);
-        if (typeof catalogRepository.deleteImage === 'function') {
-          void catalogRepository.deleteImage(prevUnsaved).catch(() => undefined);
-        }
+      source = await preparePhotoSource(file);
+    } catch {
+      if (session !== photoSessionRef.current) return;
+      fallbackToOriginal(null, 'failed');
+      return;
+    }
+    if (session !== photoSessionRef.current) return;
+
+    const preparingWithSource: PhotoPickState = {
+      phase: 'preparing',
+      sourceUrl: source.dataUrl,
+      preparedUrl: null,
+      choice: 'prepared',
+      tooSmall: false,
+      moduleDownloading: false,
+    };
+    photoPickRef.current = preparingWithSource;
+    setPhotoPick(preparingWithSource);
+
+    let stopped = false;
+    let unsubscribe: () => void = () => {};
+    void subscribeCutoutModuleState((state) => {
+      if (stopped || session !== photoSessionRef.current) return;
+      const cur = photoPickRef.current;
+      if (!cur || cur.phase !== 'preparing') return;
+      if (state === 'downloading') {
+        const next = { ...cur, moduleDownloading: true };
+        photoPickRef.current = next;
+        setPhotoPick(next);
+      } else if (cur.moduleDownloading) {
+        const next = { ...cur, moduleDownloading: false };
+        photoPickRef.current = next;
+        setPhotoPick(next);
       }
-      unsavedUploadsRef.current.add(uploaded.path);
-      setEditorDraft((prev) => (prev ? { ...prev, imagePath: uploaded.path } : prev));
-    } catch (err) {
-      setEditorError(err instanceof Error ? err.message : t(locale, 'catalog.errorGeneric'));
-    } finally {
-      setUploadingPhoto(false);
+    }).then((fn) => {
+      if (stopped || session !== photoSessionRef.current) fn();
+      else unsubscribe = fn;
+    });
+
+    const result = await segmentSubjectCutout(source.dataUrl);
+    stopped = true;
+    unsubscribe();
+    if (session !== photoSessionRef.current) return;
+
+    let normalized: NormalizedSubjectCutout | null = null;
+    let fallbackReason: SubjectCutoutReason = 'failed';
+    if (result.ok) {
+      try {
+        normalized = await normalizeSubjectCutout(result.cutoutDataUrl, {
+          sourceLongest: source.sourceLongest,
+          preparedLongest: Math.max(source.workingWidth, source.workingHeight),
+        });
+        if (!normalized) fallbackReason = 'no_subject';
+      } catch {
+        fallbackReason = 'failed';
+      }
+      if (session !== photoSessionRef.current) return;
+    } else {
+      fallbackReason = result.reason;
+    }
+
+    if (result.ok && normalized) {
+      const asset = { file, preparedBlob: normalized.blob };
+      photoAssetsRef.current = asset;
+      const ready: PhotoPickState = {
+        phase: 'ready',
+        sourceUrl: source.dataUrl,
+        preparedUrl: normalized.dataUrl,
+        choice: 'prepared',
+        tooSmall: normalized.tooSmall,
+        moduleDownloading: false,
+      };
+      photoPickRef.current = ready;
+      setPhotoPick(ready);
+      applyEditorDraft((prev) => ({ ...prev, colorKey: result.colorKey }));
+      void uploadPhotoVariant(session, variant, asset, 'prepared');
+    } else {
+      fallbackToOriginal(source.dataUrl, fallbackReason);
     }
   };
 
   const handleRemovePhoto = () => {
-    if (!editorDraft) return;
-    const cur = editorDraft.imagePath;
+    cancelPhotoWork();
+    const cur = editorDraftRef.current?.imagePath;
     if (cur && unsavedUploadsRef.current.has(cur)) {
       unsavedUploadsRef.current.delete(cur);
       if (typeof catalogRepository.deleteImage === 'function') {
         void catalogRepository.deleteImage(cur).catch(() => undefined);
       }
     }
-    setEditorDraft((prev) => (prev ? { ...prev, imagePath: null } : prev));
+    applyEditorDraft((prev) => ({ ...prev, imagePath: null, prepared: false }));
   };
 
   const handleSaveItem = async (addAnother: boolean) => {
-    if (!editorDraft || saving) return;
+    if (!editorDraft || saving || uploadingPhoto) return;
     const name = (nameInputRef.current?.value ?? editorDraft.name).trim();
     const description = (descInputRef.current?.value ?? editorDraft.description).trim();
     if (!name) {
@@ -732,6 +938,12 @@ export function CatalogView({
       variants.push({ id: v.id || `var_${i + 1}`, label, price: vp });
     }
 
+    const lookKey = buildItemLookKey({
+      colorKey: editorDraft.colorKey ?? null,
+      prepared: Boolean(editorDraft.imagePath) && editorDraft.prepared,
+      libId: editorDraft.libId ?? null,
+    });
+
     setSaving(true);
     setEditorError(null);
     try {
@@ -749,7 +961,7 @@ export function CatalogView({
           isAvailable: editorDraft.isAvailable,
           variants,
           imagePath: editorDraft.imagePath,
-          foodArt: editorDraft.foodArt,
+          foodArt: lookKey,
         });
         savedItemId = updated.id;
         setItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
@@ -770,7 +982,7 @@ export function CatalogView({
           isAvailable: editorDraft.isAvailable,
           variants,
           imagePath: editorDraft.imagePath,
-          foodArt: editorDraft.foodArt,
+          foodArt: lookKey,
         });
         savedItemId = created.id;
         setItems((prev) => [...prev, created]);
@@ -791,6 +1003,7 @@ export function CatalogView({
         return next;
       });
 
+      cancelPhotoWork();
       cleanupUnsavedUploads(editorDraft.imagePath);
 
       if (addAnother) {
@@ -813,6 +1026,7 @@ export function CatalogView({
     setSaving(true);
     try {
       await catalogRepository.deleteItem(editorDraft.id);
+      cancelPhotoWork();
       cleanupUnsavedUploads(null);
       saveItemLookOverride(editorDraft.id, null);
       setItems((prev) => prev.filter((it) => it.id !== editorDraft.id));
@@ -952,6 +1166,8 @@ export function CatalogView({
           closing={editorDraft === null}
           saving={saving}
           uploadingPhoto={uploadingPhoto}
+          photoUploading={photoUploading}
+          photoPick={photoPick}
           canUploadPhoto={Boolean(catalogRepository.uploadImage)}
           editorError={editorSnap.editorError}
           marginPercent={editorSnap.marginPercent}
@@ -987,6 +1203,7 @@ export function CatalogView({
             void handleCreateCategory(inlineCatInputRef.current?.value ?? inlineCatName, true)
           }
           onPhotoUpload={(e) => void handlePhotoUpload(e)}
+          onPhotoChoiceChange={handlePhotoChoiceChange}
           onRemovePhoto={handleRemovePhoto}
         />
       )}
