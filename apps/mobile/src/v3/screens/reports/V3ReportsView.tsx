@@ -145,6 +145,27 @@ export function LedgerEntryRow({
 }
 
 /**
+ * Sales of the last seven days of the period, one place per day. The server sends only days with
+ * activity, so a day without sales is a real zero; a day outside the period has no bar at all.
+ */
+export function lastSevenDaysSales(
+  trend: ReadonlyArray<{ date: string; salesMinor: number }>,
+  fromMs = 0,
+  toMs = Number.POSITIVE_INFINITY,
+  nowMs = Date.now(),
+): Array<number | null> {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const key = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const byDay = new Map(trend.map((pt) => [pt.date, Math.max(0, pt.salesMinor)]));
+  const end = new Date(Math.min(toMs, nowMs));
+  const first = key(new Date(fromMs));
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = key(new Date(end.getFullYear(), end.getMonth(), end.getDate() - (6 - i)));
+    return day < first ? null : (byDay.get(day) ?? 0);
+  });
+}
+
+/**
  * Exact prototype `SC.reports` bento dashboard.
  */
 export function V3ReportsView({
@@ -213,12 +234,8 @@ export function V3ReportsView({
       )
     : null;
 
-  const trendPoints = fin?.dailyTrend ?? [];
-  const sparkSource =
-    trendPoints.length > 0
-      ? trendPoints.slice(-7).map((pt) => Math.max(0, pt.salesMinor))
-      : [42, 58, 36, 74, 66, 90, 82];
-  const sparkMax = Math.max(1, ...sparkSource);
+  const sparkSource = lastSevenDaysSales(fin?.dailyTrend ?? [], summary?.fromMs, summary?.toMs);
+  const sparkMax = Math.max(1, ...sparkSource.map((v) => v ?? 0));
 
   const peakHours = ops?.peakHours?.length === 24 ? ops.peakHours.slice(8, 20) : new Array<number>(12).fill(0);
   const peakMax = Math.max(1, ...peakHours);
@@ -428,7 +445,7 @@ export function V3ReportsView({
                 </span>
                 <span className="spk" aria-hidden="true">
                   {sparkSource.map((val, i) => {
-                    const ratio = Math.max(0.08, val / sparkMax);
+                    const ratio = val === null ? 0 : Math.max(0.08, val / sparkMax);
                     return (
                       <i
                         key={i}

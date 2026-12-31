@@ -196,6 +196,7 @@ export type AlertSettingsTarget =
   | 'channel_turn_alert'
   | 'channel_turn_alarm'
   | 'full_screen_intent'
+  | 'app_details'
   | 'dnd'
   | 'oem_battery'
   | 'none';
@@ -210,6 +211,8 @@ export interface AlertDiagnosticsResult {
   alarmChannelBlocked?: boolean;
   dndActive?: boolean;
   canUseFullScreenIntent?: boolean;
+  /** A "your turn" notification is on the phone now, so it is already ringing on its own. */
+  turnAlertShown?: boolean;
 }
 
 /** Private Operator-owned Main Queue stored in D1 `queues`. */

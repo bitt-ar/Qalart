@@ -17,6 +17,7 @@ import {
   Row,
   Section,
   Segmented,
+  TextToast,
 } from '@/v3/ui';
 import { useV3SlidePage } from './useV3SlidePage';
 import {
@@ -41,6 +42,8 @@ export interface V3CsvImportProps {
   summaryText: string;
   onBack: () => void;
   onDownloadSample: () => void;
+  notice?: string | null;
+  onNoticeDone?: () => void;
   onFileChange: (event: ChangeEvent<HTMLInputElement>) => void;
   onToggleErrors: () => void;
   onDuplicatePolicyChange: (policy: CatalogDuplicatePolicy) => void;
@@ -76,6 +79,8 @@ export function V3CsvImport({
   summaryText,
   onBack,
   onDownloadSample,
+  notice = null,
+  onNoticeDone,
   onFileChange,
   onToggleErrors,
   onDuplicatePolicyChange,
@@ -272,6 +277,7 @@ export function V3CsvImport({
           </>
         )}
       </Page>
+      <TextToast text={notice} onDismiss={() => onNoticeDone?.()} />
     </div>
   );
 }

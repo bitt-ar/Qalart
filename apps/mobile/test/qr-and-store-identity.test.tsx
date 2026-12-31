@@ -435,6 +435,28 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     expect(screen.queryByTestId('guest-scanner-overlay')).toBeNull();
   });
 
+  it('says why the camera did not open when its permission is refused', async () => {
+    render(
+      <QalartApp
+        skipPreferencesLoad
+        initialOnboardingDone
+        initialRole="guest"
+        queueRepository={makeQueueRepo({})}
+        qrScannerBridge={makeScannerBridge({
+          scanJoinCode: vi
+            .fn()
+            .mockResolvedValue({ cancelled: false, fallbackToManual: true, cameraDenied: true }),
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Join queue' }));
+    const joinDialog = await screen.findByRole('dialog', { name: 'Join a Queue' });
+    fireEvent.click(within(joinDialog).getByRole('button', { name: 'Scan QR' }));
+    expect(await within(joinDialog).findByText(/camera is blocked/i)).toBeInTheDocument();
+    expect(within(joinDialog).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.queryByTestId('guest-scanner-overlay')).toBeNull();
+  });
+
   it('renders scanner prompt and invalid phases, closes, toggles torch, and joins on captured frame', async () => {
     const joinQueueAsGuest = vi.fn().mockResolvedValue(makeTicketResponse('cafe_bakery', 'Cedar Roastery'));
     const scanJoinCode = vi

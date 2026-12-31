@@ -14,7 +14,7 @@ import {
   type SwitchSubQueueInput,
 } from '@qalart/shared';
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
-import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
+import { capacitorAlertsBridge, playTurnChime, type QalartAlertsBridge } from '@/lib/alerts';
 import { turnLookForNative } from '@/v3/turn-look';
 import { getApiBaseUrl } from '@/lib/config';
 import { D1AdapterError } from '@/lib/d1-adapter';
@@ -334,6 +334,7 @@ export function GuestQueueView({
   const [enRouteBusy, setEnRouteBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [scanNotice, setScanNotice] = useState<string | null>(null);
+  const [cameraDenied, setCameraDenied] = useState(false);
   const [ticketStates, setTicketStates] = useState<GuestTicketStateResponse[]>(() => {
     if (initialTicketState) return [initialTicketState];
     if (cachedTicketStates && cachedTicketStates.length > 0) return cachedTicketStates;
@@ -677,6 +678,15 @@ export function GuestQueueView({
         setScannerTorch(false);
         return;
       }
+      if ('cameraDenied' in result && result.cameraDenied) {
+        // Android stops asking after the second refusal, so say why nothing opened.
+        setScannerPhase(null);
+        setScannerTorch(false);
+        setScanNotice(t(locale, 'scanner.cameraDenied'));
+        setCameraDenied(true);
+        setJoinSheetOpen(true);
+        return;
+      }
       if ('unavailable' in result && result.unavailable) {
         setScanNotice(t(locale, 'scanner.unavailable'));
         setScannerPhase('unavailable');
@@ -739,6 +749,7 @@ export function GuestQueueView({
   const handleScanQr = async () => {
     setError(null);
     setScanNotice(null);
+    setCameraDenied(false);
     setScannerTorch(false);
     setScannerPhase('prompt');
     setIsScanning(true);
@@ -1528,7 +1539,7 @@ export function GuestQueueView({
     setTurnOverlayTicketId(calledEntry.ticket.id);
     setTurnOverlayOpen(true);
     if (notificationsEnabled) {
-      alertsBridge.playChimePreview({
+      playTurnChime(alertsBridge, alarmMode, {
         sound: notifSound,
         vibration: notifVib,
         ...(alertSound ? { soundId: alertSound } : {}),
@@ -1745,6 +1756,14 @@ export function GuestQueueView({
         body={t(locale, 'guest.noTicketBody')}
         scanQrLabel={t(locale, 'guest.scanQrBtn')}
         scanNotice={scanNotice}
+        scanNoticeAction={
+          cameraDenied
+            ? {
+                label: t(locale, 'scanner.openSettings'),
+                onPress: () => void alertsBridge.openNotificationSettings('app_details'),
+              }
+            : null
+        }
         codeLabel={t(locale, 'guest.codeLabel')}
         codePlaceholder={t(locale, 'guest.codePlaceholder')}
         nameLabel={t(locale, 'guest.nameLabel')}

@@ -35,6 +35,11 @@ export type QrScanResult =
       cancelled: false;
       fallbackToManual: true;
       unavailable: true;
+    }
+  | {
+      cancelled: false;
+      fallbackToManual: true;
+      cameraDenied: true;
     };
 
 interface NativePendingPayload {

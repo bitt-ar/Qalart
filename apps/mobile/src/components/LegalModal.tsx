@@ -18,7 +18,7 @@ const FAQS: Record<LocaleCode, ReadonlyArray<{ q: string; a: string }>> = {
   en: [
     {
       q: 'How do queue codes and ticket numbers work?',
-      a: 'Each counter gets a short queue code such as QAL-849. Guests join by scanning the counter QR or entering that code, then receive a ticket number like #A-042 that moves from Waiting to Called and Ready.',
+      a: 'Each counter gets a short queue code such as QAL-849. Guests join by scanning the counter QR or entering that code, then receive a ticket number like 042 that moves from Waiting to Called and Ready.',
     },
     {
       q: 'Can I run a counter alone or with a team?',
@@ -48,7 +48,7 @@ const FAQS: Record<LocaleCode, ReadonlyArray<{ q: string; a: string }>> = {
   ar: [
     {
       q: 'كيف تعمل رموز الطوابير وأرقام التذاكر؟',
-      a: 'يحصل كل شباك على رمز طابور قصير مثل QAL-849. ينضم الضيوف عبر مسح رمز QR أو إدخال الرمز، ثم يحصلون على رقم تذكرة مثل #A-042 ينتقل من الانتظار إلى المناداة ثم الجاهزية.',
+      a: 'يحصل كل شباك على رمز طابور قصير مثل QAL-849. ينضم الضيوف عبر مسح رمز QR أو إدخال الرمز، ثم يحصلون على رقم تذكرة مثل 042 ينتقل من الانتظار إلى المناداة ثم الجاهزية.',
     },
     {
       q: 'هل يمكنني تشغيل الشباك بمفردي أو مع فريق؟',
@@ -78,7 +78,7 @@ const FAQS: Record<LocaleCode, ReadonlyArray<{ q: string; a: string }>> = {
   fr: [
     {
       q: 'Comment fonctionnent les codes de file et les numéros de ticket ?',
-      a: 'Chaque comptoir reçoit un code court comme QAL-849. Les clients rejoignent en scannant le QR ou en saisissant ce code, puis reçoivent un ticket tel que #A-042 qui passe de En attente à Appelé puis Prêt.',
+      a: 'Chaque comptoir reçoit un code court comme QAL-849. Les clients rejoignent en scannant le QR ou en saisissant ce code, puis reçoivent un ticket tel que 042 qui passe de En attente à Appelé puis Prêt.',
     },
     {
       q: 'Puis-je gérer un comptoir seul ou en équipe ?',
@@ -108,7 +108,7 @@ const FAQS: Record<LocaleCode, ReadonlyArray<{ q: string; a: string }>> = {
   es: [
     {
       q: '¿Cómo funcionan los códigos de cola y los números de turno?',
-      a: 'Cada mostrador tiene un código corto como QAL-849. Los clientes se unen escaneando el QR o escribiendo ese código y reciben un turno como #A-042 que pasa de En espera a Llamado y Listo.',
+      a: 'Cada mostrador tiene un código corto como QAL-849. Los clientes se unen escaneando el QR o escribiendo ese código y reciben un turno como 042 que pasa de En espera a Llamado y Listo.',
     },
     {
       q: '¿Puedo operar un mostrador solo o en equipo?',
@@ -138,7 +138,7 @@ const FAQS: Record<LocaleCode, ReadonlyArray<{ q: string; a: string }>> = {
   de: [
     {
       q: 'Wie funktionieren Warteschlangencodes und Ticketnummern?',
-      a: 'Jeder Schalter erhält einen kurzen Code wie QAL-849. Gäste treten per QR-Scan oder Codeeingabe bei und bekommen eine Ticketnummer wie #A-042, die von Wartend zu Aufgerufen und Fertig wechselt.',
+      a: 'Jeder Schalter erhält einen kurzen Code wie QAL-849. Gäste treten per QR-Scan oder Codeeingabe bei und bekommen eine Ticketnummer wie 042, die von Wartend zu Aufgerufen und Fertig wechselt.',
     },
     {
       q: 'Kann ich einen Schalter allein oder im Team betreiben?',
@@ -168,7 +168,7 @@ const FAQS: Record<LocaleCode, ReadonlyArray<{ q: string; a: string }>> = {
   tr: [
     {
       q: 'Sıra kodları ve bilet numaraları nasıl çalışır?',
-      a: 'Her banko QAL-849 gibi kısa bir sıra kodu alır. Misafirler QR kodu taratarak veya bu kodu girerek katılır ve Bekliyor aşamasından Çağrıldı ve Hazır aşamasına ilerleyen #A-042 gibi bir bilet alır.',
+      a: 'Her banko QAL-849 gibi kısa bir sıra kodu alır. Misafirler QR kodu taratarak veya bu kodu girerek katılır ve Bekliyor aşamasından Çağrıldı ve Hazır aşamasına ilerleyen 042 gibi bir bilet alır.',
     },
     {
       q: 'Bankoyu tek başıma mı yoksa ekiple mi yönetebilirim?',
@@ -201,7 +201,7 @@ const TERMS_SECTIONS: Record<LocaleCode, ReadonlyArray<{ h: string; p: string }>
   en: [
     {
       h: 'Using Qalart',
-      p: 'Qalart provides queue management, guest passes, counter tools, wallet tracking and team collaboration for food and beverage stores. By using the app you agree to operate counters fairly and keep your store details accurate.',
+      p: 'Qalart provides queue management, guest passes, counter tools, wallet tracking and team collaboration for businesses that serve people in turn. By using the app you agree to operate counters fairly and keep your store details accurate.',
     },
     {
       h: 'Counter Limits',
@@ -223,7 +223,7 @@ const TERMS_SECTIONS: Record<LocaleCode, ReadonlyArray<{ h: string; p: string }>
   ar: [
     {
       h: 'استخدام Qalart',
-      p: 'يوفر Qalart إدارة الطوابير وبطاقات الضيوف وأدوات الشباك وتتبع المحفظة وتعاون الفريق لمتاجر الأطعمة والمشروبات. باستخدامك التطبيق فإنك توافق على إدارة الشبابيك بعدالة والحفاظ على دقة بيانات متجرك.',
+      p: 'يوفر Qalart إدارة الطوابير وبطاقات الضيوف وأدوات الشباك وتتبع المحفظة وتعاون الفريق للأنشطة التي تخدم الناس بالدور. باستخدامك التطبيق فإنك توافق على إدارة الشبابيك بعدالة والحفاظ على دقة بيانات متجرك.',
     },
     {
       h: 'حدود الشبابيك',
@@ -245,7 +245,7 @@ const TERMS_SECTIONS: Record<LocaleCode, ReadonlyArray<{ h: string; p: string }>
   fr: [
     {
       h: 'Utilisation de Qalart',
-      p: 'Qalart propose la gestion de files, les pass clients, les outils de comptoir, le suivi financier et la collaboration d’équipe pour la restauration. En utilisant l’app, vous acceptez de gérer vos files équitablement et de maintenir des informations exactes.',
+      p: 'Qalart propose la gestion de files, les pass clients, les outils de comptoir, le suivi financier et la collaboration d’équipe pour les établissements qui servent à tour de rôle. En utilisant l’app, vous acceptez de gérer vos files équitablement et de maintenir des informations exactes.',
     },
     {
       h: 'Limites des comptoirs',
@@ -267,7 +267,7 @@ const TERMS_SECTIONS: Record<LocaleCode, ReadonlyArray<{ h: string; p: string }>
   es: [
     {
       h: 'Uso de Qalart',
-      p: 'Qalart ofrece gestión de colas, pases de clientes, herramientas de mostrador, control de caja y colaboración en equipo para tiendas de comida y bebida. Al usar la app aceptas operar de forma justa y mantener tus datos al día.',
+      p: 'Qalart ofrece gestión de colas, pases de clientes, herramientas de mostrador, control de caja y colaboración en equipo para negocios que atienden por turnos. Al usar la app aceptas operar de forma justa y mantener tus datos al día.',
     },
     {
       h: 'Límites de mostradores',
@@ -289,7 +289,7 @@ const TERMS_SECTIONS: Record<LocaleCode, ReadonlyArray<{ h: string; p: string }>
   de: [
     {
       h: 'Nutzung von Qalart',
-      p: 'Qalart bietet Warteschlangenverwaltung, Gästepässe, Schalterfunktionen, Kassenübersicht und Teamarbeit für Gastronomiebetriebe. Mit der Nutzung stimmen Sie zu, Schalter fair zu betreiben und Ihre Shop-Daten aktuell zu halten.',
+      p: 'Qalart bietet Warteschlangenverwaltung, Gästepässe, Schalterfunktionen, Kassenübersicht und Teamarbeit für Betriebe, die der Reihe nach bedienen. Mit der Nutzung stimmen Sie zu, Schalter fair zu betreiben und Ihre Shop-Daten aktuell zu halten.',
     },
     {
       h: 'Schalterlimits',
@@ -311,7 +311,7 @@ const TERMS_SECTIONS: Record<LocaleCode, ReadonlyArray<{ h: string; p: string }>
   tr: [
     {
       h: 'Qalart Kullanımı',
-      p: 'Qalart, yeme-içme işletmeleri için sıra yönetimi, misafir kartları, banko araçları, cüzdan takibi ve ekip iş birliği sunar. Uygulamayı kullanarak bankoları adil yönetmeyi ve mağaza bilgilerinizi doğru tutmayı kabul edersiniz.',
+      p: 'Qalart, sırayla hizmet veren işletmeler için sıra yönetimi, misafir kartları, banko araçları, cüzdan takibi ve ekip iş birliği sunar. Uygulamayı kullanarak bankoları adil yönetmeyi ve mağaza bilgilerinizi doğru tutmayı kabul edersiniz.',
     },
     {
       h: 'Banko Limitleri',

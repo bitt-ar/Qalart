@@ -71,6 +71,8 @@ export function CsvImportView({
   const [importing, setImporting] = useState(false);
   const [result, setResult] = useState<CatalogImportResult | null>(null);
 
+  const [notice, setNotice] = useState<string | null>(null);
+
   const remainingCapacity = Math.max(0, CATALOG_LIMITS.maxItems - existingItemCount);
 
   const handleDownloadSample = useCallback(async () => {
@@ -85,8 +87,9 @@ export function CsvImportView({
           mimeType: 'text/csv',
           base64: btoa(binary),
         });
+        setNotice(t(locale, 'catalog.csvSampleSaved'));
       } catch {
-        // Ignore best-effort sample download errors.
+        setNotice(t(locale, 'catalog.csvSampleFailed'));
       }
       return;
     }
@@ -109,7 +112,7 @@ export function CsvImportView({
     } catch {
       // Download unavailable in non-DOM test env.
     }
-  }, []);
+  }, [locale]);
 
   const handleFileChange = useCallback(
     async (event: ChangeEvent<HTMLInputElement>) => {
@@ -185,6 +188,8 @@ export function CsvImportView({
       summaryText={summaryText}
       onBack={onBack}
       onDownloadSample={() => void handleDownloadSample()}
+      notice={notice}
+      onNoticeDone={() => setNotice(null)}
       onFileChange={(e) => void handleFileChange(e)}
       onToggleErrors={() => setShowErrors((prev) => !prev)}
       onDuplicatePolicyChange={setDuplicatePolicy}

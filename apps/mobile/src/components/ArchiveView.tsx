@@ -19,6 +19,7 @@ import {
   pickPrinter,
   type QalartPrinterBridge,
 } from '@/lib/printer';
+import { useBackHandler } from '@/lib/motion';
 import {
   deleteGuestArchivedPasses,
   loadGuestArchivedPasses,
@@ -484,6 +485,8 @@ export function ArchiveView({
         ...pickPrinter(printerCfg, storePrinter),
       });
       const res = await printerBridge.printReceipt(opts);
+      // Without a thermal printer Android's print page is open now, and nothing was printed yet.
+      if (res.ok && res.mode === 'pdf') return;
       setToastMsg({
         kind: res.ok ? 'ok' : 'err',
         text: res.ok
@@ -510,6 +513,8 @@ export function ArchiveView({
         ...pickPrinter(printerCfg, storePrinter),
       });
       const res = await printerBridge.printReceipt(opts);
+      // Without a thermal printer Android's print page is open now, and nothing was printed yet.
+      if (res.ok && res.mode === 'pdf') return;
       setToastMsg({
         kind: res.ok ? 'ok' : 'err',
         text: res.ok
@@ -520,6 +525,11 @@ export function ArchiveView({
       setBusy(false);
     }
   };
+
+  useBackHandler(selecting, () => {
+    setSelecting(false);
+    setSelectedIds([]);
+  });
 
   const handleBack = () => {
     if (drillQueue) {

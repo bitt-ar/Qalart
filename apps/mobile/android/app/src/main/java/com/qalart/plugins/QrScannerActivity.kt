@@ -144,8 +144,11 @@ class QrScannerActivity : AppCompatActivity() {
                 ?: "Not a Qalart queue QR"
             startCamera(invalidQrText)
         } else {
-            // Gracefully fall back to manual code entry when camera permission is denied.
-            finishWithManualFallback()
+            // Back to the code entry, which says why the camera did not open.
+            if (hasCompleted.compareAndSet(false, true)) {
+                setResult(RESULT_CAMERA_DENIED)
+                finish()
+            }
         }
     }
 
@@ -528,6 +531,7 @@ class QrScannerActivity : AppCompatActivity() {
 
     companion object {
         const val RESULT_MANUAL_FALLBACK = Activity.RESULT_FIRST_USER + 11
+        const val RESULT_CAMERA_DENIED = Activity.RESULT_FIRST_USER + 12
         const val EXTRA_CODE = "qalart_scan_code"
         const val EXTRA_INVITE_TOKEN = "qalart_scan_invite_token"
         const val EXTRA_RAW_PAYLOAD = "qalart_scan_raw_payload"

@@ -14,6 +14,7 @@ export interface GuestJoinSheetViewProps {
   body: string;
   scanQrLabel: string;
   scanNotice: string | null;
+  scanNoticeAction?: { label: string; onPress: () => void } | null;
   codeLabel: string;
   codePlaceholder: string;
   nameLabel: string;
@@ -39,6 +40,7 @@ export function GuestJoinSheetView({
   body,
   scanQrLabel,
   scanNotice,
+  scanNoticeAction = null,
   codeLabel,
   codePlaceholder,
   nameLabel,
@@ -81,6 +83,18 @@ export function GuestJoinSheetView({
           {scanNotice && (
             <div className="bnr" role="status" style={{ marginTop: 10 }}>
               <span>{scanNotice}</span>
+              {scanNoticeAction && (
+                <b
+                  role="button"
+                  tabIndex={0}
+                  onClick={scanNoticeAction.onPress}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') scanNoticeAction.onPress();
+                  }}
+                >
+                  {scanNoticeAction.label}
+                </b>
+              )}
             </div>
           )}
 
@@ -97,6 +111,14 @@ export function GuestJoinSheetView({
                 placeholder={codePlaceholder}
                 aria-label={codeLabel}
                 value={code}
+                // The boxes show no caret, so typing always goes on after the last letter.
+                onSelect={(e) => {
+                  const el = e.currentTarget;
+                  const end = el.value.length;
+                  if (el.selectionStart !== end || el.selectionEnd !== end) {
+                    el.setSelectionRange(end, end);
+                  }
+                }}
                 onChange={(e) =>
                   onCodeChange(
                     e.target.value

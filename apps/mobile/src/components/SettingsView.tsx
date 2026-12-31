@@ -6,6 +6,7 @@ import {
   type ThemePalette,
 } from '@qalart/shared';
 import { useCallback, useEffect, useState } from 'react';
+import { capacitorAlertsBridge } from '@/lib/alerts';
 import { V3SettingsScreen } from '@/v3/screens/settings';
 import { type LegalKind } from './LegalModal';
 
@@ -142,6 +143,7 @@ export function SettingsView({
   }, []);
 
   const handleShareApp = useCallback(async () => {
+    if (await capacitorAlertsBridge.shareLink?.('Qalart', PLAY_STORE_URL)) return;
     try {
       if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         await navigator.share({ title: 'Qalart', url: PLAY_STORE_URL });

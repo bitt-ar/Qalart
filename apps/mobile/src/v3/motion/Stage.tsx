@@ -393,6 +393,8 @@ export function Stage({
     [slides, surfaceRef],
   );
 
+  const usedHintRef = useRef<typeof exitHint>(null);
+
   useLayoutEffect(() => {
     const prevSlides = prevSlidesRef.current;
     const prevKey = anchoredKeyRef.current;
@@ -403,14 +405,19 @@ export function Stage({
       const nextKeys = new Set(slides.map((s) => s.key));
 
       if (root && !prefersReducedMotion()) {
-        const hintKey = exitHint?.key;
-        const leftKey =
-          hintKey !== undefined && prevKeys.includes(hintKey)
-            ? hintKey
-            : prevKeys.find((k) => !nextKeys.has(k));
+        // A hint is for one departure. The screen re-renders every second, so a guest who stays in
+        // the list after "move to back" must not set the animation off again each time.
+        const hint = exitHint && exitHint !== usedHintRef.current ? exitHint : null;
+        const movedBack =
+          hint?.reason === 'moved' &&
+          prevKeys.includes(hint.key) &&
+          slides.findIndex((s) => s.key === hint.key) > prevKeys.indexOf(hint.key);
+        const leftKey = movedBack ? hint!.key : prevKeys.find((k) => !nextKeys.has(k));
         if (leftKey !== undefined) {
+          const hinted = hint !== null && hint.key === leftKey;
           const reason: StageExitReason =
-            exitHint && exitHint.key === leftKey ? exitHint.reason : 'removed';
+            hinted && (movedBack || hint.reason !== 'moved') ? hint.reason : 'removed';
+          if (hinted) usedHintRef.current = hint;
           const prevCached = cacheMapRef.current.get(leftKey);
           if (prevCached) {
             spawnExitGhost(root, prevCached.el, reason, isRtlRef.current);

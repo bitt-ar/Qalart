@@ -19,6 +19,7 @@ import {
 import { createPortal } from 'react-dom';
 import { resolveSafeImageUrl } from '@/lib/images';
 import { ImeInput } from '@/lib/input-utils';
+import { useBackHandler } from '@/lib/motion';
 import { OverlayRootContext, Sheet, triggerHaptic, useFlip } from '@/v3/motion';
 import {
   Button,
@@ -45,7 +46,6 @@ import {
   useV3RootClass,
   type ItemLookOverride,
 } from './v3Root';
-import { V3SwitchRow } from '../settings/V3SwitchRow';
 import './store.css';
 
 export interface V3StoreScreenProps {
@@ -77,9 +77,6 @@ export interface V3StoreScreenProps {
   lookOverrides: Record<string, ItemLookOverride>;
   hapticsEnabled?: boolean;
   newCatInputRef: MutableRefObject<HTMLInputElement | null>;
-  /** Whether guests can order from the shop; the switch shows only when this was off on arrival. */
-  guestOrdersOn?: boolean;
-  onToggleGuestOrders?: (on: boolean) => void;
   onOpenDrawer?: () => void;
   onCatChange: (id: string) => void;
   onToggleLowOnly: () => void;
@@ -155,8 +152,6 @@ export function V3StoreScreen({
   lookOverrides,
   hapticsEnabled = true,
   newCatInputRef,
-  guestOrdersOn = true,
-  onToggleGuestOrders,
   onOpenDrawer,
   onCatChange,
   onToggleLowOnly,
@@ -234,10 +229,6 @@ export function V3StoreScreen({
   const flipKey = `${activeCatId}|${lowOnly ? 1 : 0}|${displayItems.map((i) => i.id).join(',')}`;
   useFlip(gridRef, flipKey);
 
-  // Stays after it is switched on, so a wrong tap can be undone in the same place.
-  const [showOrdersSwitch, setShowOrdersSwitch] = useState(!guestOrdersOn);
-  if (!guestOrdersOn && !showOrdersSwitch) setShowOrdersSwitch(true);
-
   const LOW_CHIP_ID = '__low__';
   const chipItems = [
     { id: 'all', label: t(locale, 'catalog.all'), ...(items.length > 0 ? { count: items.length } : {}) },
@@ -254,6 +245,12 @@ export function V3StoreScreen({
     setLocalQuery(next);
     onSearchChange?.(next);
   };
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    handleSearchInput('');
+  };
+  useBackHandler(searchOpen, closeSearch);
 
   return (
     <div
@@ -279,10 +276,7 @@ export function V3StoreScreen({
             <IconButton
               icon="x"
               ariaLabel={t(locale, 'nav.closeSearch')}
-              onClick={() => {
-                setSearchOpen(false);
-                handleSearchInput('');
-              }}
+              onClick={closeSearch}
             />
           </header>
         ) : (
@@ -313,21 +307,6 @@ export function V3StoreScreen({
         )}
 
         <div className="scroll pb">
-          {showOrdersSwitch && onToggleGuestOrders ? (
-            <div className="rws v3-store-orders" data-no-back="">
-              <V3SwitchRow
-                testId="store-guest-orders-switch"
-                icon="bag"
-                ariaLabel={t(locale, 'catalog.guestOrders')}
-                label={t(locale, 'catalog.guestOrders')}
-                subtitle={t(locale, guestOrdersOn ? 'catalog.guestOrdersOn' : 'catalog.guestOrdersOff')}
-                checked={guestOrdersOn}
-                hapticsEnabled={hapticsEnabled}
-                onChange={onToggleGuestOrders}
-              />
-            </div>
-          ) : null}
-
           {categories.length > 0 && (
             <Chips
               items={chipItems}
@@ -370,7 +349,12 @@ export function V3StoreScreen({
               />
             ) : (
               <Empty
-                title={t(locale, 'catalog.emptySearchTitle')}
+                title={t(
+                  locale,
+                  effectiveQuery.trim() || lowOnly
+                    ? 'catalog.emptySearchTitle'
+                    : 'catalog.emptyTitle',
+                )}
                 imageSrc={fallbackEmptyLook.cutout ?? undefined}
               />
             )

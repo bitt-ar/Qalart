@@ -318,6 +318,23 @@ export function Chips<T extends string = string>({
     syncPill();
   }, [syncPill, items.length]);
 
+  // A chosen chip that sits outside the row is brought in, wherever the choice came from.
+  useEffect(() => {
+    const row = wrapRef.current;
+    const active = btnRefs.current.get(activeId);
+    if (wrap || !row || !active || typeof row.scrollBy !== 'function') return;
+    const r = row.getBoundingClientRect();
+    const a = active.getBoundingClientRect();
+    const edge = 16;
+    const left =
+      a.left < r.left + edge
+        ? a.left - r.left - edge
+        : a.right > r.right - edge
+          ? a.right - r.right + edge
+          : 0;
+    if (left !== 0) row.scrollBy({ left, behavior: 'smooth' });
+  }, [activeId, items.length, wrap]);
+
   useEffect(() => {
     if (wrap || typeof ResizeObserver === 'undefined' || !wrapRef.current) return;
     const ro = new ResizeObserver(syncPill);

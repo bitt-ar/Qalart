@@ -247,6 +247,15 @@ class QalartAlertsTest {
         coordinator.onLoopStarted()
         assertTrue(coordinator.tryScheduleReconnect(hasActiveCall = false))
 
+        // Only one stream loop may live per session: the network callback fires as soon as it is
+        // registered and used to start a second one that fought the first for the single server slot.
+        assertTrue(coordinator.claimLoop(switchTicket.epoch))
+        assertFalse(coordinator.claimLoop(switchTicket.epoch))
+        coordinator.releaseLoop(first.epoch)
+        assertFalse(coordinator.claimLoop(switchTicket.epoch))
+        coordinator.releaseLoop(switchTicket.epoch)
+        assertTrue(coordinator.claimLoop(switchTicket.epoch))
+
         // Stop invalidates the active epoch immediately.
         coordinator.onStop()
         assertFalse(coordinator.isRunning())

@@ -73,9 +73,6 @@ export function resolveTurnLook(source: TurnLookSource): ResolvedTurnLook {
   return { look, pictures };
 }
 
-/** Dark words mean a light surface, where the clock and battery must be dark too. */
-export const isDarkSurface = (look: ResolvedLook) => look.colorKey === 'c' || look.colorKey === 'f';
-
 const textureId = (texture: string) => /\/m_([a-z]+\d)\.webp$/.exec(texture)?.[1] ?? '';
 
 /** Everything Android needs to draw the same screen over the lock screen, without the web view. */

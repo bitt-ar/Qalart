@@ -25,6 +25,7 @@ import java.io.InputStreamReader
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -83,6 +84,24 @@ class TrackingSessionCoordinator {
     fun onLoopStarted() {
         reconnectScheduled.set(false)
     }
+
+    private var liveLoopEpoch = 0
+
+    /**
+     * One stream loop per session. The server keeps a single stream per ticket, so two loops would
+     * throw each other out every second for as long as the ticket lives.
+     */
+    @Synchronized
+    fun claimLoop(epoch: Int): Boolean {
+        if (liveLoopEpoch == epoch) return false
+        liveLoopEpoch = epoch
+        return true
+    }
+
+    @Synchronized
+    fun releaseLoop(epoch: Int) {
+        if (liveLoopEpoch == epoch) liveLoopEpoch = 0
+    }
 }
 
 data class TrackedTicketSpec(
@@ -118,6 +137,8 @@ class TicketLiveTrackingService : Service() {
         @Volatile var spec: TrackedTicketSpec,
         val coordinator: TrackingSessionCoordinator = TrackingSessionCoordinator(),
         @Volatile var activeCall: Call? = null,
+        /** Cuts a waiting loop's pause short when the network comes back. */
+        val wake: Semaphore = Semaphore(0),
     )
 
     private val sessions = ConcurrentHashMap<String, ManagedTicketSession>()
@@ -136,6 +157,7 @@ class TicketLiveTrackingService : Service() {
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             for (entry in sessions.values) {
+                if (entry.activeCall == null) entry.wake.release()
                 if (entry.coordinator.tryScheduleReconnect(entry.activeCall != null)) {
                     startStreamLoop(entry, entry.coordinator.currentEpoch())
                 }
@@ -351,79 +373,94 @@ class TicketLiveTrackingService : Service() {
 
         workerExecutor.execute {
             entry.coordinator.onLoopStarted()
-            var backoffMs = 1_000L
-            while (entry.coordinator.shouldContinue(myEpoch)) {
-                val ticketToken = entry.spec.ticketToken
-                if (ticketToken.isBlank()) break
-                try {
-                    val request = Request.Builder()
-                        .url(streamUrl)
-                        .header("Accept", "text/event-stream")
-                        .header("Authorization", "Bearer $ticketToken")
-                        .build()
-                    val call = client.newCall(request)
-                    entry.activeCall = call
-                    call.execute().use { response ->
-                        if (response.code == 401 || response.code == 403 || response.code == 404) {
-                            if (entry.coordinator.shouldContinue(myEpoch)) {
-                                removeTicketSession(ticketId)
-                                persistAllSessions()
-                                if (sessions.isEmpty()) {
-                                    stopAndCleanup()
-                                } else {
-                                    refreshNotifications()
-                                }
-                            }
-                            return@execute
-                        }
-                        if (!response.isSuccessful) {
-                            throw IllegalStateException("SSE HTTP ${response.code}")
-                        }
-                        backoffMs = 1_000L
-                        if (entry.coordinator.markStreamConnected()) {
-                            QalartAlertsPlugin.emitTicketStreamEvent(
-                                JSONObject()
-                                    .put("type", "queue_updated")
-                                    .put("ticketId", ticketId)
-                                    .put("reason", "reconnected"),
-                            )
-                        }
-                        val body = response.body ?: return@use
-                        val reader = BufferedReader(InputStreamReader(body.byteStream(), Charsets.UTF_8))
-                        val dataLines = StringBuilder()
+            if (!entry.coordinator.claimLoop(myEpoch)) return@execute
+            try {
+                runStreamLoop(entry, myEpoch, ticketId, streamUrl)
+            } finally {
+                entry.coordinator.releaseLoop(myEpoch)
+            }
+        }
+    }
 
-                        while (entry.coordinator.shouldContinue(myEpoch)) {
-                            val line = reader.readLine() ?: break
-                            when {
-                                line.startsWith(":") -> {
-                                    // Server keepalive comment — nothing to do, zero WakeLock held.
-                                }
-                                line.startsWith("data:") -> {
-                                    if (dataLines.isNotEmpty()) dataLines.append('\n')
-                                    dataLines.append(line.removePrefix("data:").trimStart())
-                                }
-                                line.isEmpty() && dataLines.isNotEmpty() -> {
-                                    val raw = dataLines.toString()
-                                    dataLines.setLength(0)
-                                    handleSseEvent(entry, raw)
-                                }
+    private fun runStreamLoop(
+        entry: ManagedTicketSession,
+        myEpoch: Int,
+        ticketId: String,
+        streamUrl: String,
+    ) {
+        var backoffMs = 1_000L
+        while (entry.coordinator.shouldContinue(myEpoch)) {
+            val ticketToken = entry.spec.ticketToken
+            if (ticketToken.isBlank()) break
+            try {
+                val request = Request.Builder()
+                    .url(streamUrl)
+                    .header("Accept", "text/event-stream")
+                    .header("Authorization", "Bearer $ticketToken")
+                    .build()
+                val call = client.newCall(request)
+                entry.activeCall = call
+                call.execute().use { response ->
+                    if (response.code == 401 || response.code == 403 || response.code == 404) {
+                        if (entry.coordinator.shouldContinue(myEpoch)) {
+                            removeTicketSession(ticketId)
+                            persistAllSessions()
+                            if (sessions.isEmpty()) {
+                                stopAndCleanup()
+                            } else {
+                                refreshNotifications()
+                            }
+                        }
+                        return
+                    }
+                    if (!response.isSuccessful) {
+                        throw IllegalStateException("SSE HTTP ${response.code}")
+                    }
+                    backoffMs = 1_000L
+                    if (entry.coordinator.markStreamConnected()) {
+                        QalartAlertsPlugin.emitTicketStreamEvent(
+                            JSONObject()
+                                .put("type", "queue_updated")
+                                .put("ticketId", ticketId)
+                                .put("reason", "reconnected"),
+                        )
+                    }
+                    val body = response.body ?: return@use
+                    val reader = BufferedReader(InputStreamReader(body.byteStream(), Charsets.UTF_8))
+                    val dataLines = StringBuilder()
+
+                    while (entry.coordinator.shouldContinue(myEpoch)) {
+                        val line = reader.readLine() ?: break
+                        when {
+                            line.startsWith(":") -> {
+                                // Server keepalive comment — nothing to do, zero WakeLock held.
+                            }
+                            line.startsWith("data:") -> {
+                                if (dataLines.isNotEmpty()) dataLines.append('\n')
+                                dataLines.append(line.removePrefix("data:").trimStart())
+                            }
+                            line.isEmpty() && dataLines.isNotEmpty() -> {
+                                val raw = dataLines.toString()
+                                dataLines.setLength(0)
+                                handleSseEvent(entry, raw)
                             }
                         }
                     }
-                } catch (_: Exception) {
-                    // Transient network break or readTimeout — reconnect with capped exponential backoff.
-                } finally {
-                    entry.activeCall = null
                 }
-
-                if (!entry.coordinator.shouldContinue(myEpoch)) break
-                try {
-                    Thread.sleep(backoffMs)
-                } catch (_: InterruptedException) {
-                    break
-                }
-                backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
+            } catch (_: Exception) {
+                // Transient network break or readTimeout — reconnect with capped exponential backoff.
+            } finally {
+                entry.activeCall = null
             }
+
+            if (!entry.coordinator.shouldContinue(myEpoch)) break
+            val networkCameBack = try {
+                entry.wake.tryAcquire(backoffMs, TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {
+                break
+            }
+            entry.wake.drainPermits()
+            backoffMs = if (networkCameBack) 1_000L else (backoffMs * 2).coerceAtMost(30_000L)
         }
     }
 

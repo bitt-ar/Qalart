@@ -16,6 +16,7 @@ import {
   type TouchEvent as ReactTouchEvent,
 } from 'react';
 import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
+import { useBackHandler } from '@/lib/motion';
 import {
   SPRING_PIXELS,
   VelocityTracker,
@@ -170,6 +171,9 @@ export function OnboardingFlow({
     },
     [dirSign, measureWidth, settleTo],
   );
+
+  // The phone's back button goes one page back; it leaves the app only from the first page.
+  useBackHandler(index > 0, () => goTo(indexRef.current - 1));
 
   const beginDrag = (source: DragSource, clientX: number) => {
     if (dragSourceRef.current !== null && dragSourceRef.current !== source) return;

@@ -282,7 +282,8 @@ export function TicketOrderTray({
         });
         const res = await printerBridge.printKitchenTicket(opts);
         if (res.ok) {
-          showToast(t(locale, 'v3.kprinted'));
+          // Android's print page speaks for itself; nothing went to a thermal printer.
+          if (res.mode === 'thermal') showToast(t(locale, 'v3.kprinted'));
         } else {
           showToast(res.error || t(locale, 'printer.printFailed'));
         }

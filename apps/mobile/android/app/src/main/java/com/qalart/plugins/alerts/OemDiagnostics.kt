@@ -34,6 +34,7 @@ object OemDiagnostics {
     const val TARGET_CHANNEL_TURN_ALERT = "channel_turn_alert"
     const val TARGET_CHANNEL_TURN_ALARM = "channel_turn_alarm"
     const val TARGET_FULL_SCREEN_INTENT = "full_screen_intent"
+    const val TARGET_APP_DETAILS = "app_details"
     const val TARGET_DND = "dnd"
     const val TARGET_OEM_BATTERY = "oem_battery"
     const val TARGET_NONE = "none"
@@ -150,6 +151,24 @@ object OemDiagnostics {
         )
     }
 
+    /** True while a "your turn" notification is up, which means it has rung by itself. */
+    fun isTurnAlertShown(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return false
+        return try {
+            nm.activeNotifications.any { shown ->
+                val channelId = shown.notification.channelId ?: return@any false
+                (channelId.startsWith(AlertChannels.CHANNEL_TURN_ALERT) ||
+                    channelId.startsWith(AlertChannels.CHANNEL_TURN_ALARM)) &&
+                    (nm.getNotificationChannel(channelId)?.importance ?: 0) >=
+                    NotificationManager.IMPORTANCE_DEFAULT
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun openNotificationSettings(context: Context, target: String?): Boolean {
         val intents = mutableListOf<Intent>()
         if (target == TARGET_FULL_SCREEN_INTENT && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -179,7 +198,7 @@ object OemDiagnostics {
                 }
             }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (target != TARGET_APP_DETAILS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             intents.add(
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
                     putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)

@@ -89,6 +89,15 @@ class QalartQrScannerPlugin : Plugin() {
                 )
             }
 
+            QrScannerActivity.RESULT_CAMERA_DENIED -> {
+                call.resolve(
+                    JSObject()
+                        .put("cancelled", false)
+                        .put("fallbackToManual", true)
+                        .put("cameraDenied", true),
+                )
+            }
+
             else -> {
                 call.resolve(
                     JSObject()

@@ -590,7 +590,7 @@ export function V3PicturePicker({
               type="button"
               className={`k-${key}`}
               aria-pressed={colorKey === key}
-              aria-label={key}
+              aria-label={t(locale, `v3.colour.${key}` as Parameters<typeof t>[1])}
               onClick={(e) => handleColorPick(key, e.currentTarget)}
             />
           ))}

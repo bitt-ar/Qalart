@@ -30,7 +30,7 @@ import {
   type UpdateSubQueueInput,
 } from '@qalart/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
+import { capacitorAlertsBridge, playTurnChime, type QalartAlertsBridge } from '@/lib/alerts';
 import { DEFAULT_ALERT_SOUND_ID, type AlertSoundId } from '@/lib/alert-sounds';
 import { capacitorAuthBridge, deleteOrSignOutUser } from '@/lib/auth';
 import { getApiBaseUrl } from '@/lib/config';
@@ -578,7 +578,7 @@ export function AppShell({
               globalSeenCallsRef.current.add(key);
               setGlobalTurnAlertState(refreshed);
               if (notificationsEnabled) {
-                alertsBridge.playChimePreview({
+                playTurnChime(alertsBridge, alarmMode, {
                   sound: notifSound,
                   vibration: notifVib,
                   soundId: alertSound,
@@ -2115,6 +2115,8 @@ export function AppShell({
             ...pickPrinter(cfg, store),
           }),
         );
+        // With no thermal printer Android's print page opens, and nothing was sent yet.
+        if (res.ok && res.mode === 'pdf') return;
         setPrintToast(
           res.ok ? t(locale, 'v3.kprinted') : res.error || t(locale, 'printer.printFailed'),
         );
@@ -3241,12 +3243,6 @@ export function AppShell({
               onOpenDrawer={() => setDrawerOpen(true)}
               specialty={store?.specialty}
               hapticsEnabled={notifVib}
-              guestOrdersOn={!guestOrdersOff}
-              onToggleGuestOrders={(on) =>
-                void onUpdateStore({ queueMode: on ? 'product_menu' : 'standard' }).catch(() =>
-                  setLifecycleToast(t(locale, 'operator.storeOffline')),
-                )
-              }
               backHandlerRef={catalogBackRef}
             />
           ) : tab === 'account' ? (

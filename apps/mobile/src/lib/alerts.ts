@@ -70,7 +70,8 @@ interface QalartAlertsNativePlugin {
   markEnRoute(input: { ticketId: string }): Promise<{ ok: boolean }>;
   getDiagnostics(input: { alarmMode: boolean }): Promise<AlertDiagnosticsResult>;
   openNotificationSettings(input: { target?: AlertSettingsTarget }): Promise<{ opened: boolean }>;
-  setStatusBarStyle(input: { dark: boolean }): Promise<{ applied: boolean }>;
+  setStatusBarStyle(input: { dark: boolean; navDark?: boolean }): Promise<{ applied: boolean }>;
+  shareLink(input: { title: string; text: string }): Promise<{ opened: boolean }>;
   setAlertSound(input: { soundId: string }): Promise<{ applied: boolean; soundId?: string }>;
   addListener(
     eventName: 'enRouteFromNotification',
@@ -100,7 +101,10 @@ export interface QalartAlertsBridge {
   markEnRoute(ticketId: string): Promise<boolean>;
   getDiagnostics(alarmMode: boolean): Promise<AlertDiagnosticsResult>;
   openNotificationSettings(target?: AlertSettingsTarget): Promise<boolean>;
-  setStatusBarStyle(dark: boolean): Promise<boolean>;
+  /** Light icons for a dark surface. navDark is for the bottom bar when its surface differs. */
+  setStatusBarStyle(dark: boolean, navDark?: boolean): Promise<boolean>;
+  /** Opens the phone's own share sheet; false when there is none. */
+  shareLink?(title: string, text: string): Promise<boolean>;
   setAlertSound?(soundId: AlertSoundId): Promise<boolean>;
   onEnRouteFromNotification(listener: (event: EnRouteNotificationEvent) => void): () => void;
   onFcmTokenRefreshed(listener: (event: FcmTokenRefreshedEvent) => void): () => void;
@@ -118,6 +122,10 @@ const HEALTHY_DIAGNOSTICS: AlertDiagnosticsResult = {
   alarmChannelBlocked: false,
   dndActive: false,
 };
+
+let turnChimeRun = 0;
+/** Time the phone needs to put its own notification up after the call arrived. */
+const NATIVE_ALERT_WAIT_MS = 600;
 
 const TURN_VIBRATE_PATTERN = [250, 120, 250, 120, 400];
 
@@ -293,10 +301,20 @@ export const capacitorAlertsBridge: QalartAlertsBridge = {
     }
   },
 
-  async setStatusBarStyle(dark: boolean): Promise<boolean> {
+  async shareLink(title: string, text: string): Promise<boolean> {
     if (!Capacitor.isNativePlatform()) return false;
     try {
-      const res = await NativeAlerts.setStatusBarStyle({ dark });
+      const res = await NativeAlerts.shareLink({ title, text });
+      return Boolean(res.opened);
+    } catch {
+      return false;
+    }
+  },
+
+  async setStatusBarStyle(dark: boolean, navDark: boolean = dark): Promise<boolean> {
+    if (!Capacitor.isNativePlatform()) return false;
+    try {
+      const res = await NativeAlerts.setStatusBarStyle({ dark, navDark });
       return Boolean(res.applied);
     } catch {
       return false;
@@ -404,6 +422,7 @@ export const capacitorAlertsBridge: QalartAlertsBridge = {
   },
 
   stopAlertFeedback(): void {
+    turnChimeRun += 1;
     stopPreviewAudio();
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       try {
@@ -414,3 +433,30 @@ export const capacitorAlertsBridge: QalartAlertsBridge = {
     }
   },
 };
+
+/**
+ * The call sound inside the app. On Android the "your turn" notification rings on its own, and two
+ * sounds at once are hard to make out, so the app stays quiet while that notification is up. When
+ * the phone shows none (notifications off, channel blocked, no connection), the app rings.
+ */
+export function playTurnChime(
+  bridge: QalartAlertsBridge,
+  alarmMode: boolean,
+  options: { sound?: boolean; vibration?: boolean; soundId?: AlertSoundId },
+): void {
+  if (!bridge.isNativeAndroid()) {
+    bridge.playChimePreview(options);
+    return;
+  }
+  turnChimeRun += 1;
+  const run = turnChimeRun;
+  setTimeout(() => {
+    if (run !== turnChimeRun) return;
+    void bridge.getDiagnostics(alarmMode).then(
+      (d) => {
+        if (run === turnChimeRun && !d.turnAlertShown) bridge.playChimePreview(options);
+      },
+      () => bridge.playChimePreview(options),
+    );
+  }, NATIVE_ALERT_WAIT_MS);
+}

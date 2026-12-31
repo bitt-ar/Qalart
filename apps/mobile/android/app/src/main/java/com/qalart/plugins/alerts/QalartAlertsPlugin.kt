@@ -256,7 +256,8 @@ class QalartAlertsPlugin : Plugin() {
                 .put("turnChannelBlocked", report.turnChannelBlocked)
                 .put("alarmChannelBlocked", report.alarmChannelBlocked)
                 .put("dndActive", report.dndActive)
-                .put("canUseFullScreenIntent", OemDiagnostics.canUseFullScreenIntent(context)),
+                .put("canUseFullScreenIntent", OemDiagnostics.canUseFullScreenIntent(context))
+                .put("turnAlertShown", OemDiagnostics.isTurnAlertShown(context)),
         )
     }
 
@@ -267,9 +268,33 @@ class QalartAlertsPlugin : Plugin() {
         call.resolve(JSObject().put("opened", opened))
     }
 
+    /** The WebView has no share sheet of its own, so the app opens Android's. */
+    @PluginMethod
+    fun shareLink(call: PluginCall) {
+        val text = call.getString("text")
+        val act = activity
+        if (text.isNullOrBlank() || act == null) {
+            call.resolve(JSObject().put("opened", false))
+            return
+        }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+            call.getString("title")?.let { putExtra(Intent.EXTRA_SUBJECT, it) }
+        }
+        val opened = try {
+            act.startActivity(Intent.createChooser(send, null))
+            true
+        } catch (_: Exception) {
+            false
+        }
+        call.resolve(JSObject().put("opened", opened))
+    }
+
     @PluginMethod
     fun setStatusBarStyle(call: PluginCall) {
         val dark = call.getBoolean("dark", false) ?: false
+        val navDark = call.getBoolean("navDark", dark) ?: dark
         val act = activity
         if (act == null) {
             call.resolve(JSObject().put("applied", false))
@@ -279,7 +304,7 @@ class QalartAlertsPlugin : Plugin() {
             val controller = WindowInsetsControllerCompat(act.window, act.window.decorView)
             // Light icons on Dark Mode background; dark icons on Light Mode Warm Cream background.
             controller.isAppearanceLightStatusBars = !dark
-            controller.isAppearanceLightNavigationBars = !dark
+            controller.isAppearanceLightNavigationBars = !navDark
             call.resolve(JSObject().put("applied", true))
         }
     }

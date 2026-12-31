@@ -59,8 +59,6 @@ export interface CatalogViewProps {
   theme?: ThemePalette;
   isDark?: boolean;
   hapticsEnabled?: boolean;
-  guestOrdersOn?: boolean;
-  onToggleGuestOrders?: (on: boolean) => void;
   onOpenDrawer?: () => void;
   onSearchChange?: (query: string) => void;
 }
@@ -193,8 +191,6 @@ export function CatalogView({
   backHandlerRef,
   specialty = 'cafe_bakery',
   hapticsEnabled = true,
-  guestOrdersOn = true,
-  onToggleGuestOrders,
   onOpenDrawer,
   onSearchChange,
 }: CatalogViewProps) {
@@ -905,8 +901,6 @@ export function CatalogView({
         lookOverrides={lookOverrides}
         hapticsEnabled={hapticsEnabled}
         newCatInputRef={newCatInputRef}
-        guestOrdersOn={guestOrdersOn}
-        onToggleGuestOrders={onToggleGuestOrders}
         onOpenDrawer={onOpenDrawer}
         onCatChange={(id) => {
           setLowOnly(false);
@@ -974,7 +968,11 @@ export function CatalogView({
           descInputRef={descInputRef}
           inlineCatInputRef={inlineCatInputRef}
           variantInputRefs={variantInputRefs}
-          onUpdateDraft={(updater) => setEditorDraft((prev) => (prev ? updater(prev) : prev))}
+          onUpdateDraft={(updater) => {
+            // A message about the old value must not stay next to the corrected one.
+            setEditorError(null);
+            setEditorDraft((prev) => (prev ? updater(prev) : prev));
+          }}
           onRequestClose={requestCloseEditor}
           onSave={(addAnother) => void handleSaveItem(addAnother)}
           onDiscard={handleDiscardChanges}

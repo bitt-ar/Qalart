@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -15,6 +15,7 @@ import type {
   UpdateCatalogItemInput,
 } from '@qalart/shared';
 import { CatalogView } from '../src/components/CatalogView';
+import { dispatchBackHandler } from '../src/lib/motion';
 
 function createMemoryCatalogRepo(
   initialCategories: CatalogCategory[],
@@ -183,6 +184,45 @@ describe('Catalog v2 & CSV import UI seam (Ticket #22)', () => {
       updatedAtMs: 1,
     },
   ];
+
+  it('closes search with the back button, names an empty category, and drops a corrected error', async () => {
+    const user = userEvent.setup();
+    const repo = createMemoryCatalogRepo(
+      [...seedCats, { ...seedCats[0]!, id: 'cat_3', name: 'Snacks', sortOrder: 2 }],
+      seedItems,
+    );
+    const { rerender } = render(
+      <CatalogView locale="en" currency="USD" searchQuery="" catalogRepository={repo} />,
+    );
+    await screen.findByText('Espresso');
+
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    await user.type(screen.getByRole('textbox', { name: 'Search items' }), 'zzz');
+    expect(await screen.findByText('No matching items')).toBeInTheDocument();
+    act(() => {
+      expect(dispatchBackHandler()).toBe(true);
+    });
+    expect(await screen.findByText('Espresso')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Search items' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Snacks' }));
+    expect(await screen.findByText('No items yet')).toBeInTheDocument();
+
+    rerender(
+      <CatalogView
+        locale="en"
+        currency="USD"
+        searchQuery=""
+        catalogRepository={repo}
+        addItemRequestSeq={1}
+      />,
+    );
+    const name = await screen.findByLabelText(/Item name/i);
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await user.type(name, 'Tea');
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
 
   it('supports quick stock stepper, Save & Add Another, inline category creation, and multi-select bulk actions', async () => {
     const user = userEvent.setup();

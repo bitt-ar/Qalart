@@ -330,4 +330,36 @@ describe('v3 foundation review defects (A-G)', () => {
       HTMLElement.prototype.animate = origAnimate;
     }
   });
+
+  it('H: moving a guest to the back plays once, not again on every clock tick', () => {
+    const animateMock = vi.fn(() => ({ addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const origAnimate = HTMLElement.prototype.animate;
+    HTMLElement.prototype.animate = animateMock as unknown as typeof HTMLElement.prototype.animate;
+    try {
+      const make = (nums: number[]): StageSlideData[] =>
+        nums.map((n) => ({ key: n, colorKey: 'a', render: () => <div className="pr">pic-{n}</div> }));
+      const hint = { key: 42, reason: 'moved' as const };
+      const view = (nums: number[]) => (
+        <div className="v3">
+          <Stage slides={make(nums)} exitHint={hint} ariaLabel="Guests" />
+        </div>
+      );
+      const ghosts = (c: HTMLElement) => c.querySelectorAll('.v3-stage-ghost').length;
+
+      const alone = render(view([42]));
+      for (let i = 0; i < 5; i += 1) alone.rerender(view([42]));
+      expect(ghosts(alone.container)).toBe(0);
+      alone.unmount();
+
+      const two = render(view([42, 43]));
+      two.rerender(view([42, 43]));
+      expect(ghosts(two.container)).toBe(0);
+      two.rerender(view([43, 42]));
+      expect(ghosts(two.container)).toBe(1);
+      for (let i = 0; i < 5; i += 1) two.rerender(view([43, 42]));
+      expect(ghosts(two.container)).toBe(1);
+    } finally {
+      HTMLElement.prototype.animate = origAnimate;
+    }
+  });
 });

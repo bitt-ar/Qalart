@@ -26,6 +26,7 @@ import {
 } from '@qalart/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
+import { useSystemBarContrast } from '@/lib/status-bar';
 import type { QalartTvBoardBridge } from '@/lib/tv-board';
 import type { AlertSoundId } from '@/lib/alert-sounds';
 import { capacitorAuthBridge, type AuthBridge } from '@/lib/auth';
@@ -521,8 +522,8 @@ export function QalartApp({
       document.documentElement.dir = dir;
       document.documentElement.setAttribute('data-theme', theme);
     }
-    void alertsBridge.setStatusBarStyle(isDark || bootPhase === 'hold');
-  }, [alertsBridge, bootPhase, dir, isDark, locale, theme]);
+  }, [dir, locale, theme]);
+  useSystemBarContrast(alertsBridge, isDark, bootPhase === 'hold');
 
   const syncMyStore = async () => {
     setStoreStatus('syncing');

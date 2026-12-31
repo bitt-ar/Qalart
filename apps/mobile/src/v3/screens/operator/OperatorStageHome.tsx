@@ -764,7 +764,8 @@ export function OperatorStageHome({
 
           <div className="lbt" data-specialty-art={specArt}>{roleLabel}</div>
 
-          <div className="tx">
+          {/* The name, the order and its "change request" mark open the order like the picture does. */}
+          <div className="tx" onClick={() => onOpenTicket(tk)}>
             <h2 title={guestLabel}>{guestLabel}</h2>
             <p title={summaryText}>
               {!standardMode && orderLines.length > 0 ? (
