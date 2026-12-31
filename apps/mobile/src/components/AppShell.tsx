@@ -46,6 +46,7 @@ import {
   type QalartPrinterBridge,
 } from '@/lib/printer';
 import type { QrScannerBridge } from '@/lib/qr-scanner';
+import { mergeQueueCounts } from '@/lib/queue-counts';
 import {
   clearCachedHub,
   clearScreenCache,
@@ -1477,6 +1478,38 @@ export function AppShell({
     // Reconnect strictly when the active queue ID changes (never on every version bump).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeQueueStreamId, cancelScheduledRefresh, queueRepository, scheduleSilentRefresh, silentRefreshQueueState]);
+
+  // Only the open queue has a live stream. The waiting counts of the others are
+  // read again when their list comes on screen, when the app returns, and with
+  // the events of the open queue (at most every 20 seconds, no timer).
+  const queueCountsAtRef = useRef(0);
+  const refreshQueueCounts = useCallback(async () => {
+    const before = queuesRef.current;
+    if (before.length < 2 || Date.now() - queueCountsAtRef.current < 5000) return;
+    queueCountsAtRef.current = Date.now();
+    try {
+      const list = await queueRepository.listQueues();
+      setQueues((prev) => mergeQueueCounts(before, prev, list, activeQueueIdRef.current));
+    } catch {
+      // The last known counts stay on screen.
+    }
+  }, [queueRepository]);
+  const queueListVisible =
+    role === 'operator' && ((subScreen === null && tab === 'join') || subScreen === 'queues');
+  useEffect(() => {
+    if (!queueListVisible) return;
+    void refreshQueueCounts();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refreshQueueCounts();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [queueListVisible, refreshQueueCounts]);
+  const liveQueueVersion = queueState?.queue.version;
+  useEffect(() => {
+    if (!queueListVisible || Date.now() - queueCountsAtRef.current < 20000) return;
+    void refreshQueueCounts();
+  }, [liveQueueVersion, queueListVisible, refreshQueueCounts]);
 
   const handleCreateQueue = async (input: { name: string; capacity: number | null }) => {
     setQueueBusy(true);
