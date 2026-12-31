@@ -24,6 +24,7 @@ export interface GuestMenuCardItem {
   colorKey: SurfaceKey;
   cutoutUrl: string | null;
   uploadedImagePath?: string | null;
+  framed?: boolean;
   disabled: boolean;
   badge?: string | null;
   addAriaLabel: string;
@@ -81,6 +82,7 @@ export interface GuestMenuScreenViewProps {
     colorKey: SurfaceKey;
     cutoutUrl: string | null;
     uploadedImagePath?: string | null;
+    framed?: boolean;
     description: string | null;
     qty: number;
     maxQty?: number;
@@ -187,7 +189,7 @@ export function GuestMenuScreenView({
                   disabled={item.disabled}
                   {...bind(item.onAdd, item.onOpenDetail)}
                 >
-                  <ItemPhoto imagePath={item.uploadedImagePath}>
+                  <ItemPhoto imagePath={item.uploadedImagePath} framed={item.framed === true}>
                     {item.cutoutUrl ? <Cut src={item.cutoutUrl} alt="" /> : null}
                   </ItemPhoto>
                   <strong>{item.name}</strong>
@@ -277,7 +279,7 @@ function GuestProductSheet({
         }
       >
         <div className={`pdi k-${detail.colorKey}`} data-testid="guest-variant-sheet">
-          <ItemPhoto imagePath={detail.uploadedImagePath}>
+          <ItemPhoto imagePath={detail.uploadedImagePath} framed={detail.framed === true}>
             {detail.cutoutUrl ? <Cut src={detail.cutoutUrl} alt="" /> : null}
           </ItemPhoto>
         </div>

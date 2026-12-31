@@ -13,6 +13,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatMoneyParts } from '@/v3/screens/store/v3Root';
 import { getLibraryEntriesByBusiness, lookForItem } from '@/v3/look';
+import { resolveItemPicture } from '@/v3/screens/operator/helpers';
 import { buildJoinQrPayload } from '@/lib/qr-encode';
 import { RealQrCode } from '@/components/RealQrCode';
 import { Sheet, triggerHaptic, useFlip, type StackPageEntry } from '@/v3/motion';
@@ -326,7 +327,9 @@ export function V3ArchiveScreen({
 
   const rowColor = (first: ArchivedTicket['orderItems'][number] | undefined, id: string, name: string, i: number) =>
     lookForItem(
-      first ? { id: first.itemId, name: first.name, imagePath: first.imagePath } : { id, name },
+      first
+        ? { id: first.itemId, name: first.name, imagePath: first.imagePath, foodArt: first.foodArt }
+        : { id, name },
       specialty,
     ).colorKey ?? TICKET_COLOR_CYCLE[i % TICKET_COLOR_CYCLE.length]!;
   const passColor = (pass: GuestArchivedPass, i: number) =>
@@ -833,9 +836,18 @@ export function V3ArchiveScreen({
   } else if (page?.kind === 'ticket') {
     const tk = page.ticket;
     const firstItem = tk.orderItems[0];
-    const look = lookForItem(
+    const {
+      look,
+      framed: tkFramed,
+      fallbackSrc: tkFallback,
+    } = resolveItemPicture(
       firstItem
-        ? { id: firstItem.itemId, name: firstItem.name, imagePath: firstItem.imagePath }
+        ? {
+            id: firstItem.itemId,
+            name: firstItem.name,
+            imagePath: firstItem.imagePath,
+            foodArt: firstItem.foodArt,
+          }
         : { id: tk.id, name: tk.queueName },
       specialty,
     );
@@ -862,7 +874,9 @@ export function V3ArchiveScreen({
             <p>
               {tk.guestName || t(locale, 'drawer.guest')} · {t(locale, statusKey(tk.status))}
             </p>
-            {look.cutout ? <Cut src={look.cutout} alt="" /> : null}
+            {look.cutout ? (
+              <Cut src={look.cutout} alt="" framed={tkFramed} fallbackSrc={tkFallback} />
+            ) : null}
           </header>
           <div className="scroll pb">
             <div className="rws">
@@ -878,14 +892,25 @@ export function V3ArchiveScreen({
             <Section title={t(locale, 'archive.itemsLabel')} />
             {tk.orderItems.length > 0 ? (
               tk.orderItems.map((it, idx) => {
-                const itLook = lookForItem(
-                  { id: it.itemId, name: it.name, imagePath: it.imagePath },
+                const {
+                  look: itLook,
+                  framed: itFramed,
+                  fallbackSrc: itFallback,
+                } = resolveItemPicture(
+                  {
+                    id: it.itemId,
+                    name: it.name,
+                    imagePath: it.imagePath,
+                    foodArt: it.foodArt,
+                  },
                   specialty,
                 );
                 const mp = formatMoneyParts(it.lineTotalMinor, currency, locale);
                 return (
                   <div className="tln" key={`${it.itemId}_${it.variantId ?? 'base'}_${idx}`}>
-                    {itLook.cutout ? <Cut src={itLook.cutout} alt="" /> : null}
+                    {itLook.cutout ? (
+                      <Cut src={itLook.cutout} alt="" framed={itFramed} fallbackSrc={itFallback} />
+                    ) : null}
                     <span>
                       <b>
                         {it.name}
@@ -933,9 +958,18 @@ export function V3ArchiveScreen({
   } else if (page?.kind === 'guest_pass') {
     const pass = page.pass;
     const firstItem = pass.orderItems[0];
-    const look = lookForItem(
+    const {
+      look,
+      framed: passFramed,
+      fallbackSrc: passFallback,
+    } = resolveItemPicture(
       firstItem
-        ? { id: firstItem.itemId, name: firstItem.name, imagePath: firstItem.imagePath }
+        ? {
+            id: firstItem.itemId,
+            name: firstItem.name,
+            imagePath: firstItem.imagePath,
+            foodArt: firstItem.foodArt,
+          }
         : { id: pass.id, name: pass.queueName },
       specialty,
     );
@@ -962,7 +996,9 @@ export function V3ArchiveScreen({
             <p>
               {pass.storeName || pass.queueName} · {t(locale, statusKey(pass.status))}
             </p>
-            {look.cutout ? <Cut src={look.cutout} alt="" /> : null}
+            {look.cutout ? (
+              <Cut src={look.cutout} alt="" framed={passFramed} fallbackSrc={passFallback} />
+            ) : null}
           </header>
           <div className="scroll pb">
             <div className="rws">
@@ -983,14 +1019,25 @@ export function V3ArchiveScreen({
               <>
                 <Section title={t(locale, 'archive.itemsLabel')} />
                 {pass.orderItems.map((it, idx) => {
-                  const itLook = lookForItem(
-                    { id: it.itemId, name: it.name, imagePath: it.imagePath },
+                  const {
+                    look: itLook,
+                    framed: itFramed,
+                    fallbackSrc: itFallback,
+                  } = resolveItemPicture(
+                    {
+                      id: it.itemId,
+                      name: it.name,
+                      imagePath: it.imagePath,
+                      foodArt: it.foodArt,
+                    },
                     specialty,
                   );
                   const mp = formatMoneyParts(it.lineTotalMinor, pass.currency || currency, locale);
                   return (
                     <div className="tln" key={`${it.itemId}_${idx}`}>
-                      {itLook.cutout ? <Cut src={itLook.cutout} alt="" /> : null}
+                      {itLook.cutout ? (
+                        <Cut src={itLook.cutout} alt="" framed={itFramed} fallbackSrc={itFallback} />
+                      ) : null}
                       <span>
                         <b>
                           {it.name}

@@ -133,6 +133,7 @@ data class QrPosterDocument(
     val locale: String = "en",
     val backgroundHex: String? = null,
     val imageBytes: ByteArray? = null,
+    val framed: Boolean = false,
 ) {
     val isRtl: Boolean
         get() = ReceiptDocument.isRtlLocale(locale)

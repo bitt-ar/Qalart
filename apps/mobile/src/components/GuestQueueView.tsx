@@ -180,7 +180,11 @@ export interface GuestQueueViewProps {
   searchQuery?: string;
   onSearchQueryChange?: (q: string) => void;
   onOpenDrawer?: () => void;
-  onSurfaceChange?: (colorKey: import('@/v3/motion').SurfaceKey, cutoutSrc: string | null) => void;
+  onSurfaceChange?: (
+    colorKey: import('@/v3/motion').SurfaceKey,
+    cutoutSrc: string | null,
+    framed?: boolean,
+  ) => void;
   isOperatorJoinTab?: boolean;
   operatorJoinTitle?: string;
   onToggleNotifications?: (enabled: boolean) => void;
@@ -649,7 +653,7 @@ export function GuestQueueView({
     const cb = onSurfaceChangeRef.current;
     if (!cb || !sessionResolved) return;
     if (!firstActivePassForSurface) {
-      cb('a', null);
+      cb('a', null, false);
       return;
     }
     const tk = firstActivePassForSurface.ticket;
@@ -665,7 +669,7 @@ export function GuestQueueView({
       firstActivePassForSurface.store?.specialty ?? null,
       { standard: isStd },
     );
-    cb(look.colorKey, isStd ? null : look.cutout);
+    cb(look.colorKey, isStd ? null : look.cutout, !isStd && look.framed === true);
   }, [firstActivePassForSurface, sessionResolved]);
 
   const [isScanning, setIsScanning] = useState(false);
@@ -2223,11 +2227,29 @@ export function GuestQueueView({
             : activeQueue.name
           : '';
 
-    const orderLines: GuestPassOrderLine[] = (activeTicket.orderItems ?? []).map((it, idx) => {
-      const itemLook = lookForItem(
-        { id: it.itemId, name: it.name, foodArt: it.foodArt },
-        activeStore?.specialty ?? null,
+    const guestSpecialty = activeStore?.specialty ?? null;
+    const guestLineLook = (it: {
+      itemId: string;
+      name: string;
+      imagePath?: string | null;
+      foodArt?: string | null;
+    }) => {
+      const look = lookForItem(
+        { id: it.itemId, name: it.name, imagePath: it.imagePath, foodArt: it.foodArt },
+        guestSpecialty,
       );
+      const framed = look.framed === true;
+      const fallbackCutout = framed
+        ? lookForItem(
+            { id: it.itemId, name: it.name, imagePath: null, foodArt: it.foodArt },
+            guestSpecialty,
+          ).cutout
+        : null;
+      return { look, framed, fallbackCutout };
+    };
+
+    const orderLines: GuestPassOrderLine[] = (activeTicket.orderItems ?? []).map((it, idx) => {
+      const { look: itemLook, framed, fallbackCutout } = guestLineLook(it);
       return {
         key: `${it.itemId}::${it.variantId ?? ''}::${idx}`,
         qty: it.qty,
@@ -2236,6 +2258,8 @@ export function GuestQueueView({
         lineTotalMinor: it.lineTotalMinor,
         colorKey: itemLook.colorKey,
         cutoutUrl: itemLook.cutout,
+        framed,
+        fallbackCutout,
       };
     });
 
@@ -2256,10 +2280,7 @@ export function GuestQueueView({
       for (const [k, prev] of oldMap) {
         const next = newMap.get(k);
         if (!next) {
-          const look = lookForItem(
-            { id: prev.itemId, name: prev.name, foodArt: prev.foodArt },
-            activeStore?.specialty ?? null,
-          );
+          const { look, framed, fallbackCutout } = guestLineLook(prev);
           pendingDiffLines.push({
             key: `del-${k}`,
             qtyLabel: `${prev.qty}×`,
@@ -2267,13 +2288,12 @@ export function GuestQueueView({
             variantLabel: prev.variantLabel ?? null,
             colorKey: look.colorKey,
             cutoutUrl: look.cutout,
+            framed,
+            fallbackCutout,
             kind: 'del',
           });
         } else if (prev.qty !== next.qty) {
-          const look = lookForItem(
-            { id: next.itemId, name: next.name, foodArt: next.foodArt },
-            activeStore?.specialty ?? null,
-          );
+          const { look, framed, fallbackCutout } = guestLineLook(next);
           pendingDiffLines.push({
             key: `upd-${k}`,
             qtyLabel: `${next.qty}×`,
@@ -2281,6 +2301,8 @@ export function GuestQueueView({
             variantLabel: next.variantLabel ?? null,
             colorKey: look.colorKey,
             cutoutUrl: look.cutout,
+            framed,
+            fallbackCutout,
             kind: 'upd',
             wasQty: prev.qty,
           });
@@ -2288,10 +2310,7 @@ export function GuestQueueView({
       }
       for (const [k, next] of newMap) {
         if (oldMap.has(k)) continue;
-        const look = lookForItem(
-          { id: next.itemId, name: next.name, foodArt: next.foodArt },
-          activeStore?.specialty ?? null,
-        );
+        const { look, framed, fallbackCutout } = guestLineLook(next);
         pendingDiffLines.push({
           key: `add-${k}`,
           qtyLabel: `${next.qty}×`,
@@ -2299,6 +2318,8 @@ export function GuestQueueView({
           variantLabel: next.variantLabel ?? null,
           colorKey: look.colorKey,
           cutoutUrl: look.cutout,
+          framed,
+          fallbackCutout,
           kind: 'add',
         });
       }

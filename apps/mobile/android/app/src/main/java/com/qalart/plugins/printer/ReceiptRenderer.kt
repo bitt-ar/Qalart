@@ -1016,7 +1016,31 @@ class ReceiptRenderer(private val context: Context) {
             )
 
             val picPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            canvas.drawBitmap(picture, null, RectF(dstLeft, dstTop, dstLeft + drawW, dstTop + drawH), picPaint)
+            if (doc.framed) {
+                // Framed card: square side = slot height, bottom line same as the cutout, cover-cropped.
+                val side = minOf(picBoxW, picBoxH)
+                val bottom = dstTop + drawH
+                val centerX = if (isRtl) picBoxW / 2f else widthPt - picBoxW / 2f
+                val framedRect = RectF(centerX - side / 2f, bottom - side, centerX + side / 2f, bottom)
+                val clipPath = android.graphics.Path().apply {
+                    addRoundRect(framedRect, side * 0.11f, side * 0.11f, android.graphics.Path.Direction.CW)
+                }
+                val srcW = picture.width.toFloat()
+                val srcH = picture.height.toFloat()
+                val cropSide = minOf(srcW, srcH)
+                val srcRect = RectF(
+                    (srcW - cropSide) / 2f,
+                    (srcH - cropSide) / 2f,
+                    (srcW + cropSide) / 2f,
+                    (srcH + cropSide) / 2f,
+                )
+                canvas.save()
+                canvas.clipPath(clipPath)
+                canvas.drawBitmap(picture, srcRect, framedRect, picPaint)
+                canvas.restore()
+            } else {
+                canvas.drawBitmap(picture, null, RectF(dstLeft, dstTop, dstLeft + drawW, dstTop + drawH), picPaint)
+            }
         }
     }
 

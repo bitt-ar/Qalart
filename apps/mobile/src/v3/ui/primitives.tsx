@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import type {
   ButtonHTMLAttributes,
   ComponentPropsWithRef,
@@ -180,6 +181,10 @@ export interface CutProps {
   sharedId?: string;
   className?: string;
   style?: CSSProperties;
+  /** Uploaded photo with its background: drawn as the framed square card. */
+  framed?: boolean;
+  /** Library picture shown when `src` cannot load. */
+  fallbackSrc?: string;
 }
 
 export function Cut({
@@ -189,16 +194,37 @@ export function Cut({
   sharedId,
   className = '',
   style,
+  framed = false,
+  fallbackSrc,
 }: CutProps) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [failedFallback, setFailedFallback] = useState<string | null>(null);
   if (!src) return null;
+  if (failedSrc === src) {
+    const fb = fallbackSrc && fallbackSrc !== src ? fallbackSrc : null;
+    if (!fb || failedFallback === fb) return null;
+    return (
+      <img
+        src={fb}
+        alt={alt}
+        className={`cut${plate ? ' plate' : ''}${className ? ` ${className}` : ''}`}
+        data-shared={sharedId}
+        style={style}
+        draggable={false}
+        onError={() => setFailedFallback(fb)}
+      />
+    );
+  }
+  const cls = `cut${plate ? ' plate' : ''}${framed ? ' v3-own-crop' : ''}${className ? ` ${className}` : ''}`;
   return (
     <img
       src={src}
       alt={alt}
-      className={`cut${plate ? ' plate' : ''}${className ? ` ${className}` : ''}`}
+      className={cls}
       data-shared={sharedId}
       style={style}
       draggable={false}
+      onError={() => setFailedSrc(src)}
     />
   );
 }
@@ -207,14 +233,26 @@ export interface EmptyProps {
   title: ReactNode;
   body?: ReactNode;
   imageSrc?: string;
+  imageFramed?: boolean;
+  imageFallbackSrc?: string;
   action?: ReactNode;
   className?: string;
 }
 
-export function Empty({ title, body, imageSrc, action, className = '' }: EmptyProps) {
+export function Empty({
+  title,
+  body,
+  imageSrc,
+  imageFramed,
+  imageFallbackSrc,
+  action,
+  className = '',
+}: EmptyProps) {
   return (
     <div className={`emp${className ? ` ${className}` : ''}`}>
-      {imageSrc ? <Cut src={imageSrc} /> : null}
+      {imageSrc ? (
+        <Cut src={imageSrc} framed={imageFramed} fallbackSrc={imageFallbackSrc} />
+      ) : null}
       <h2>{title}</h2>
       <p>{body}</p>
       {action}

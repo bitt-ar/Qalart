@@ -148,6 +148,7 @@ class QalartPrinterPlugin : Plugin() {
             locale = locale,
             backgroundHex = backgroundHex,
             imageBytes = validatedImageBytes,
+            framed = call.getBoolean("framed") == true,
         )
 
         executor.execute {

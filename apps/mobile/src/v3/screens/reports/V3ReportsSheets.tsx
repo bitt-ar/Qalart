@@ -17,9 +17,8 @@ import {
   type LocaleCode,
 } from '@qalart/shared';
 import { normalizeLocalizedNumber, parseLocalizedInt, parseLocalizedNumber } from '@/lib/input-utils';
-import { lookForItem } from '@/v3/look';
 import { Sheet } from '@/v3/motion';
-import { currencyLabel } from '@/v3/screens/operator/helpers';
+import { currencyLabel, resolveItemPicture } from '@/v3/screens/operator/helpers';
 import { useV3SlidePage } from '@/v3/screens/store/useV3SlidePage';
 import { buildV3FixedRootStyle, useV3RootClass } from '@/v3/screens/store/v3Root';
 import {
@@ -318,7 +317,7 @@ export function V3CostSheet({
               {t(locale, 'burden.noLinkedItem')}
             </button>
             {catalogItems.map((it) => {
-              const look = lookForItem(it, specialty);
+              const { look, framed, fallbackSrc } = resolveItemPicture(it, specialty);
               return (
                 <button
                   key={it.id}
@@ -328,7 +327,11 @@ export function V3CostSheet({
                   aria-label={it.name}
                   onClick={() => onSelectStockItem(it.id)}
                 >
-                  {look.cutout ? <Cut src={look.cutout} alt="" /> : it.name}
+                  {look.cutout ? (
+                    <Cut src={look.cutout} alt="" framed={framed} fallbackSrc={fallbackSrc} />
+                  ) : (
+                    it.name
+                  )}
                 </button>
               );
             })}

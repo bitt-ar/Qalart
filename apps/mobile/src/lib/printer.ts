@@ -78,6 +78,8 @@ export interface PrintQrPosterOptions {
   imageBase64?: string;
   /** Optional MIME type hint when `imageBase64` is raw base64 without a data URI header. */
   imageMimeType?: 'image/png' | 'image/jpeg' | 'image/webp';
+  /** Uploaded photo without a prepared background: print as the rounded square card. */
+  framed?: boolean;
 }
 
 export interface PrintResult {

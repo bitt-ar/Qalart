@@ -130,7 +130,13 @@ class TurnAlertArtView(
     private val rtl: Boolean,
 ) : View(context) {
 
-    private class Picture(val image: Bitmap, val shadow: Bitmap, val pad: Float, val box: TurnAlertLayout.Box)
+    private class Picture(
+        val image: Bitmap,
+        val shadow: Bitmap,
+        val pad: Float,
+        val box: TurnAlertLayout.Box,
+        val framed: Boolean,
+    )
 
     private val density = resources.displayMetrics.density
     private val surface = Color.parseColor(look.color)
@@ -138,7 +144,7 @@ class TurnAlertArtView(
     private val surfacePaint = Paint().apply { color = surface }
     private val texture = TurnLookStore.loadTexture(context, look.texture)
     private val sources =
-        if (look.standard) emptyList() else look.pictures.mapNotNull { TurnLookStore.loadPicture(context, it) }
+        if (look.standard) emptyList() else look.pictures.mapNotNull { TurnLookStore.loadPictureFramed(context, it) }
 
     private val black = font("Cairo-Black.ttf")
     private val semiBold = font("Cairo-SemiBold.ttf")
@@ -237,45 +243,81 @@ class TurnAlertArtView(
             }
         }
         pictures = TurnAlertLayout.pictureBoxes(sources.size, column, unit, rtl).map { box ->
-            fitPicture(sources[box.index], TurnAlertLayout.Box(box.index, box.left + left, box.bottom, box.width, box.height))
+            fitPicture(sources[box.index], TurnAlertLayout.Box(box.index, box.left + left, box.bottom, box.width, box.height), unit)
         }
     }
 
-    /** `object-fit: contain; object-position: 50% 100%` with the design's drop shadow prepared once. */
-    private fun fitPicture(source: Bitmap, box: TurnAlertLayout.Box): Picture {
-        val scale = min(box.width / source.width, box.height / source.height)
-        val w = source.width * scale
-        val h = source.height * scale
-        val image = Bitmap.createScaledBitmap(
-            source,
-            (w * density).roundToInt().coerceAtLeast(1),
-            (h * density).roundToInt().coerceAtLeast(1),
-            true,
-        )
+    /** `object-fit: contain; object-position: 50% 100%` with the design's drop shadow prepared once; framed photos are a rounded square card. */
+    private fun fitPicture(source: TurnLookStore.LoadedPicture, box: TurnAlertLayout.Box, unit: Float): Picture {
+        val bitmap = source.image
+        val framed = source.framed
+        val scale = if (framed) {
+            box.height / min(bitmap.width, bitmap.height)
+        } else {
+            min(box.width / bitmap.width, box.height / bitmap.height)
+        }
+        val w = if (framed) box.height else bitmap.width * scale
+        val h = if (framed) box.height else bitmap.height * scale
         val pad = 44f
         val shadow = Bitmap.createBitmap(
             (w + pad * 2).roundToInt().coerceAtLeast(1),
             (h + pad * 2).roundToInt().coerceAtLeast(1),
             Bitmap.Config.ALPHA_8,
         )
-        val small = Bitmap.createScaledBitmap(
-            source,
-            w.roundToInt().coerceAtLeast(1),
-            h.roundToInt().coerceAtLeast(1),
-            true,
-        )
+        val image: Bitmap
+        if (framed) {
+            // object-fit: cover in a square: the centre square of the photo, rounded like the web card.
+            val side = min(bitmap.width, bitmap.height)
+            val crop = Bitmap.createBitmap(
+                bitmap,
+                (bitmap.width - side) / 2,
+                (bitmap.height - side) / 2,
+                side,
+                side,
+            )
+            val px = (w * density).roundToInt().coerceAtLeast(1)
+            val rounded = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                shader = BitmapShader(crop, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                    setLocalMatrix(Matrix().apply { setScale(px / side.toFloat(), px / side.toFloat()) })
+                }
+            }
+            val radius = 22f * unit * density
+            Canvas(rounded).drawRoundRect(0f, 0f, px.toFloat(), px.toFloat(), radius, radius, paint)
+            image = rounded
+        } else {
+            val small = Bitmap.createScaledBitmap(
+                bitmap,
+                w.roundToInt().coerceAtLeast(1),
+                h.roundToInt().coerceAtLeast(1),
+                true,
+            )
+            image = Bitmap.createScaledBitmap(
+                small,
+                (w * density).roundToInt().coerceAtLeast(1),
+                (h * density).roundToInt().coerceAtLeast(1),
+                true,
+            )
+        }
         val offset = IntArray(2)
         // drop-shadow(... 14px) is a sigma of 14px; BlurMaskFilter uses sigma = 0.57735 * radius + 0.5.
         val blur = Paint().apply {
             maskFilter = BlurMaskFilter((14f - 0.5f) / 0.57735f, BlurMaskFilter.Blur.NORMAL)
         }
-        val alpha = small.extractAlpha(blur, offset)
+        val shadowSource = Bitmap.createScaledBitmap(
+            image,
+            w.roundToInt().coerceAtLeast(1),
+            h.roundToInt().coerceAtLeast(1),
+            true,
+        )
+        val alpha = shadowSource.extractAlpha(blur, offset)
         Canvas(shadow).drawBitmap(alpha, pad + offset[0], pad + offset[1], Paint())
         return Picture(
             image,
             shadow,
             pad,
             TurnAlertLayout.Box(box.index, box.left + (box.width - w) / 2, box.bottom, w, h),
+            framed,
         )
     }
 

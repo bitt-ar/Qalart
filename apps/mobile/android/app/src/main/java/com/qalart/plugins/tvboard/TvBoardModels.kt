@@ -43,6 +43,8 @@ data class TvBoardWaitingEntry(
     val colorKey: String? = null,
     val texture: String? = null,
     val cutout: String? = null,
+    val framed: Boolean = false,
+    val fallbackCutout: String? = null,
 ) {
     fun toJson(): String = buildString {
         append('{')
@@ -52,7 +54,9 @@ data class TvBoardWaitingEntry(
         append("\"status\":").append(TvBoardJson.quote(status)).append(',')
         append("\"colorKey\":").append(TvBoardJson.nullableQuote(colorKey)).append(',')
         append("\"texture\":").append(TvBoardJson.nullableQuote(texture)).append(',')
-        append("\"cutout\":").append(TvBoardJson.nullableQuote(cutout))
+        append("\"cutout\":").append(TvBoardJson.nullableQuote(cutout)).append(',')
+        append("\"framed\":").append(framed).append(',')
+        append("\"fallbackCutout\":").append(TvBoardJson.nullableQuote(fallbackCutout))
         append('}')
     }
 }
@@ -101,9 +105,13 @@ data class TvBoardState(
     val nowServingColorKey: String? = null,
     val nowServingTexture: String? = null,
     val nowServingCutout: String? = null,
+    val nowServingFramed: Boolean = false,
+    val nowServingFallbackCutout: String? = null,
     val fallbackColorKey: String? = null,
     val fallbackTexture: String? = null,
     val fallbackCutout: String? = null,
+    val fallbackFramed: Boolean = false,
+    val fallbackFallbackCutout: String? = null,
     val calledByIdentity: String? = null,
     val waitingList: List<TvBoardWaitingEntry> = emptyList(),
     val activeAnnouncement: TvBoardCallAnnouncement? = null,
@@ -128,9 +136,13 @@ data class TvBoardState(
             append("\"nowServingColorKey\":").append(TvBoardJson.nullableQuote(nowServingColorKey)).append(',')
             append("\"nowServingTexture\":").append(TvBoardJson.nullableQuote(nowServingTexture)).append(',')
             append("\"nowServingCutout\":").append(TvBoardJson.nullableQuote(nowServingCutout)).append(',')
+            append("\"nowServingFramed\":").append(nowServingFramed).append(',')
+            append("\"nowServingFallbackCutout\":").append(TvBoardJson.nullableQuote(nowServingFallbackCutout)).append(',')
             append("\"fallbackColorKey\":").append(TvBoardJson.nullableQuote(fallbackColorKey)).append(',')
             append("\"fallbackTexture\":").append(TvBoardJson.nullableQuote(fallbackTexture)).append(',')
             append("\"fallbackCutout\":").append(TvBoardJson.nullableQuote(fallbackCutout)).append(',')
+            append("\"fallbackFramed\":").append(fallbackFramed).append(',')
+            append("\"fallbackFallbackCutout\":").append(TvBoardJson.nullableQuote(fallbackFallbackCutout)).append(',')
             append("\"calledByIdentity\":").append(TvBoardJson.nullableQuote(calledByIdentity)).append(',')
             append("\"waitingList\":[")
             waitingList.forEachIndexed { idx, entry ->

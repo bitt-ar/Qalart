@@ -9,9 +9,11 @@ import { resolveSafeImageUrl } from '@/lib/images';
  */
 export function ItemPhoto({
   imagePath,
+  framed = true,
   children,
 }: {
   imagePath: string | null | undefined;
+  framed?: boolean;
   children: ReactNode;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -25,7 +27,7 @@ export function ItemPhoto({
     <img
       src={src}
       alt=""
-      className="cut v3-own-crop"
+      className={`cut${framed ? ' v3-own-crop' : ''}`}
       draggable={false}
       loading="lazy"
       decoding="async"

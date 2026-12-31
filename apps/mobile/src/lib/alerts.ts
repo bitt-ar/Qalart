@@ -21,7 +21,7 @@ export interface TurnLookInput {
   ink: string;
   texture: string;
   standard: boolean;
-  pictures: { libraryId: string; imagePath?: string }[];
+  pictures: { libraryId: string; imagePath?: string; framed?: boolean }[];
   storeName: string;
   locale: string;
   title: string;

@@ -16,6 +16,7 @@ import {
   OPERATOR_LABELS,
   computePendingChangeDiffCount,
   formatStageDigits,
+  resolveTicketCutouts,
   resolveTicketLook,
   waitMinutesLabel,
 } from '@/v3/screens/operator/helpers';
@@ -148,6 +149,7 @@ export function V3TabletLeftPane({
   if (!activeQueue || !heroTicket) return null;
 
   const heroLook = resolveTicketLook(heroTicket, catalogItems, specialty, false);
+  const heroCut = resolveTicketCutouts(heroTicket, catalogItems, specialty, false)[0];
   const heroIsServing = heroTicket.status === 'called' || heroTicket.status === 'en_route';
   const heroDigits = formatStageDigits(heroTicket.code || heroTicket.ticketSeq);
   const heroGuest = heroTicket.guestName || t(locale, 'drawer.guest');
@@ -163,7 +165,9 @@ export function V3TabletLeftPane({
         </small>
         <Digits value={heroDigits} textureUrl={heroLook.texture} className="dg" />
         <h2>{heroGuest}</h2>
-        {heroLook.cutout ? <Cut src={heroLook.cutout} alt="" /> : null}
+        {heroCut ? (
+          <Cut src={heroCut.src} alt="" framed={heroCut.framed} fallbackSrc={heroCut.fallbackSrc} />
+        ) : null}
         <button
           type="button"
           className="v3-tab-more"

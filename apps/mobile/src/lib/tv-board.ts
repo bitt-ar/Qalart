@@ -9,6 +9,8 @@ export interface TvBoardWaitingEntryPayload {
   colorKey?: string | null;
   texture?: string | null;
   cutout?: string | null;
+  framed?: boolean;
+  fallbackCutout?: string | null;
 }
 
 export interface TvBoardStatePayload {
@@ -27,9 +29,13 @@ export interface TvBoardStatePayload {
   nowServingColorKey?: string | null;
   nowServingTexture?: string | null;
   nowServingCutout?: string | null;
+  nowServingFramed?: boolean;
+  nowServingFallbackCutout?: string | null;
   fallbackColorKey?: string | null;
   fallbackTexture?: string | null;
   fallbackCutout?: string | null;
+  fallbackFramed?: boolean;
+  fallbackFallbackCutout?: string | null;
   calledByIdentity?: string | null;
   waitingList: TvBoardWaitingEntryPayload[];
   version?: number;

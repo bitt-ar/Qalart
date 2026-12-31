@@ -28,7 +28,7 @@ describe('look of the locked-phone alarm', () => {
     expect(look.texture).toBe('cafe3');
     expect(look.pictures).toEqual([
       { libraryId: 'cafe3' },
-      { libraryId: 'cafe5', imagePath: '/v1/images/op_1/img_2' },
+      { libraryId: 'cafe5', imagePath: '/v1/images/op_1/img_2', framed: true },
       { libraryId: 'cafe4' },
     ]);
     expect(look).toMatchObject({

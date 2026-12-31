@@ -209,6 +209,7 @@ export function GuestMenuView({
       ? Math.min(...item.variants.map((v) => effectivePrice(item, v)))
       : item.price;
     const look = lookForItem({ ...item, imagePath: null }, specialty);
+    const framed = lookForItem(item, specialty).framed === true;
 
     return {
       id: item.id,
@@ -218,6 +219,7 @@ export function GuestMenuView({
       colorKey: look.colorKey,
       cutoutUrl: look.cutout,
       uploadedImagePath: item.imagePath ?? null,
+      framed,
       disabled: isOut || busy,
       badge: isOut ? t(locale, 'order.outOfStock') : null,
       addAriaLabel: `${t(locale, 'order.addOneAria')} ${item.name}`,
@@ -316,6 +318,7 @@ export function GuestMenuView({
               colorKey: detailLook.colorKey,
               cutoutUrl: detailLook.cutout,
               uploadedImagePath: detailItem.imagePath ?? null,
+              framed: lookForItem(detailItem, specialty).framed === true,
               description: detailItem.description?.trim() || null,
               qty: detailQty,
               maxQty: detailStock,

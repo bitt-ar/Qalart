@@ -116,7 +116,7 @@ export function CounterSignView({
   }, [displayCode, locale]);
 
   const handlePrintPoster = useCallback(
-    async (opts: { colorHex: string; imageSrc: string | null }) => {
+    async (opts: { colorHex: string; imageSrc: string | null; framed?: boolean }) => {
       if (!queue) return;
       setBusy(true);
       setStatusMsg(null);
@@ -130,7 +130,13 @@ export function CounterSignView({
           size: posterSize,
           locale,
           colorHex: opts.colorHex,
-          ...(pic ? { imageBase64: pic.imageBase64, imageMimeType: pic.imageMimeType } : {}),
+          ...(pic
+            ? {
+                imageBase64: pic.imageBase64,
+                imageMimeType: pic.imageMimeType,
+                ...(opts.framed ? { framed: true } : {}),
+              }
+            : {}),
         });
         if (res.ok) {
           setStatusMsg({

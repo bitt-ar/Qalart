@@ -14,6 +14,10 @@ export interface TurnPicture {
   imagePath: string | null;
   /** Bundled picture used when the upload cannot be shown. */
   libraryId: string;
+  /** Uploaded photo with its background: drawn as the framed square card. */
+  framed: boolean;
+  /** Library picture shown when `src` cannot load. */
+  fallbackSrc: string | null;
 }
 
 export interface TurnLookSource {
@@ -54,7 +58,17 @@ export function resolveTurnLook(source: TurnLookSource): ResolvedTurnLook {
   if (lines.length === 0) {
     return {
       look,
-      pictures: look.cutout ? [{ src: look.cutout, imagePath: null, libraryId: look.id }] : [],
+      pictures: look.cutout
+        ? [
+            {
+              src: look.cutout,
+              imagePath: null,
+              libraryId: look.id,
+              framed: look.framed === true,
+              fallbackSrc: null,
+            },
+          ]
+        : [],
     };
   }
 
@@ -64,10 +78,14 @@ export function resolveTurnLook(source: TurnLookSource): ResolvedTurnLook {
     const shown = lookForItem({ ...item, imagePath: line.imagePath }, specialty);
     if (!shown.cutout) continue;
     const uploaded = shown.kind === 'uploaded';
+    const framed = shown.framed === true;
+    const library = uploaded ? lookForItem(item, specialty) : null;
     pictures.push({
       src: shown.cutout,
       imagePath: uploaded ? (line.imagePath ?? null) : null,
-      libraryId: uploaded ? lookForItem(item, specialty).id : shown.id,
+      libraryId: uploaded && library ? library.id : shown.id,
+      framed,
+      fallbackSrc: framed ? (library?.cutout ?? null) : null,
     });
   }
   return { look, pictures };
@@ -93,9 +111,10 @@ export function turnLookForNative(
     ink: look.colors.ink,
     texture: textureId(look.texture),
     standard,
-    pictures: pictures.map(({ imagePath, libraryId }) => ({
+    pictures: pictures.map(({ imagePath, libraryId, framed }) => ({
       libraryId,
       ...(imagePath ? { imagePath } : {}),
+      ...(framed ? { framed } : {}),
     })),
     storeName: state.store?.displayName ?? '',
     locale,

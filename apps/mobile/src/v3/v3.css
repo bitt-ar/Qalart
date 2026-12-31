@@ -2730,3 +2730,10 @@
 .v3 .v3-gps .pdi .v3-own-crop { height: 178px; }
 .v3 .v3-gps .pdh { margin-bottom: 8px; }
 .v3 .it > .cut.v3-own-crop { width: 110px !important; inset-inline: 0; margin-inline: auto; }
+
+/* Framed photo card: a square cut-out that keeps the slot's height. */
+.v3 .v3-own-crop { border-radius: 22px; object-fit: cover !important; aspect-ratio: 1; width: auto !important; margin-inline: auto; background: var(--b); box-shadow: 0 10px 20px -8px #0006; }
+.v3 .pr .v3-own-crop { margin-inline: 0; }
+.v3 .st0 .v3-stage .pr.n3:has(.v3-own-crop) .cut:nth-child(2) { margin-inline-start: calc(-72 * var(--pu)); }
+.v3 .st0 .v3-stage .pr.n3:has(.v3-own-crop) .cut:nth-child(3) { margin-inline-end: calc(-80 * var(--pu)); }
+.v3 .it:has(.has) > .cut.v3-own-crop { width: 86px !important; }

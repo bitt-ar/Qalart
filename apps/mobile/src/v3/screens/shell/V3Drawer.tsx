@@ -20,6 +20,7 @@ export interface V3DrawerProps {
   invitationsCount: number;
   colorKey: SurfaceKey;
   cutoutSrc?: string | null;
+  cutoutFramed?: boolean;
   onBackToStore?: () => void;
   onOpenQueues: () => void;
   onOpenArchive: () => void;
@@ -47,6 +48,7 @@ export function V3Drawer({
   invitationsCount,
   colorKey,
   cutoutSrc,
+  cutoutFramed = false,
   onBackToStore,
   onOpenQueues,
   onOpenArchive,
@@ -68,7 +70,7 @@ export function V3Drawer({
     >
       <div className="v3-drw-inner" data-testid="app-drawer">
         <div className="dwh">
-          {cutoutSrc ? <Cut src={cutoutSrc} /> : null}
+          {cutoutSrc ? <Cut src={cutoutSrc} framed={cutoutFramed} /> : null}
           <small>
             {t(locale, "drawer.hello")}{" "}
             {isGuest ? t(locale, "drawer.guest") : ownerDisplayName}

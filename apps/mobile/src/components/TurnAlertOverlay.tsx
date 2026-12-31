@@ -61,7 +61,13 @@ export function TurnAlertOverlay({
     standard,
   });
 
-  const cuts: Array<string | null> = standard ? [null] : pictures.map((picture) => picture.src);
+  const cuts = standard
+    ? [{ src: null, framed: false, fallbackSrc: null }]
+    : pictures.map((picture) => ({
+        src: picture.src,
+        framed: picture.framed,
+        fallbackSrc: picture.fallbackSrc,
+      }));
 
   const counterLabel =
     callerIdentity && callerIdentity.trim().length > 0

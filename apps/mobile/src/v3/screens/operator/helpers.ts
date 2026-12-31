@@ -12,8 +12,24 @@ import {
   getAbstractLook,
   lookForItem,
   lookForTicket,
+  type LookItemInput,
   type ResolvedLook,
 } from '@/v3/look';
+
+/** One product picture everywhere: its look, whether it is the framed card, and its library fallback. */
+export function resolveItemPicture(
+  item: LookItemInput | null | undefined,
+  specialty: string | null | undefined,
+): { look: ResolvedLook; framed: boolean; fallbackSrc?: string } {
+  const look = lookForItem(item, specialty);
+  const framed = look.framed === true;
+  if (!framed) return { look, framed };
+  return {
+    look,
+    framed,
+    fallbackSrc: lookForItem({ ...item, imagePath: null }, specialty).cutout ?? undefined,
+  };
+}
 
 export const OPERATOR_LABELS = {
   footerJoin: {
@@ -229,42 +245,51 @@ export function resolveTicketLook(
   });
 }
 
+export interface StageCutout {
+  src: string;
+  framed: boolean;
+  fallbackSrc?: string;
+}
+
 export function resolveTicketCutouts(
   ticket: Ticket,
   catalogItems: readonly CatalogItem[],
   specialty: string | null | undefined,
   standard: boolean,
-): string[] {
+): StageCutout[] {
   if (standard) return [];
   const lines = ticket.orderItems ?? [];
   if (lines.length === 0) {
     const fallback = lookForTicket(ticket, catalogItems, specialty, { standard: false });
-    return fallback.cutout ? [fallback.cutout] : [];
+    return fallback.cutout ? [{ src: fallback.cutout, framed: fallback.framed === true }] : [];
   }
   const seen = new Set<string>();
-  const urls: string[] = [];
+  const out: StageCutout[] = [];
   for (const line of lines) {
     const itemMeta = catalogItems.find((c) => c.id === line.itemId);
-    const look = lookForItem(
-      {
-        id: line.itemId,
-        name: line.name,
-        imagePath: line.imagePath ?? itemMeta?.imagePath ?? null,
-        foodArt: line.foodArt ?? itemMeta?.foodArt ?? null,
-      },
-      specialty,
-    );
+    const item = {
+      id: line.itemId,
+      name: line.name,
+      imagePath: line.imagePath ?? itemMeta?.imagePath ?? null,
+      foodArt: line.foodArt ?? itemMeta?.foodArt ?? null,
+    };
+    const look = lookForItem(item, specialty);
     if (look.cutout && !seen.has(look.cutout)) {
       seen.add(look.cutout);
-      urls.push(look.cutout);
-      if (urls.length >= 3) break;
+      const library = lookForItem({ ...item, imagePath: null }, specialty);
+      out.push({
+        src: look.cutout,
+        framed: look.framed === true,
+        fallbackSrc: look.framed === true && library.cutout ? library.cutout : undefined,
+      });
+      if (out.length >= 3) break;
     }
   }
-  if (urls.length === 0) {
+  if (out.length === 0) {
     const fallback = lookForTicket(ticket, catalogItems, specialty, { standard: false });
-    if (fallback.cutout) urls.push(fallback.cutout);
+    if (fallback.cutout) out.push({ src: fallback.cutout, framed: fallback.framed === true });
   }
-  return urls;
+  return out;
 }
 
 export function summarizeOrderItems(

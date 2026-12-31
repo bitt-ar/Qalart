@@ -12,6 +12,7 @@ import { resolveSafeImageUrl } from '@/lib/images';
 import { buildJoinQrPayload } from '@/lib/qr-encode';
 import type { PosterSize } from '@/lib/printer';
 import { LIBRARY_COLORS, type LibraryColorKey, type LibraryEntry } from '@/v3/look';
+import { resolveItemPicture } from '@/v3/screens/operator/helpers';
 import { V3PicturePicker } from '@/v3/screens/store/V3PicturePicker';
 import {
   POSTER_CHANGE_PIC_LABEL,
@@ -48,7 +49,7 @@ export interface V3CounterSignProps {
   onSelectSub: (subId: string) => void;
   onSelectPosterSize: (size: PosterSize) => void;
   onCopyCode: () => void;
-  onPrintPoster: (opts: { colorHex: string; imageSrc: string | null }) => void;
+  onPrintPoster: (opts: { colorHex: string; imageSrc: string | null; framed?: boolean }) => void;
   onUpdatePosterLook: (override: PosterLookOverride) => void;
   onBack: () => void;
   onOpenCreateQueue?: () => void;
@@ -118,6 +119,15 @@ export function V3CounterSign({
     posterLookOverride?.isUploaded ||
       (!posterLookOverride?.libId && firstItem && resolveSafeImageUrl(firstItem.imagePath)),
   );
+  const itemPic = resolveItemPicture(firstItem, specialty);
+  const activeFramed =
+    posterLookOverride?.isUploaded === true ||
+    (!posterLookOverride?.libId &&
+      !posterLookOverride?.imageSrc &&
+      itemPic.framed === true);
+  const activeFallback = activeFramed
+    ? (itemPic.fallbackSrc ?? (itemPic.look.kind === 'library' ? itemPic.look.cutout : undefined))
+    : undefined;
 
   const handleSelectLib = (entry: LibraryEntry) => {
     onUpdatePosterLook({
@@ -168,7 +178,13 @@ export function V3CounterSign({
                 icon="print"
                 data-testid="open-poster-dialog-btn"
                 disabled={busy}
-                onClick={() => onPrintPoster({ colorHex: activeColorHex, imageSrc: activeImageSrc })}
+                onClick={() =>
+                  onPrintPoster({
+                    colorHex: activeColorHex,
+                    imageSrc: activeImageSrc,
+                    framed: activeFramed,
+                  })
+                }
               >
                 {t(locale, 'printer.printStand')}
               </Button>
@@ -179,6 +195,8 @@ export function V3CounterSign({
         {!queue ? (
           <Empty
             imageSrc={defaultLook.cutout ?? undefined}
+            imageFramed={defaultLook.framed === true}
+            imageFallbackSrc={itemPic.fallbackSrc}
             title={t(locale, 'printer.noCounterTitle')}
             body={t(locale, 'printer.noCounterBody')}
             action={

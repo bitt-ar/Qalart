@@ -24,7 +24,7 @@ export interface TurnAlertViewProps {
   reveal?: boolean;
   colorKey: SurfaceKey;
   textureUrl: string;
-  cuts: readonly (string | null)[];
+  cuts: readonly { src: string | null; framed: boolean; fallbackSrc: string | null }[];
   onOnMyWay: () => void;
 }
 
@@ -86,7 +86,15 @@ export function TurnAlertView({
           </b>
           <div className={`pr n${cuts.length}`} aria-hidden="true">
             {cuts.map((cut, idx) =>
-              cut ? <Cut key={`${cut}-${idx}`} src={cut} alt="" /> : null,
+              cut.src ? (
+                <Cut
+                  key={`${cut.src}-${idx}`}
+                  src={cut.src}
+                  alt=""
+                  framed={cut.framed}
+                  fallbackSrc={cut.fallbackSrc ?? undefined}
+                />
+              ) : null,
             )}
           </div>
           <div className="tx">

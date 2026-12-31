@@ -15,10 +15,10 @@ import {
   useState,
   type MouseEvent,
 } from 'react';
-import { resolveSafeImageUrl } from '@/lib/images';
 import { PageStack, Sheet, SwipeRow, type StackPageEntry } from '@/v3/motion';
 import {
   formatStageDigits,
+  resolveItemPicture,
   resolveTicketLook,
 } from '@/v3/screens/operator/helpers';
 import {
@@ -306,7 +306,7 @@ export function V3OrderTray({
             rolling={false}
           />
           <p>{ticket.guestName || t(locale, 'drawer.guest')}</p>
-          {look.cutout ? <Cut src={look.cutout} alt="" /> : null}
+          {look.cutout ? <Cut src={look.cutout} alt="" framed={look.framed === true} /> : null}
         </header>
       )}
 
@@ -328,7 +328,11 @@ export function V3OrderTray({
           ) : (
             draft.map((line, idx) => {
               const meta = catalogItems.find((c) => c.id === line.itemId);
-              const lineLook = resolveStoreItemLook(
+              const {
+                look: lineLook,
+                framed: lineFramed,
+                fallbackSrc: lineFallback,
+              } = resolveItemPicture(
                 {
                   id: line.itemId,
                   name: line.name,
@@ -337,7 +341,6 @@ export function V3OrderTray({
                 },
                 specialty,
               );
-              const uploaded = Boolean(resolveSafeImageUrl(line.imagePath ?? meta?.imagePath));
               const unitParts = formatMoneyParts(line.unitPriceMinor, currency, locale);
               const maxStock = meta?.trackStock ? Math.max(0, Math.floor(meta.stock ?? 0)) : 99;
               const otherQty = draft
@@ -357,7 +360,8 @@ export function V3OrderTray({
                         <Cut
                           src={lineLook.cutout}
                           alt=""
-                          className={uploaded ? 'v3-own-crop' : undefined}
+                          framed={lineFramed}
+                          fallbackSrc={lineFallback}
                         />
                       ) : null}
                       <span>
@@ -414,8 +418,11 @@ export function V3OrderTray({
                   ? Math.min(...item.variants.map((v) => effectivePrice(item, v)))
                   : item.price;
               const priceParts = formatMoneyParts(toMinorUnits(minPrice), currency, locale);
-              const itemLook = resolveStoreItemLook(item, specialty);
-              const uploaded = Boolean(resolveSafeImageUrl(item.imagePath));
+              const {
+                look: itemLook,
+                framed: itemFramed,
+                fallbackSrc: itemFallback,
+              } = resolveItemPicture(item, specialty);
 
               return (
                 <button
@@ -457,7 +464,8 @@ export function V3OrderTray({
                     <Cut
                       src={itemLook.cutout}
                       alt=""
-                      className={uploaded ? 'v3-own-crop' : undefined}
+                      framed={itemFramed}
+                      fallbackSrc={itemFallback}
                     />
                   ) : null}
                   <b>{item.name}</b>
@@ -548,8 +556,11 @@ export function V3OrderTray({
 
   const detailPage = variantItem ? (() => {
     const item = variantItem;
-    const itemLook = resolveStoreItemLook(item, specialty);
-    const uploaded = Boolean(resolveSafeImageUrl(item.imagePath));
+    const {
+      look: itemLook,
+      framed: detailFramed,
+      fallbackSrc: detailFallback,
+    } = resolveItemPicture(item, specialty);
     const stock = item.trackStock ? Math.max(0, Math.floor(item.stock ?? 0)) : null;
     const isOut = !item.isAvailable || (stock !== null && stock <= 0);
     const isLow = stock !== null && stock > 0 && stock <= 3;
@@ -582,7 +593,8 @@ export function V3OrderTray({
               <Cut
                 src={itemLook.cutout}
                 alt=""
-                className={uploaded ? 'v3-own-crop' : undefined}
+                framed={detailFramed}
+                fallbackSrc={detailFallback}
               />
             ) : null}
           </div>

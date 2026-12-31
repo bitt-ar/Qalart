@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /** One picture of the order: always a bundled one, plus the shop's own upload when it has one. */
-data class TurnPicture(val libraryId: String, val imagePath: String? = null)
+data class TurnPicture(val libraryId: String, val imagePath: String? = null, val framed: Boolean = false)
 
 /**
  * Colours, pictures and words of the turn screen for one ticket. The app sends it together with the
@@ -63,7 +63,13 @@ data class TurnLook(
                 val obj = arr.optJSONObject(i) ?: continue
                 val id = obj.optString("libraryId", "")
                 if (!LIBRARY_ID_RE.matches(id)) continue
-                pictures.add(TurnPicture(id, obj.optString("imagePath", "").takeIf { isValidImagePath(it) }))
+                pictures.add(
+                    TurnPicture(
+                        id,
+                        obj.optString("imagePath", "").takeIf { isValidImagePath(it) },
+                        obj.optBoolean("framed", false),
+                    ),
+                )
             }
             // Surface and words come as a pair; one alone could be unreadable.
             val color = text("color")
@@ -152,11 +158,16 @@ object TurnLookStore {
     }
 
     /** The shop's own picture when it is already on the phone, else the bundled one. Never waits for the network. */
-    fun loadPicture(context: Context, picture: TurnPicture): Bitmap? {
+    fun loadPicture(context: Context, picture: TurnPicture): Bitmap? = loadPictureFramed(context, picture)?.image
+
+    /** Same as loadPicture, and whether the photo still needs its framed square card. */
+    fun loadPictureFramed(context: Context, picture: TurnPicture): LoadedPicture? {
         val file = picture.imagePath?.let { imageFile(context, it) }
-        if (file != null && file.isFile) decodeFile(file)?.let { return it }
-        return loadLibrary(context, "c_${picture.libraryId}")
+        if (file != null && file.isFile) decodeFile(file)?.let { return LoadedPicture(it, picture.framed) }
+        return loadLibrary(context, "c_${picture.libraryId}")?.let { LoadedPicture(it, false) }
     }
+
+    data class LoadedPicture(val image: Bitmap, val framed: Boolean)
 
     fun loadTexture(context: Context, id: String): Bitmap? = loadLibrary(context, "m_$id")
 

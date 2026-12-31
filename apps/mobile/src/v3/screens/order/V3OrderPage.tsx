@@ -9,17 +9,16 @@ import {
   type TicketOrderItem,
 } from '@qalart/shared';
 import { useMemo, useState } from 'react';
-import { resolveSafeImageUrl } from '@/lib/images';
 import { Sheet } from '@/v3/motion';
 import {
   formatStageDigits,
+  resolveItemPicture,
   resolveTicketLook,
 } from '@/v3/screens/operator/helpers';
 import {
   buildV3FixedRootStyle,
   formatMoneyParts,
   priceScaleClass,
-  resolveStoreItemLook,
   useV3RootClass,
 } from '@/v3/screens/store/v3Root';
 import {
@@ -140,7 +139,7 @@ export function V3OrderPage({
 
   const resolveLineCut = (item: TicketOrderItem) => {
     const meta = catalogItems.find((c) => c.id === item.itemId);
-    const resolved = resolveStoreItemLook(
+    const { look: resolved, framed, fallbackSrc } = resolveItemPicture(
       {
         id: item.itemId,
         name: item.name,
@@ -149,8 +148,7 @@ export function V3OrderPage({
       },
       specialty,
     );
-    const uploaded = Boolean(resolveSafeImageUrl(item.imagePath ?? meta?.imagePath));
-    return { src: resolved.cutout, uploaded };
+    return { src: resolved.cutout, framed, fallbackSrc };
   };
 
   return (
@@ -206,7 +204,7 @@ export function V3OrderPage({
                 </span>
               </div>
               {diffRows.map((row, idx) => {
-                const { src, uploaded } = resolveLineCut(row.item);
+                const { src, framed, fallbackSrc } = resolveLineCut(row.item);
                 const isSame = row.oldQty === row.newQty;
                 const isAdded = row.oldQty === 0;
                 const isRemoved = row.newQty === 0;
@@ -220,7 +218,7 @@ export function V3OrderPage({
                   >
                     <b className="num oq">{`${qtyShown}×`}</b>
                     {src ? (
-                      <Cut src={src} alt="" className={uploaded ? 'v3-own-crop' : undefined} />
+                      <Cut src={src} alt="" framed={framed} fallbackSrc={fallbackSrc} />
                     ) : null}
                     <span className="on">
                       <b>{row.item.name}</b>
@@ -248,7 +246,7 @@ export function V3OrderPage({
                 </span>
               </div>
               {curItems.map((item, idx) => {
-                const { src, uploaded } = resolveLineCut(item);
+                const { src, framed, fallbackSrc } = resolveLineCut(item);
                 const parts = formatMoneyParts(item.lineTotalMinor, currency, locale);
                 return (
                   <div
@@ -258,7 +256,7 @@ export function V3OrderPage({
                   >
                     <b className="num oq">{`${item.qty}×`}</b>
                     {src ? (
-                      <Cut src={src} alt="" className={uploaded ? 'v3-own-crop' : undefined} />
+                      <Cut src={src} alt="" framed={framed} fallbackSrc={fallbackSrc} />
                     ) : null}
                     <span className="on">
                       <b>{item.name}</b>
@@ -276,6 +274,7 @@ export function V3OrderPage({
             <Empty
               title={NO_ORDER_YET_LABEL[locale]}
               imageSrc={look.cutout ?? undefined}
+              imageFramed={look.framed === true}
               action={
                 <Button variant="p" icon="plus" onClick={onOpenTray}>
                   {t(locale, 'order.menuSectionTitle')}

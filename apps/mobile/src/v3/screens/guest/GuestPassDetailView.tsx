@@ -17,6 +17,8 @@ export interface GuestPassOrderLine {
   lineTotalMinor: number;
   colorKey: SurfaceKey;
   cutoutUrl: string | null;
+  framed?: boolean;
+  fallbackCutout?: string | null;
 }
 
 export interface GuestPassDiffLine {
@@ -26,6 +28,8 @@ export interface GuestPassDiffLine {
   variantLabel?: string | null;
   colorKey: SurfaceKey;
   cutoutUrl: string | null;
+  framed?: boolean;
+  fallbackCutout?: string | null;
   kind: 'add' | 'del' | 'upd';
   wasQty?: number;
 }
@@ -259,7 +263,12 @@ export function GuestPassDetailView({
         {line.variantLabel && <small>{line.variantLabel} · </small>}
         <Money minor={line.lineTotalMinor} currency={currency} locale={locale} />
       </span>
-      <Cut src={line.cutoutUrl ?? undefined} alt="" />
+      <Cut
+        src={line.cutoutUrl ?? undefined}
+        alt=""
+        framed={line.framed === true}
+        fallbackSrc={line.fallbackCutout ?? undefined}
+      />
     </div>
   ));
 
@@ -415,7 +424,12 @@ export function GuestPassDetailView({
                 {pendingDiffLines?.map((d) => (
                   <div key={d.key} className={`oln ${d.kind}`}>
                     <b className="num oq">{d.qtyLabel}</b>
-                    <Cut src={d.cutoutUrl ?? undefined} alt="" />
+                    <Cut
+                      src={d.cutoutUrl ?? undefined}
+                      alt=""
+                      framed={d.framed === true}
+                      fallbackSrc={d.fallbackCutout ?? undefined}
+                    />
                     <span className="on">
                       <b>{d.name}</b>
                       {d.variantLabel && <small>{d.variantLabel}</small>}

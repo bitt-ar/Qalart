@@ -120,13 +120,6 @@
   padding-inline: 22px;
 }
 
-.v3 .v3-own-crop {
-  border-radius: 20px;
-  object-fit: cover !important;
-  aspect-ratio: 1;
-  width: auto !important;
-}
-
 .v3 .v3-hop-ghost {
   position: fixed;
   z-index: 90;

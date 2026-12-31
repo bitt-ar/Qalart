@@ -10,7 +10,7 @@ import {
   type LocaleCode,
   type SuggestedCostUpdate,
 } from '@qalart/shared';
-import { lookForItem } from '@/v3/look';
+import { resolveItemPicture } from '@/v3/screens/operator/helpers';
 import {
   buildV3FixedRootStyle,
   useV3RootClass,
@@ -222,8 +222,8 @@ export function V3ReportsView({
 
   const topItem = fin?.topCatalogItems?.[0] ?? null;
   const topCatalogMeta = topItem ? catalogItems.find((it) => it.id === topItem.itemId) : null;
-  const topLook = topItem
-    ? lookForItem(
+  const topPic = topItem
+    ? resolveItemPicture(
         {
           id: topItem.itemId,
           name: topItem.name,
@@ -232,6 +232,10 @@ export function V3ReportsView({
         },
         specialty,
       )
+    : null;
+  const topLook = topPic?.look ?? null;
+  const firstCatalogPic = catalogItems[0]
+    ? resolveItemPicture(catalogItems[0], specialty)
     : null;
 
   const sparkSource = lastSevenDaysSales(fin?.dailyTrend ?? [], summary?.fromMs, summary?.toMs);
@@ -534,7 +538,14 @@ export function V3ReportsView({
                 <span>
                   <b className="num">{topItem?.unitsSold ?? 0}</b> {t(locale, 'hub.soldShort')}
                 </span>
-                {topLook?.cutout ? <Cut src={topLook.cutout} alt="" /> : null}
+                {topLook?.cutout ? (
+                  <Cut
+                    src={topLook.cutout}
+                    alt=""
+                    framed={topPic?.framed === true}
+                    fallbackSrc={topPic?.fallbackSrc}
+                  />
+                ) : null}
               </button>
 
               <button
@@ -592,11 +603,9 @@ export function V3ReportsView({
               <Empty
                 title={t(locale, 'hub.noLedgerYet')}
                 body={t(locale, 'hub.noLedgerBody')}
-                imageSrc={
-                  standardMode
-                    ? undefined
-                    : (lookForItem(catalogItems[0], specialty).cutout ?? undefined)
-                }
+                imageSrc={standardMode ? undefined : (firstCatalogPic?.look.cutout ?? undefined)}
+                imageFramed={firstCatalogPic?.framed === true}
+                imageFallbackSrc={firstCatalogPic?.fallbackSrc}
               />
             )}
           </div>

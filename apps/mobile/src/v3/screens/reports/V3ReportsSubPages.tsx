@@ -8,7 +8,7 @@ import {
   type HubSummaryResponse,
   type LocaleCode,
 } from '@qalart/shared';
-import { lookForItem } from '@/v3/look';
+import { resolveItemPicture } from '@/v3/screens/operator/helpers';
 import { useV3SlidePage } from '@/v3/screens/store/useV3SlidePage';
 import { buildV3FixedRootStyle, useV3RootClass } from '@/v3/screens/store/v3Root';
 import {
@@ -140,6 +140,9 @@ export function V3ReportsSubPage({
   const rootClass = useV3RootClass({ surfaceKey: 't' });
   const slide = useV3SlidePage({ onClose: onBack, systemBack: true });
   const growOnMount = useFirstViewGrow();
+  const firstCatalogPic = catalogItems[0]
+    ? resolveItemPicture(catalogItems[0], specialty)
+    : null;
 
   const fin = summary?.finance;
   const ops = summary?.queueOps;
@@ -283,7 +286,9 @@ export function V3ReportsSubPage({
               <Empty
                 title={t(locale, 'hub.noLedgerYet')}
                 body={t(locale, 'hub.noLedgerBody')}
-                imageSrc={lookForItem(catalogItems[0], specialty).cutout ?? undefined}
+                imageSrc={firstCatalogPic?.look.cutout ?? undefined}
+                imageFramed={firstCatalogPic?.framed === true}
+                imageFallbackSrc={firstCatalogPic?.fallbackSrc}
               />
             )}
           </>
@@ -366,7 +371,9 @@ export function V3ReportsSubPage({
             {salesMinor === 0 ? (
               <Empty
                 title={t(locale, 'hub.noProfitData')}
-                imageSrc={lookForItem(catalogItems[0], specialty).cutout ?? undefined}
+                imageSrc={firstCatalogPic?.look.cutout ?? undefined}
+                imageFramed={firstCatalogPic?.framed === true}
+                imageFallbackSrc={firstCatalogPic?.fallbackSrc}
               />
             ) : (
               <>
@@ -543,7 +550,9 @@ export function V3ReportsSubPage({
             {sortedTopItems.length === 0 ? (
               <Empty
                 title={t(locale, 'hub.noLedgerYet')}
-                imageSrc={lookForItem(catalogItems[0], specialty).cutout ?? undefined}
+                imageSrc={firstCatalogPic?.look.cutout ?? undefined}
+                imageFramed={firstCatalogPic?.framed === true}
+                imageFallbackSrc={firstCatalogPic?.fallbackSrc}
               />
             ) : (
               sortedTopItems.slice(0, 12).map((item, idx) => {
@@ -563,7 +572,11 @@ export function V3ReportsSubPage({
                       : item.unitsSold;
                 const ratio = Math.max(0.04, Math.min(1, curVal / maxVal));
                 const meta = catalogItems.find((c) => c.id === item.itemId);
-                const look = lookForItem(
+                const {
+                  look,
+                  framed: itemFramed,
+                  fallbackSrc: itemFallback,
+                } = resolveItemPicture(
                   {
                     id: item.itemId,
                     name: item.name,
@@ -581,7 +594,14 @@ export function V3ReportsSubPage({
                 return (
                   <div key={item.itemId} className={`tpr k-${look.colorKey}`}>
                     <span className="th">
-                      {look.cutout ? <Cut src={look.cutout} alt="" /> : null}
+                      {look.cutout ? (
+                        <Cut
+                          src={look.cutout}
+                          alt=""
+                          framed={itemFramed}
+                          fallbackSrc={itemFallback}
+                        />
+                      ) : null}
                     </span>
                     <div>
                       <b>{item.name}</b>

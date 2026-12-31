@@ -14,7 +14,11 @@ import { normalizeLocalizedNumber, parseLocalizedInt } from '@/lib/input-utils';
 import { buildJoinQrPayload } from '@/lib/qr-encode';
 import { filterWaitingTicketsLowestFirst, pickNowServingTicket } from '@/lib/tv-board';
 import { Sheet } from '@/v3/motion';
-import { formatStageDigits, resolveTicketLook } from '@/v3/screens/operator/helpers';
+import {
+  formatStageDigits,
+  resolveTicketCutouts,
+  resolveTicketLook,
+} from '@/v3/screens/operator/helpers';
 import {
   Button,
   Chips,
@@ -305,6 +309,9 @@ export function V3QueueTvSheet({
   const waiting = filterWaitingTicketsLowestFirst(tickets);
   const front = serving ?? waiting[0] ?? null;
   const look = resolveTicketLook(front, catalogItems, specialty, false);
+  const frontCut = front
+    ? resolveTicketCutouts(front, catalogItems, specialty, false)[0]
+    : undefined;
   const upNext = waiting.filter((tk) => tk.id !== front?.id).slice(0, 4);
   const frontDigits = front
     ? formatStageDigits(front.code || front.ticketSeq)
@@ -333,7 +340,9 @@ export function V3QueueTvSheet({
           )}
           <span>{serving?.guestName ? `${serving.guestName} · ${queue.name}` : queue.name}</span>
         </div>
-        {look.cutout ? <Cut src={look.cutout} alt="" /> : null}
+        {frontCut ? (
+          <Cut src={frontCut.src} alt="" framed={frontCut.framed} fallbackSrc={frontCut.fallbackSrc} />
+        ) : null}
         <div className="tvb">
           <small>{t(locale, 'tv.upNext')}</small>
           {upNext.length > 0 ? (

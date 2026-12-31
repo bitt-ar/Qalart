@@ -372,6 +372,8 @@ class QalartTvBoardPlugin : Plugin() {
                         colorKey = resolveSafeColorKey(obj.optString("colorKey", "")),
                         texture = resolveMediaRoute(obj.optString("texture", ""), instance),
                         cutout = resolveMediaRoute(obj.optString("cutout", ""), instance),
+                        framed = obj.optBoolean("framed", false),
+                        fallbackCutout = resolveMediaRoute(obj.optString("fallbackCutout", ""), instance),
                     ),
                 )
             }
@@ -405,9 +407,13 @@ class QalartTvBoardPlugin : Plugin() {
             nowServingColorKey = resolveSafeColorKey(call.getString("nowServingColorKey")),
             nowServingTexture = resolveMediaRoute(call.getString("nowServingTexture"), instance),
             nowServingCutout = resolveMediaRoute(call.getString("nowServingCutout"), instance),
+            nowServingFramed = call.getBoolean("nowServingFramed", false) == true,
+            nowServingFallbackCutout = resolveMediaRoute(call.getString("nowServingFallbackCutout"), instance),
             fallbackColorKey = resolveSafeColorKey(call.getString("fallbackColorKey")),
             fallbackTexture = resolveMediaRoute(call.getString("fallbackTexture"), instance),
             fallbackCutout = resolveMediaRoute(call.getString("fallbackCutout"), instance),
+            fallbackFramed = call.getBoolean("fallbackFramed", false) == true,
+            fallbackFallbackCutout = resolveMediaRoute(call.getString("fallbackFallbackCutout"), instance),
             calledByIdentity = call.getString("calledByIdentity")?.trim()?.ifEmpty { null },
             waitingList = waiting,
             version = call.getInt("version")?.toLong() ?: (currentVersion + 1L),

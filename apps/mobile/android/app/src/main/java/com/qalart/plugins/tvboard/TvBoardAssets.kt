@@ -283,6 +283,19 @@ html,body{
   inset-inline-end:calc(80 * var(--u));
   bottom:calc(20 * var(--u));
 }
+.t1 .cut.is-framed{
+  width:calc(300 * var(--u));
+  height:calc(300 * var(--u));
+  object-fit:cover;
+  object-position:50% 50%;
+  border-radius:calc(34 * var(--u));
+  box-shadow:0 calc(16 * var(--u)) calc(32 * var(--u)) calc(-10 * var(--u)) rgba(0,0,0,.4);
+}
+.TV.nn .t1 .cut.is-framed{
+  width:calc(500 * var(--u));
+  height:calc(500 * var(--u));
+  border-radius:calc(44 * var(--u));
+}
 
 /* Right/Left Rail (.t2) */
 .t2{
@@ -352,6 +365,13 @@ html,body{
   height:calc(70 * var(--u));
   object-fit:contain;
   flex:0 0 auto;
+}
+.t2 .cut.is-framed{
+  width:calc(70 * var(--u));
+  height:calc(70 * var(--u));
+  object-fit:cover;
+  border-radius:calc(14 * var(--u));
+  box-shadow:0 calc(6 * var(--u)) calc(12 * var(--u)) calc(-4 * var(--u)) rgba(0,0,0,.35);
 }
 .t2 p{
   padding:calc(30 * var(--u));
@@ -915,6 +935,14 @@ html,body{
       : (isWaitingOnly
           ? safeAssetUrl(state.fallbackCutout || (list[0] && list[0].cutout))
           : safeAssetUrl(state.nowServingCutout));
+    var heroFramed = !isStandard && (isWaitingOnly
+      ? (!!state.fallbackFramed || !!(list[0] && list[0].framed))
+      : !!state.nowServingFramed);
+    var heroFallback = isStandard
+      ? ''
+      : (isWaitingOnly
+          ? safeAssetUrl(state.fallbackFallbackCutout || (list[0] && list[0].fallbackCutout))
+          : safeAssetUrl(state.nowServingFallbackCutout));
 
     var app = byId('app');
     var nextAppCls = 'TV k-' + heroColor + (isWaitingOnly ? ' nn' : '') + (state.isOffline ? ' has-offline' : '');
@@ -941,7 +969,7 @@ html,body{
     var codeEl = byId('servingCode');
     var cutEl = byId('heroCut');
     var digits = isWaitingOnly ? '' : formatDigits(rawServing);
-    var servingKey = rawServing + '|' + heroTex + '|' + heroCut;
+    var servingKey = rawServing + '|' + heroTex + '|' + heroCut + '|' + (heroFramed ? '1' : '0') + '|' + heroFallback;
     var isInitial = lastServingKey === null;
     var servingChanged = servingKey !== lastServingKey;
 
@@ -966,8 +994,20 @@ html,body{
         if (heroCut) {
           if (heroCut !== lastHeroCut) {
             lastHeroCut = heroCut;
+            cutEl.dataset.fallback = heroFallback || '';
+            cutEl.dataset.fbTried = '';
+            cutEl.onerror = function () {
+              if (this.dataset.fallback && !this.dataset.fbTried) {
+                this.dataset.fbTried = '1';
+                this.classList.remove('is-framed');
+                this.src = this.dataset.fallback;
+              } else {
+                this.hidden = true;
+              }
+            };
             cutEl.src = heroCut;
           }
+          cutEl.classList.toggle('is-framed', heroFramed);
           cutEl.hidden = false;
         } else {
           lastHeroCut = '';
@@ -1005,7 +1045,7 @@ html,body{
     var sigParts = [];
     for (var k = 0; k < maxRows; k++) {
       var e = list[k] || {};
-      sigParts.push([e.ticketCode || '', e.guestName || '', e.status || '', e.colorKey || '', e.texture || '', e.cutout || ''].join('|'));
+      sigParts.push([e.ticketCode || '', e.guestName || '', e.status || '', e.colorKey || '', e.texture || '', e.cutout || '', e.framed ? '1' : '0', e.fallbackCutout || ''].join('|'));
     }
     var nextWaitingSig = sigParts.join('||');
     if (nextWaitingSig !== lastWaitingSig) {
@@ -1020,6 +1060,8 @@ html,body{
         var rColor = safeColorKey(entry.colorKey, entry.ticketCode, i + 1);
         var rTex = safeAssetUrl(entry.texture);
         var rCut = isStandard ? '' : safeAssetUrl(entry.cutout);
+        var rFramed = !isStandard && !!entry.framed;
+        var rFallback = isStandard ? '' : safeAssetUrl(entry.fallbackCutout);
 
         var row = document.createElement('div');
         row.className = 'k-' + rColor + (animateRows ? ' is-enter' : '');
@@ -1038,9 +1080,21 @@ html,body{
 
         if (rCut) {
           var img = document.createElement('img');
-          img.className = 'cut';
+          img.className = 'cut' + (rFramed ? ' is-framed' : '');
           img.alt = '';
           img.decoding = 'async';
+          if (rFallback) {
+            img.dataset.fallback = rFallback;
+            img.onerror = function () {
+              if (this.dataset.fallback && !this.dataset.fbTried) {
+                this.dataset.fbTried = '1';
+                this.classList.remove('is-framed');
+                this.src = this.dataset.fallback;
+              } else {
+                this.remove();
+              }
+            };
+          }
           img.src = rCut;
           row.appendChild(img);
         }

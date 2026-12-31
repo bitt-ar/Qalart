@@ -97,7 +97,7 @@ export interface OperatorStageHomeProps {
   onOpenTicket: (ticket: Ticket) => void;
   onOpenTicketOptions: (ticket: Ticket) => void;
   onActiveTicketChange?: (ticket: Ticket | null) => void;
-  onSurfaceChange?: (colorKey: SurfaceKey, cutoutSrc: string | null) => void;
+  onSurfaceChange?: (colorKey: SurfaceKey, cutoutSrc: string | null, framed?: boolean) => void;
 }
 
 /** Guests are still in the paused queue: the stage stays, this strip carries the state and Resume. */
@@ -352,8 +352,8 @@ export function OperatorStageHome({
 
   useEffect(() => {
     onActiveTicketChange?.(activeTicket);
-    onSurfaceChange?.(activeLook.colorKey, activeLook.cutout);
-  }, [activeLook.colorKey, activeLook.cutout, activeTicket, onActiveTicketChange, onSurfaceChange]);
+    onSurfaceChange?.(activeLook.colorKey, activeLook.cutout, activeLook.framed === true);
+  }, [activeLook.colorKey, activeLook.cutout, activeLook.framed, activeTicket, onActiveTicketChange, onSurfaceChange]);
 
   const handleRingClick = useCallback(
     (tk: Ticket) => {
@@ -704,10 +704,12 @@ export function OperatorStageHome({
 
           {!standardMode && cutouts.length > 0 ? (
             <div className={`pr ${picCountCls}`} data-o={tk.ticketSeq}>
-              {cutouts.map((src, cIdx) => (
+              {cutouts.map((cut, cIdx) => (
                 <Cut
-                  key={src}
-                  src={src}
+                  key={cut.src}
+                  src={cut.src}
+                  framed={cut.framed}
+                  fallbackSrc={cut.fallbackSrc}
                   sharedId={cIdx === 0 ? `ticket-pic-${tk.id}` : undefined}
                 />
               ))}
@@ -848,7 +850,7 @@ export function OperatorStageHome({
   });
 
   const thumbItems = stageTickets.map((tk) => {
-    const look = resolveTicketLook(tk, catalogItems, specialty, standardMode);
+    const firstCut = resolveTicketCutouts(tk, catalogItems, specialty, standardMode)[0];
     const digits = formatStageDigits(tk.code);
     const shortNum = formatShortDigits(tk.code);
     const guestLabel = tk.guestName?.trim() || t(locale, 'drawer.guest');
@@ -856,7 +858,10 @@ export function OperatorStageHome({
       key: tk.id,
       label: shortNum,
       ariaLabel: `${digits} ${guestLabel}`,
-      image: !standardMode && look.cutout ? <Cut src={look.cutout} /> : undefined,
+      image:
+        !standardMode && firstCut ? (
+          <Cut src={firstCut.src} framed={firstCut.framed} fallbackSrc={firstCut.fallbackSrc} />
+        ) : undefined,
       onHold: () => onOpenTicketOptions(tk),
     };
   });
