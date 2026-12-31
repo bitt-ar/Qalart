@@ -1581,6 +1581,17 @@ export function GuestQueueView({
     }
   }, [alertSound, alertsBridge, notifSound, notifVib, notificationsEnabled, ticketStates]);
 
+  // Served or removed while the app was closed: its "your turn" notification goes away on opening.
+  const clearedAlertIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    for (const { ticket } of ticketStates) {
+      if (ticket.status !== 'completed' && ticket.status !== 'cancelled') continue;
+      if (clearedAlertIdsRef.current.has(ticket.id)) continue;
+      clearedAlertIdsRef.current.add(ticket.id);
+      void alertsBridge.markEnRoute(ticket.id);
+    }
+  }, [alertsBridge, ticketStates]);
+
   const handleOnMyWay = async () => {
     const targetState = turnOverlayState ?? ticketState;
     if (!targetState) {

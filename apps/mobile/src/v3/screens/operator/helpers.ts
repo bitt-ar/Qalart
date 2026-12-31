@@ -112,6 +112,14 @@ export const OPERATOR_LABELS = {
     de: 'Niemand wartet bisher. Teile deinen QR-Code.',
     tr: 'Henüz bekleyen yok. QR kodunu paylaş.',
   },
+  noOneElse: {
+    en: 'No one else is waiting.',
+    ar: 'لا أحد غيره في الانتظار.',
+    fr: 'Personne d’autre n’attend.',
+    es: 'No hay nadie más esperando.',
+    de: 'Sonst wartet niemand.',
+    tr: 'Bekleyen başka kimse yok.',
+  },
   newSubQueue: {
     en: 'New sub-queue',
     ar: 'طابور فرعي جديد',

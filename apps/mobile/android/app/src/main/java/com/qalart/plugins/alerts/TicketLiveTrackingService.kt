@@ -307,6 +307,8 @@ class TicketLiveTrackingService : Service() {
             removed.activeCall = null
         }
         cancelLiveChildNotification(this, ticketId)
+        // A guest who was served, removed or left must not keep a "your turn" on the phone.
+        cancelTurnAlertsForTicket(this, ticketId)
     }
 
     private fun persistAllSessions() {
@@ -816,6 +818,7 @@ class TicketLiveTrackingService : Service() {
             entry.coordinator.onStop()
             entry.activeCall?.cancel()
             entry.activeCall = null
+            cancelTurnAlertsForTicket(this, entry.spec.ticketId)
         }
         sessions.clear()
         foregroundStarted.set(false)

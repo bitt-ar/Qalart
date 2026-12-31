@@ -3802,7 +3802,7 @@ export function AppShell({
                     ticket.guestName?.trim() || t(locale, 'queue.banAnonymousGuest');
                   if (bannedId) {
                     setBanToast({
-                      message: `${t(locale, 'queue.bannedToast')} · ${guestLabel} (${ticket.code})`,
+                      message: `${t(locale, 'queue.bannedToast')} · \u2068${guestLabel}\u2069 \u2068${ticket.code.replace(/^#/, '')}\u2069`,
                       queueId: queue.id,
                       guestDeviceId: bannedId,
                     });

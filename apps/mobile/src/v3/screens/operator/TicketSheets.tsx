@@ -283,9 +283,12 @@ export function V3ConfirmBanSheet({
               <bdi className="num">{digits}</bdi> {guestLabel}
             </b>{' '}
             {deviceTag ? (
-              <bdi className="num v3-ban-tag" dir="ltr">
-                · {deviceTag}
-              </bdi>
+              <>
+                {'· '}
+                <bdi className="num v3-ban-tag" dir="ltr">
+                  {deviceTag}
+                </bdi>
+              </>
             ) : null}
           </p>
           <p className="lead">{t(locale, 'queue.banConfirmBody')}</p>

@@ -1556,14 +1556,15 @@
   --flc: color-mix(in srgb, var(--b) 76%, #000);
   background: radial-gradient(80% 36% at 50% 40%, color-mix(in srgb, var(--b) 82%, #fff), #0000), var(--b);
 }
-/* The upper colour runs down over the floor in a few soft drops, like melting ice cream. */
+/* The upper colour runs down over the floor in a few soft drops, like melting ice cream.
+   The long drops stay at the sides: the text of the ticket starts right under the middle. */
 .v3 .v3-stg-layer::after,
 .v3 .st0 .stg::after {
   content: '';
   position: absolute;
   inset: calc(var(--floor) - 21 * var(--wu)) 0 0;
   background: var(--flc);
-  --melt: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 48' preserveAspectRatio='none'%3E%3Cpath d='M0 9C22 9 27 11 34 19C41 28 53 28 60 18C66 10 84 9 101 9C117 9 121 14 127 26C133 40 149 40 155 25C160 13 172 9 190 9C205 9 211 11 217 17C223 23 233 23 239 16C245 9 257 9 271 9C287 9 291 14 297 24C304 36 319 35 325 22C330 12 342 9 354 9C370 9 372 13 378 15C383 17 387 15 390 9V48H0Z'/%3E%3C/svg%3E");
+  --melt: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 48' preserveAspectRatio='none'%3E%3Cpath d='M0 9C16 9 23 13 29 25C35 39 53 39 59 25C64 13 80 9 101 9C117 9 122 10 129 14C136 19 148 19 155 14C161 10 172 9 190 9C205 9 211 10 217 14C223 18 233 18 239 14C245 9 257 9 271 9C287 9 291 14 297 24C304 36 319 35 325 22C330 12 342 9 354 9C370 9 372 13 378 15C383 17 387 15 390 9V48H0Z'/%3E%3C/svg%3E");
   -webkit-mask: var(--melt) 0 0 / 100% calc(48 * var(--wu)) no-repeat, linear-gradient(#000 0 0) 0 calc(47 * var(--wu)) / 100% 100% no-repeat;
   mask: var(--melt) 0 0 / 100% calc(48 * var(--wu)) no-repeat, linear-gradient(#000 0 0) 0 calc(47 * var(--wu)) / 100% 100% no-repeat;
 }

@@ -551,10 +551,12 @@ export function OperatorListHome({
               id="homeWaitingList"
               data-testid="operator-ticket-list"
             >
-              {rows.length === 0 ? (
+              {rows.length === 0 && !heroTicket && !searchOpen && !activeSubFilter ? null : rows.length === 0 ? (
                 <p className="nob">
                   {searchOpen
                     ? t(locale, 'common.noResults')
+                    : heroTicket && (!activeSubFilter || heroTicket.subQueueId === activeSubFilter.id)
+                      ? OPERATOR_LABELS.noOneElse[locale]
                     : activeSubFilter
                       ? NO_GUESTS_IN_SUB[locale](activeSubFilter.name)
                       : OPERATOR_LABELS.noOneWaiting[locale]}
