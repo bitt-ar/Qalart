@@ -171,11 +171,15 @@ describe('Guest sub-queue picker catalogue bands', () => {
     expect(within(again).getByText('Counter A')).toBeInTheDocument();
     expect(again.querySelectorAll('img.cut')).toHaveLength(2);
     expect(repo.getPublicCatalogByQueueCode).toHaveBeenCalledTimes(1);
+
+    // The menu itself never opens from memory: prices and availability must be today's.
+    fireEvent.click(within(again).getByRole('button', { name: /Counter A/ }));
+    await waitFor(() => expect(repo.getPublicCatalogByQueueCode).toHaveBeenCalledTimes(2));
   });
 
-  it('keeps the bands working with no pictures when the catalogue fails', async () => {
+  it('keeps the bands working with different library pictures when the catalogue fails', async () => {
     const queueCode = 'FAIL23';
-    const subs = [makeSub('sq_a', 'Counter A', 'CTRAAA')];
+    const subs = [makeSub('sq_a', 'Counter A', 'CTRAAA'), makeSub('sq_b', 'Counter B', 'CTRBBB')];
     const repo = makeRepo({
       lookupPublicQueueDetails: vi.fn().mockResolvedValue(makeDetails(queueCode, 'product_menu', subs)),
       getPublicCatalogByQueueCode: vi.fn().mockRejectedValue(new Error('offline')),
@@ -190,7 +194,8 @@ describe('Guest sub-queue picker catalogue bands', () => {
     });
     expect(within(list).getByText('Counter A')).toBeInTheDocument();
     expect(within(list).getByRole('button', { name: /Counter A/ })).toBeEnabled();
-    expect(list.querySelectorAll('img.cut')).toHaveLength(0);
+    const pictures = [...list.querySelectorAll('img.cut')].map((img) => img.getAttribute('src'));
+    expect(new Set(pictures).size).toBe(2);
   });
 
   it('ignores a late catalogue answer for another queue', async () => {

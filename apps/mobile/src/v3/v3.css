@@ -748,11 +748,11 @@
 .v3 .scn>.bt { position:absolute;bottom:40px;inset-inline:40px;width:auto;background:#ffffff2e }
 /* Sub-queue picker / switch: full-width colour bands under one colour from the header. */
 .v3 .pg.sqpg { background:var(--pg) }
-.v3 .pg.sqpg .ph2 { background:var(--b);color:var(--k) }
+.v3 .pg.sqpg .ph2 { background:var(--b);color:var(--k);transition:background-color .35s var(--e-out),color .35s var(--e-out) }
 .v3 .pg.sqpg .scroll { padding:0 0 40px }
 .v3 .pg.sqpg .sqform { display:flex;flex-direction:column;padding:16px 16px 0 }
 .v3 .sbs { display:flex;flex-direction:column;gap:0;margin:0 }
-.v3 .sbs button { position:relative;display:block;width:100%;min-height:132px;padding:0;background:var(--b);color:var(--k);border-radius:0;border:0;box-shadow:none;text-align:start;overflow:hidden;cursor:pointer;transition:filter .14s var(--e-out) }
+.v3 .sbs button { position:relative;display:block;width:100%;min-height:132px;padding:0;background:var(--b);color:var(--k);border-radius:0;border:0;box-shadow:none;text-align:start;overflow:hidden;cursor:pointer;transition:filter .14s var(--e-out),background-color .35s var(--e-out),color .35s var(--e-out) }
 .v3 .sbs button:active { filter:brightness(.96) }
 .v3 .sbs button[aria-disabled=true] { cursor:default }
 .v3 .sbs button[aria-disabled=true]:active { filter:none }

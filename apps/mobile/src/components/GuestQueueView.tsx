@@ -914,18 +914,16 @@ export function GuestQueueView({
     subQueue: PublicSubQueue | null,
     inviteToken?: string,
   ) => {
-    const cachedCatalog = catalogCacheRef.current.get(targetCode);
+    // Always fresh: prices and availability may have changed. The memory is only for band pictures.
     const fetchCatalog = queueRepository.getPublicCatalogByQueueCode?.bind(queueRepository);
-    const catalog =
-      cachedCatalog ??
-      (fetchCatalog
-        ? ((await fetchCatalog(targetCode)) ?? {
-            operatorId: details.queue.code,
-            categories: [],
-            items: [],
-          })
-        : { operatorId: details.queue.code, categories: [], items: [] });
-    if (!cachedCatalog && catalog) catalogCacheRef.current.set(targetCode, catalog);
+    const catalog = fetchCatalog
+      ? ((await fetchCatalog(targetCode)) ?? {
+          operatorId: details.queue.code,
+          categories: [],
+          items: [],
+        })
+      : { operatorId: details.queue.code, categories: [], items: [] };
+    catalogCacheRef.current.set(targetCode, catalog);
     setPickerState(null);
     setPickerInviteToken(undefined);
     setJoinSheetOpen(false);
@@ -945,18 +943,15 @@ export function GuestQueueView({
     setError(null);
     setBusy(true);
     try {
-      const cachedCatalog = catalogCacheRef.current.get(ticketState.queue.code);
       const fetchCatalog = queueRepository.getPublicCatalogByQueueCode?.bind(queueRepository);
-      const catalog =
-        cachedCatalog ??
-        (fetchCatalog
-          ? ((await fetchCatalog(ticketState.queue.code)) ?? {
-              operatorId: ticketState.queue.code,
-              categories: [],
-              items: [],
-            })
-          : { operatorId: ticketState.queue.code, categories: [], items: [] });
-      if (!cachedCatalog && catalog) catalogCacheRef.current.set(ticketState.queue.code, catalog);
+      const catalog = fetchCatalog
+        ? ((await fetchCatalog(ticketState.queue.code)) ?? {
+            operatorId: ticketState.queue.code,
+            categories: [],
+            items: [],
+          })
+        : { operatorId: ticketState.queue.code, categories: [], items: [] };
+      catalogCacheRef.current.set(ticketState.queue.code, catalog);
       setPendingMenu({
         mode: 'change_request',
         lookup: null,
@@ -1198,7 +1193,8 @@ export function GuestQueueView({
 
   useEffect(() => {
     if (!activeCatalogCode) return;
-    if (catalogCacheRef.current.has(activeCatalogCode)) return;
+    // A failed answer (null) is asked again the next time the page opens.
+    if (catalogCacheRef.current.get(activeCatalogCode)) return;
     const fetchCatalog = queueRepository.getPublicCatalogByQueueCode?.bind(queueRepository);
     if (!fetchCatalog) return;
     let cancelled = false;
@@ -1900,7 +1896,7 @@ export function GuestQueueView({
       pickerStandard ? [] : (pickerCatalog?.items ?? []),
       pickerState?.store?.specialty,
     );
-    const pickerHasPictures = !pickerStandard && Boolean(pickerCatalog);
+    const pickerHasPictures = !pickerStandard && pickerCatalog !== undefined;
     const pickerItems = pickerQueues.map((sq, index) => {
       const availability = sq.effectiveAvailability ?? sq.availability ?? 'open';
       const look = pickerLooks[index]!;
@@ -1938,7 +1934,7 @@ export function GuestQueueView({
       switchStandard ? [] : (switchCatalog?.items ?? []),
       activeStore?.specialty,
     );
-    const switchHasPictures = !switchStandard && Boolean(switchCatalog);
+    const switchHasPictures = !switchStandard && switchCatalog !== undefined;
     const switchItems = switchQueues.map((sq, index) => {
       const availability = sq.effectiveAvailability ?? sq.availability ?? 'open';
       const look = switchLooks[index]!;
