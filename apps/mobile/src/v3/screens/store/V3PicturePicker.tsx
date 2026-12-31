@@ -430,7 +430,6 @@ export function V3PicturePicker({
 
   const preparedUrl =
     !sample &&
-    !uploading &&
     photoPick?.phase === 'ready' &&
     photoPick.choice === 'prepared'
       ? photoPick.preparedUrl
@@ -625,7 +624,7 @@ export function V3PicturePicker({
                         </div>
                       ) : null}
                       <figcaption>{t(locale, 'v3.after')}</figcaption>
-                      {uploading ? (
+                      {uploading && !revealActive ? (
                         <span className="v3-store-upl-badge" role="status" aria-live="polite">
                           {t(locale, 'catalog.uploadingPhoto')}
                         </span>

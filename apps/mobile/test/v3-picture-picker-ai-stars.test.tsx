@@ -94,7 +94,7 @@ describe('V3PicturePicker AI cut-out stars', () => {
     expect(screen.queryByTestId('v3-ai-stars')).not.toBeInTheDocument();
   });
 
-  it('shows no stars while uploading, only the existing badge', () => {
+  it('reveals the product the moment it is cut, before its upload ends, then shows the badge', () => {
     const preparedUrl = prepared('uploading-gate');
     const ready = pick({ phase: 'ready', preparedUrl });
     const { rerender } = renderPicker({ photoPick: pick(), uploading: true });
@@ -120,6 +120,10 @@ describe('V3PicturePicker AI cut-out stars', () => {
         onClose={() => undefined}
       />,
     );
+    // The photo dissolves straight into the product: never product, photo again, product.
+    const reveal = screen.getByTestId('v3-reveal');
+    expect(screen.queryByText('Uploading...', { selector: '.v3-store-upl-badge' })).not.toBeInTheDocument();
+    fireEvent.animationEnd(reveal);
     expect(screen.queryByTestId('v3-reveal')).not.toBeInTheDocument();
     expect(
       screen.getByText('Uploading...', { selector: '.v3-store-upl-badge' }),
@@ -142,7 +146,7 @@ describe('V3PicturePicker AI cut-out stars', () => {
         onClose={() => undefined}
       />,
     );
-    expect(screen.getByTestId('v3-reveal')).toBeInTheDocument();
+    expect(screen.queryByTestId('v3-reveal')).not.toBeInTheDocument();
   });
 
   it('stops the preparing stars at once when the cut-out falls back', () => {

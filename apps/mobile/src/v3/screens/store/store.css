@@ -313,18 +313,18 @@
 }
 
 .v3 .v3-ai-star.v3-ai-s {
-  width: 10px;
-  height: 10px;
+  width: 14px;
+  height: 14px;
 }
 
 .v3 .v3-ai-star.v3-ai-m {
-  width: 16px;
-  height: 16px;
+  width: 23px;
+  height: 23px;
 }
 
 .v3 .v3-ai-star.v3-ai-l {
-  width: 24px;
-  height: 24px;
+  width: 36px;
+  height: 36px;
 }
 
 .v3 .v3-ai-star.v3-ai-tone-white {
@@ -356,13 +356,13 @@
     opacity: 1;
     transform: scale(1.15) rotate(0deg);
   }
-  32% {
-    opacity: 0.95;
-    transform: scale(0.94) rotate(10deg);
+  46% {
+    opacity: 1;
+    transform: scale(0.86) rotate(10deg);
   }
-  44% {
+  66% {
     opacity: 0;
-    transform: scale(0.32) rotate(24deg);
+    transform: scale(0.2) rotate(28deg);
   }
   100% {
     opacity: 0;
@@ -476,7 +476,15 @@
   }
 }
 
+/* A small tag, so the finished product stays in full view while it is sent. */
 .v3 .baf .v3-store-upl-badge {
+  inset: auto 0 10px;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 3px 12px;
+  border-radius: 12px;
+  background: var(--k);
+  color: var(--b);
   z-index: 4;
 }
 
