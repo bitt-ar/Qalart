@@ -95,7 +95,7 @@ export function OperatorSearchPage({
   useFlip(listRef, flipKey);
 
   return (
-    <div className="vw pst srm" id="screen-home" data-tour="operator-stage">
+    <div className={`vw pst srm${standardMode ? ' ns' : ''}`} id="screen-home" data-tour="operator-stage">
       <header className="hd sr">
         <label className="sf">
           <Icon name="search" />
