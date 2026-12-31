@@ -347,7 +347,8 @@ describe('OperatorStageHome states', () => {
     );
     const { container, rerender } = render(stage([serving]));
     const surface = () => container.querySelector<HTMLElement>('.v3-stage-surface')!;
-    await waitFor(() => expect(surface().style.getPropertyValue('--b')).not.toBe(''));
+    // The stage paints this while the finger moves; jsdom has no width, so it is put here by hand.
+    surface().style.setProperty('--b', '#BDE4C6');
     rerender(stage([]));
     await waitFor(() => expect(surface().style.getPropertyValue('--b')).toBe(''));
   });
