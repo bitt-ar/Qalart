@@ -1,3 +1,4 @@
+import { capacitorAlertsBridge } from '@/lib/alerts';
 import type {
   ArchiveDeleteResponse,
   ArchiveQueuesResponse,
@@ -1726,7 +1727,8 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
     markEnRoute: async () => true,
     getDiagnostics: async () => world.clone(world.diagnostics),
     openNotificationSettings: async () => true,
-    setStatusBarStyle: async () => true,
+    // Real on a phone, so the clock and battery stay readable in the demo build too.
+    setStatusBarStyle: (dark) => capacitorAlertsBridge.setStatusBarStyle(dark),
     setAlertSound: async () => true,
     onEnRouteFromNotification: () => () => undefined,
     onFcmTokenRefreshed: () => () => undefined,
