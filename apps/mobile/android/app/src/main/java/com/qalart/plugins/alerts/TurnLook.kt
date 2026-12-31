@@ -41,7 +41,7 @@ data class TurnLook(
         const val DEFAULT_TEXTURE = "clinic5"
         const val MAX_PICTURES = 3
         private val COLOR_RE = Regex("^#[0-9A-Fa-f]{6}$")
-        private val LIBRARY_ID_RE = Regex("^[a-z]{3,16}[0-9]$")
+        private val LIBRARY_ID_RE = Regex("^[a-z]{3,16}[0-9]{1,2}$")
         private val IMAGE_PATH_RE = Regex("^/v1/images/[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_-]{1,128}$")
 
         fun isValidImagePath(path: String?): Boolean = path != null && IMAGE_PATH_RE.matches(path)

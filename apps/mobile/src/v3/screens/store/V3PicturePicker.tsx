@@ -369,7 +369,7 @@ export function V3PicturePicker({
         ordered.push(item);
       }
     }
-    return ordered.slice(0, 12);
+    return ordered;
   }, [matched, specialty]);
 
   const activePreviewLib = useMemo(

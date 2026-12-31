@@ -95,6 +95,36 @@ const REAL_ITEM_CASES: ReadonlyArray<readonly [string, string, string]> = [
   ['Sırt çantası', 'retail_general', 'retail3'],
   ['عطر العنبر', 'retail_general', 'retail4'],
   ['فحص هاتف', 'retail_general', 'retail5'],
+
+  // pictures added from the second set
+  ['آيس كراميل لاتيه', 'cafe_bakery', 'cafe6'],
+  ['قهوة مثلجة', 'cafe_bakery', 'cafe6'],
+  ['شاي', 'cafe_bakery', 'cafe7'],
+  ['شاي بالنعناع', 'cafe_bakery', 'cafe7'],
+  ['شاي أخضر', 'cafe_bakery', 'cafe1'],
+  ['سينابون', 'cafe_bakery', 'cafe8'],
+  ['Donuts', 'cafe_bakery', 'cafe9'],
+  ['تشيزكيك فراولة', 'cafe_bakery', 'cafe10'],
+  ['Dondurma', 'cafe_bakery', 'cafe11'],
+  ['شاورما دجاج', 'restaurant_dining', 'restaurant6'],
+  ['دجاج مقلي', 'restaurant_dining', 'restaurant7'],
+  ['رز مع دجاج', 'restaurant_dining', 'restaurant3'],
+  ['Sushi', 'restaurant_dining', 'restaurant8'],
+  ['Spaghetti Bolognese', 'restaurant_dining', 'restaurant9'],
+  ['Mercimek çorbası', 'restaurant_dining', 'restaurant10'],
+  ['بطاطس مقلية', 'restaurant_dining', 'restaurant11'],
+  ['قياس الحرارة', 'clinic_pharmacy', 'clinic6'],
+  ['تطعيم الأطفال', 'clinic_pharmacy', 'clinic7'],
+  ['غيار جرح', 'clinic_pharmacy', 'clinic8'],
+  ['قياس الأكسجين', 'clinic_pharmacy', 'clinic9'],
+  ['Biopsie', 'clinic_pharmacy', 'clinic10'],
+  ['علاج طبيعي', 'clinic_pharmacy', 'clinic11'],
+  ['قميص قطن', 'retail_general', 'retail6'],
+  ['نظارة شمسية', 'retail_general', 'retail7'],
+  ['خاتم ذهب', 'retail_general', 'retail8'],
+  ['Kamera', 'retail_general', 'retail9'],
+  ['تغليف هدايا', 'retail_general', 'retail10'],
+  ['باقة ورد', 'retail_general', 'retail11'],
 ];
 
 /** 18 trap words that must NOT match any keyword (must fall back to the item's own business). */
@@ -120,10 +150,10 @@ const TRAP_CASES: ReadonlyArray<readonly [string, string]> = [
 ];
 
 describe('v3 picture library and look resolver', () => {
-  it('ships all 72 WebP files (36 cutouts + 36 textures) under 3.5 MB total', () => {
-    expect(LIBRARY_ENTRIES).toHaveLength(36);
+  it('ships a cutout and a texture for each of the 60 pictures and nothing else', () => {
+    expect(LIBRARY_ENTRIES).toHaveLength(60);
     const files = readdirSync(LIB_DIR).filter((f) => f.endsWith('.webp'));
-    expect(files).toHaveLength(72);
+    expect(files).toHaveLength(120);
 
     let totalBytes = 0;
     for (const entry of LIBRARY_ENTRIES) {
@@ -134,7 +164,7 @@ describe('v3 picture library and look resolver', () => {
       totalBytes += statSync(cutPath).size + statSync(texPath).size;
     }
     expect(totalBytes).toBeGreaterThan(100_000);
-    expect(totalBytes).toBeLessThan(3.5 * 1024 * 1024);
+    expect(totalBytes).toBeLessThan(5 * 1024 * 1024);
   });
 
   it('normalizes Arabic alef forms, taa marbuta, diacritics, tatweel, and definite article', () => {
@@ -169,6 +199,14 @@ describe('v3 picture library and look resolver', () => {
     expect(lookForItem({ id: 'c2', name: 'pizza' }, 'cafe_bakery').id).toBe('restaurant1');
     // Own-business match wins when both could match
     expect(lookForItem({ id: 'c3', name: 'قهوة' }, 'cafe_bakery').id).toBe('cafe0');
+  });
+
+  it('keeps the picture of an unmatched product when the library grows', () => {
+    for (let i = 0; i < 40; i += 1) {
+      const look = lookForItem({ id: `it_${i}`, name: 'zxqvblorp' }, 'cafe_bakery');
+      expect(look.matchedBy).toBe('fallback');
+      expect(look.id).toMatch(/^cafe[0-5]$/);
+    }
   });
 
   it('prefers safe owner-uploaded imagePath over library matching and rejects unsafe URLs', () => {

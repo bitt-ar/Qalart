@@ -154,9 +154,9 @@ describe('looksForBands', () => {
     ]) {
       const looks = looksForBands(['a', 'b', 'c', 'd', 'e', 'f'], [], specialty);
       const entries = getLibraryEntriesByBusiness(specialty);
-      expect(looks.map((l) => l.id)).toEqual(entries.map((e) => e.id));
+      expect(looks.map((l) => l.id)).toEqual(entries.slice(0, 6).map((e) => e.id));
       const twelve = looksForBands(Array.from({ length: 12 }, (_, i) => `k${i}`), [], specialty);
-      expect(new Set(twelve.slice(0, 6).map((l) => l.cutout)).size).toBe(6);
+      expect(new Set(twelve.map((l) => l.cutout)).size).toBe(entries.length);
       for (let i = 1; i < twelve.length; i += 1) {
         expect(twelve[i]!.colorKey).not.toBe(twelve[i - 1]!.colorKey);
       }

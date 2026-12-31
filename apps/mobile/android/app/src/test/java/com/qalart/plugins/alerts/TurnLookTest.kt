@@ -10,7 +10,7 @@ class TurnLookTest {
     private val json = """
         [{"ticketId":"tk_1","ticketToken":"secret","queueName":"Morning","look":{"color":"#FF6A3A","ink":"#2A0C02","texture":"cafe3",
           "standard":false,"storeName":"Corner Cafe","locale":"ar","title":"T","showCode":"S","onMyWay":"W",
-          "pictures":[{"libraryId":"cafe3"},{"libraryId":"cafe5","imagePath":"/v1/images/op_1/img_2"},
+          "pictures":[{"libraryId":"cafe11"},{"libraryId":"cafe5","imagePath":"/v1/images/op_1/img_2"},
                       {"libraryId":"cafe4","imagePath":"https://evil.example/x.png"},{"libraryId":"cafe1"}]}},
          {"ticketId":"tk_2","queueName":"Bank"}]
     """
@@ -21,7 +21,7 @@ class TurnLookTest {
         assertEquals("#FF6A3A", look.color)
         assertEquals("cafe3", look.texture)
         assertEquals("Morning · Corner Cafe", look.subtitle)
-        assertEquals(listOf("cafe3", "cafe5", "cafe4"), look.pictures.map { it.libraryId })
+        assertEquals(listOf("cafe11", "cafe5", "cafe4"), look.pictures.map { it.libraryId })
         assertNull(TurnLook.find(json, "tk_2"))
         assertNull(TurnLook.find(json, "tk_9"))
         assertNull(TurnLook.find("not json", "tk_1"))

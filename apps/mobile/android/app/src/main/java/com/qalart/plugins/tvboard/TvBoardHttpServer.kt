@@ -851,7 +851,7 @@ class TvBoardHttpServer(
         private val LIBRARY_BUSINESSES = listOf("cafe", "restaurant", "clinic", "salon", "office", "retail")
         val ALLOWED_MEDIA_ROUTES: Set<String> = buildSet {
             for (biz in LIBRARY_BUSINESSES) {
-                for (i in 0..5) {
+                for (i in 0..11) {
                     add("media/c_${biz}${i}.webp")
                     add("media/m_${biz}${i}.webp")
                 }
