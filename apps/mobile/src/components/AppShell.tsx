@@ -40,6 +40,7 @@ import {
   triggerThemeWave,
 } from '@/lib/motion';
 import {
+  buildKitchenTicketOptionsFromTicket,
   buildReceiptOptionsFromTicket,
   capacitorPrinterBridge,
   pickPrinter,
@@ -2043,7 +2044,24 @@ export function AppShell({
     });
   }, [activeQueue, buildTvStatePayload, locale, queueState, sseOffline, tvBoardBridge, tvSession.broadcasting]);
 
-  const handlePrintTicketReceipt = useCallback(
+  // One tap prints, so a second tap while the first is on its way must not print twice.
+  const printingRef = useRef(false);
+  const runPrint = useCallback(
+    async (job: () => Promise<void>) => {
+      if (printingRef.current) return;
+      printingRef.current = true;
+      try {
+        await job();
+      } catch (err) {
+        setPrintToast(err instanceof Error ? err.message : t(locale, 'printer.printFailed'));
+      } finally {
+        printingRef.current = false;
+      }
+    },
+    [locale],
+  );
+
+  const printTicketReceipt = useCallback(
     async (tk: Ticket) => {
       if (!activeQueue) return;
       const cfg = await loadPrinterConfig();
@@ -2076,6 +2094,34 @@ export function AppShell({
       }
     },
     [activeQueue, locale, printerBridge, queueState?.subQueues, store],
+  );
+  const handlePrintTicketReceipt = useCallback(
+    (tk: Ticket) => runPrint(() => printTicketReceipt(tk)),
+    [printTicketReceipt, runPrint],
+  );
+
+  const handlePrintTicketOrder = useCallback(
+    (tk: Ticket) =>
+      runPrint(async () => {
+        if (!activeQueue || !printerBridge.printKitchenTicket) return;
+        const cfg = await loadPrinterConfig();
+        const res = await printerBridge.printKitchenTicket(
+          buildKitchenTicketOptionsFromTicket({
+            storeName: store?.displayName ?? 'Qalart',
+            queueName: activeQueue.name,
+            subQueueName: tk.subQueueId
+              ? (queueState?.subQueues?.find((sq) => sq.id === tk.subQueueId)?.name ?? null)
+              : null,
+            locale,
+            ticket: tk,
+            ...pickPrinter(cfg, store),
+          }),
+        );
+        setPrintToast(
+          res.ok ? t(locale, 'v3.kprinted') : res.error || t(locale, 'printer.printFailed'),
+        );
+      }),
+    [activeQueue, locale, printerBridge, queueState?.subQueues, runPrint, store],
   );
 
   const runTicketMutation = async <T extends { ticket: Ticket; queue: MainQueue }>(
@@ -3657,7 +3703,7 @@ export function AppShell({
                 setMobileOrderOpen(true);
               }
             }}
-            onPrintOrder={(tk) => void handlePrintTicketReceipt(tk)}
+            onPrintOrder={(tk) => void handlePrintTicketOrder(tk)}
             onPrintReceipt={(tk) => void handlePrintTicketReceipt(tk)}
             onMoveBack={(tk) => void handleOperatorTicketMoveBack(tk)}
             onRemove={

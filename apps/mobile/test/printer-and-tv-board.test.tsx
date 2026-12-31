@@ -237,6 +237,7 @@ function makeMockPrinterBridge(): QalartPrinterBridge {
   return {
     printReceipt: vi.fn(async () => ({ ok: true, mode: 'thermal' as const, ip: '192.168.1.50', port: 9100 })),
     testPrint: vi.fn(async () => ({ ok: true, mode: 'pdf' as const, fallbackReason: 'unreachable' })),
+    printKitchenTicket: vi.fn(async () => ({ ok: true, mode: 'thermal' as const, ip: '192.168.1.50', port: 9100 })),
     printQrPoster: vi.fn(async (opts) => ({
       ok: true,
       mode: 'pdf' as const,
@@ -427,6 +428,16 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
         expect.objectContaining({ ticketCode: '#A-001', subQueueName: 'Table 1' }),
       );
     });
+
+    // Print order prints the kitchen ticket, never a second receipt
+    fireEvent.contextMenu(screen.getByTestId('operator-hero-card').querySelector('.hrt')!);
+    await user.click(within(await screen.findByTestId('ticket-actions-sheet')).getByRole('button', { name: /Print order/i }));
+    await waitFor(() => {
+      expect(printer.printKitchenTicket).toHaveBeenCalledWith(
+        expect.objectContaining({ ticketCode: '#A-001', subQueueName: 'Table 1' }),
+      );
+    });
+    expect(printer.printReceipt).toHaveBeenCalledTimes(1);
 
     // Open drawer -> Fullscreen Display (TV Board sub-screen)
     await user.click(screen.getByRole('button', { name: /menu/i }));
