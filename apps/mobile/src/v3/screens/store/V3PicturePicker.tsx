@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type AnimationEvent,
   type ChangeEvent,
   type CSSProperties,
 } from 'react';
@@ -31,6 +32,12 @@ import {
   Segmented,
 } from '@/v3/ui';
 import { triggerHaptic } from '@/v3/motion';
+import {
+  Sparkle,
+  V3PrepareStars,
+  V3RevealStars,
+  useV3PageVisible,
+} from './V3AiStars';
 import { useV3SlidePage } from './useV3SlidePage';
 import {
   OWN_PHOTO_HONEST_HINT,
@@ -128,6 +135,17 @@ function fallbackNoteForReason(
 }
 
 const cutoutCache = new Map<string, { cutoutDataUrl: string; colorKey: LibraryColorKey }>();
+
+/** Results whose reveal burst already played; compact keys so data URLs are not retained. */
+const revealedResults = new Set<string>();
+
+function revealKeyFor(
+  sourceUrl: string | null | undefined,
+  preparedUrl: string,
+): string {
+  const source = sourceUrl ?? '';
+  return `${source.length}:${source.slice(-48)}|${preparedUrl.length}:${preparedUrl.slice(-48)}`;
+}
 
 /**
  * Stores a completed on-device subject cut-out so reopening the picker for the
@@ -241,6 +259,10 @@ export function V3PicturePicker({
     x: number;
     y: number;
   } | null>(null);
+  const [revealState, setRevealState] = useState<{
+    key: string;
+    active: boolean;
+  } | null>(null);
   const [cutoutState, setCutoutState] = useState<{
     status: 'idle' | 'processing' | 'cutout' | 'fallback';
     sourceUrl: string | null;
@@ -262,6 +284,7 @@ export function V3PicturePicker({
   const onSelectColorRef = useRef(onSelectColor);
   onSelectColorRef.current = onSelectColor;
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
+  const pageVisible = useV3PageVisible();
   const rootClass = useV3RootClass({ surfaceKey: 't' });
   const copy = CUTOUT_COPY[locale];
   const slide = useV3SlidePage({ closing, onClose, systemBack: true });
@@ -405,6 +428,37 @@ export function V3PicturePicker({
         }
       : null;
 
+  const preparedUrl =
+    !sample &&
+    !uploading &&
+    photoPick?.phase === 'ready' &&
+    photoPick.choice === 'prepared'
+      ? photoPick.preparedUrl
+      : null;
+  const preparedKey = preparedUrl
+    ? revealKeyFor(photoPick?.sourceUrl ?? uploadedPhotoUrl, preparedUrl)
+    : null;
+
+  useEffect(() => {
+    if (!preparedKey) {
+      setRevealState((prev) => (prev?.active ? { ...prev, active: false } : prev));
+      return;
+    }
+    if (revealedResults.has(preparedKey)) return;
+    revealedResults.add(preparedKey);
+    setRevealState({ key: preparedKey, active: true });
+  }, [preparedKey]);
+
+  const revealActive =
+    preparedKey !== null &&
+    ((revealState?.key === preparedKey && revealState.active) ||
+      !revealedResults.has(preparedKey));
+
+  const handleRevealEnd = (event: AnimationEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return;
+    setRevealState((prev) => (prev?.active ? { ...prev, active: false } : prev));
+  };
+
   const uploadWithSampleClear = (event: ChangeEvent<HTMLInputElement>) => {
     setSample(null);
     onUploadFile?.(event);
@@ -485,24 +539,49 @@ export function V3PicturePicker({
             {photoPick && !sample ? (
               <>
                 {photoPick.phase === 'preparing' ? (
-                  <div
-                    ref={previewRef}
-                    key={floodState?.id ?? 'preparing'}
-                    className={`v3-photo-preview-card v3-picker-flood k-${colorKey}${floodState ? ' is-flooding' : ''}`}
-                    style={floodStyle}
-                  >
-                    {previewUrl ? (
-                      <img
-                        src={previewUrl}
-                        alt={itemName || t(locale, 'v3.photo')}
-                        className="v3-own-crop"
-                        draggable={false}
-                      />
-                    ) : null}
-                    <span className="v3-store-upl-badge" role="status" aria-live="polite">
-                      {uploading ? t(locale, 'catalog.uploadingPhoto') : copy.processing}
-                    </span>
-                  </div>
+                  uploading ? (
+                    <div
+                      ref={previewRef}
+                      key={floodState?.id ?? 'preparing'}
+                      className={`v3-photo-preview-card v3-picker-flood k-${colorKey}${floodState ? ' is-flooding' : ''}`}
+                      style={floodStyle}
+                    >
+                      {previewUrl ? (
+                        <img
+                          src={previewUrl}
+                          alt={itemName || t(locale, 'v3.photo')}
+                          className="v3-own-crop"
+                          draggable={false}
+                        />
+                      ) : null}
+                      <span className="v3-store-upl-badge" role="status" aria-live="polite">
+                        {t(locale, 'catalog.uploadingPhoto')}
+                      </span>
+                    </div>
+                  ) : (
+                    <div
+                      ref={previewRef}
+                      key={floodState?.id ?? 'preparing'}
+                      className={`v3-photo-preview-card v3-photo-preview-card--preparing v3-picker-flood k-${colorKey}${floodState ? ' is-flooding' : ''}`}
+                      style={floodStyle}
+                    >
+                      {previewUrl ? (
+                        <div className="v3-ai-photo">
+                          <img
+                            src={previewUrl}
+                            alt={itemName || t(locale, 'v3.photo')}
+                            className="v3-own-crop"
+                            draggable={false}
+                          />
+                          <V3PrepareStars paused={!pageVisible} />
+                        </div>
+                      ) : null}
+                      <p className="v3-photo-status" role="status" aria-live="polite">
+                        <Sparkle className="v3-photo-status-star" />
+                        <span>{copy.processing}</span>
+                      </p>
+                    </div>
+                  )
                 ) : photoPick.phase === 'ready' &&
                   photoPick.choice === 'prepared' &&
                   photoPick.preparedUrl ? (
@@ -530,6 +609,21 @@ export function V3PicturePicker({
                         </b>
                       ) : null}
                       <Cut src={photoPick.preparedUrl} alt={t(locale, 'v3.after')} />
+                      {revealActive ? (
+                        <div
+                          className={`v3-reveal${pageVisible ? '' : ' is-motion-paused'}`}
+                          data-testid="v3-reveal"
+                          aria-hidden="true"
+                          onAnimationEnd={handleRevealEnd}
+                        >
+                          <span className="v3-reveal-photo">
+                            {previewUrl ? (
+                              <img src={previewUrl} alt="" draggable={false} />
+                            ) : null}
+                          </span>
+                          <V3RevealStars />
+                        </div>
+                      ) : null}
                       <figcaption>{t(locale, 'v3.after')}</figcaption>
                       {uploading ? (
                         <span className="v3-store-upl-badge" role="status" aria-live="polite">
