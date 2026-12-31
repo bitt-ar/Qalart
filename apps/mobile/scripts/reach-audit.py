@@ -36,8 +36,8 @@ for(const e of root.querySelectorAll('button,input,textarea,select,a,h1,h2,h3,p,
     const move=(v,lo,hi,back,fwd,name)=>{if(v<lo-1&&back>1){v=Math.min(v+back,(lo+hi)/2);scrolled=true}else if(v>hi+1&&fwd>1){v=Math.max(v-fwd,(lo+hi)/2);scrolled=true}if(v<lo-1||v>hi+1)why=why||name+' cut by .'+String(n.className).trim().split(/\s+/).join('.').slice(0,50);return v};
     const ys=/auto|scroll/.test(c.overflowY),xs=/auto|scroll/.test(c.overflowX);
     const xr=n.scrollWidth-n.clientWidth,sl=Math.abs(n.scrollLeft),rtl=c.direction==='rtl';
-    if(c.overflowY!=='visible')y=move(y,r.top,ys?Math.min(r.bottom,innerHeight):r.bottom,ys?n.scrollTop:0,ys?n.scrollHeight-n.clientHeight-n.scrollTop:0,'y');
-    if(c.overflowX!=='visible')x=move(x,r.left,r.right,xs?(rtl?xr-sl:sl):0,xs?(rtl?sl:xr-sl):0,'x');
+    if(c.overflowY!=='visible')y=move(y,r.top,ys?Math.min(r.bottom,innerHeight)-2:r.bottom,ys?n.scrollTop:0,ys?n.scrollHeight-n.clientHeight-n.scrollTop:0,'y');
+    if(c.overflowX!=='visible')x=move(x,xs?Math.max(r.left,0)+2:r.left,xs?Math.min(r.right,innerWidth)-2:r.right,xs?(rtl?xr-sl:sl):0,xs?(rtl?sl:xr-sl):0,'x');
     /* under the tab bar: can the list still move it up? */
     if(ys&&nav&&y>navTop&&!why){const left=n.scrollHeight-n.clientHeight-n.scrollTop-(r0.top+r0.height/2-y);if(y-left>navTop)why='stuck under tab bar'}
   }

@@ -724,11 +724,12 @@ export function OperatorListHome({
       {subMenuTop !== null && activeQueue ? (
         <div
           className="mnu"
+          style={{ '--mt': `${subMenuTop}px` } as React.CSSProperties}
           onClick={(e) => {
             if (e.target === e.currentTarget) setSubMenuTop(null);
           }}
         >
-          <div role="menu" style={{ top: subMenuTop }} onClick={(e) => e.stopPropagation()}>
+          <div role="menu" onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               role="menuitemradio"

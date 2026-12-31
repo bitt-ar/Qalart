@@ -403,3 +403,23 @@
 
 /* Guest detail page sits above the menu; keep guest pages within the phone column. */
 .v3.v3-guest-fixed > .vw { z-index: 10; max-width: 480px; margin-inline: auto; }
+
+/* The last order row runs on under the tab bar so it can be read in full. */
+.v3 .v3-guest-col > .pst > .scroll > .obd:last-child { padding-bottom: 110px; }
+
+/* Turn screen on short phones: everything shrinks with the height, the button stays whole. */
+@media (max-height: 780px) {
+  .v3 .trn { --u: calc(100dvh / 844); }
+  .v3 .trn .dw { top: calc(66 * var(--u)); font-size: calc(70 * var(--u)); }
+  .v3 .trn .gh { top: calc(166 * var(--u)); font-size: calc(236 * var(--u)); line-height: calc(218 * var(--u)); }
+  .v3 .trn .pr { top: calc(310 * var(--u)); height: calc(258 * var(--u)); }
+  .v3 .trn .pr .cut { height: calc(232 * var(--u)); width: calc(262 * var(--u)); }
+  .v3 .trn .pr.n3 .cut:first-child { height: calc(204 * var(--u)); width: calc(218 * var(--u)); }
+  .v3 .trn .pr.n2 .cut + .cut,
+  .v3 .trn .pr.n3 .cut + .cut { height: calc(138 * var(--u)); width: calc(142 * var(--u)); margin-inline-start: calc(-62 * var(--u)); }
+  .v3 .trn .pr.n3 .cut:nth-child(3) { margin-inline-start: 0; margin-inline-end: calc(-70 * var(--u)); }
+  .v3 .trn .tx { top: calc(580 * var(--u)); }
+  .v3 .trn.nn .dw { top: calc(150 * var(--u)); }
+  .v3 .trn.nn .gh { top: calc(262 * var(--u)); }
+  .v3 .trn.nn .tx { top: calc(500 * var(--u)); }
+}

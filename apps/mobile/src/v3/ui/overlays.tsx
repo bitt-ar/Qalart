@@ -215,7 +215,12 @@ export function TabBar({
     (stretch: boolean) => {
       const pill = pillRef.current;
       const btn = tabRefs.current.get(activeId);
-      if (!pill || !btn) return;
+      if (!pill) return;
+      if (!btn) {
+        // The open screen is not one of the tabs (e.g. a guest ticket).
+        pill.style.opacity = '0';
+        return;
+      }
       pill.style.width = `${btn.offsetWidth}px`;
       pill.style.height = `${btn.offsetHeight}px`;
       pill.style.transform = `translate3d(${btn.offsetLeft}px, ${btn.offsetTop}px, 0)${stretch ? ' scaleX(1.12)' : ''}`;
