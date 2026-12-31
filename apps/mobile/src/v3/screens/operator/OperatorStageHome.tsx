@@ -765,7 +765,14 @@ export function OperatorStageHome({
           <div className="lbt" data-specialty-art={specArt}>{roleLabel}</div>
 
           {/* The name, the order and its "change request" mark open the order like the picture does. */}
-          <div className="tx" onClick={() => onOpenTicket(tk)}>
+          <div
+            className="tx"
+            onClick={(e) => {
+              // The buttons in here (call, hand over, move back) do their own work.
+              const hit = e.target as Element;
+              if (hit.closest('h2, p, .mt') && !hit.closest('button')) onOpenTicket(tk);
+            }}
+          >
             <h2 title={guestLabel}>{guestLabel}</h2>
             <p title={summaryText}>
               {!standardMode && orderLines.length > 0 ? (
