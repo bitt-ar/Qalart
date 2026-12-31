@@ -38,6 +38,7 @@ import {
   segmentSubjectCutout,
   subscribeCutoutModuleState,
   type SubjectCutoutReason,
+  type SubjectCutoutResult,
 } from '@/lib/subject-cutout';
 import { buildItemLookKey, parseItemLookKey } from '@/v3/look';
 import { V3ItemEditor, type V3ItemDraft } from '@/v3/screens/store/V3ItemEditor';
@@ -133,6 +134,8 @@ function isLowStock(item: CatalogItem): boolean {
   const threshold = item.lowStockThreshold ?? DEFAULT_LOW_THRESHOLD;
   return stock <= threshold;
 }
+
+const CUTOUT_WAIT_MS = 45_000;
 
 function emptyDraft(defaultCategoryId: string): V3ItemDraft {
   return {
@@ -314,13 +317,12 @@ export function CatalogView({
       asset: { file: File; preparedBlob: Blob | null },
       choice: PhotoChoice,
     ) => {
-      const uploadImage = catalogRepository.uploadImage;
-      if (!uploadImage) return;
+      if (!catalogRepository.uploadImage) return;
       setPhotoUploading(true);
       try {
         const payload: Blob | File =
           choice === 'prepared' && asset.preparedBlob ? asset.preparedBlob : asset.file;
-        const uploaded = await uploadImage(payload);
+        const uploaded = await catalogRepository.uploadImage(payload);
         if (session !== photoSessionRef.current || variant !== photoUploadSeqRef.current) {
           if (typeof catalogRepository.deleteImage === 'function') {
             void catalogRepository.deleteImage(uploaded.path).catch(() => undefined);
@@ -348,12 +350,12 @@ export function CatalogView({
         setUploadingPhoto(false);
       } catch (err) {
         if (session !== photoSessionRef.current || variant !== photoUploadSeqRef.current) return;
-        setPhotoUploading(false);
-        setUploadingPhoto(false);
+        // Back to what is really stored: a picture that never arrived must not look chosen.
+        cancelPhotoWork();
         setEditorError(err instanceof Error ? err.message : t(locale, 'catalog.errorGeneric'));
       }
     },
-    [applyEditorDraft, catalogRepository, locale],
+    [applyEditorDraft, cancelPhotoWork, catalogRepository, locale],
   );
 
   const handlePhotoChoiceChange = useCallback(
@@ -397,7 +399,7 @@ export function CatalogView({
   }, [cancelPhotoWork, cleanupUnsavedUploads]);
 
   const requestCloseEditor = useCallback(() => {
-    if (saving || uploadingPhoto) return;
+    if (saving) return;
     if ((isNewItem && hasNewDraftContent) || (!isNewItem && isEditorDirty)) {
       setConfirmDiscardOpen(true);
       return;
@@ -822,7 +824,22 @@ export function CatalogView({
       else unsubscribe = fn;
     });
 
-    const result = await segmentSubjectCutout(source.dataUrl);
+    // A slow or stuck download of the cut-out tool never holds the owner: the photo goes on framed.
+    let waitTimer: ReturnType<typeof setTimeout> | undefined;
+    const result = await Promise.race([
+      segmentSubjectCutout(source.dataUrl),
+      new Promise<SubjectCutoutResult>((resolve) => {
+        waitTimer = setTimeout(
+          () =>
+            resolve({
+              ok: false,
+              reason: photoPickRef.current?.moduleDownloading ? 'downloading' : 'failed',
+            }),
+          CUTOUT_WAIT_MS,
+        );
+      }),
+    ]);
+    clearTimeout(waitTimer);
     stopped = true;
     unsubscribe();
     if (session !== photoSessionRef.current) return;

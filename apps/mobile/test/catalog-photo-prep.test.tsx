@@ -195,7 +195,9 @@ function createMemoryCatalogRepo(
     async mintImageUploadToken() {
       return { streamToken: 'tok_test', expiresAtMs: Date.now() + 60_000, operatorId: 'op_1' };
     },
-    async uploadImage(file: Blob | File) {
+    async uploadImage(this: unknown, file: Blob | File) {
+      // The real adapter is a class: a detached call loses its address and token.
+      if (this !== repo) throw new Error('uploadImage called without its repository');
       uploads.push(file);
       const id = `u${++uploadSeq}`;
       return { id, path: `/v1/images/op_1/${id}` };
@@ -501,6 +503,34 @@ describe('CatalogView on-device photo preparation', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Add item' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
     await waitFor(() => expect(items).toHaveLength(1));
+  });
+
+  it('drops the picked photo when its upload fails, so nothing unsaved looks chosen', async () => {
+    const user = userEvent.setup();
+    const { repo } = createMemoryCatalogRepo(seedCats, []);
+    repo.uploadImage = async () => {
+      throw new Error('offline');
+    };
+    await openNewItemEditor(user, repo);
+    await openPickerAndPick(user);
+    await waitFor(() => expect(screen.getByText('offline')).toBeInTheDocument());
+    expect(screen.queryByTestId('v3-cutout-compare')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add item' })).toBeEnabled();
+  });
+
+  it('goes on with the original photo when the cut-out tool never answers', async () => {
+    const user = userEvent.setup();
+    const { repo, uploads } = createMemoryCatalogRepo(seedCats, []);
+    mocks.segmentSubjectCutout.mockReturnValue(new Promise(() => {}));
+    await openNewItemEditor(user, repo);
+    const realSetTimeout = globalThis.setTimeout;
+    const spy = vi
+      .spyOn(globalThis, 'setTimeout')
+      .mockImplementation(((fn: () => void, ms?: number) =>
+        realSetTimeout(fn, ms === 45_000 ? 0 : ms)) as typeof setTimeout);
+    await openPickerAndPick(user);
+    await waitFor(() => expect(uploads).toEqual([FILE_A]));
+    spy.mockRestore();
   });
 
   it('warns about a small product without blocking the save', async () => {
