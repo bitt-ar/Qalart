@@ -10,7 +10,7 @@ import {
   type LocaleCode,
   type ThemePalette,
 } from '@qalart/shared';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatMoneyParts } from '@/v3/screens/store/v3Root';
 import { getLibraryEntriesByBusiness, lookForItem } from '@/v3/look';
 import { buildJoinQrPayload } from '@/lib/qr-encode';
@@ -306,35 +306,46 @@ export function V3ArchiveScreen({
     },
   });
 
-  const handlePop = useCallback(() => {
-    if (inspector && inspector.kind !== 'queue_qr') {
-      onInspect(null);
-      return;
-    }
-    if (inspector?.kind === 'queue_qr') {
-      onInspect(null);
-      return;
-    }
-    onBack();
-  }, [inspector, onBack, onInspect]);
+  // The QR sheet opens over a queue or a pass; that page stays under it and is there again after.
+  const [underQr, setUnderQr] = useState<V3ArchiveInspector | null>(null);
+  const openQr = (code: string, name: string) => {
+    setUnderQr(inspector?.kind === 'queue_qr' ? underQr : inspector);
+    onInspect({ kind: 'queue_qr', code, name });
+  };
+  const closeQr = () => {
+    onInspect(underQr);
+    setUnderQr(null);
+  };
+  const page = inspector?.kind === 'queue_qr' ? underQr : inspector;
 
-  const isTicketList = Boolean(isGuest || drillQueue || tab === 'tickets');
-  const itemWord =
-    locale === 'en' && visibleListIds.length === 1
-      ? isTicketList
-        ? 'ticket'
-        : 'queue'
-      : isTicketList
-        ? t(locale, 'archive.tabTickets').toLowerCase()
-        : t(locale, 'archive.tabQueues').toLowerCase();
+  const handlePop = () => {
+    if (inspector?.kind === 'queue_qr') closeQr();
+    else if (inspector) onInspect(null);
+    else onBack();
+  };
 
-  const renderMainList = () => (
+  /** `drill` is the queue whose tickets are listed; a list lying under another one is only looked at. */
+  const renderMainList = (drill: ArchivedQueue | null, live: boolean) => {
+    const picking = live && selecting;
+    const ticketList = Boolean(drill) || tab === 'tickets';
+    const listCount = live ? currentListCount : visibleQueues.length;
+    const listIds = live ? visibleListIds : visibleQueues.map((q) => q.id);
+    const isTicketList = Boolean(isGuest || ticketList);
+    const itemWord =
+      locale === 'en' && listIds.length === 1
+        ? isTicketList
+          ? 'ticket'
+          : 'queue'
+        : isTicketList
+          ? t(locale, 'archive.tabTickets').toLowerCase()
+          : t(locale, 'archive.tabQueues').toLowerCase();
+    return (
     <div className="vw pg arv k-a" style={{ position: 'absolute', inset: 0 }}>
       <header className="ph2">
         <div className="ph2r">
           <IconButton icon="bk" ariaLabel={t(locale, 'common.back')} onClick={onBack} />
           <span />
-          {selecting ? (
+          {picking ? (
             <button
               type="button"
               className="lk"
@@ -343,7 +354,7 @@ export function V3ArchiveScreen({
             >
               {t(locale, 'archive.done')}
             </button>
-          ) : currentListCount > 0 ? (
+          ) : listCount > 0 ? (
             <button
               type="button"
               className="lk"
@@ -356,15 +367,15 @@ export function V3ArchiveScreen({
             <span />
           )}
         </div>
-        <h1>{drillQueue ? drillQueue.name : t(locale, 'drawer.archive')}</h1>
+        <h1>{drill ? drill.name : t(locale, 'drawer.archive')}</h1>
         <p>
           {t(locale, 'archive.readOnly')}
-          {currentListCount > 0 ? ` · ${t(locale, 'archive.holdToSelect')}` : null}
+          {listCount > 0 ? ` · ${t(locale, 'archive.holdToSelect')}` : null}
         </p>
       </header>
 
-      <div className={`scroll pb${selecting ? ' v3-arch-scroll-pad' : ''}`}>
-        {!isGuest && !drillQueue && (
+      <div className={`scroll pb${picking ? ' v3-arch-scroll-pad' : ''}`}>
+        {!isGuest && !drill && (
           <div data-no-back="">
             <Chips
               ariaLabel={t(locale, 'drawer.archive')}
@@ -394,32 +405,28 @@ export function V3ArchiveScreen({
           </div>
         )}
 
-        {drillQueue && (
+        {drill && (
           <div className="rws" style={{ marginBottom: 10 }}>
             <div className="qst">
               <div>
-                <b className="num">{drillQueue.servedCount}</b>
+                <b className="num">{drill.servedCount}</b>
                 <span>{t(locale, 'archive.servedLabel')}</span>
               </div>
               <div>
-                <b className="num">{drillQueue.issuedCount}</b>
+                <b className="num">{drill.issuedCount}</b>
                 <span>{t(locale, 'archive.issuedLabel')}</span>
               </div>
               <div>
-                <b className="num">{drillQueue.capacity ?? '∞'}</b>
+                <b className="num">{drill.capacity ?? '∞'}</b>
                 <span>{t(locale, 'archive.capacityLabel')}</span>
               </div>
             </div>
             <Row
               icon="qr"
               title={t(locale, 'archive.queueQr')}
-              end={<bdi className="num">{drillQueue.code}</bdi>}
+              end={<bdi className="num">{drill.code}</bdi>}
               onClick={() =>
-                onInspect({
-                  kind: 'queue_qr',
-                  code: drillQueue.code,
-                  name: drillQueue.name,
-                })
+                openQr(drill.code, drill.name)
               }
             />
           </div>
@@ -468,32 +475,32 @@ export function V3ArchiveScreen({
           </p>
         )}
 
-        {!loading && currentListCount > 0 && (
+        {!loading && listCount > 0 && (
           <span className="vh" id="archiveCount">
-            {visibleListIds.length} {itemWord}
+            {listIds.length} {itemWord}
           </span>
         )}
 
-        {loading ? (
+        {loading && live ? (
           <Skeleton variant="list" lines={4} />
-        ) : currentListCount === 0 && !debouncedSearch ? (
+        ) : listCount === 0 && !debouncedSearch ? (
           <Empty
             imageSrc={emptyCutout}
             title={
               isGuest
                 ? t(locale, 'archive.emptyPassesTitle')
-                : drillQueue || tab === 'tickets'
+                : ticketList
                   ? t(locale, 'archive.emptyTicketsTitle')
                   : t(locale, 'archive.emptyTitle')
             }
             body={t(locale, 'archive.emptyBody')}
           />
-        ) : visibleListIds.length === 0 ? (
+        ) : listIds.length === 0 ? (
           <p className="nob" data-testid="archive-no-match">
             {t(locale, 'archive.noMatch')}
           </p>
         ) : (
-          <div className={`als${selecting ? ' is-selecting' : ''}`} ref={listRef} data-no-back={selecting ? '' : undefined}>
+          <div className={`als${picking ? ' is-selecting' : ''}`} ref={live ? listRef : undefined} data-no-back={picking ? '' : undefined}>
             {isGuest
               ? visibleGuestPasses.map((pass, i) => {
                   const on = selectedIds.includes(pass.id);
@@ -519,7 +526,7 @@ export function V3ArchiveScreen({
                           suppressClickRef.current = false;
                           return;
                         }
-                        if (selecting) onToggleSelectId(pass.id);
+                        if (picking) onToggleSelectId(pass.id);
                         else onInspect({ kind: 'guest_pass', pass });
                       }}
                     >
@@ -562,9 +569,9 @@ export function V3ArchiveScreen({
                             </bdi>
                           );
                         })() : null}
-                        <small className="num">{formatTicketStamp(pass.endedAtMs)}</small>
+                        <small className="num" dir="ltr">{formatTicketStamp(pass.endedAtMs)}</small>
                       </span>
-                      {selecting ? (
+                      {picking ? (
                         <i className="ckb" aria-hidden="true">
                           {on ? <Icon name="check" /> : null}
                         </i>
@@ -572,7 +579,7 @@ export function V3ArchiveScreen({
                     </button>
                   );
                 })
-              : drillQueue || tab === 'tickets'
+              : ticketList
                 ? visibleTickets.map((tk, i) => {
                     const on = selectedIds.includes(tk.id);
                     const firstItem = tk.orderItems[0];
@@ -597,7 +604,7 @@ export function V3ArchiveScreen({
                             suppressClickRef.current = false;
                             return;
                           }
-                          if (selecting) onToggleSelectId(tk.id);
+                          if (picking) onToggleSelectId(tk.id);
                           else onInspect({ kind: 'ticket', ticket: tk });
                         }}
                       >
@@ -635,11 +642,11 @@ export function V3ArchiveScreen({
                               </bdi>
                             );
                           })()}
-                          <small className="num">
+                          <small className="num" dir="ltr">
                             {formatTicketStamp(tk.completedAtMs ?? tk.cancelledAtMs ?? tk.createdAtMs)}
                           </small>
                         </span>
-                        {selecting ? (
+                        {picking ? (
                           <i className="ckb" aria-hidden="true">
                             {on ? <Icon name="check" /> : null}
                           </i>
@@ -664,7 +671,7 @@ export function V3ArchiveScreen({
                             suppressClickRef.current = false;
                             return;
                           }
-                          if (selecting) onToggleSelectId(q.id);
+                          if (picking) onToggleSelectId(q.id);
                           else onInspect({ kind: 'queue', queue: q });
                         }}
                       >
@@ -676,11 +683,11 @@ export function V3ArchiveScreen({
                           </p>
                         </span>
                         <span className="lre">
-                          <small className="num">
+                          <small className="num" dir="ltr">
                             {formatDateTimeStamp(q.closedAtMs ?? q.createdAtMs)}
                           </small>
                         </span>
-                        {selecting ? (
+                        {picking ? (
                           <i className="ckb" aria-hidden="true">
                             {on ? <Icon name="check" /> : null}
                           </i>
@@ -693,8 +700,8 @@ export function V3ArchiveScreen({
       </div>
 
       <div
-        className={`v3-selb-dock${selecting ? ' is-open' : ''}`}
-        aria-hidden={!selecting}
+        className={`v3-selb-dock${picking ? ' is-open' : ''}`}
+        aria-hidden={!picking}
       >
         <div className="selb" data-testid="archive-bulk-bar">
           <div>
@@ -727,14 +734,21 @@ export function V3ArchiveScreen({
         </div>
       </div>
     </div>
-  );
+    );
+  };
 
   const pages: StackPageEntry[] = [
-    { key: 'archive-main', render: renderMainList },
+    { key: 'archive-main', render: () => renderMainList(null, !drillQueue) },
   ];
+  if (drillQueue) {
+    pages.push({
+      key: `archive-drill-${drillQueue.id}`,
+      render: () => renderMainList(drillQueue, true),
+    });
+  }
 
-  if (inspector?.kind === 'queue') {
-    const q = inspector.queue;
+  if (page?.kind === 'queue') {
+    const q = page.queue;
     pages.push({
       key: `archive-q-${q.id}`,
       render: () => (
@@ -799,7 +813,7 @@ export function V3ArchiveScreen({
               className="qrs sm"
               data-testid="archive-open-qr-btn"
               aria-label={t(locale, 'archive.queueQr')}
-              onClick={() => onInspect({ kind: 'queue_qr', code: q.code, name: q.name })}
+              onClick={() => openQr(q.code, q.name)}
             >
               <RealQrCode
                 payload={buildJoinQrPayload(q.code)}
@@ -811,8 +825,8 @@ export function V3ArchiveScreen({
         </div>
       ),
     });
-  } else if (inspector?.kind === 'ticket') {
-    const tk = inspector.ticket;
+  } else if (page?.kind === 'ticket') {
+    const tk = page.ticket;
     const firstItem = tk.orderItems[0];
     const look = lookForItem(
       firstItem
@@ -911,8 +925,8 @@ export function V3ArchiveScreen({
         </div>
       ),
     });
-  } else if (inspector?.kind === 'guest_pass') {
-    const pass = inspector.pass;
+  } else if (page?.kind === 'guest_pass') {
+    const pass = page.pass;
     const firstItem = pass.orderItems[0];
     const look = lookForItem(
       firstItem
@@ -1004,11 +1018,7 @@ export function V3ArchiveScreen({
               icon="qr"
               data-testid="archive-guest-qr-btn"
               onClick={() =>
-                onInspect({
-                  kind: 'queue_qr',
-                  code: pass.queueCode,
-                  name: pass.queueName,
-                })
+                openQr(pass.queueCode, pass.queueName)
               }
             >
               {t(locale, 'archive.queueQr')}
@@ -1043,7 +1053,7 @@ export function V3ArchiveScreen({
         <>
           <Sheet
             open={inspector?.kind === 'queue_qr'}
-            onClose={() => onInspect(null)}
+            onClose={closeQr}
             ariaLabel={t(locale, 'archive.queueQr')}
             title={t(locale, 'archive.queueQr')}
           >

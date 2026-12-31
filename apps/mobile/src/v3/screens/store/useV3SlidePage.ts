@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
-import { registerBackHandler } from '@/lib/motion';
+import { useBackHandler } from '@/lib/motion';
 import {
   SPRING_SHEET,
   animateSpring,
@@ -232,13 +232,7 @@ export function useV3SlidePage({ closing = false, onClose, dirty = false, disabl
     finishClose(0);
   }, [finishClose]);
 
-  useEffect(() => {
-    if (!systemBack) return undefined;
-    return registerBackHandler(() => {
-      dismiss();
-      return true;
-    });
-  }, [dismiss, systemBack]);
+  useBackHandler(Boolean(systemBack), dismiss);
 
   return {
     ref: hostRef,

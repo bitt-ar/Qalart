@@ -105,6 +105,19 @@ export function registerBackHandler(fn: () => boolean): () => void {
   };
 }
 
+/** Registers once while enabled, so a re-render never moves a page above the sheet that lies over it. */
+export function useBackHandler(enabled: boolean, fn: () => void): void {
+  const fnRef = useRef(fn);
+  fnRef.current = fn;
+  useEffect(() => {
+    if (!enabled) return undefined;
+    return registerBackHandler(() => {
+      fnRef.current();
+      return true;
+    });
+  }, [enabled]);
+}
+
 /**
  * Dispatch hardware-back to registered handlers in LIFO order.
  * Returns true as soon as one handler consumes the back event.

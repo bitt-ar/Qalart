@@ -18,7 +18,7 @@ import { capacitorAlertsBridge, type QalartAlertsBridge } from '@/lib/alerts';
 import { turnLookForNative } from '@/v3/turn-look';
 import { getApiBaseUrl } from '@/lib/config';
 import { D1AdapterError } from '@/lib/d1-adapter';
-import { registerBackHandler } from '@/lib/motion';
+import { registerBackHandler, useBackHandler } from '@/lib/motion';
 import { ScreenStage } from '@/v3/motion';
 import {
   capacitorQrScannerBridge,
@@ -1190,6 +1190,11 @@ export function GuestQueueView({
       return true;
     });
   }, [alertsBridge, turnOverlayVisible]);
+  // The scanner lies over the join sheet, so back closes it first.
+  useBackHandler(scannerOpen, () => {
+    setScannerPhase(null);
+    setScannerTorch(false);
+  });
   const hasOpenSheet =
     scannerOpen ||
     confirmCancelVisible ||

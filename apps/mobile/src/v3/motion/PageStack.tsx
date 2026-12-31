@@ -1,6 +1,6 @@
 'use client';
 
-import { registerBackHandler } from '@/lib/motion';
+import { useBackHandler } from '@/lib/motion';
 import {
   useCallback,
   useEffect,
@@ -443,6 +443,13 @@ export function PageStack({
           dragOffsetRef.current = 0;
           poppingKeyRef.current = null;
           onPopRef.current();
+          // The owner may answer with the same page (a sheet closed, a filter cleared): it must not
+          // stay off screen as an invisible layer that swallows every tap.
+          window.setTimeout(() => {
+            if (curTop.isConnected && pageRefs.current.get(topPage.key) === curTop && !animRef.current) {
+              applyProgress(0);
+            }
+          }, 300);
         },
       });
     },
@@ -530,13 +537,7 @@ export function PageStack({
     prevTopKeyRef.current = nextTopKey;
   }, [applyProgress, clearDragShared, pages.length, topPage?.key, underPage]);
 
-  useEffect(() => {
-    if (!canPop) return;
-    return registerBackHandler(() => {
-      popAnimated();
-      return true;
-    });
-  }, [canPop, popAnimated]);
+  useBackHandler(canPop, () => popAnimated());
 
   useEffect(
     () => () => {
