@@ -43,8 +43,8 @@ android {
         applicationId "com.qalart"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 43
-        versionName "2.0.3"
+        versionCode 44
+        versionName "2.1.0"
         def qalartApiBaseUrlRaw = project.findProperty('QALART_API_BASE_URL') ?: System.getenv('QALART_API_BASE_URL') ?: System.getenv('NEXT_PUBLIC_API_BASE_URL')
         if (!qalartApiBaseUrlRaw) {
             for (def envFileName : ['.env.local', '.env']) {
