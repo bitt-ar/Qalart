@@ -144,7 +144,7 @@
 /* Header, tabs and search are one piece with the first row. */
 .v3.v3-archive-host .ar1 { background: var(--pg); }
 .v3.v3-archive-host .ar1 .ph2 { padding-bottom: 6px; }
-.v3.v3-archive-host .ar1 .ph2 .ib { background: none; color: inherit; }
+.v3.v3-archive-host .ar1 .ph2 .ib { background: var(--k); color: var(--b); }
 .v3.v3-archive-host .ar1 .ph2 h1 { margin-bottom: 8px; }
 .v3.v3-archive-host .ar1 .ph2 .chs { margin: 0 -18px 8px; padding: 2px 18px; }
 .v3.v3-archive-host .ar1 .ph2 .chs [aria-pressed='true'] { color: var(--b); background: var(--k); }

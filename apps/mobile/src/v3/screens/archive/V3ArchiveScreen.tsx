@@ -554,7 +554,7 @@ export function V3ArchiveScreen({
                                   <bdi>
                                     {it.qty > 1 ? (
                                       <>
-                                        <bdi className="num">{it.qty}×</bdi>{' '}
+                                        <bdi className="num">{it.qty}×</bdi>{'\u00a0'}
                                       </>
                                     ) : null}
                                     {it.name}
@@ -627,7 +627,7 @@ export function V3ArchiveScreen({
                                     <bdi>
                                       {it.qty > 1 ? (
                                         <>
-                                          <bdi className="num">{it.qty}×</bdi>{' '}
+                                          <bdi className="num">{it.qty}×</bdi>{'\u00a0'}
                                         </>
                                       ) : null}
                                       {it.name}

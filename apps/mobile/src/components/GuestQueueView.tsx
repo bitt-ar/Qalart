@@ -143,7 +143,7 @@ function summarizeOrder(
       <bdi key={`e-${idx}`}>
         {entry.qty > 1 ? (
           <>
-            <bdi className="num">{`${entry.qty}×`}</bdi>{' '}
+            <bdi className="num">{`${entry.qty}×`}</bdi>{'\u00a0'}
           </>
         ) : null}
         {entry.variantLabel ? `${entry.name} (${entry.variantLabel})` : entry.name}

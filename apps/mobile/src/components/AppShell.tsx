@@ -1005,6 +1005,9 @@ export function AppShell({
     queues[0] ??
     null;
 
+  // Read through a ref: opening a team must not reconnect the live stream of the queue.
+  const teamDetailIdRef = useRef<string | null>(null);
+  teamDetailIdRef.current = teamDetail?.team.id ?? null;
   const silentRefreshQueueState = useCallback(
     async (queueId: string) => {
       try {
@@ -1028,8 +1031,7 @@ export function AppShell({
         if (err instanceof D1AdapterError && err.status === 403) {
           const teamId =
             queuesRef.current.find((q) => q.id === queueId)?.teamId ??
-            teamDetail?.team.id ??
-            null;
+            teamDetailIdRef.current;
           if (teamId) {
             evictTeamRef.current(teamId, true);
           } else {
@@ -1041,7 +1043,7 @@ export function AppShell({
         }
       }
     },
-    [cancelScheduledRefresh, queueRepository, teamDetail?.team.id],
+    [cancelScheduledRefresh, queueRepository],
   );
 
   const scheduleSilentRefresh = useCallback(

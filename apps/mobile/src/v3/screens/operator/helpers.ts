@@ -276,7 +276,7 @@ export function summarizeOrderItems(
   const shown = items
     .slice(0, maxLines)
     // Each product is isolated, or a name in the other direction takes its neighbour's number.
-    .map((line) => `\u2068${line.qty > 1 ? `${line.qty}× ${line.name}` : line.name}\u2069`)
+    .map((line) => `\u2068${line.qty > 1 ? `${line.qty}×\u00a0${line.name}` : line.name}\u2069`)
     .join(locale === 'ar' ? '، ' : ', ');
   const rest = items.length - Math.min(items.length, maxLines);
   // Isolated left-to-right, otherwise Arabic shows "1+" instead of "+1".

@@ -30,7 +30,7 @@ export function OrderSummary({
           <bdi>
             {entry.qty > 1 ? (
               <>
-                <bdi className="num">{entry.qty}×</bdi>{' '}
+                <bdi className="num">{entry.qty}×</bdi>{'\u00a0'}
               </>
             ) : null}
             {entry.name}

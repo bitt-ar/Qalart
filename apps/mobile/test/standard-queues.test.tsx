@@ -830,7 +830,8 @@ describe('Standard Queue Mode client seams (Ticket #17)', () => {
     const updateVersionSpy = vi.fn();
     let capturedOpts: sseClientModule.SseClientOptions | null = null;
     vi.spyOn(sseClientModule, 'createSseClient').mockImplementation((opts) => {
-      capturedOpts = opts;
+      // The account has a stream of its own; this test is about the one of the queue.
+      if (opts.url.includes('/stream/queues/')) capturedOpts = opts;
       return {
         close: vi.fn(),
         getLastSeenVersion: () => opts.initialVersion ?? null,
