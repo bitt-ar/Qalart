@@ -30,6 +30,7 @@ export interface AppPreferences {
   locale: LocaleCode;
   themeMode: ThemeMode;
   theme: ThemePalette;
+  queueListView: boolean;
   role: 'signed_out' | 'operator' | 'guest';
 }
 
@@ -43,6 +44,7 @@ const STORAGE_KEYS = {
   locale: 'qalart.v2.locale',
   themeMode: 'qalart.v2.themeMode',
   theme: 'qalart.v2.theme',
+  queueListView: 'qalart.v2.queueListView',
   role: 'qalart.v2.role',
   guestDeviceId: 'qalart.v2.guestDeviceId',
   operatorDeviceId: 'qalart.v2.operatorDeviceId',
@@ -75,6 +77,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   locale: 'en',
   themeMode: 'light',
   theme: 'clay',
+  queueListView: false,
   role: 'signed_out',
 };
 
@@ -127,6 +130,7 @@ export async function loadPreferences(): Promise<AppPreferences> {
     locale,
     themeMode,
     theme,
+    queueListView,
     role,
   ] = await Promise.all([
     readKey(STORAGE_KEYS.onboardingDone),
@@ -138,6 +142,7 @@ export async function loadPreferences(): Promise<AppPreferences> {
     readKey(STORAGE_KEYS.locale),
     readKey(STORAGE_KEYS.themeMode),
     readKey(STORAGE_KEYS.theme),
+    readKey(STORAGE_KEYS.queueListView),
     readKey(STORAGE_KEYS.role),
   ]);
 
@@ -175,6 +180,7 @@ export async function loadPreferences(): Promise<AppPreferences> {
     locale: validLocale,
     themeMode: validThemeMode,
     theme: validTheme,
+    queueListView: queueListView === 'true',
     role: validRole,
   };
 }

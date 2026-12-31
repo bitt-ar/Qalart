@@ -113,6 +113,7 @@ import {
   leaveBehind,
 } from '@/v3/motion';
 import type { PlusMenuAction } from '@/v3/ui';
+import { OperatorListHome } from '@/v3/screens/operator-list';
 import {
   OperatorSearchPage,
   OperatorQueuesHome,
@@ -166,7 +167,9 @@ interface AppShellProps {
   locale: LocaleCode;
   themeMode: ThemeMode;
   theme?: ThemePalette;
+  queueListView?: boolean;
   initialStageIndex?: number;
+  todayStatsOverride?: { servedCount: number; salesTotalMinor: number };
   initialHubPeriod?: 'day' | '7d' | '30d' | 'month';
   initialTvAnnouncement?: {
     ticketCode: string;
@@ -208,6 +211,7 @@ interface AppShellProps {
   onChangeLocale: (locale: LocaleCode) => void;
   onChangeTheme: (mode: ThemeMode) => void;
   onChangePalette?: (theme: ThemePalette) => void;
+  onToggleQueueListView?: (next: boolean) => void;
   onToggleNotifications: (enabled: boolean) => void;
   onToggleNotifSound?: (enabled: boolean) => void;
   onToggleNotifVib?: (enabled: boolean) => void;
@@ -297,7 +301,9 @@ export function AppShell({
   locale,
   themeMode,
   theme = 'clay',
+  queueListView = false,
   initialStageIndex,
+  todayStatsOverride,
   initialHubPeriod,
   initialTvAnnouncement = null,
   initialSuggestedCost = null,
@@ -332,6 +338,7 @@ export function AppShell({
   onChangeLocale,
   onChangeTheme,
   onChangePalette = () => undefined,
+  onToggleQueueListView,
   onToggleNotifications,
   onToggleNotifSound = () => undefined,
   onToggleNotifVib = () => undefined,
@@ -2446,6 +2453,34 @@ export function AppShell({
     setSubScreen(fallback);
   };
 
+  const lowStockCount = operatorCatalog.items.filter(
+    (it) =>
+      it.trackStock &&
+      it.stock !== null &&
+      it.lowStockThreshold !== null &&
+      it.stock <= it.lowStockThreshold,
+  ).length;
+  const nowLocal = new Date();
+  const startOfTodayMs = new Date(
+    nowLocal.getFullYear(),
+    nowLocal.getMonth(),
+    nowLocal.getDate(),
+  ).getTime();
+  const endOfTodayMs = new Date(
+    nowLocal.getFullYear(),
+    nowLocal.getMonth(),
+    nowLocal.getDate() + 1,
+  ).getTime();
+  const completedTodayTickets = (queueState?.tickets ?? []).filter((tk) => {
+    if (tk.status !== 'completed') return false;
+    const completedMs = tk.completedAtMs ?? tk.createdAtMs;
+    return completedMs >= startOfTodayMs && completedMs < endOfTodayMs;
+  });
+  const todayServedCount = todayStatsOverride?.servedCount ?? completedTodayTickets.length;
+  const todaySalesMinor =
+    todayStatsOverride?.salesTotalMinor ??
+    completedTodayTickets.reduce((sum, tk) => sum + (Number(tk.orderTotalMinor) || 0), 0);
+
   const stageKey = subScreen
     ? `sub:${subScreen}`
     : isGuest
@@ -2747,6 +2782,7 @@ export function AppShell({
             locale={locale}
             isDark={isDarkTheme}
             theme={theme}
+            queueListView={queueListView}
             specialty={store?.specialty}
             onBack={() => popSubScreen(isGuest ? null : null)}
             onChangeLocale={onChangeLocale}
@@ -2756,6 +2792,7 @@ export function AppShell({
             onToggleDarkMode={(dark) => {
               onChangeTheme(dark ? 'dark' : 'light');
             }}
+            onToggleQueueListView={onToggleQueueListView}
             onOpenNotifications={() => setSheet('bell')}
             onOpenStoreIdentity={openStoreEditor}
             onReplayWalkthrough={() => {
@@ -3319,6 +3356,7 @@ export function AppShell({
                 />
               ) : isTabletSplit &&
               !standardMode &&
+              !queueListView &&
               !showHomeSearch &&
               activeQueue?.status === 'open' &&
               (queueState?.tickets ?? []).some((tk) =>
@@ -3374,6 +3412,66 @@ export function AppShell({
                     return loadOperatorQueues();
                   }}
                   onCallTicket={handleOperatorTicketCall}
+                  onRemoveTicket={handleOperatorTicketRemove}
+                  onOpenTicket={(tk) => {
+                    if (standardMode) {
+                      setTicketOptionsTicket(tk);
+                      return;
+                    }
+                    setSelectedOrderTicketId(tk.id);
+                    if (typeof window !== 'undefined' && window.innerWidth < 1100) {
+                      setNavDirection('forward');
+                      setMobileOrderOpen(true);
+                    }
+                  }}
+                  onOpenTicketOptions={(tk) => setTicketOptionsTicket(tk)}
+                />
+              ) : queueListView ? (
+                <OperatorListHome
+                  locale={locale}
+                  storeName={store?.displayName ?? t(locale, 'app.name')}
+                  activeQueue={activeQueue}
+                  queueState={queueState}
+                  catalogItems={operatorCatalog.items}
+                  specialty={store?.specialty ?? 'cafe_bakery'}
+                  currency={store?.currency ?? 'USD'}
+                  standardMode={standardMode}
+                  offline={storeStatus === 'offline' || sseOffline}
+                  errorMessage={queueError}
+                  busy={queueBusy}
+                  servedCount={todayServedCount}
+                  salesTotalMinor={todaySalesMinor}
+                  lowStockCount={lowStockCount}
+                  subFilterId={subFilterId}
+                  hapticsEnabled={notifVib}
+                  onSubFilterChange={setSubFilterId}
+                  onOpenSubQueue={(subQueue) => {
+                    if (activeQueue) {
+                      setSubQueueSheet({ kind: 'options', queueId: activeQueue.id, subQueue });
+                    }
+                  }}
+                  onOpenDrawer={() => setDrawerOpen(true)}
+                  onBack={queues.length > 1 ? backToQueues : undefined}
+                  onOpenSearch={openHomeSearch}
+                  onOpenQr={() => {
+                    if (activeQueue) {
+                      setQueueSheet({ kind: 'qr', queue: activeQueue, rotatedNotice: false });
+                    }
+                  }}
+                  onOpenQueueMenu={(q) => setQueueSheet({ kind: 'options', queue: q })}
+                  onResumeQueue={(q) => {
+                    if (q.status === 'paused') void handleTogglePause(q);
+                  }}
+                  onOpenReports={() => navigateOperatorTab('account')}
+                  onOpenStore={() => navigateOperatorTab('store')}
+                  onRefresh={() => {
+                    if (activeQueue) return refreshQueueState(activeQueue.id);
+                    return loadOperatorQueues();
+                  }}
+                  onCallTicket={handleOperatorTicketCall}
+                  onRingTicket={handleOperatorTicketCall}
+                  onCompleteTicket={handleOperatorTicketComplete}
+                  onMoveBackTicket={handleOperatorTicketMoveBack}
                   onRemoveTicket={handleOperatorTicketRemove}
                   onOpenTicket={(tk) => {
                     if (standardMode) {

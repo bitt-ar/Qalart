@@ -38,6 +38,7 @@ export interface DemoScenario {
   onboardingDone: boolean;
   notificationsEnabled?: boolean;
   standard?: boolean;
+  listView?: boolean;
   stageIndex?: number;
   offline?: boolean;
   fail?: boolean;
@@ -307,10 +308,11 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   { index: 29, id: "home-no-serving", section: "الطابور والنداء", parityTitle: "لا أحد على الشباك: نادِ التالي", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, apply: APPLIERS["noServing"] },
   { index: 30, id: "home-next", section: "الطابور والنداء", parityTitle: "الضيف التالي على المسرح", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, stageIndex: 1 },
   { index: 31, id: "home-big-order", section: "الطابور والنداء", parityTitle: "طلب كبير على المسرح", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, stageIndex: 5 },
+  { index: 32, id: "home-list", section: "الطابور والنداء", parityTitle: "عرض القائمة: اسحب للنداء أو الإزالة", component: "SwipeQueueRow", role: "operator", mode: "direct", onboardingDone: true, listView: true },
   { index: 33, id: "p033", section: "الطابور والنداء", parityTitle: "المسرح: طابور فرعي واحد", component: "ActiveQueueLivePanel", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "السيارة", "role": "tab", "literal": true}] },
   { index: 34, id: "home-no-name", section: "الطابور والنداء", parityTitle: "ضيف بلا اسم", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, apply: APPLIERS["servingNameless"] },
-  { index: 35, id: "p035", section: "الطابور والنداء", parityTitle: "تصفية بالطابور الفرعي", component: "QDropdownMenu", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "الكل", "role": "tab", "literal": true}] },
-  { index: 36, id: "p036", section: "الطابور والنداء", parityTitle: "فرعي بلا ضيوف", component: "ActiveQueueLivePanel", role: "operator", mode: "taps", onboardingDone: true, apply: APPLIERS["emptySub2"], steps: [{"do": "tap", "name": "التراس", "role": "tab", "literal": true}] },
+  { index: 35, id: "p035", section: "الطابور والنداء", parityTitle: "تصفية بالطابور الفرعي", component: "QDropdownMenu", role: "operator", mode: "taps", onboardingDone: true, listView: true, steps: [{"do": "tap", "name": "الكل", "role": "tab", "literal": true}] },
+  { index: 36, id: "p036", section: "الطابور والنداء", parityTitle: "فرعي بلا ضيوف", component: "ActiveQueueLivePanel", role: "operator", mode: "taps", onboardingDone: true, listView: true, apply: APPLIERS["emptySub2"], steps: [{"do": "tap", "name": "التراس", "role": "tab", "literal": true}] },
   { index: 37, id: "home-empty", section: "الطابور والنداء", parityTitle: "لا منتظرين", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, apply: APPLIERS["emptyQueue"] },
   { index: 38, id: "home-no-queue", section: "الطابور والنداء", parityTitle: "لا يوجد طابور", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, apply: APPLIERS["noQueues"] },
   { index: 39, id: "home-paused", section: "الطابور والنداء", parityTitle: "الطابور متوقف", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, apply: APPLIERS["queuePaused"] },
@@ -468,7 +470,7 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   { index: 191, id: "p191", section: "الإعدادات", parityTitle: "الخصوصية", component: "LegalModal", role: "operator", mode: "taps", onboardingDone: true, steps: [{"do": "tap", "name": "nav.menu", "role": "button"}, {"do": "tap", "name": "auth.privacy", "role": "button"}] },
   { index: 192, id: "p192", section: "بدون متجر: أرقام فقط", parityTitle: "المفتاح في الإعدادات", component: "StoreIdentitySheet", role: "operator", mode: "taps", onboardingDone: true, standard: true, steps: [{"do": "tap", "name": "nav.menu", "role": "button"}, {"do": "tap", "name": "settings.title", "role": "button"}, {"do": "tap", "name": "settings.storeAndPrinter", "role": "button"}, {"do": "scroll", "to": "storeIdentity.productMenuMode"}] },
   { index: 193, id: "p193", section: "بدون متجر: أرقام فقط", parityTitle: "شاشة الطابور", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, standard: true },
-  { index: 194, id: "p194", section: "بدون متجر: أرقام فقط", parityTitle: "عرض القائمة", component: "SwipeQueueRow", role: "operator", mode: "direct", onboardingDone: true, standard: true },
+  { index: 194, id: "p194", section: "بدون متجر: أرقام فقط", parityTitle: "عرض القائمة", component: "SwipeQueueRow", role: "operator", mode: "direct", onboardingDone: true, standard: true, listView: true },
   { index: 195, id: "p195", section: "بدون متجر: أرقام فقط", parityTitle: "لا أحد على الشباك", component: "ActiveQueueLivePanel", role: "operator", mode: "direct", onboardingDone: true, standard: true, apply: APPLIERS["noServing"] },
   { index: 196, id: "p196", section: "بدون متجر: أرقام فقط", parityTitle: "إجراءات التذكرة", component: "OperatorQueuesView", role: "operator", mode: "taps", onboardingDone: true, standard: true, steps: [{"do": "hold", "name": "043", "role": "tab", "ms": 650, "literal": true}] },
   { index: 197, id: "p197", section: "بدون متجر: أرقام فقط", parityTitle: "التقارير", component: "HubView", role: "operator", mode: "taps", onboardingDone: true, standard: true, steps: [{"do": "tap", "name": "nav.reports", "role": "button"}] },

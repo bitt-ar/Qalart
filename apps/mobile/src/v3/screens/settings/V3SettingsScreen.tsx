@@ -40,6 +40,7 @@ export interface V3SettingsScreenProps {
   locale: LocaleCode;
   isDark: boolean;
   theme: ThemePalette;
+  queueListView?: boolean;
   specialty?: string;
   aboutNotice: string | null;
   deleteConfirmOpen: boolean;
@@ -50,6 +51,7 @@ export interface V3SettingsScreenProps {
   onChangeLocale: (locale: LocaleCode) => void;
   onChangeTheme: (theme: ThemePalette) => void;
   onToggleDarkMode: (dark: boolean) => void;
+  onToggleQueueListView?: (next: boolean) => void;
   onOpenNotifications: () => void;
   onOpenStoreIdentity: () => void;
   onReplayWalkthrough: () => void;
@@ -70,6 +72,7 @@ export function V3SettingsScreen({
   locale,
   isDark,
   theme,
+  queueListView = false,
   specialty = 'cafe_bakery',
   aboutNotice,
   deleteConfirmOpen,
@@ -80,6 +83,7 @@ export function V3SettingsScreen({
   onChangeLocale,
   onChangeTheme,
   onToggleDarkMode,
+  onToggleQueueListView,
   onOpenNotifications,
   onOpenStoreIdentity,
   onReplayWalkthrough,
@@ -167,6 +171,20 @@ export function V3SettingsScreen({
             hapticsEnabled={hapticsEnabled}
             onChange={onToggleDarkMode}
           />
+          {role === 'operator' && onToggleQueueListView && (
+            <span data-testid="settings-queue-list-row" data-no-back="">
+              <V3SwitchRow
+                id="setQueueListView"
+                testId="settings-queue-list-toggle"
+                icon="list"
+                ariaLabel={t(locale, 'v3.qlist')}
+                label={t(locale, 'v3.qlist')}
+                checked={queueListView}
+                hapticsEnabled={hapticsEnabled}
+                onChange={onToggleQueueListView}
+              />
+            </span>
+          )}
           <Row
             icon="bell"
             title={t(locale, 'notif.title')}

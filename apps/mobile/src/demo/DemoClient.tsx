@@ -675,7 +675,9 @@ export function DemoClient() {
       initialLocale={parsed.locale}
       initialThemeMode={parsed.themeMode}
       initialTheme={parsed.theme}
+      initialQueueListView={Boolean(parsed.scenario?.listView)}
       initialStageIndex={parsed.scenario?.stageIndex}
+      todayStatsOverride={{ servedCount: 38, salesTotalMinor: 126400 }}
       initialHubPeriod="day"
       initialTvAnnouncement={demoTvAnnouncement}
       initialSuggestedCost={demoSuggestedCost}

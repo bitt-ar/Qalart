@@ -1038,4 +1038,58 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     await waitFor(() => expect(screen.queryByTestId('tv-board-screen')).toBeNull());
     expect(screen.getByTestId('operator-hero-card')).toBeInTheDocument();
   });
+
+  it('bounds Home Today served count strictly to today local calendar day', async () => {
+    const now = new Date();
+    const todayNoon = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0).getTime();
+    const yesterdayNoon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0).getTime();
+    const tomorrowNoon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0).getTime();
+    const base = makeTickets()[0]!;
+    const completed = (id: string, code: string, completedAtMs: number): Ticket => ({
+      ...base,
+      id,
+      code,
+      status: 'completed',
+      completedAtMs,
+      createdAtMs: completedAtMs - 10_000,
+    });
+    const state: QueueStateResponse = {
+      queue: makeQueue({ teamId: null }),
+      tickets: [
+        completed('tk_today', '#C-1', todayNoon),
+        completed('tk_yesterday', '#C-2', yesterdayNoon),
+        completed('tk_tomorrow', '#C-3', tomorrowNoon),
+      ],
+      subQueues: [],
+      waitingCount: 0,
+      servingCount: 0,
+    };
+
+    render(
+      <AppShell
+        queueListView
+        role="operator"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled
+        store={makeStore()}
+        storeStatus="synced"
+        queueRepository={makeQueueRepo(state)}
+        catalogRepository={makeCatalogRepo()}
+        tvBoardBridge={makeMockTvBoardBridge()}
+        onChangeLocale={() => undefined}
+        onChangeTheme={() => undefined}
+        onToggleNotifications={() => undefined}
+        onUpdateStore={async () => undefined}
+        onSwitchRole={() => undefined}
+        onReplayOnboarding={() => undefined}
+      />,
+    );
+
+    await waitFor(() => {
+      const daySummary = screen.getByTestId('operator-day-summary');
+      const servedButton = within(daySummary).getByText('Served').closest('button');
+      expect(servedButton?.querySelector('b')?.textContent).toBe('1');
+    });
+  });
 });
