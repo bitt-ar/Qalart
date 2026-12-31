@@ -3358,6 +3358,7 @@ export function AppShell({
                       : q,
                   )}
                   catalogItems={operatorCatalog.items}
+                  catalogLoading={!operatorCatalogLoaded}
                   specialty={store?.specialty ?? 'cafe_bakery'}
                   standardMode={guestOrdersOff}
                   offline={storeStatus === 'offline' || sseOffline}

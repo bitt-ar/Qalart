@@ -16,6 +16,8 @@ export interface SubQueueOptionItem {
   code: string;
   colorKey: SurfaceKey;
   cutout: string | null;
+  framed?: boolean;
+  fallbackSrc?: string;
   availability: SubQueueAvailability;
   availabilityLabel: string;
   current?: boolean;
@@ -109,10 +111,10 @@ export function GuestSubQueuePickerPage({
       <Page
         title={title}
         subtitle={subtitle}
-        colorKey="t"
+        colorKey={items[0]?.colorKey ?? 't'}
         backLabel={backLabel}
         onBack={onClose}
-        className="lp"
+        className="lp sqpg"
       >
         <div className="sbs" data-testid="subqueue-picker-list">
           {items.map((item) => {
@@ -125,9 +127,17 @@ export function GuestSubQueuePickerPage({
                 aria-disabled={closed}
                 onClick={closed ? undefined : item.onSelect}
               >
-                <Cut src={item.cutout ?? undefined} />
-                <b>{item.name}</b>
-                <em className={`av ${item.availability}`}>{item.availabilityLabel}</em>
+                <span className="sqt">
+                  <small>
+                    <em className={`av ${item.availability}`}>{item.availabilityLabel}</em>
+                  </small>
+                  <b>{item.name}</b>
+                </span>
+                <Cut
+                  src={item.cutout ?? undefined}
+                  framed={item.framed}
+                  fallbackSrc={item.fallbackSrc}
+                />
               </button>
             );
           })}
@@ -178,10 +188,10 @@ export function GuestSwitchSubQueuePage({
     <GuestSubPagePortal locale={locale} title={title} onClose={onClose}>
       <Page
         title={title}
-        colorKey="t"
+        colorKey={items[0]?.colorKey ?? 't'}
         backLabel={backLabel}
         onBack={onClose}
-        className="lp"
+        className="lp sqpg"
       >
         {pickerEnabled && items.length > 0 && (
           <div className="sbs" data-testid="switch-subqueue-list">
@@ -197,45 +207,55 @@ export function GuestSwitchSubQueuePage({
                   aria-disabled={closed}
                   onClick={current || closed ? undefined : item.onSelect}
                 >
-                  <Cut src={item.cutout ?? undefined} />
-                  <b>{item.name}</b>
-                  {current ? (
-                    <Icon name="check" />
-                  ) : (
-                    <em className={`av ${item.availability}`}>{item.availabilityLabel}</em>
-                  )}
+                  <span className="sqt">
+                    <small>
+                      {current ? (
+                        <Icon name="check" />
+                      ) : (
+                        <em className={`av ${item.availability}`}>{item.availabilityLabel}</em>
+                      )}
+                    </small>
+                    <b>{item.name}</b>
+                  </span>
+                  <Cut
+                    src={item.cutout ?? undefined}
+                    framed={item.framed}
+                    fallbackSrc={item.fallbackSrc}
+                  />
                 </button>
               );
             })}
           </div>
         )}
-        <Field
-          id="switchSubQueueCode"
-          codeStyle
-          label={codeLabel}
-          placeholder={codePlaceholder}
-          maxLength={6}
-          dir="ltr"
-          value={code}
-          onValueChange={(val) =>
-            onCodeChange(
-              val
-                .toUpperCase()
-                .replace(/[^A-Z0-9]/g, '')
-                .slice(0, 6),
-            )
-          }
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              onSubmitCode();
+        <div className="sqform">
+          <Field
+            id="switchSubQueueCode"
+            codeStyle
+            label={codeLabel}
+            placeholder={codePlaceholder}
+            maxLength={6}
+            dir="ltr"
+            value={code}
+            onValueChange={(val) =>
+              onCodeChange(
+                val
+                  .toUpperCase()
+                  .replace(/[^A-Z0-9]/g, '')
+                  .slice(0, 6),
+              )
             }
-          }}
-        />
-        {error ? <p className="errt">{error}</p> : null}
-        <Button variant="p" disabled={busy} onClick={onSubmitCode}>
-          {submitLabel}
-        </Button>
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                onSubmitCode();
+              }
+            }}
+          />
+          {error ? <p className="errt">{error}</p> : null}
+          <Button variant="p" disabled={busy} onClick={onSubmitCode}>
+            {submitLabel}
+          </Button>
+        </div>
       </Page>
     </GuestSubPagePortal>
   );

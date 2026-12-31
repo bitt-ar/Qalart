@@ -746,12 +746,25 @@
 @keyframes scn { from{top:8%}to{top:90%} }
 .v3 .scn>p { position:absolute;top:530px;inset-inline:40px;font-weight:800;font-size:17px;line-height:1.6 }
 .v3 .scn>.bt { position:absolute;bottom:40px;inset-inline:40px;width:auto;background:#ffffff2e }
-.v3 .sbs { display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px }
-.v3 .sbs button { background:var(--b);color:var(--k);border-radius:28px;padding:12px 14px;min-height:150px;position:relative }
-.v3 .sbs .cut { height:70px;width:92px }
-.v3 .sbs b { display:block;font-weight:900;font-size:19px;line-height:1.4 }
+/* Sub-queue picker / switch: full-width colour bands under one colour from the header. */
+.v3 .pg.sqpg { background:var(--pg) }
+.v3 .pg.sqpg .ph2 { background:var(--b);color:var(--k) }
+.v3 .pg.sqpg .scroll { padding:0 0 40px }
+.v3 .pg.sqpg .sqform { display:flex;flex-direction:column;padding:16px 16px 0 }
+.v3 .sbs { display:flex;flex-direction:column;gap:0;margin:0 }
+.v3 .sbs button { position:relative;display:block;width:100%;min-height:132px;padding:0;background:var(--b);color:var(--k);border-radius:0;border:0;box-shadow:none;text-align:start;overflow:hidden;cursor:pointer;transition:filter .14s var(--e-out) }
+.v3 .sbs button:active { filter:brightness(.96) }
+.v3 .sbs button[aria-disabled=true] { cursor:default }
+.v3 .sbs button[aria-disabled=true]:active { filter:none }
+.v3 .sbs .sqt { position:relative;z-index:2;display:flex;flex-direction:column;justify-content:center;min-height:132px;padding-block:14px;padding-inline:18px 148px }
+.v3 .sbs .sqt small { display:flex;align-items:center;min-height:24px;margin-bottom:3px;font-size:13px;font-weight:700;line-height:1.4;white-space:nowrap;overflow:hidden }
+.v3 .sbs .sqt small .i { width:22px;height:22px;stroke-width:2.8 }
+.v3 .sbs .sqt b { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-weight:900;font-size:23px;line-height:1.3;padding-bottom:.1em;margin-bottom:-.1em }
+.v3 .sbs .cut { position:absolute;z-index:1;inset-inline-end:10px;bottom:0;width:128px;height:114px;max-width:none;object-fit:contain;object-position:50% 100%;margin:0;border-radius:0;box-shadow:none;pointer-events:none;animation:v3-band-pic-in .3s var(--e-out) both }
+.v3 .sbs .cut.v3-own-crop { width:104px!important;height:104px;object-fit:cover!important;border-radius:20px;background:var(--b);box-shadow:0 8px 16px -8px #0005 }
 .v3 .sbs [aria-disabled=true] .cut { opacity:.35 }
-.v3 .sbs [aria-pressed=true] { box-shadow:0 0 0 3px var(--pg),0 0 0 6px var(--tx) }
+@keyframes v3-band-pic-in { from { opacity:0;transform:translateY(10px) scale(.94) } }
+@media (prefers-reduced-motion: reduce) { .v3 .sbs .cut { animation:none } }
 .v3 .gmn>.scroll { padding-bottom:180px }
 .v3 .gmn .it { min-height:214px }
 .v3 .gmn .it .itp { padding-inline-end:46px;min-height:44px }
@@ -2581,6 +2594,11 @@
   .v3 .v3-qchip-pill {
     transition-duration: 120ms !important;
   }
+
+  .v3 .qbn .cut,
+  .v3 .sbs .cut {
+    animation: none !important;
+  }
 }
 
 
@@ -2681,7 +2699,7 @@
 .v3 .qbn { position: absolute; z-index: 1; inset-inline-end: 52px; top: 0; bottom: 0; width: 44%; display: flex; align-items: center; justify-content: flex-end; }
 .v3 .qbn .v3-digit-slot { background-size: auto 104%; }
 .v3 .qbn .dg { font-size: min(clamp(120px, 92cqh, 260px), calc(74cqw / var(--n, 1))); line-height: 1.06; letter-spacing: -.03em; }
-.v3 .qbn .cut { position: absolute; bottom: 4cqh; inset-inline-end: -26px; height: clamp(64px, 48cqh, 150px); width: clamp(64px, 48cqh, 150px); object-fit: contain; object-position: 50% 100%; }
+.v3 .qbn .cut { position: absolute; bottom: 4cqh; inset-inline-end: -26px; height: clamp(64px, 48cqh, 150px); width: clamp(64px, 48cqh, 150px); object-fit: contain; object-position: 50% 100%; animation: v3-band-pic-in .3s var(--e-out) both; }
 .v3 .qbo { position: absolute; z-index: 4; inset-inline-end: 8px; top: 10px; width: 44px; height: 44px; display: grid; place-items: center; color: inherit; }
 .v3 .qb:first-child .qbo { top: calc(var(--sa-top) + 62px); }
 .v3 .qb.psd { filter: saturate(.28); }

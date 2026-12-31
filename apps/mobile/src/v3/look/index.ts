@@ -60,6 +60,16 @@ export interface LookItemInput {
   foodArt?: string | null;
 }
 
+export interface BandCatalogItem extends LookItemInput {
+  isAvailable?: boolean;
+  sortOrder?: number | null;
+}
+
+export interface BandLook extends ResolvedLook {
+  /** Library picture shown when an uploaded photo cannot load. */
+  fallbackSrc?: string;
+}
+
 export interface LookTicketOrderLineInput {
   itemId?: string | null;
   name?: string | null;
@@ -740,18 +750,158 @@ export function lookForTicket(
   return entryToResolved(fallback, 'fallback');
 }
 
-/**
- * Sub-queue tiles always use the business library picture (prototype IT(id*2%6)),
- * including standard / no-store mode where the picker still shows pictures.
- */
-export function lookForSubQueue(
-  subQueueId: string | null | undefined,
+const LIBRARY_COLOR_KEYS: readonly LibraryColorKey[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+
+function bandLookForItem(
+  item: LookItemInput,
   specialty: string | null | undefined,
-): ResolvedLook {
-  const business = specialtyToLibraryBusiness(specialty);
-  const businessEntries = LIBRARY_ENTRIES.filter((entry) => entry.business === business);
-  const entries = businessEntries.length > 0 ? businessEntries : LIBRARY_ENTRIES;
-  const digit = subQueueId?.match(/(\d+)$/)?.[1];
-  const idx = digit !== undefined ? (Number.parseInt(digit, 10) * 2) % entries.length : 0;
-  return entryToResolved(entries[idx] ?? entries[0]!, 'fallback');
+): BandLook {
+  const look = lookForItem(item, specialty);
+  if (look.kind !== 'uploaded') return { ...look };
+  const fallback = lookForItem({ ...item, imagePath: null }, specialty).cutout;
+  return fallback ? { ...look, fallbackSrc: fallback } : { ...look };
+}
+
+function alternateBandColor(
+  previousColor: LibraryColorKey,
+  previousTexture: string | null,
+  tradeEntries: readonly LibraryEntry[],
+  offset: number,
+): { colorKey: LibraryColorKey; texture: string } {
+  const seen = new Set<string>();
+  const entries: LibraryEntry[] = [];
+  for (const entry of [...tradeEntries, ...LIBRARY_ENTRIES]) {
+    if (seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    entries.push(entry);
+  }
+  const scan = (test: (entry: LibraryEntry) => boolean) => {
+    for (let k = 0; k < entries.length; k += 1) {
+      const entry = entries[(offset + k) % entries.length]!;
+      if (test(entry)) return entry;
+    }
+    return null;
+  };
+  const pick =
+    scan((e) => e.colorKey !== previousColor && e.texture !== previousTexture) ??
+    scan((e) => e.colorKey !== previousColor) ??
+    scan((e) => e.texture !== previousTexture) ??
+    entries[0];
+  if (pick) return { colorKey: pick.colorKey, texture: pick.texture };
+  const colorKey =
+    LIBRARY_COLOR_KEYS.find((key) => key !== previousColor) ?? previousColor;
+  return { colorKey, texture: previousTexture ?? '' };
+}
+
+/**
+ * Looks for a row of full-width bands: each band takes a different product of the shop in
+ * the same order (pictures without background first), then unused library pictures of the
+ * same trade, and only then repeats. Touching bands never share a colour.
+ */
+export function looksForBands(
+  keys: readonly string[],
+  items: readonly BandCatalogItem[] | null | undefined,
+  specialty: string | null | undefined,
+): BandLook[] {
+  const tradeEntries = getLibraryEntriesByBusiness(specialty);
+  const pool = tradeEntries.length > 0 ? tradeEntries : [...LIBRARY_ENTRIES];
+
+  const products = (items ?? [])
+    .filter((item) => item && item.isAvailable !== false)
+    .map((item) => ({ item, sortOrder: item.sortOrder ?? 0 }))
+    .sort((a, b) => {
+      if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+      const ida = String(a.item.id ?? '');
+      const idb = String(b.item.id ?? '');
+      return ida < idb ? -1 : ida > idb ? 1 : 0;
+    })
+    .map(({ item }) => bandLookForItem(item, specialty));
+  const ordered = [
+    ...products.filter((look) => look.framed !== true),
+    ...products.filter((look) => look.framed === true),
+  ];
+
+  const usedProducts = new Set<number>();
+  const usedLibrary = new Set<string>();
+  const looks: BandLook[] = [];
+  let previousColor: LibraryColorKey | null = null;
+  let previousTexture: string | null = null;
+  let libraryCursor = 0;
+
+  for (let index = 0; index < keys.length; index += 1) {
+    let shot: BandLook | null = null;
+    if (ordered.length > 0) {
+      let pickIndex = -1;
+      for (let p = 0; p < ordered.length; p += 1) {
+        if (usedProducts.has(p)) continue;
+        if (ordered[p]!.colorKey !== previousColor) {
+          pickIndex = p;
+          break;
+        }
+      }
+      if (pickIndex === -1) {
+        for (let p = 0; p < ordered.length; p += 1) {
+          if (!usedProducts.has(p)) {
+            pickIndex = p;
+            break;
+          }
+        }
+      }
+      if (pickIndex !== -1) {
+        usedProducts.add(pickIndex);
+        shot = { ...ordered[pickIndex]! };
+        if (shot.kind === 'library') usedLibrary.add(shot.id);
+      }
+    }
+
+    if (!shot) {
+      const unused = pool.filter((entry) => !usedLibrary.has(entry.id));
+      const withNewColor = unused.filter((entry) => entry.colorKey !== previousColor);
+      let entry = withNewColor[0] ?? unused[0];
+      if (!entry) {
+        for (let k = 0; k < pool.length; k += 1) {
+          const candidate = pool[(libraryCursor + k) % pool.length]!;
+          if (
+            candidate.colorKey !== previousColor &&
+            candidate.texture !== previousTexture
+          ) {
+            entry = candidate;
+            libraryCursor = (libraryCursor + k + 1) % pool.length;
+            break;
+          }
+        }
+        if (!entry) {
+          for (let k = 0; k < pool.length; k += 1) {
+            const candidate = pool[(libraryCursor + k) % pool.length]!;
+            if (candidate.colorKey !== previousColor) {
+              entry = candidate;
+              libraryCursor = (libraryCursor + k + 1) % pool.length;
+              break;
+            }
+          }
+        }
+        entry ??= pool[libraryCursor % pool.length]!;
+      } else {
+        libraryCursor = (pool.indexOf(entry) + 1) % pool.length;
+      }
+      usedLibrary.add(entry.id);
+      shot = { ...entryToResolved(entry, 'fallback') };
+    }
+
+    if (previousColor !== null && shot.colorKey === previousColor) {
+      const alt = alternateBandColor(previousColor, previousTexture, tradeEntries, index);
+      shot = {
+        ...shot,
+        colorKey: alt.colorKey,
+        colors: LIBRARY_COLORS[alt.colorKey],
+        texture: alt.texture,
+      };
+    }
+
+    previousColor = shot.colorKey;
+    previousTexture = shot.texture;
+    looks.push(shot);
+  }
+
+  return looks;
 }

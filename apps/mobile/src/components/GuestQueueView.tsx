@@ -36,7 +36,7 @@ import {
 } from '@/lib/storage';
 import { launchConfettiRain } from '@/lib/celebrate';
 import { getSpecialtyMeta } from '@/lib/specialty';
-import { lookForItem, lookForSubQueue, lookForTicket } from '@/v3/look';
+import { lookForItem, looksForBands, lookForTicket } from '@/v3/look';
 import { GuestJoinSheetView } from '@/v3/screens/guest/GuestJoinSheetView';
 import {
   GuestScannerView,
@@ -423,6 +423,9 @@ export function GuestQueueView({
   
   const [pickerState, setPickerState] = useState<PublicQueueLookupResponse | null>(null);
   const [pickerInviteToken, setPickerInviteToken] = useState<string | undefined>(undefined);
+  const [, setCatalogTick] = useState(0);
+  const catalogCacheRef = useRef<Map<string, PublicCatalogResponse | null>>(new Map());
+  const activeCatalogCodeRef = useRef<string | null>(null);
   const [switchOpen, setSwitchOpen] = useState(false);
   const [switchCode, setSwitchCode] = useState('');
   const [pendingSwitch, setPendingSwitch] = useState<{
@@ -911,14 +914,18 @@ export function GuestQueueView({
     subQueue: PublicSubQueue | null,
     inviteToken?: string,
   ) => {
+    const cachedCatalog = catalogCacheRef.current.get(targetCode);
     const fetchCatalog = queueRepository.getPublicCatalogByQueueCode?.bind(queueRepository);
-    const catalog = fetchCatalog
-      ? ((await fetchCatalog(targetCode)) ?? {
-          operatorId: details.queue.code,
-          categories: [],
-          items: [],
-        })
-      : { operatorId: details.queue.code, categories: [], items: [] };
+    const catalog =
+      cachedCatalog ??
+      (fetchCatalog
+        ? ((await fetchCatalog(targetCode)) ?? {
+            operatorId: details.queue.code,
+            categories: [],
+            items: [],
+          })
+        : { operatorId: details.queue.code, categories: [], items: [] });
+    if (!cachedCatalog && catalog) catalogCacheRef.current.set(targetCode, catalog);
     setPickerState(null);
     setPickerInviteToken(undefined);
     setJoinSheetOpen(false);
@@ -938,14 +945,18 @@ export function GuestQueueView({
     setError(null);
     setBusy(true);
     try {
+      const cachedCatalog = catalogCacheRef.current.get(ticketState.queue.code);
       const fetchCatalog = queueRepository.getPublicCatalogByQueueCode?.bind(queueRepository);
-      const catalog = fetchCatalog
-        ? ((await fetchCatalog(ticketState.queue.code)) ?? {
-            operatorId: ticketState.queue.code,
-            categories: [],
-            items: [],
-          })
-        : { operatorId: ticketState.queue.code, categories: [], items: [] };
+      const catalog =
+        cachedCatalog ??
+        (fetchCatalog
+          ? ((await fetchCatalog(ticketState.queue.code)) ?? {
+              operatorId: ticketState.queue.code,
+              categories: [],
+              items: [],
+            })
+          : { operatorId: ticketState.queue.code, categories: [], items: [] });
+      if (!cachedCatalog && catalog) catalogCacheRef.current.set(ticketState.queue.code, catalog);
       setPendingMenu({
         mode: 'change_request',
         lookup: null,
@@ -1178,6 +1189,35 @@ export function GuestQueueView({
   const pendingSwitchVisible = Boolean(canSwitchSubQueue && pendingSwitch);
   const switchSheetVisible = Boolean(canSwitchSubQueue && switchOpen && !pendingSwitch);
   const pickerSheetVisible = Boolean(pickerState);
+  const activeCatalogCode = pickerSheetVisible
+    ? (pickerState?.queue.code ?? null)
+    : switchSheetVisible
+      ? (activeQueue?.code ?? null)
+      : null;
+  activeCatalogCodeRef.current = activeCatalogCode;
+
+  useEffect(() => {
+    if (!activeCatalogCode) return;
+    if (catalogCacheRef.current.has(activeCatalogCode)) return;
+    const fetchCatalog = queueRepository.getPublicCatalogByQueueCode?.bind(queueRepository);
+    if (!fetchCatalog) return;
+    let cancelled = false;
+    void fetchCatalog(activeCatalogCode)
+      .then((response) => {
+        if (cancelled || activeCatalogCodeRef.current !== activeCatalogCode) return;
+        catalogCacheRef.current.set(activeCatalogCode, response ?? null);
+        setCatalogTick((n) => n + 1);
+      })
+      .catch(() => {
+        if (cancelled || activeCatalogCodeRef.current !== activeCatalogCode) return;
+        catalogCacheRef.current.set(activeCatalogCode, null);
+        setCatalogTick((n) => n + 1);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCatalogCode, queueRepository]);
+
   const turnOverlayState =
     (turnOverlayTicketId
       ? ticketStates.find((s) => s.ticket.id === turnOverlayTicketId)
@@ -1848,58 +1888,80 @@ export function GuestQueueView({
               ? 'subq.availabilityHidden'
               : 'subq.availabilityOpen',
       );
-    const pickerItems = (pickerState?.availableSubQueues ?? [])
-      .filter(
-        (sq) => (sq.effectiveAvailability ?? sq.availability ?? 'open') !== 'hidden',
-      )
-      .map((sq) => {
-        const availability = sq.effectiveAvailability ?? sq.availability ?? 'open';
-        const look = lookForSubQueue(sq.id, pickerState?.store?.specialty);
-        return {
-          id: sq.id,
-          name: sq.name,
-          code: sq.code,
-          colorKey: look.colorKey,
-          cutout: look.cutout,
-          availability,
-          availabilityLabel: availabilityLabel(availability),
-          onSelect: () => {
-            if (!pickerState) return;
-            if (pickerState.store?.queueMode === 'product_menu') {
-              void openJoinMenu(pickerState, pickerState.queue.code, sq, pickerInviteToken);
-            } else {
-              void completeJoin(pickerState.queue.code, sq.id, undefined, pickerInviteToken);
-            }
-          },
-        };
-      });
+    const pickerQueues = (pickerState?.availableSubQueues ?? []).filter(
+      (sq) => (sq.effectiveAvailability ?? sq.availability ?? 'open') !== 'hidden',
+    );
+    const pickerStandard = pickerState?.store?.queueMode === 'standard';
+    const pickerCatalog = pickerState
+      ? catalogCacheRef.current.get(pickerState.queue.code)
+      : undefined;
+    const pickerLooks = looksForBands(
+      pickerQueues.map((sq) => sq.id),
+      pickerStandard ? [] : (pickerCatalog?.items ?? []),
+      pickerState?.store?.specialty,
+    );
+    const pickerHasPictures = !pickerStandard && Boolean(pickerCatalog);
+    const pickerItems = pickerQueues.map((sq, index) => {
+      const availability = sq.effectiveAvailability ?? sq.availability ?? 'open';
+      const look = pickerLooks[index]!;
+      return {
+        id: sq.id,
+        name: sq.name,
+        code: sq.code,
+        colorKey: look.colorKey,
+        cutout: pickerHasPictures ? look.cutout : null,
+        framed: look.framed,
+        fallbackSrc: pickerHasPictures ? look.fallbackSrc : undefined,
+        availability,
+        availabilityLabel: availabilityLabel(availability),
+        onSelect: () => {
+          if (!pickerState) return;
+          if (pickerState.store?.queueMode === 'product_menu') {
+            void openJoinMenu(pickerState, pickerState.queue.code, sq, pickerInviteToken);
+          } else {
+            void completeJoin(pickerState.queue.code, sq.id, undefined, pickerInviteToken);
+          }
+        },
+      };
+    });
     const currentSubQueueId =
       ticketState?.ticket.subQueueId ?? ticketState?.subQueue?.id ?? null;
-    const switchItems = switchOptions
-      .filter(
-        (sq) => (sq.effectiveAvailability ?? sq.availability ?? 'open') !== 'hidden',
-      )
-      .map((sq) => {
-        const availability = sq.effectiveAvailability ?? sq.availability ?? 'open';
-        const look = lookForSubQueue(sq.id, activeStore?.specialty);
-        return {
-          id: sq.id,
-          name: sq.name,
-          code: sq.code,
-          colorKey: look.colorKey,
-          cutout: look.cutout,
-          availability,
-          availabilityLabel: availabilityLabel(availability),
-          current: sq.id === currentSubQueueId,
-          onSelect: () => {
-            setError(null);
-            setPendingSwitch({
-              label: sq.name,
-              input: { targetSubQueueId: sq.id },
-            });
-          },
-        };
-      });
+    const switchQueues = switchOptions.filter(
+      (sq) => (sq.effectiveAvailability ?? sq.availability ?? 'open') !== 'hidden',
+    );
+    const switchStandard = activeStore?.queueMode === 'standard';
+    const switchCatalog = activeQueue
+      ? catalogCacheRef.current.get(activeQueue.code)
+      : undefined;
+    const switchLooks = looksForBands(
+      switchQueues.map((sq) => sq.id),
+      switchStandard ? [] : (switchCatalog?.items ?? []),
+      activeStore?.specialty,
+    );
+    const switchHasPictures = !switchStandard && Boolean(switchCatalog);
+    const switchItems = switchQueues.map((sq, index) => {
+      const availability = sq.effectiveAvailability ?? sq.availability ?? 'open';
+      const look = switchLooks[index]!;
+      return {
+        id: sq.id,
+        name: sq.name,
+        code: sq.code,
+        colorKey: look.colorKey,
+        cutout: switchHasPictures ? look.cutout : null,
+        framed: look.framed,
+        fallbackSrc: switchHasPictures ? look.fallbackSrc : undefined,
+        availability,
+        availabilityLabel: availabilityLabel(availability),
+        current: sq.id === currentSubQueueId,
+        onSelect: () => {
+          setError(null);
+          setPendingSwitch({
+            label: sq.name,
+            input: { targetSubQueueId: sq.id },
+          });
+        },
+      };
+    });
     const pickerStoreName =
       pickerState?.store?.displayName ||
       t(locale, getSpecialtyMeta(pickerState?.store?.specialty).nameKey);

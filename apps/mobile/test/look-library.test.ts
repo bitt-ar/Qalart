@@ -6,7 +6,6 @@ import {
   LIBRARY_ENTRIES,
   getAbstractLook,
   lookForItem,
-  lookForSubQueue,
   lookForTicket,
   normalizeLookText,
 } from '@/v3/look';
@@ -231,36 +230,4 @@ describe('v3 picture library and look resolver', () => {
     expect(emptyOrder.cutout).toBeTruthy();
   });
 
-  it('maps sub-queue tiles to the business library picture with the prototype (digit*2)%n order', () => {
-    expect(lookForSubQueue('s0', 'cafe_bakery')).toMatchObject({
-      kind: 'library',
-      id: 'cafe0',
-      colorKey: 'a',
-      cutout: '/assets/library/c_cafe0.webp',
-    });
-    expect(lookForSubQueue('s1', 'cafe_bakery').id).toBe('cafe2');
-    expect(lookForSubQueue('s2', 'cafe_bakery').id).toBe('cafe4');
-
-    for (const specialty of [
-      'cafe_bakery',
-      'restaurant_dining',
-      'clinic_pharmacy',
-      'barber_salon',
-      'bank_service',
-      'retail_general',
-    ]) {
-      const base = lookForSubQueue('s0', specialty);
-      const entries = LIBRARY_ENTRIES.filter((e) => e.business === base.business);
-      expect(base.id).toBe(entries[0]!.id);
-      expect(lookForSubQueue('s1', specialty)).toMatchObject({
-        id: entries[2]!.id,
-        colorKey: entries[2]!.colorKey,
-        cutout: entries[2]!.cutout,
-      });
-      expect(lookForSubQueue('sq_7', specialty).id).toBe(
-        entries[(7 * 2) % entries.length]!.id,
-      );
-      expect(lookForSubQueue(null, specialty).id).toBe(entries[0]!.id);
-    }
-  });
 });

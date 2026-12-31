@@ -4,7 +4,7 @@ import { t, type CatalogItem, type LocaleCode, type MainQueue } from '@qalart/sh
 import { useRef } from 'react';
 import { useFlip } from '@/v3/motion';
 import { useTapHold } from '@/v3/motion/tapHold';
-import { getLibraryEntriesByBusiness } from '@/v3/look';
+import { looksForBands, type BandLook } from '@/v3/look';
 import { Cut, Digits, Header, Icon, IconButton, PullRefresh } from '@/v3/ui';
 import { guestsInQueue, queueStatusLabel } from '../queues/labels';
 import { resolveTicketLook } from './helpers';
@@ -15,6 +15,7 @@ export interface OperatorQueuesHomeProps {
   storeName: string;
   queues: MainQueue[];
   catalogItems: readonly CatalogItem[];
+  catalogLoading?: boolean;
   specialty?: string | null;
   standardMode: boolean;
   offline: boolean;
@@ -35,6 +36,7 @@ export function OperatorQueuesHome({
   storeName,
   queues,
   catalogItems,
+  catalogLoading = false,
   specialty,
   standardMode,
   offline,
@@ -49,22 +51,14 @@ export function OperatorQueuesHome({
   const bind = useTapHold();
   useFlip(listRef, queues.map((q) => q.id).join(','));
 
-  // Pictures of the store's trade in turn; two bands of one colour never touch.
-  const library = getLibraryEntriesByBusiness(specialty ?? 'cafe_bakery');
-  let next = 0;
-  let lastColor = '';
-  const looks = queues.map((_, i) => {
-    if (standardMode || library.length === 0) {
-      return resolveTicketLook(null, catalogItems, specialty, standardMode, i);
-    }
-    let entry = library[next % library.length]!;
-    for (let k = 1; k < library.length && entry.colorKey === lastColor; k += 1) {
-      entry = library[(next + k) % library.length]!;
-    }
-    next = library.indexOf(entry) + 1;
-    lastColor = entry.colorKey;
-    return entry;
-  });
+  // Pictures, colours and textures come from the shop's own products; two touching bands never share a colour.
+  const looks: BandLook[] = standardMode
+    ? queues.map((_, i) => resolveTicketLook(null, catalogItems, specialty, true, i))
+    : looksForBands(
+        queues.map((q) => q.id),
+        catalogItems,
+        specialty ?? 'cafe_bakery',
+      );
 
   return (
     <div
@@ -110,7 +104,14 @@ export function OperatorQueuesHome({
                     </span>
                     <span className="qbn">
                       <Digits value={count} textureUrl={look.texture} />
-                      {!standardMode && look.cutout ? <Cut src={look.cutout} alt="" /> : null}
+                      {!standardMode && !catalogLoading && look.cutout ? (
+                        <Cut
+                          src={look.cutout}
+                          alt=""
+                          framed={look.framed === true}
+                          fallbackSrc={look.fallbackSrc}
+                        />
+                      ) : null}
                     </span>
                   </button>
                   <button
