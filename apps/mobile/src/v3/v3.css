@@ -2173,13 +2173,24 @@
 .v3 .v3-stage-banners {
   position: relative;
   z-index: 8;
-  padding: calc(var(--sa-top) + 116px) 16px 0;
+  padding: calc(var(--sa-top) + 116 * var(--su, 1px)) 16px 0;
   display: grid;
   gap: 2px;
 }
 
+/* The number makes room for the strip instead of hiding under it. */
+.v3 .v3-stage-wrap .gh { transition: translate 220ms var(--e-out); }
+.v3 .st0:not(.ns) > .v3-stage-banners + .v3-stage-wrap .gh { translate: 0 calc(38 * var(--su, 1px)); }
+
+.v3 span.avb { display: grid; place-items: center; }
+.v3 .foot > .errt { flex: 1 0 100%; margin: 0 0 2px; }
+.v3 .bnr.psb { width: auto; }
+.v3 .bnr.psb .i { background: #1C130C; }
+
 .v3 .v3-stage-banners .bnr {
   margin: 0;
+  min-height: calc(46 * var(--su, 1px));
+  padding-block: 4px;
   animation: v3-bnr-in 220ms var(--e-out) both;
 }
 
