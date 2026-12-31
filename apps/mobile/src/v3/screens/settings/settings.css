@@ -1,5 +1,5 @@
 /* Minimal scoped rules for Settings, Store Identity, Notifications, Legal.
- * Prototype geometry (.lgs, .ths, .bgs, .abt, .biz, .bzs, .snds, .eq, .hlp, .askb, .fqs, .faq, .lgx, .due)
+ * Prototype geometry (.lgs, .ths, .abt, .biz, .bzs, .snds, .eq, .hlp, .askb, .fqs, .faq, .lgx, .due)
  * lives in src/v3/v3.css. */
 
 .v3.v3-settings-host {
@@ -15,8 +15,7 @@
 .v3.v3-settings-host .vw.pg,
 .v3.v3-settings-host .ph2,
 .v3.v3-settings-host .fd input,
-.v3.v3-settings-host .ths button,
-.v3.v3-settings-host .bgs button {
+.v3.v3-settings-host .ths button {
   transition: background-color 300ms cubic-bezier(.2, .9, .25, 1), color 240ms ease, border-color 240ms ease;
 }
 
@@ -45,7 +44,6 @@
 }
 
 .v3.v3-settings-host .ths button:active,
-.v3.v3-settings-host .bgs button:active,
 .v3.v3-settings-host .bzs button:active,
 .v3.v3-settings-host .snds button:active,
 .v3.v3-settings-host .hlp button:active {
@@ -53,15 +51,10 @@
 }
 
 .v3.v3-settings-host .ths button,
-.v3.v3-settings-host .bgs button,
 .v3.v3-settings-host .bzs button,
 .v3.v3-settings-host .snds button,
 .v3.v3-settings-host .hlp button {
   transition: transform 120ms ease, box-shadow 180ms ease, background-color 260ms ease, color 220ms ease;
-}
-
-.v3.v3-settings-host .bgs i {
-  background-repeat: repeat;
 }
 
 .v3.v3-settings-host .lgs button {
@@ -156,7 +149,6 @@
   .v3.v3-settings-host .ph2,
   .v3.v3-settings-host .fd input,
   .v3.v3-settings-host .ths button,
-  .v3.v3-settings-host .bgs button,
   .v3.v3-settings-host .snds button,
   .v3.v3-settings-host .lgs button,
   .v3.v3-settings-host .faq p {

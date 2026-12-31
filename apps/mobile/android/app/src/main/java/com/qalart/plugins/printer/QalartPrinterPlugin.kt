@@ -375,6 +375,14 @@ class QalartPrinterPlugin : Plugin() {
         val footer = ReceiptDocument.sanitize(call.getString("receiptFooter"), 200, allowNewlines = true)
             .ifBlank { null }
 
+        val joinPayload = call.getString("joinCode")?.takeIf { it.isNotBlank() }?.let {
+            try {
+                QrCodeMatrix.buildJoinPayload(it)
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+        }
+
         val items = ArrayList<ReceiptLineItem>()
         val rawItems: JSArray? = call.getArray("items")
         if (rawItems != null) {
@@ -406,6 +414,7 @@ class QalartPrinterPlugin : Plugin() {
             footer = footer,
             locale = locale,
             isTestPrint = isTestPrint,
+            joinPayload = joinPayload,
         )
     }
 

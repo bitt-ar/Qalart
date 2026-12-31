@@ -574,10 +574,7 @@
 .v3 .ths { display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px }
 .v3 .ths button { border-radius:22px;padding:8px 8px 6px;font-weight:800;text-align:center;font-size:14px;background:var(--cd) }
 .v3 .ths i { display:block;height:56px;border-radius:16px;background:var(--t);margin-bottom:4px }
-.v3 .ths [aria-pressed=true], .v3 .bgs [aria-pressed=true] { box-shadow:0 0 0 3px var(--tx) }
-.v3 .bgs { display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:8px }
-.v3 .bgs button { border-radius:18px;font-weight:800;text-align:center;font-size:12.5px;padding:5px }
-.v3 .bgs i { display:block;height:52px;border-radius:14px }
+.v3 .ths [aria-pressed=true] { box-shadow:0 0 0 3px var(--tx) }
 .v3 .abt b { font-size:58px;font-weight:900;line-height:1.1;display:block }
 .v3 .abt { margin-bottom:8px }
 .v3 .biz { display:flex;align-items:center;gap:14px;width:100%;background:var(--b);color:var(--k);border-radius:28px;padding:10px 16px;border:2.5px solid var(--k)!important }

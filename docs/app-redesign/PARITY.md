@@ -77,7 +77,7 @@
 - [x] صنف نفد في الصينية `TicketOrderTray`
 - [x] لم تُختر تذكرة `TicketOrderTray`
 - [x] شاشة لوحية بعرض مقسوم `AppShell`
-- [ ] إيصال 80 مم `lib/printer`
+- [x] إيصال 80 مم `lib/printer`
 
 ## الطوابير والفروع
 
@@ -208,7 +208,7 @@
 - [x] الإعدادات `SettingsView`
 - [x] عرض الطابور كقائمة: المفتاح `SettingsView`
 - [x] اللغات الست `SettingsView`
-- [x] المظهر والخلفية `SettingsView`
+- [x] المظهر `SettingsView` (حُذف اختيار «الخلفية» بقرار المالك في 2026-12-31: لا أثر له في التصميم الجديد)
 - [x] حول التطبيق `SettingsView`
 - [x] حذف الحساب `SettingsView`
 - [x] جارٍ حذف الحساب `SettingsView`

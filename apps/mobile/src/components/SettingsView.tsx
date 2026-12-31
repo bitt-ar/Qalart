@@ -2,7 +2,6 @@
 
 import {
   t,
-  type BgPattern,
   type LocaleCode,
   type ThemePalette,
 } from '@qalart/shared';
@@ -91,13 +90,11 @@ export interface SettingsViewProps {
   locale: LocaleCode;
   isDark: boolean;
   theme: ThemePalette;
-  bg: BgPattern;
   queueListView?: boolean;
   specialty?: string;
   onBack: () => void;
   onChangeLocale: (locale: LocaleCode) => void;
   onChangeTheme: (theme: ThemePalette) => void;
-  onChangeBg: (bg: BgPattern) => void;
   onToggleDarkMode: (dark: boolean) => void;
   onToggleQueueListView?: (next: boolean) => void;
   onOpenNotifications: () => void;
@@ -116,13 +113,11 @@ export function SettingsView({
   locale,
   isDark,
   theme,
-  bg,
   queueListView = false,
   specialty,
   onBack,
   onChangeLocale,
   onChangeTheme,
-  onChangeBg,
   onToggleDarkMode,
   onToggleQueueListView,
   onOpenNotifications,
@@ -192,7 +187,6 @@ export function SettingsView({
       locale={locale}
       isDark={isDark}
       theme={theme}
-      bg={bg}
       queueListView={queueListView}
       specialty={specialty}
       aboutNotice={aboutNotice}
@@ -202,7 +196,6 @@ export function SettingsView({
       onBack={onBack}
       onChangeLocale={onChangeLocale}
       onChangeTheme={onChangeTheme}
-      onChangeBg={onChangeBg}
       onToggleDarkMode={onToggleDarkMode}
       onToggleQueueListView={onToggleQueueListView}
       onOpenNotifications={onOpenNotifications}

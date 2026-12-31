@@ -1,10 +1,8 @@
 'use client';
 
 import {
-  BG_PATTERNS,
   LOCALE_META,
   t,
-  type BgPattern,
   type LocaleCode,
   type ThemePalette,
 } from '@qalart/shared';
@@ -37,81 +35,11 @@ export const V3_THEME_DEFS: ReadonlyArray<{
   { id: 'graphite', hex: '#3B3F45', nameKey: 'settings.themeGraphite' },
 ];
 
-const BG_NAME_KEYS: Record<
-  BgPattern,
-  | 'settings.bgCafe'
-  | 'settings.bgRestaurant'
-  | 'settings.bgClinic'
-  | 'settings.bgSalon'
-  | 'settings.bgOffice'
-  | 'settings.bgRetail'
-  | 'settings.bgBotanical'
-  | 'settings.bgStars'
-  | 'settings.bgWaves'
-  | 'settings.bgDots'
-  | 'settings.bgGrid'
-  | 'settings.bgPlain'
-> = {
-  cafe: 'settings.bgCafe',
-  restaurant: 'settings.bgRestaurant',
-  clinic: 'settings.bgClinic',
-  salon: 'settings.bgSalon',
-  office: 'settings.bgOffice',
-  retail: 'settings.bgRetail',
-  botanical: 'settings.bgBotanical',
-  stars: 'settings.bgStars',
-  waves: 'settings.bgWaves',
-  dots: 'settings.bgDots',
-  grid: 'settings.bgGrid',
-  plain: 'settings.bgPlain',
-};
-
-const BG_SVG_PATHS: Partial<Record<BgPattern, string>> = {
-  botanical:
-    "<path d='M10 38c0-14 8-24 24-28-2 16-10 26-24 28zM50 74c0-14 8-24 24-28-2 16-10 26-24 28z'/>",
-  stars:
-    "<path d='m20 8 3.500 8 8.500 1-6.500 6 2 8.500-7.500-4.500L12.500 31.500l2-8.500L8 17l8.500-1zM60 48l3.500 8 8.500 1-6.500 6 2 8.500-7.500-4.500-7.500 4.500 2-8.500-6.500-6 8.500-1z'/>",
-  waves:
-    "<path d='M0 20q10-12 20 0t20 0 20 0 20 0v10q-10 12-20 0t-20 0-20 0-20 0zM0 60q10-12 20 0t20 0 20 0 20 0v10q-10 12-20 0t-20 0-20 0-20 0z'/>",
-  dots: "<circle cx='20' cy='20' r='8'/><circle cx='60' cy='60' r='8'/>",
-  grid: "<path d='M0 0h80v5H0zM0 40h80v5H0zM0 0h5v80H0zM40 0h5v80h-5z'/>",
-  plain: '',
-};
-
-const BIZ_BG_SPECS: ReadonlyArray<BgPattern> = [
-  'cafe',
-  'restaurant',
-  'clinic',
-  'salon',
-  'office',
-  'retail',
-];
-
-function buildBgSwatchStyle(bgId: BgPattern): React.CSSProperties {
-  if (BIZ_BG_SPECS.includes(bgId)) {
-    const entry = getLibraryEntriesByBusiness(bgId)[0];
-    if (entry?.texture) {
-      return {
-        background: `url(${entry.texture}) center/cover`,
-      };
-    }
-  }
-  const path = BG_SVG_PATHS[bgId] ?? '';
-  if (!path) {
-    return { background: '#FFC73A' };
-  }
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='80' height='80' fill='#FFC73A'>${path}</svg>`;
-  return {
-    background: `#40140A url("data:image/svg+xml,${encodeURIComponent(svg)}") 0 0/46px`,
-  };
-}
-
 export interface V3SettingsScreenProps {
   role: 'operator' | 'guest';
   locale: LocaleCode;
   isDark: boolean;
   theme: ThemePalette;
-  bg: BgPattern;
   queueListView?: boolean;
   specialty?: string;
   aboutNotice: string | null;
@@ -122,7 +50,6 @@ export interface V3SettingsScreenProps {
   onBack: () => void;
   onChangeLocale: (locale: LocaleCode) => void;
   onChangeTheme: (theme: ThemePalette) => void;
-  onChangeBg: (bg: BgPattern) => void;
   onToggleDarkMode: (dark: boolean) => void;
   onToggleQueueListView?: (next: boolean) => void;
   onOpenNotifications: () => void;
@@ -145,7 +72,6 @@ export function V3SettingsScreen({
   locale,
   isDark,
   theme,
-  bg,
   queueListView = false,
   specialty = 'cafe_bakery',
   aboutNotice,
@@ -156,7 +82,6 @@ export function V3SettingsScreen({
   onBack,
   onChangeLocale,
   onChangeTheme,
-  onChangeBg,
   onToggleDarkMode,
   onToggleQueueListView,
   onOpenNotifications,
@@ -341,24 +266,6 @@ export function V3SettingsScreen({
                 >
                   <i aria-hidden="true" />
                   {t(locale, def.nameKey)}
-                </button>
-              );
-            })}
-          </div>
-          <div className="lbl">{t(locale, 'settings.background')}</div>
-          <div className="bgs" role="group" aria-label={t(locale, 'settings.background')}>
-            {BG_PATTERNS.map((bgId) => {
-              const active = bgId === bg;
-              return (
-                <button
-                  key={bgId}
-                  type="button"
-                  data-bg-id={bgId}
-                  aria-pressed={active}
-                  onClick={() => onChangeBg(bgId)}
-                >
-                  <i style={buildBgSwatchStyle(bgId)} aria-hidden="true" />
-                  {t(locale, BG_NAME_KEYS[bgId])}
                 </button>
               );
             })}

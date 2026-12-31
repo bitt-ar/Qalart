@@ -15,22 +15,6 @@ export const THEME_PALETTES = [
 ] as const;
 export type ThemePalette = (typeof THEME_PALETTES)[number];
 
-export const BG_PATTERNS = [
-  'cafe',
-  'restaurant',
-  'clinic',
-  'salon',
-  'office',
-  'retail',
-  'botanical',
-  'stars',
-  'waves',
-  'dots',
-  'grid',
-  'plain',
-] as const;
-export type BgPattern = (typeof BG_PATTERNS)[number];
-
 export const QUEUE_MODES = ['standard', 'product_menu'] as const;
 export type QueueMode = (typeof QUEUE_MODES)[number];
 

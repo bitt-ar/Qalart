@@ -92,6 +92,7 @@ class ReceiptRenderer(private val context: Context) {
         width: Int,
         alignment: Layout.Alignment,
         rtl: Boolean,
+        lineScale: Float = 1.08f,
     ): StaticLayout {
         val safeWidth = width.coerceAtLeast(1)
         val dir = if (rtl) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR
@@ -100,7 +101,7 @@ class ReceiptRenderer(private val context: Context) {
             .setAlignment(alignment)
             .setTextDirection(dir)
             .setIncludePad(false)
-            .setLineSpacing(2f, 1.08f)
+            .setLineSpacing(2f, lineScale)
             .build()
     }
 
@@ -251,202 +252,186 @@ class ReceiptRenderer(private val context: Context) {
         draw: Boolean,
     ): Int {
         val labels = labelsFor(doc.locale)
-        val pad = 28
+        val pad = 36
         val contentW = (widthPx - pad * 2).coerceAtLeast(100)
         val isRtl = doc.isRtl || ReceiptDocument.containsArabic(doc.storeName)
-        var y = 26f
+        var y = 40f
 
         val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
-            strokeWidth = 2f
-            style = Paint.Style.STROKE
-            pathEffect = DashPathEffect(floatArrayOf(10f, 7f), 0f)
-        }
-        val solidRulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK
             strokeWidth = 3f
             style = Paint.Style.STROKE
+            pathEffect = DashPathEffect(floatArrayOf(12f, 8f), 0f)
+        }
+
+        fun drawAt(layout: StaticLayout, x: Float, top: Float) {
+            if (!draw) return
+            canvas.save()
+            canvas.translate(x, top)
+            layout.draw(canvas)
+            canvas.restore()
         }
 
         fun emitText(
-            text: String,
+            text: CharSequence,
             sizePx: Float,
-            bold: Boolean,
-            align: Layout.Alignment = Layout.Alignment.ALIGN_CENTER,
-            gapAfter: Float = 8f,
-            forceRtl: Boolean = isRtl || ReceiptDocument.containsArabic(text),
+            gapAfter: Float,
+            black: Boolean = false,
+            forceRtl: Boolean = isRtl || ReceiptDocument.containsArabic(text.toString()),
+            typefaceOverride: Typeface? = null,
         ) {
             if (text.isBlank()) return
-            val paint = buildTextPaint(sizePx, bold, forceRtl)
-            val layout = buildLayout(text, paint, contentW, align, forceRtl)
-            if (draw) {
-                canvas.save()
-                canvas.translate(pad.toFloat(), y)
-                layout.draw(canvas)
-                canvas.restore()
-            }
+            val paint = buildTextPaint(sizePx, bold = true, isArabic = forceRtl, black = black, typefaceOverride = typefaceOverride)
+            if (typefaceOverride != null) paint.letterSpacing = DIGIT_SPACING
+            val layout = buildLayout(text, paint, contentW, Layout.Alignment.ALIGN_CENTER, forceRtl, if (forceRtl || black) CAIRO_WRAP else 1.08f)
+            drawAt(layout, pad.toFloat(), y)
             y += layout.height + gapAfter
         }
 
-        fun emitDashedRule(gapBefore: Float = 8f, gapAfter: Float = 12f, solid: Boolean = false) {
+        fun emitDashedRule(gapBefore: Float = 14f, gapAfter: Float = 16f) {
             y += gapBefore
-            if (draw) {
-                canvas.drawLine(
-                    pad.toFloat(),
-                    y,
-                    (widthPx - pad).toFloat(),
-                    y,
-                    if (solid) solidRulePaint else rulePaint,
-                )
-            }
+            if (draw) canvas.drawLine(pad.toFloat(), y, (widthPx - pad).toFloat(), y, rulePaint)
             y += gapAfter
         }
 
-        // Store Header
-        emitText(doc.storeName.ifBlank { "Qalart" }, 34f, bold = true, gapAfter = 6f)
-        if (!doc.storeAddress.isNullOrBlank()) {
-            emitText(doc.storeAddress, 20f, bold = false, gapAfter = 4f)
-        }
-        if (!doc.storePhone.isNullOrBlank()) {
-            emitText(doc.storePhone, 20f, bold = false, gapAfter = 6f, forceRtl = false)
+        /** Name on the reading side, amount on the other one. Only the name may wrap. */
+        fun emitAmountRow(label: String, amount: String, sizePx: Float, black: Boolean, gapAfter: Float) {
+            val amountPaint = buildTextPaint(sizePx, bold = true, isArabic = isRtl)
+            val amountSpan = amountText(amount, 1.16f)
+            val amountW = (ceil(Layout.getDesiredWidth(amountSpan, amountPaint)).toInt() + 2).coerceAtMost(contentW / 2)
+            val labelW = (contentW - amountW - 18).coerceAtLeast(100)
+            val labelRtl = isRtl || ReceiptDocument.containsArabic(label)
+            val labelPaint = buildTextPaint(sizePx, bold = true, isArabic = labelRtl, black = black)
+            val labelLayout = buildLayout(label, labelPaint, labelW, Layout.Alignment.ALIGN_NORMAL, labelRtl, if (labelRtl || black) CAIRO_WRAP else 1.08f)
+            val amountLayout = buildLayout(amountSpan, amountPaint, amountW, Layout.Alignment.ALIGN_NORMAL, isRtl)
+            // Both sides share the first baseline; the digits are cut from a different typeface.
+            val base = max(labelLayout.getLineBaseline(0), amountLayout.getLineBaseline(0))
+            val labelTop = (base - labelLayout.getLineBaseline(0)).toFloat()
+            val amountTop = (base - amountLayout.getLineBaseline(0)).toFloat()
+            drawAt(labelLayout, if (isRtl) (widthPx - pad - labelW).toFloat() else pad.toFloat(), y + labelTop)
+            drawAt(amountLayout, if (isRtl) pad.toFloat() else (widthPx - pad - amountW).toFloat(), y + amountTop)
+            y += max(labelTop + labelLayout.height, amountTop + amountLayout.height) + gapAfter
         }
 
+        // Store
+        // Shrinks to stay on one line, and wraps only when even the small size is too wide.
+        val storeName = doc.storeName.ifBlank { "Qalart" }
+        emitText(storeName, fitTextSize(storeName, contentW * 0.98f, cairoBlack, minSize = 36f, maxSize = 48f), gapAfter = 6f, black = true)
+        if (!doc.storeAddress.isNullOrBlank()) emitText(doc.storeAddress, 26f, gapAfter = 2f)
+        if (!doc.storePhone.isNullOrBlank()) emitText(doc.storePhone, 26f, gapAfter = 2f, forceRtl = false)
         if (doc.isTestPrint) {
-            emitDashedRule(6f, 10f, solid = true)
-            emitText(labels.testTitle, 28f, bold = true, gapAfter = 4f)
-            emitText("QalartPrinter · 80mm ESC/POS", 20f, bold = false, gapAfter = 4f, forceRtl = false)
-            emitText("تجربة طباعة عربية / Arabic RTL Test", 22f, bold = true, gapAfter = 6f, forceRtl = true)
+            emitText(labels.testTitle, 30f, gapAfter = 2f, black = true)
+            emitText("QalartPrinter · 80mm ESC/POS", 22f, gapAfter = 2f, forceRtl = false)
+            emitText("تجربة طباعة عربية / Arabic RTL Test", 24f, gapAfter = 2f, forceRtl = true)
         }
 
-        emitDashedRule(6f, 14f)
+        // Ticket number, the largest thing on the paper
+        y += 24f
+        y += drawHeroNumber(canvas, doc.ticketCode.ifBlank { "—" }, widthPx, contentW * 0.94f, 173f, y, draw)
+        y += 22f
 
-        // Ticket Code Hero Badge
-        val badgeH = 92f
-        if (draw) {
-            val rect = RectF(pad.toFloat(), y, (widthPx - pad).toFloat(), y + badgeH)
-            val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.BLACK
-                strokeWidth = 3f
-                style = Paint.Style.STROKE
-            }
-            canvas.drawRoundRect(rect, 14f, 14f, border)
-        }
-        val ticketLabelPaint = buildTextPaint(18f, bold = true, isArabic = doc.isRtl)
-        val ticketLabelLayout = buildLayout(labels.ticket.uppercase(), ticketLabelPaint, contentW, Layout.Alignment.ALIGN_CENTER, doc.isRtl)
-        if (draw) {
-            canvas.save()
-            canvas.translate(pad.toFloat(), y + 10f)
-            ticketLabelLayout.draw(canvas)
-            canvas.restore()
-        }
-        val codePaint = buildTextPaint(44f, bold = true, isArabic = false)
-        val codeLayout = buildLayout(doc.ticketCode.ifBlank { "—" }, codePaint, contentW, Layout.Alignment.ALIGN_CENTER, rtl = false)
-        if (draw) {
-            canvas.save()
-            canvas.translate(pad.toFloat(), y + 34f)
-            codeLayout.draw(canvas)
-            canvas.restore()
-        }
-        y += badgeH + 14f
-
-        // Metadata
+        // Guest, queue, time
+        if (!doc.guestName.isNullOrBlank()) emitText(doc.guestName, 28f, gapAfter = 2f)
         val queueMeta = listOfNotNull(doc.queueName?.takeIf { it.isNotBlank() }, doc.subQueueName?.takeIf { it.isNotBlank() })
             .joinToString(" · ")
-        if (queueMeta.isNotBlank()) {
-            emitText(queueMeta, 22f, bold = true, align = Layout.Alignment.ALIGN_CENTER, gapAfter = 4f)
-        }
-        if (!doc.guestName.isNullOrBlank()) {
-            emitText(doc.guestName, 21f, bold = false, align = Layout.Alignment.ALIGN_CENTER, gapAfter = 4f)
-        }
+        if (queueMeta.isNotBlank()) emitText(queueMeta, 24f, gapAfter = 4f)
         if (doc.timestampText.isNotBlank()) {
-            emitText(doc.timestampText, 18f, bold = false, align = Layout.Alignment.ALIGN_CENTER, gapAfter = 6f, forceRtl = false)
+            emitText(doc.timestampText, 28f, gapAfter = 2f, forceRtl = false, typefaceOverride = barlowBlack)
         }
 
-        // Order Line Items
+        // Order
         if (doc.items.isNotEmpty()) {
-            emitDashedRule(8f, 12f)
-            val priceColW = 148
-            val nameColW = (contentW - priceColW - 12).coerceAtLeast(100)
+            emitDashedRule()
             for (item in doc.items) {
                 val displayName = buildString {
-                    append(item.qty).append("× ").append(item.name)
-                    if (!item.variantLabel.isNullOrBlank()) {
-                        append(" (").append(item.variantLabel).append(')')
-                    }
+                    // The quantity stays "2×" and keeps its place next to an Arabic name.
+                    append(LTR_ISOLATE).append(item.qty).append('×').append(POP_ISOLATE).append(' ').append(item.name)
+                    if (!item.variantLabel.isNullOrBlank()) append(" · ").append(item.variantLabel)
                 }
-                val itemIsAr = isRtl || ReceiptDocument.containsArabic(displayName)
-                val namePaint = buildTextPaint(22f, bold = false, isArabic = itemIsAr)
-                val pricePaint = buildTextPaint(22f, bold = true, isArabic = false)
-                val nameLayout = buildLayout(displayName, namePaint, nameColW, Layout.Alignment.ALIGN_NORMAL, itemIsAr)
-                val priceLayout = buildLayout(
-                    item.lineTotalText,
-                    pricePaint,
-                    priceColW,
-                    if (isRtl) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE,
-                    rtl = false,
-                )
-                if (draw) {
-                    val nameX = if (isRtl) pad + priceColW + 12f else pad.toFloat()
-                    val priceX = if (isRtl) pad.toFloat() else (widthPx - pad - priceColW).toFloat()
-                    canvas.save()
-                    canvas.translate(nameX, y)
-                    nameLayout.draw(canvas)
-                    canvas.restore()
-
-                    canvas.save()
-                    canvas.translate(priceX, y)
-                    priceLayout.draw(canvas)
-                    canvas.restore()
-                }
-                y += maxOf(nameLayout.height, priceLayout.height) + 10f
+                emitAmountRow(displayName, item.lineTotalText, 27f, black = false, gapAfter = 6f)
             }
         }
 
-        // Subtotal / Total
-        if (!doc.subtotalText.isNullOrBlank() || !doc.totalText.isNullOrBlank()) {
-            emitDashedRule(6f, 12f, solid = true)
-            if (!doc.subtotalText.isNullOrBlank()) {
-                emitKeyValueRow(
-                    canvas,
-                    labels.subtotal,
-                    doc.subtotalText,
-                    pad,
-                    contentW,
-                    widthPx,
-                    y,
-                    sizePx = 21f,
-                    bold = false,
-                    isRtl = isRtl,
-                    draw = draw,
-                ).also { y += it + 6f }
-            }
-            if (!doc.totalText.isNullOrBlank()) {
-                emitKeyValueRow(
-                    canvas,
-                    labels.total,
-                    doc.totalText,
-                    pad,
-                    contentW,
-                    widthPx,
-                    y,
-                    sizePx = 28f,
-                    bold = true,
-                    isRtl = isRtl,
-                    draw = draw,
-                ).also { y += it + 8f }
-            }
+        // Totals. The subtotal says something only when it differs from the total.
+        val subtotal = doc.subtotalText?.takeIf { it.isNotBlank() && it != doc.totalText }
+        if (subtotal != null || !doc.totalText.isNullOrBlank()) {
+            emitDashedRule()
+            if (subtotal != null) emitAmountRow(labels.subtotal, subtotal, 27f, black = false, gapAfter = 6f)
+            if (!doc.totalText.isNullOrBlank()) emitAmountRow(labels.total, doc.totalText, 36f, black = true, gapAfter = 8f)
         }
 
-        // Footer
+        // Footer and the code that opens this queue again
         if (!doc.footer.isNullOrBlank()) {
-            emitDashedRule(6f, 10f)
-            emitText(doc.footer, 20f, bold = false, align = Layout.Alignment.ALIGN_CENTER, gapAfter = 8f)
-        } else {
-            y += 8f
+            y += 14f
+            emitText(doc.footer, 26f, gapAfter = 4f)
         }
-
-        emitText("Qalart", 17f, bold = true, align = Layout.Alignment.ALIGN_CENTER, gapAfter = 24f, forceRtl = false)
+        val matrix = doc.joinPayload?.let {
+            try {
+                QrCodeMatrix.encodeMatrix(it, margin = 0)
+            } catch (_: Exception) {
+                null
+            }
+        }
+        if (matrix != null) {
+            y += 22f
+            // Whole printer dots per module, so the scanner sees even squares.
+            val cell = (RECEIPT_QR_PX / matrix.width).coerceAtLeast(4).toFloat()
+            val size = cell * matrix.width
+            if (draw) drawRoundedQrMatrix(canvas, matrix, (widthPx - size) / 2f, y, cell)
+            y += size + 34f
+        } else {
+            y += 10f
+            emitText("Qalart", 20f, gapAfter = 24f, forceRtl = false)
+        }
         return ceil(y).toInt()
+    }
+
+    /** Draws the ticket number centred with its top edge at [top] and returns its visible height. */
+    private fun drawHeroNumber(
+        canvas: Canvas,
+        text: String,
+        widthPx: Int,
+        maxWidth: Float,
+        maxSize: Float,
+        top: Float,
+        draw: Boolean,
+    ): Int {
+        val size = fitTextSize(text, maxWidth, barlowBlack, letterSpacing = DIGIT_SPACING, minSize = 40f, maxSize = maxSize)
+        val paint = buildTextPaint(size, bold = true, isArabic = false, typefaceOverride = barlowBlack)
+        paint.letterSpacing = DIGIT_SPACING
+        val bounds = android.graphics.Rect()
+        paint.getTextBounds(text, 0, text.length, bounds)
+        if (draw) {
+            paint.textAlign = Paint.Align.CENTER
+            canvas.drawText(text, widthPx / 2f, top - bounds.top, paint)
+        }
+        return bounds.height()
+    }
+
+    /** Digits in the ticket typeface and larger, the currency beside them small, as in the app. */
+    private fun amountText(amount: String, digitScale: Float): CharSequence {
+        val first = amount.indexOfFirst { it.isDigit() }
+        val last = amount.indexOfLast { it.isDigit() }
+        if (first < 0) return amount
+        return android.text.SpannableString(amount).apply {
+            setSpan(TypefaceRunSpan(barlowBlack), first, last + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(android.text.style.RelativeSizeSpan(digitScale), first, last + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            val small = android.text.style.RelativeSizeSpan(0.78f)
+            if (first > 0) setSpan(small, 0, first, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            else if (last + 1 < length) setSpan(small, last + 1, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    /** `TypefaceSpan(Typeface)` needs Android 9; the app runs from Android 7. */
+    private class TypefaceRunSpan(private val face: Typeface) : android.text.style.MetricAffectingSpan() {
+        override fun updateDrawState(paint: TextPaint) = apply(paint)
+
+        override fun updateMeasureState(paint: TextPaint) = apply(paint)
+
+        private fun apply(paint: TextPaint) {
+            paint.typeface = face
+            paint.letterSpacing = DIGIT_SPACING
+        }
     }
 
     /**
@@ -515,9 +500,10 @@ class ReceiptRenderer(private val context: Context) {
         }
         val itemDivider = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
-            strokeWidth = 1.5f
+            strokeWidth = 2f
             style = Paint.Style.STROKE
-            alpha = 90
+            // Paper has no grey: a sparse dotted line reads lighter than the dashed rules.
+            pathEffect = DashPathEffect(floatArrayOf(2f, 6f), 0f)
         }
         val badgeBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
@@ -542,6 +528,7 @@ class ReceiptRenderer(private val context: Context) {
                 black = black,
                 typefaceOverride = typefaceOverride,
             )
+            if (typefaceOverride != null) paint.letterSpacing = DIGIT_SPACING
             val layout = buildLayout(text, paint, contentW, Layout.Alignment.ALIGN_CENTER, forceRtl)
             if (draw) {
                 canvas.save()
@@ -569,44 +556,22 @@ class ReceiptRenderer(private val context: Context) {
             doc.subQueueName?.takeIf { it.isNotBlank() },
         ).joinToString(" · ")
         if (queueMeta.isNotBlank()) {
-            emitCenterText(queueMeta, 24f, bold = true, gapAfter = 2f)
+            emitCenterText(queueMeta, 28f, bold = true, gapAfter = 2f)
         }
 
-        // Hero ticket number in Barlow Condensed 900 filling printable paper width.
-        val displayCode = doc.ticketCode.ifBlank { "000" }
-        val heroSize = fitTextSize(
-            text = displayCode,
-            targetWidth = contentW * 0.94f,
-            typeface = barlowBlack,
-            letterSpacing = -0.02f,
-            minSize = 110f,
-            maxSize = 310f,
-        )
-        val heroPaint = buildTextPaint(
-            sizePx = heroSize,
-            bold = true,
-            isArabic = false,
-            typefaceOverride = barlowBlack,
-        )
-        heroPaint.letterSpacing = -0.02f
-        val heroBounds = android.graphics.Rect()
-        heroPaint.getTextBounds(displayCode, 0, displayCode.length, heroBounds)
-        val heroTightH = heroBounds.height().coerceAtLeast((heroSize * 0.72f).toInt())
-        if (draw) {
-            heroPaint.textAlign = Paint.Align.CENTER
-            val baselineY = y - heroBounds.top
-            canvas.drawText(displayCode, widthPx / 2f, baselineY, heroPaint)
-        }
-        y += heroTightH + 14f
+        // Hero ticket number, clear of the lines above and below it
+        y += 22f
+        y += drawHeroNumber(canvas, doc.ticketCode.ifBlank { "000" }, widthPx, contentW * 0.94f, 238f, y, draw)
+        y += 20f
 
         // Optional guest name
         if (!doc.guestName.isNullOrBlank()) {
-            emitCenterText(doc.guestName, 40f, bold = true, gapAfter = 4f, black = true)
+            emitCenterText(doc.guestName, 47f, bold = true, gapAfter = 4f, black = true)
         }
 
         // Timestamp (LTR)
         if (doc.timestampText.isNotBlank()) {
-            emitCenterText(doc.timestampText, 23f, bold = true, gapAfter = 4f, forceRtl = false)
+            emitCenterText(doc.timestampText, 29f, bold = true, gapAfter = 4f, forceRtl = false, typefaceOverride = barlowBlack)
         }
 
         emitDashedRule(gapBefore = 10f, gapAfter = 10f)
@@ -638,7 +603,7 @@ class ReceiptRenderer(private val context: Context) {
                 strikeThrough = isRemoved,
                 black = true,
             )
-            val nameLayout = buildLayout(item.name, namePaint, nameColW, Layout.Alignment.ALIGN_NORMAL, itemIsAr)
+            val nameLayout = buildLayout(item.name, namePaint, nameColW, Layout.Alignment.ALIGN_NORMAL, itemIsAr, CAIRO_WRAP)
 
             val variantLayout = if (!item.variantLabel.isNullOrBlank()) {
                 val varIsAr = isRtl || ReceiptDocument.containsArabic(item.variantLabel)
@@ -732,7 +697,7 @@ class ReceiptRenderer(private val context: Context) {
         val totalSpan = android.text.SpannableString(totalText).apply {
             val numLen = doc.totalPieces.toString().length
             setSpan(
-                android.text.style.TypefaceSpan(barlowBlack),
+                TypefaceRunSpan(barlowBlack),
                 0,
                 numLen,
                 android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
@@ -1228,52 +1193,21 @@ class ReceiptRenderer(private val context: Context) {
         }
     }
 
-    private fun emitKeyValueRow(
-        canvas: Canvas,
-        label: String,
-        value: String,
-        pad: Int,
-        contentW: Int,
-        widthPx: Int,
-        y: Float,
-        sizePx: Float,
-        bold: Boolean,
-        isRtl: Boolean,
-        draw: Boolean,
-    ): Int {
-        val valColW = (contentW * 0.44f).toInt().coerceAtLeast(100)
-        val lblColW = (contentW - valColW - 12).coerceAtLeast(100)
-        val lblPaint = buildTextPaint(sizePx, bold, isRtl || ReceiptDocument.containsArabic(label))
-        val valPaint = buildTextPaint(sizePx, bold, isArabic = false)
-        val lblLayout = buildLayout(label, lblPaint, lblColW, Layout.Alignment.ALIGN_NORMAL, isRtl)
-        val valLayout = buildLayout(
-            value,
-            valPaint,
-            valColW,
-            if (isRtl) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE,
-            rtl = false,
-        )
-        if (draw) {
-            val lblX = if (isRtl) pad + valColW + 12f else pad.toFloat()
-            val valX = if (isRtl) pad.toFloat() else (widthPx - pad - valColW).toFloat()
-            canvas.save()
-            canvas.translate(lblX, y)
-            lblLayout.draw(canvas)
-            canvas.restore()
-
-            canvas.save()
-            canvas.translate(valX, y)
-            valLayout.draw(canvas)
-            canvas.restore()
-        }
-        return maxOf(lblLayout.height, valLayout.height)
-    }
-
     companion object {
         /** 80mm paper width in PostScript points (`80 / 25.4 * 72 ≈ 226.77pt`). */
         const val RECEIPT_PDF_WIDTH_PT = 226
 
         /** Safety ceiling preventing extreme bitmap allocation OOMs (~1600mm long receipt). */
         const val MAX_RECEIPT_HEIGHT_PX = 6000
+
+        /** Widest QR code on a receipt; the real size is a whole number of dots per module. */
+        private const val RECEIPT_QR_PX = 232
+
+        /** Thermal dots spread; without this neighbouring digits print as one block. */
+        private const val DIGIT_SPACING = 0.035f
+        /** Cairo carries tall built-in leading; this keeps the lines of one wrapped name together. */
+        private const val CAIRO_WRAP = 0.76f
+        private const val LTR_ISOLATE = '\u2066'
+        private const val POP_ISOLATE = '\u2069'
     }
 }

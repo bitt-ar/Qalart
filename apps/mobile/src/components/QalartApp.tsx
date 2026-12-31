@@ -7,7 +7,6 @@ import {
   parseJoinPayload,
   t,
   type ArchiveRepository,
-  type BgPattern,
   type CatalogRepository,
   type GuestTicketStateResponse,
   type LedgerRepository,
@@ -81,7 +80,6 @@ export interface QalartAppProps {
   initialLocale?: LocaleCode;
   initialThemeMode?: ThemeMode;
   initialTheme?: ThemePalette;
-  initialBg?: BgPattern;
   initialQueueListView?: boolean;
   initialStageIndex?: number;
   todayStatsOverride?: { servedCount: number; salesTotalMinor: number };
@@ -128,7 +126,6 @@ export function QalartApp({
   initialLocale,
   initialThemeMode,
   initialTheme,
-  initialBg,
   initialQueueListView,
   initialStageIndex,
   todayStatsOverride,
@@ -166,9 +163,6 @@ export function QalartApp({
     initialTheme ?? DEFAULT_PREFERENCES.theme,
   );
   useKeyboardInset();
-  const [bg, setBg] = useState<BgPattern>(
-    initialBg ?? DEFAULT_PREFERENCES.bg,
-  );
   const [queueListView, setQueueListView] = useState<boolean>(
     initialQueueListView ?? DEFAULT_PREFERENCES.queueListView,
   );
@@ -500,7 +494,6 @@ export function QalartApp({
       setLocale(prefs.locale);
       setThemeMode(prefs.themeMode);
       setTheme(prefs.theme);
-      setBg(prefs.bg);
       setQueueListView(prefs.queueListView);
       setRole(prefs.role);
       setReady(true);
@@ -522,10 +515,9 @@ export function QalartApp({
       document.documentElement.lang = locale;
       document.documentElement.dir = dir;
       document.documentElement.setAttribute('data-theme', theme);
-      document.documentElement.setAttribute('data-bg', bg);
     }
     void alertsBridge.setStatusBarStyle(isDark || bootPhase === 'hold');
-  }, [alertsBridge, bg, bootPhase, dir, isDark, locale, theme]);
+  }, [alertsBridge, bootPhase, dir, isDark, locale, theme]);
 
   const syncMyStore = async () => {
     setStoreStatus('syncing');
@@ -609,11 +601,6 @@ export function QalartApp({
   const handleChangePalette = (nextPalette: ThemePalette) => {
     setTheme(nextPalette);
     void savePreference('theme', nextPalette);
-  };
-
-  const handleChangeBg = (nextBg: BgPattern) => {
-    setBg(nextBg);
-    void savePreference('bg', nextBg);
   };
 
   const handleToggleQueueListView = (next: boolean) => {
@@ -721,7 +708,6 @@ export function QalartApp({
           locale={locale}
           themeMode={themeMode}
           theme={theme}
-          bg={bg}
           queueListView={queueListView}
           initialStageIndex={initialStageIndex}
           initialTab={initialTab}
@@ -761,7 +747,6 @@ export function QalartApp({
           onChangeLocale={handleChangeLocale}
           onChangeTheme={handleChangeTheme}
           onChangePalette={handleChangePalette}
-          onChangeBg={handleChangeBg}
           onToggleQueueListView={handleToggleQueueListView}
           onToggleNotifications={handleToggleNotifications}
           onToggleNotifSound={handleToggleNotifSound}

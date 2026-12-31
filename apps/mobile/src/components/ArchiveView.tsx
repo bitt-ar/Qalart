@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import {
   buildReceiptOptionsFromTicket,
   capacitorPrinterBridge,
+  pickPrinter,
   type QalartPrinterBridge,
 } from '@/lib/printer';
 import {
@@ -47,6 +48,8 @@ export interface ArchiveViewProps {
   storePhone?: string;
   storeAddress?: string;
   receiptFooter?: string;
+  /** The store's shared printer, used when this phone has none of its own. */
+  storePrinter?: { printerIp?: string | null; printerPort?: number | null } | null;
   archiveRepository?: ArchiveRepository;
   archiveCacheRef?: MutableRefObject<Map<string, ArchiveCacheEntry>>;
   cacheOwnerKey?: string | null;
@@ -123,6 +126,7 @@ export function ArchiveView({
   storePhone,
   storeAddress,
   receiptFooter,
+  storePrinter,
   archiveRepository,
   archiveCacheRef,
   cacheOwnerKey = null,
@@ -477,8 +481,7 @@ export function ArchiveView({
         currency,
         locale,
         ticket: archivedTicketToTicket(tk),
-        ...(printerCfg.printerIp ? { printerIp: printerCfg.printerIp } : {}),
-        printerPort: printerCfg.printerPort,
+        ...pickPrinter(printerCfg, storePrinter),
       });
       const res = await printerBridge.printReceipt(opts);
       setToastMsg({
@@ -504,8 +507,7 @@ export function ArchiveView({
         currency: pass.currency || currency,
         locale,
         ticket: guestPassToTicket(pass),
-        ...(printerCfg.printerIp ? { printerIp: printerCfg.printerIp } : {}),
-        printerPort: printerCfg.printerPort,
+        ...pickPrinter(printerCfg, storePrinter),
       });
       const res = await printerBridge.printReceipt(opts);
       setToastMsg({

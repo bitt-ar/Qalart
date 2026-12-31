@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { CurrencyCode, LocaleCode, Ticket, TicketOrderItem } from '@qalart/shared';
+import { formatMoneyText } from '@/v3/screens/operator/helpers';
 
 export type PosterSize = 'a4' | 'a5' | 'table_tent';
 
@@ -48,6 +49,8 @@ export interface PrintReceiptOptions {
   subtotalText?: string;
   totalText?: string;
   receiptFooter?: string;
+  /** Queue code printed as a join QR at the end of the receipt. */
+  joinCode?: string;
   locale?: LocaleCode;
   printerIp?: string;
   printerPort?: number;
@@ -149,15 +152,16 @@ export interface QalartPrinterBridge {
   printQrPoster(options: PrintQrPosterOptions): Promise<PrintQrPosterResult>;
 }
 
-export function formatMoneyText(minorUnits: number, currency: CurrencyCode): string {
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency,
-    }).format(minorUnits / 100);
-  } catch {
-    return `${(minorUnits / 100).toFixed(2)} ${currency}`;
+/** This phone's own printer, or the one saved with the store when it has none. */
+export function pickPrinter(
+  own: { printerIp: string; printerPort: number },
+  shared?: { printerIp?: string | null; printerPort?: number | null } | null,
+): { printerIp?: string; printerPort: number } {
+  if (own.printerIp) return { printerIp: own.printerIp, printerPort: own.printerPort };
+  if (shared?.printerIp) {
+    return { printerIp: shared.printerIp, printerPort: shared.printerPort || 9100 };
   }
+  return { printerPort: own.printerPort || 9100 };
 }
 
 export function formatLocalReceiptTimestamp(date: Date = new Date()): string {
@@ -172,6 +176,7 @@ export function buildReceiptOptionsFromTicket(input: {
   receiptFooter?: string;
   queueName: string;
   subQueueName?: string | null;
+  joinCode?: string;
   currency: CurrencyCode;
   locale: LocaleCode;
   ticket: Ticket;
@@ -179,12 +184,12 @@ export function buildReceiptOptionsFromTicket(input: {
   printerPort?: number;
   now?: Date;
 }): PrintReceiptOptions {
-  const { ticket, currency } = input;
+  const { ticket, currency, locale } = input;
   const items: ReceiptLineItemPayload[] = (ticket.orderItems ?? []).map((line) => ({
     name: line.name,
     qty: line.qty,
-    unitPriceText: formatMoneyText(line.unitPriceMinor, currency),
-    lineTotalText: formatMoneyText(line.lineTotalMinor, currency),
+    unitPriceText: formatMoneyText(line.unitPriceMinor, currency, locale),
+    lineTotalText: formatMoneyText(line.lineTotalMinor, currency, locale),
     ...(line.variantLabel ? { variantLabel: line.variantLabel } : {}),
   }));
   const totalMinor = ticket.orderTotalMinor ?? 0;
@@ -193,6 +198,7 @@ export function buildReceiptOptionsFromTicket(input: {
     ...(input.storePhone ? { storePhone: input.storePhone } : {}),
     ...(input.storeAddress ? { storeAddress: input.storeAddress } : {}),
     ...(input.receiptFooter ? { receiptFooter: input.receiptFooter } : {}),
+    ...(input.joinCode ? { joinCode: input.joinCode } : {}),
     queueName: input.queueName,
     ...(input.subQueueName ? { subQueueName: input.subQueueName } : {}),
     ticketCode: ticket.code,
@@ -201,8 +207,8 @@ export function buildReceiptOptionsFromTicket(input: {
     items,
     ...(totalMinor > 0
       ? {
-          subtotalText: formatMoneyText(totalMinor, currency),
-          totalText: formatMoneyText(totalMinor, currency),
+          subtotalText: formatMoneyText(totalMinor, currency, locale),
+          totalText: formatMoneyText(totalMinor, currency, locale),
         }
       : {}),
     locale: input.locale,

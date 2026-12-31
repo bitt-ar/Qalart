@@ -2,8 +2,10 @@ import type { Ticket, TicketOrderItem } from '@qalart/shared';
 import { describe, expect, it } from 'vitest';
 import {
   buildKitchenTicketOptionsFromTicket,
+  buildReceiptOptionsFromTicket,
   capacitorPrinterBridge,
   diffKitchenOrderItems,
+  pickPrinter,
   printKitchenTicket,
 } from '@/lib/printer';
 
@@ -112,5 +114,27 @@ describe('printer kitchen ticket & poster helpers', () => {
     });
     expect(posterRes.ok).toBe(true);
     expect(posterRes.size).toBe('a4');
+  });
+
+  it('prints receipt amounts as the app shows them and carries the queue code', () => {
+    const opts = buildReceiptOptionsFromTicket({
+      storeName: 'قهوة الركن',
+      queueName: 'طابور الصباح',
+      joinCode: 'RB7K42',
+      currency: 'SAR',
+      locale: 'ar',
+      ticket: makeTicket(),
+    });
+    expect(opts.totalText).toBe('16 ر.س');
+    expect(opts.items?.[0]?.lineTotalText).toBe('16 ر.س');
+    expect(opts.joinCode).toBe('RB7K42');
+  });
+
+  it('uses the store printer only when this phone has none of its own', () => {
+    const shared = { printerIp: '192.168.1.50', printerPort: 9101 };
+    expect(pickPrinter({ printerIp: '', printerPort: 9100 }, shared)).toEqual(shared);
+    const own = { printerIp: '10.0.0.7', printerPort: 9100 };
+    expect(pickPrinter(own, shared)).toEqual(own);
+    expect(pickPrinter({ printerIp: '', printerPort: 9100 }, null)).toEqual({ printerPort: 9100 });
   });
 });

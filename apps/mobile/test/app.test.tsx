@@ -251,7 +251,7 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(screen.getAllByRole('menuitem')).toHaveLength(4);
   });
 
-  it('renders full SettingsView sub-screen, 6 color themes, 4 bg patterns, Arabic RTL, Dark Mode & About App', () => {
+  it('renders full SettingsView sub-screen, 6 color themes, Arabic RTL, Dark Mode & About App', () => {
     const storeRepository: StoreRepository = {
       getMyStore: vi.fn().mockResolvedValue(SAMPLE_STORE),
       updateMyStore: vi.fn().mockResolvedValue(SAMPLE_STORE),
@@ -267,9 +267,8 @@ describe('Qalart v2.0 mobile client seams', () => {
       />,
     );
 
-    // Background pattern layer exists and defaults to forest + cafe.
+    // Colour theme defaults to forest.
     expect(document.documentElement.getAttribute('data-theme')).toBe('forest');
-    expect(document.documentElement.getAttribute('data-bg')).toBe('cafe');
 
     // Navigate to Guest Hub -> Settings sub-screen (hides top-bar & bottom-nav).
     fireEvent.click(screen.getByRole('button', { name: 'Hub' }));
@@ -279,20 +278,16 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(document.querySelector('.top-bar')).toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).not.toBeInTheDocument();
 
-    // Open Theme full-page sheet: verify 6 themes & 12 backgrounds.
+    // Open Theme full-page sheet: verify 6 themes and no background picker.
     fireEvent.click(screen.getByTestId('settings-theme-row'));
     const themeSheet = screen.getByTestId('theme-sheet');
     expect(themeSheet.querySelectorAll('.ths button')).toHaveLength(6);
-    expect(themeSheet.querySelectorAll('.bgs button')).toHaveLength(12);
+    expect(themeSheet.querySelector('.bgs')).toBeNull();
     expect(themeSheet.querySelector('[aria-label="Close"]')).toBeNull();
 
-    // Switch color palette & background pattern (including a newly added pattern).
+    // Switch color palette.
     fireEvent.click(themeSheet.querySelector('[data-theme-id="ocean"]')!);
-    fireEvent.click(themeSheet.querySelector('[data-bg-id="botanical"]')!);
     expect(document.documentElement.getAttribute('data-theme')).toBe('ocean');
-    expect(document.documentElement.getAttribute('data-bg')).toBe('botanical');
-    fireEvent.click(themeSheet.querySelector('[data-bg-id="waves"]')!);
-    expect(document.documentElement.getAttribute('data-bg')).toBe('waves');
 
     // Go back to Settings via back arrow.
     fireEvent.click(themeSheet.querySelector('[aria-label="Back"]')!);
@@ -320,18 +315,15 @@ describe('Qalart v2.0 mobile client seams', () => {
     expect(root).toHaveAttribute('lang', 'ar');
   });
 
-  it('persists color theme and background pattern in storage preferences', async () => {
+  it('persists color theme in storage preferences', async () => {
     const { loadPreferences, savePreference } = await import('@/lib/storage');
     window.localStorage.clear();
     const defaults = await loadPreferences();
     expect(defaults.theme).toBe('forest');
-    expect(defaults.bg).toBe('cafe');
 
     await savePreference('theme', 'lavender');
-    await savePreference('bg', 'dots');
     const saved = await loadPreferences();
     expect(saved.theme).toBe('lavender');
-    expect(saved.bg).toBe('dots');
   });
 
   it('sends authenticated GET and PATCH requests through D1Adapter without hardcoded hosts', async () => {
@@ -560,11 +552,9 @@ describe('Qalart v2.0 mobile client seams', () => {
           locale="en"
           isDark={false}
           theme="forest"
-          bg="cafe"
           onBack={vi.fn()}
           onChangeLocale={vi.fn()}
           onChangeTheme={vi.fn()}
-          onChangeBg={vi.fn()}
           onToggleDarkMode={vi.fn()}
           onOpenNotifications={vi.fn()}
           onOpenStoreIdentity={vi.fn()}
@@ -588,11 +578,9 @@ describe('Qalart v2.0 mobile client seams', () => {
           locale="en"
           isDark={false}
           theme="forest"
-          bg="cafe"
           onBack={vi.fn()}
           onChangeLocale={vi.fn()}
           onChangeTheme={vi.fn()}
-          onChangeBg={vi.fn()}
           onToggleDarkMode={vi.fn()}
           onOpenNotifications={vi.fn()}
           onOpenStoreIdentity={vi.fn()}

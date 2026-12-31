@@ -16,6 +16,7 @@ import { flushSync } from 'react-dom';
 import {
   buildKitchenTicketOptionsFromTicket,
   capacitorPrinterBridge,
+  pickPrinter,
   type QalartPrinterBridge,
 } from '@/lib/printer';
 import { loadPrinterConfig } from '@/lib/storage';
@@ -58,6 +59,9 @@ export interface TicketOrderTrayProps {
   storeName?: string;
   specialty?: string;
   printerBridge?: QalartPrinterBridge;
+  /** The store's shared printer, used when this phone has none of its own. */
+  printerIp?: string | null;
+  printerPort?: number | null;
   initialMode?: 'order' | 'tray';
   initialActiveCatId?: string;
   theme?: ThemePalette;
@@ -90,6 +94,8 @@ export function TicketOrderTray({
   storeName,
   specialty = 'cafe_bakery',
   printerBridge = capacitorPrinterBridge,
+  printerIp,
+  printerPort,
   initialMode,
   initialActiveCatId,
   hapticsEnabled = true,
@@ -256,8 +262,7 @@ export function TicketOrderTray({
           subQueueName,
           locale,
           ticket: targetTicket,
-          printerIp: cfg.printerIp || undefined,
-          printerPort: cfg.printerPort || 9100,
+          ...pickPrinter(cfg, { printerIp, printerPort }),
         });
         const res = await printerBridge.printKitchenTicket(opts);
         if (res.ok) {
@@ -271,7 +276,7 @@ export function TicketOrderTray({
         setPrintingKitchen(false);
       }
     },
-    [locale, printerBridge, printingKitchen, queueName, showToast, storeName, subQueueName],
+    [locale, printerBridge, printerIp, printerPort, printingKitchen, queueName, showToast, storeName, subQueueName],
   );
 
   const showsOrder = !embedded && Boolean(ticket) && viewMode === 'order';

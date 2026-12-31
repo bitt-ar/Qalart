@@ -281,7 +281,6 @@ describe('Round 3 v3 port fixes', () => {
         locale="ar"
         isDark={false}
         theme="clay"
-        bg="cafe"
         aboutNotice={null}
         deleteConfirmOpen
         deletingAccount={false}
@@ -289,7 +288,6 @@ describe('Round 3 v3 port fixes', () => {
         onBack={vi.fn()}
         onChangeLocale={vi.fn()}
         onChangeTheme={vi.fn()}
-        onChangeBg={vi.fn()}
         onToggleDarkMode={vi.fn()}
         onOpenNotifications={vi.fn()}
         onOpenStoreIdentity={vi.fn()}

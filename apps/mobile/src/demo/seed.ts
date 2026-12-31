@@ -1,7 +1,6 @@
 import {
   type ArchivedQueue,
   type ArchivedTicket,
-  type BgPattern,
   type BurdenEntry,
   type BurdenPresetRecord,
   type CanonicalSpecialty,
@@ -45,7 +44,6 @@ export interface DemoItemSpec {
 export interface DemoBusinessSpec {
   spec: DemoSpec;
   specialty: CanonicalSpecialty;
-  bg: BgPattern;
   name: readonly [string, string];
   queues: readonly [readonly [string, string], readonly [string, string]];
   subs: readonly [readonly [string, string], readonly [string, string], readonly [string, string]];
@@ -105,7 +103,6 @@ export const DEMO_BUSINESS_SPECS: Record<DemoSpec, DemoBusinessSpec> = {
   cafe: {
     spec: 'cafe',
     specialty: 'cafe_bakery',
-    bg: 'cafe',
     name: ['قهوة الركن', 'Corner Coffee'],
     queues: [['طابور الصباح', 'Morning line'], ['ركن المخبوزات', 'Bakery corner']],
     subs: [['الجلسات', 'Seating'], ['السيارة', 'Drive-up'], ['التراس', 'Terrace']],
@@ -124,7 +121,6 @@ export const DEMO_BUSINESS_SPECS: Record<DemoSpec, DemoBusinessSpec> = {
   restaurant: {
     spec: 'restaurant',
     specialty: 'restaurant_dining',
-    bg: 'restaurant',
     name: ['مطعم زعفران', 'Saffron House'],
     queues: [['الصالة', 'Dining room'], ['الاستلام', 'Pickup']],
     subs: [['طاولة 4', 'Table 4'], ['طاولة 7', 'Table 7'], ['التراس', 'Terrace']],
@@ -143,7 +139,6 @@ export const DEMO_BUSINESS_SPECS: Record<DemoSpec, DemoBusinessSpec> = {
   clinic: {
     spec: 'clinic',
     specialty: 'clinic_pharmacy',
-    bg: 'clinic',
     name: ['عيادات الشفاء', 'Shifa Clinics'],
     queues: [['الاستقبال', 'Reception'], ['الصيدلية', 'Pharmacy']],
     subs: [['د. هالة', 'Dr. Hala'], ['د. مازن', 'Dr. Mazen'], ['المختبر', 'Laboratory']],
@@ -162,7 +157,6 @@ export const DEMO_BUSINESS_SPECS: Record<DemoSpec, DemoBusinessSpec> = {
   salon: {
     spec: 'salon',
     specialty: 'barber_salon',
-    bg: 'salon',
     name: ['صالون ليلك', 'Lilac Salon'],
     queues: [['الكراسي', 'Chairs'], ['الأظافر', 'Nails']],
     subs: [['كرسي 1', 'Chair 1'], ['كرسي 2', 'Chair 2'], ['ركن العناية', 'Care corner']],
@@ -181,7 +175,6 @@ export const DEMO_BUSINESS_SPECS: Record<DemoSpec, DemoBusinessSpec> = {
   office: {
     spec: 'office',
     specialty: 'bank_service',
-    bg: 'office',
     name: ['مركز إنجاز', 'Enjaz Services'],
     queues: [['المعاملات', 'Transactions'], ['الاستعلامات', 'Enquiries']],
     subs: [['شباك 1', 'Window 1'], ['شباك 2', 'Window 2'], ['المدير', 'Manager']],
@@ -200,7 +193,6 @@ export const DEMO_BUSINESS_SPECS: Record<DemoSpec, DemoBusinessSpec> = {
   retail: {
     spec: 'retail',
     specialty: 'retail_general',
-    bg: 'retail',
     name: ['متجر نمط', 'Namat Store'],
     queues: [['الكاشير', 'Checkout'], ['الصيانة', 'Repairs']],
     subs: [['استلام الطلبات', 'Pickup'], ['غرف القياس', 'Fitting rooms'], ['الصيانة', 'Repair desk']],

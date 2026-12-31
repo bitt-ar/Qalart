@@ -1,11 +1,9 @@
 import { Preferences } from '@capacitor/preferences';
 import {
   ARCHIVE_LIMITS,
-  BG_PATTERNS,
   SUPPORTED_LOCALES,
   THEME_MODES,
   THEME_PALETTES,
-  type BgPattern,
   type GuestArchivedPass,
   type LocaleCode,
   type ThemeMode,
@@ -32,7 +30,6 @@ export interface AppPreferences {
   locale: LocaleCode;
   themeMode: ThemeMode;
   theme: ThemePalette;
-  bg: BgPattern;
   queueListView: boolean;
   role: 'signed_out' | 'operator' | 'guest';
 }
@@ -47,7 +44,6 @@ const STORAGE_KEYS = {
   locale: 'qalart.v2.locale',
   themeMode: 'qalart.v2.themeMode',
   theme: 'qalart.v2.theme',
-  bg: 'qalart.v2.bg',
   queueListView: 'qalart.v2.queueListView',
   role: 'qalart.v2.role',
   guestDeviceId: 'qalart.v2.guestDeviceId',
@@ -81,7 +77,6 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   locale: 'en',
   themeMode: 'light',
   theme: 'forest',
-  bg: 'cafe',
   queueListView: false,
   role: 'signed_out',
 };
@@ -128,7 +123,6 @@ export async function loadPreferences(): Promise<AppPreferences> {
     locale,
     themeMode,
     theme,
-    bg,
     queueListView,
     role,
   ] = await Promise.all([
@@ -141,7 +135,6 @@ export async function loadPreferences(): Promise<AppPreferences> {
     readKey(STORAGE_KEYS.locale),
     readKey(STORAGE_KEYS.themeMode),
     readKey(STORAGE_KEYS.theme),
-    readKey(STORAGE_KEYS.bg),
     readKey(STORAGE_KEYS.queueListView),
     readKey(STORAGE_KEYS.role),
   ]);
@@ -165,11 +158,6 @@ export async function loadPreferences(): Promise<AppPreferences> {
       ? (theme as ThemePalette)
       : DEFAULT_PREFERENCES.theme;
 
-  const validBg =
-    bg && (BG_PATTERNS as readonly string[]).includes(bg)
-      ? (bg as BgPattern)
-      : DEFAULT_PREFERENCES.bg;
-
   const validRole =
     role === 'operator' || role === 'guest' || role === 'signed_out'
       ? role
@@ -185,7 +173,6 @@ export async function loadPreferences(): Promise<AppPreferences> {
     locale: validLocale,
     themeMode: validThemeMode,
     theme: validTheme,
-    bg: validBg,
     queueListView: queueListView === 'true',
     role: validRole,
   };

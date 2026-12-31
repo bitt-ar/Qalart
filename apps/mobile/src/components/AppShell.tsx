@@ -4,7 +4,6 @@ import {
   getLocaleDirection,
   t,
   type ArchiveRepository,
-  type BgPattern,
   type CatalogRepository,
   type CatalogSnapshot,
   type GuestTicketStateResponse,
@@ -43,6 +42,7 @@ import {
 import {
   buildReceiptOptionsFromTicket,
   capacitorPrinterBridge,
+  pickPrinter,
   type QalartPrinterBridge,
 } from '@/lib/printer';
 import type { QrScannerBridge } from '@/lib/qr-scanner';
@@ -163,7 +163,6 @@ interface AppShellProps {
   locale: LocaleCode;
   themeMode: ThemeMode;
   theme?: ThemePalette;
-  bg?: BgPattern;
   queueListView?: boolean;
   initialStageIndex?: number;
   todayStatsOverride?: { servedCount: number; salesTotalMinor: number };
@@ -208,7 +207,6 @@ interface AppShellProps {
   onChangeLocale: (locale: LocaleCode) => void;
   onChangeTheme: (mode: ThemeMode) => void;
   onChangePalette?: (theme: ThemePalette) => void;
-  onChangeBg?: (bg: BgPattern) => void;
   onToggleQueueListView?: (next: boolean) => void;
   onToggleNotifications: (enabled: boolean) => void;
   onToggleNotifSound?: (enabled: boolean) => void;
@@ -300,7 +298,6 @@ export function AppShell({
   locale,
   themeMode,
   theme = 'forest',
-  bg = 'cafe',
   queueListView = false,
   initialStageIndex,
   todayStatsOverride,
@@ -338,7 +335,6 @@ export function AppShell({
   onChangeLocale,
   onChangeTheme,
   onChangePalette = () => undefined,
-  onChangeBg = () => undefined,
   onToggleQueueListView,
   onToggleNotifications,
   onToggleNotifSound = () => undefined,
@@ -2062,11 +2058,11 @@ export function AppShell({
           receiptFooter: store?.receiptFooter,
           queueName: activeQueue.name,
           subQueueName: sqName,
+          joinCode: activeQueue.code,
           currency: store?.currency ?? 'USD',
           locale,
           ticket: tk,
-          printerIp: cfg.printerIp || store?.printerIp || undefined,
-          printerPort: cfg.printerPort || store?.printerPort || 9100,
+          ...pickPrinter(cfg, store),
         }),
       );
       if (res.ok) {
@@ -2682,7 +2678,6 @@ export function AppShell({
             locale={locale}
             isDark={isDarkTheme}
             theme={theme}
-            bg={bg}
             queueListView={queueListView}
             specialty={store?.specialty}
             onBack={() => popSubScreen(isGuest ? null : null)}
@@ -2691,7 +2686,6 @@ export function AppShell({
               triggerThemeWave();
               onChangePalette(nextPalette);
             }}
-            onChangeBg={onChangeBg}
             onToggleQueueListView={onToggleQueueListView}
             onToggleDarkMode={(dark) => {
               triggerThemeWave(dark ? '#17110C' : '#FFF9EF');
@@ -2714,6 +2708,7 @@ export function AppShell({
             storePhone={store?.phone}
             storeAddress={store?.address}
             receiptFooter={store?.receiptFooter}
+            storePrinter={store}
             archiveRepository={archiveRepository}
             archiveCacheRef={archiveCacheRef}
             cacheOwnerKey={cacheOwnerKey}
@@ -3125,6 +3120,10 @@ export function AppShell({
               currency={store?.currency ?? 'USD'}
               ticket={selectedOrderTicket}
               initialActiveCatId={initialOrderCategoryId ?? undefined}
+              storeName={store?.displayName}
+              printerBridge={printerBridge}
+              printerIp={store?.printerIp}
+              printerPort={store?.printerPort}
               queueName={activeQueue.name}
               subQueueName={selectedOrderSubQueueName}
               categories={operatorCatalog.categories}
@@ -3439,6 +3438,10 @@ export function AppShell({
                   initialActiveCatId={initialOrderCategoryId ?? undefined}
                   specialty={store?.specialty ?? 'cafe_bakery'}
                   ticket={selectedOrderTicket}
+                  storeName={store?.displayName}
+                  printerBridge={printerBridge}
+                  printerIp={store?.printerIp}
+                  printerPort={store?.printerPort}
                   queueName={activeQueue?.name ?? ''}
                   subQueueName={selectedOrderSubQueueName}
                   categories={operatorCatalog.categories}

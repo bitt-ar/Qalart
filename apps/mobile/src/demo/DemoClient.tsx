@@ -1,12 +1,10 @@
 'use client';
 
 import {
-  BG_PATTERNS,
   SUPPORTED_LOCALES,
   THEME_PALETTES,
   generateSampleCsv,
   t,
-  type BgPattern,
   type LocaleCode,
   type ThemeMode,
   type ThemePalette,
@@ -51,7 +49,6 @@ interface ParsedDemoQuery {
   dark: boolean;
   themeMode: ThemeMode;
   theme: ThemePalette;
-  bg: BgPattern;
   standard: boolean;
   latencyMs: number;
   fail: boolean;
@@ -86,12 +83,6 @@ function parseQuery(search: string): ParsedDemoQuery {
   const theme: ThemePalette =
     rawTheme && (THEME_PALETTES as readonly string[]).includes(rawTheme) ? rawTheme : 'clay';
 
-  const rawBg = params.get('bg') as BgPattern | null;
-  const bg: BgPattern =
-    rawBg && (BG_PATTERNS as readonly string[]).includes(rawBg)
-      ? rawBg
-      : DEMO_BUSINESS_SPECS[spec].bg;
-
   const standard = params.get('standard') === '1' || Boolean(scenario?.standard);
   const latencyRaw = Number.parseInt(params.get('latency') ?? '0', 10);
   const latencyMs = Number.isFinite(latencyRaw) && latencyRaw > 0 ? latencyRaw : 0;
@@ -106,7 +97,6 @@ function parseQuery(search: string): ParsedDemoQuery {
     dark,
     themeMode,
     theme,
-    bg,
     standard,
     latencyMs,
     fail,
@@ -667,7 +657,6 @@ export function DemoClient() {
       initialLocale={parsed.locale}
       initialThemeMode={parsed.themeMode}
       initialTheme={parsed.theme}
-      initialBg={parsed.bg}
       initialQueueListView={Boolean(parsed.scenario?.listView)}
       initialStageIndex={parsed.scenario?.stageIndex}
       todayStatsOverride={{ servedCount: 38, salesTotalMinor: 126400 }}
