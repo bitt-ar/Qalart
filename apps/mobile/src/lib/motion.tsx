@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -104,6 +105,31 @@ export function registerBackHandler(fn: () => boolean): () => void {
     if (idx !== -1) backHandlers.splice(idx, 1);
   };
 }
+
+/**
+ * Applies a theme change as one soft fade from the old picture of the screen to the new one, so the
+ * phone recolours once instead of on every frame. Older WebViews use the colour blend in v3.css.
+ */
+export function fadeTheme(update: () => void): void {
+  const root = document.documentElement;
+  if (
+    typeof document.startViewTransition !== 'function' ||
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  ) {
+    update();
+    return;
+  }
+  root.classList.add('v3-fade');
+  const fade = document.startViewTransition(() => flushSync(update));
+  currentFade = fade;
+  fade.ready.catch(() => undefined);
+  void fade.finished
+    .catch(() => undefined)
+    .then(() => {
+      if (currentFade === fade) root.classList.remove('v3-fade');
+    });
+}
+let currentFade: ViewTransition | null = null;
 
 /** Registers once while enabled, so a re-render never moves a page above the sheet that lies over it. */
 export function useBackHandler(enabled: boolean, fn: () => void): void {

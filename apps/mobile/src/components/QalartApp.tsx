@@ -33,6 +33,7 @@ import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
 import {
   useDragScroll,
   dispatchBackHandler,
+  fadeTheme,
   installDoubleTapGuard,
 } from '@/lib/motion';
 import { capacitorQrScannerBridge, type QrScannerBridge } from '@/lib/qr-scanner';
@@ -598,12 +599,12 @@ export function QalartApp({
   };
 
   const handleChangeTheme = (nextTheme: ThemeMode) => {
-    setThemeMode(nextTheme);
+    fadeTheme(() => setThemeMode(nextTheme));
     void savePreference('themeMode', nextTheme);
   };
 
   const handleChangePalette = (nextPalette: ThemePalette) => {
-    setTheme(nextPalette);
+    fadeTheme(() => setTheme(nextPalette));
     void savePreference('theme', nextPalette);
   };
 

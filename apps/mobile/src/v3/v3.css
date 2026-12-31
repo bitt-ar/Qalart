@@ -1288,6 +1288,11 @@
 /* Changing the theme or dark mode: every colour melts from the old one into the chosen one. */
 .v3 { --blend: --pg .7s ease-in-out, --cd .7s ease-in-out, --tx .7s ease-in-out, --mu .7s ease-in-out, --in .7s ease-in-out, --ip .7s ease-in-out, --ac .7s ease-in-out, --ak .7s ease-in-out; transition: var(--blend) }
 
+/* While fadeTheme() runs, the fade carries the change and the colours themselves switch at once. */
+.v3-fade .v3 { --blend: --pg 0s }
+::view-transition { pointer-events: none }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .55s; animation-timing-function: ease-in-out }
+
 /* The only add button of an empty page points at itself with three soft rings. */
 .v3 .nb .v3-nudge { position: relative }
 .v3 .nb .v3-nudge::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 3px solid var(--ac); opacity: 0; pointer-events: none; animation: v3-nudge 1.5s var(--e-out) .9s 3 }
