@@ -57,6 +57,8 @@ interface ParsedDemoQuery {
   fail: boolean;
   offline: boolean;
   onboardingDone: boolean;
+  /** Play the logo opening first, as the real app does. */
+  boot: boolean;
   scenario: DemoScenario | null;
 }
 
@@ -110,6 +112,7 @@ function parseQuery(search: string): ParsedDemoQuery {
     fail,
     offline,
     onboardingDone,
+    boot: params.get('boot') === '1',
     scenario,
   };
 }
@@ -653,6 +656,7 @@ export function DemoClient() {
     <QalartApp
       key={`${parsed.role}-${parsed.spec}-${parsed.locale}-${parsed.themeMode}-${parsed.theme}-${parsed.standard ? 1 : 0}-${parsed.scenario?.id ?? 'default'}`}
       skipPreferencesLoad
+      bootSplash={parsed.boot}
       initialOnboardingDone={parsed.onboardingDone}
       initialNotificationsEnabled={parsed.scenario?.notificationsEnabled}
       initialRole={parsed.role}
