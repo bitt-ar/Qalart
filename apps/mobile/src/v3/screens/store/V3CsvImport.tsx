@@ -186,7 +186,6 @@ export function V3CsvImport({
             <Button variant="s" icon="down" onClick={onDownloadSample}>
               {t(locale, 'catalog.csvDownloadSample')}
             </Button>
-            <p className="hint">{t(locale, 'catalog.csvNoValid')}</p>
           </>
         ) : (
           <>

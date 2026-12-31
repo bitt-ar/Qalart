@@ -33,6 +33,7 @@ import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
 import {
   useDragScroll,
   dispatchBackHandler,
+  installDoubleTapGuard,
 } from '@/lib/motion';
 import { capacitorQrScannerBridge, type QrScannerBridge } from '@/lib/qr-scanner';
 import { stopAnyActiveTvBoard } from '@/lib/tv-board';
@@ -171,6 +172,7 @@ export function QalartApp({
   );
   const [signingIn, setSigningIn] = useState(false);
   const [signInPushed, setSignInPushed] = useState(false);
+  const [signInFromGuest, setSignInFromGuest] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [store, setStore] = useState<Store | null>(() => readCachedStore());
   const [storeStatus, setStoreStatus] = useState<'idle' | 'syncing' | 'synced' | 'offline'>(
@@ -242,6 +244,8 @@ export function QalartApp({
       cancelled = true;
     };
   }, []);
+
+  useEffect(installDoubleTapGuard, []);
 
   // The shell answers the back button; before it is there, open sheets and pages still must.
   const hasShell = onboardingDone && role !== 'signed_out';
@@ -652,6 +656,7 @@ export function QalartApp({
       setStore(null);
       setStoreStatus('idle');
       setSignInPushed(role !== 'signed_out');
+      setSignInFromGuest(role === 'guest');
     } else {
       setSignInPushed(false);
     }
@@ -698,7 +703,13 @@ export function QalartApp({
           errorMessage={authError}
           onGoogleSignIn={() => void handleGoogleSignIn()}
           onContinueAsGuest={handleContinueAsGuest}
-          onBack={signInPushed ? () => setOnboardingDone(false) : undefined}
+          onBack={
+            signInPushed
+              ? signInFromGuest
+                ? handleContinueAsGuest
+                : () => setOnboardingDone(false)
+              : undefined
+          }
           theme={theme}
           isDark={isDark}
         />

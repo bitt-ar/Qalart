@@ -680,7 +680,6 @@ export function AppShell({
   }, [pendingDeepLinkJoin, role]);
   const [searchQuery, setSearchQuery] = useState('');
   const [guestJoinSeq, setGuestJoinSeq] = useState(0);
-  const [guestMenuSeq, setGuestMenuSeq] = useState(0);
   const [guestPassSeq, setGuestPassSeq] = useState(initialGuestPassOpen ? 1 : 0);
   const [guestScanSeq, setGuestScanSeq] = useState(0);
   const [catalogAddItemSeq, setCatalogAddItemSeq] = useState(0);
@@ -707,10 +706,6 @@ export function AppShell({
 
   const handleConsumeGuestJoin = useCallback(() => {
     setGuestJoinSeq(0);
-  }, []);
-
-  const handleConsumeGuestMenu = useCallback(() => {
-    setGuestMenuSeq(0);
   }, []);
 
   const handleConsumeGuestPass = useCallback(() => {
@@ -1310,7 +1305,8 @@ export function AppShell({
     }
 
     const baseUrl = getApiBaseUrl();
-    if (!baseUrl) {
+    // The demo has no account on the server to listen to.
+    if (!baseUrl || process.env.NEXT_PUBLIC_QALART_DEMO === '1') {
       return () => {
         cancelled = true;
       };
@@ -2384,7 +2380,6 @@ export function AppShell({
       setGuestView('home');
       setGuestJoinSeq(0);
       setGuestScanSeq(0);
-      setGuestMenuSeq(0);
       setGuestPassSeq(0);
     }
     setTab(next);
@@ -2438,7 +2433,15 @@ export function AppShell({
           ? 'op:search'
           : `op:${tab}`;
 
-  const standardMode = store?.queueMode === 'standard';
+  const guestOrdersOff = store?.queueMode === 'standard';
+  // Orders taken before the switch went off must stay readable until those tickets are done.
+  const standardMode =
+    guestOrdersOff &&
+    !(queueState?.tickets ?? []).some(
+      (tk) =>
+        (tk.status === 'waiting' || tk.status === 'called' || tk.status === 'en_route') &&
+        ((tk.orderItems?.length ?? 0) > 0 || Boolean(tk.pendingChange)),
+    );
   const [overlayRoot, setOverlayRoot] = useState<HTMLDivElement | null>(null);
   const showV3Home = !isGuest && tab === 'home' && !subScreen && !mobileOrderOpen;
 
@@ -2569,11 +2572,9 @@ export function AppShell({
       ? 'ghub'
       : subScreen === 'archive'
         ? 'arch'
-        : guestView === 'pass'
+        : guestView === 'pass' || guestView === 'menu'
           ? 'gpass'
-          : guestView === 'menu'
-            ? 'gmenu'
-            : 'ghome';
+          : 'ghome';
 
   const handleOperatorTicketCall = async (tk: Ticket) => {
     if (!activeQueue) return;
@@ -3160,8 +3161,10 @@ export function AppShell({
               busy={queueBusy}
               onSaveOrder={async (ticketId, items: OrderItemInput[]) => {
                 if (typeof queueRepository.updateTicketOrder !== 'function') return;
-                await runTicketMutation(() =>
-                  queueRepository.updateTicketOrder!(activeQueue.id, ticketId, items),
+                await runTicketMutation(
+                  () => queueRepository.updateTicketOrder!(activeQueue.id, ticketId, items),
+                  undefined,
+                  true,
                 );
               }}
               onApproveChange={(tk) => {
@@ -3206,11 +3209,9 @@ export function AppShell({
               onToggleNotifications={onToggleNotifications}
               onToggleSound={onToggleNotifSound}
               openJoinRequestSeq={guestJoinSeq}
-              openMenuRequestSeq={guestMenuSeq}
               openPassRequestSeq={guestPassSeq}
               openScanRequestSeq={guestScanSeq}
               onConsumeJoinRequest={handleConsumeGuestJoin}
-              onConsumeMenuRequest={handleConsumeGuestMenu}
               onConsumePassRequest={handleConsumeGuestPass}
               onConsumeScanRequest={handleConsumeGuestScan}
               onViewChange={handleGuestViewChange}
@@ -3240,7 +3241,7 @@ export function AppShell({
               onOpenDrawer={() => setDrawerOpen(true)}
               specialty={store?.specialty}
               hapticsEnabled={notifVib}
-              guestOrdersOn={!standardMode}
+              guestOrdersOn={!guestOrdersOff}
               onToggleGuestOrders={(on) =>
                 void onUpdateStore({ queueMode: on ? 'product_menu' : 'standard' }).catch(() =>
                   setLifecycleToast(t(locale, 'operator.storeOffline')),
@@ -3491,8 +3492,10 @@ export function AppShell({
                     ) {
                       return;
                     }
-                    await runTicketMutation(() =>
-                      queueRepository.updateTicketOrder!(activeQueue.id, ticketId, items),
+                    await runTicketMutation(
+                      () => queueRepository.updateTicketOrder!(activeQueue.id, ticketId, items),
+                      undefined,
+                      true,
                     );
                   }}
                   onApproveChange={(tk) => {
@@ -3548,11 +3551,9 @@ export function AppShell({
             onToggleNotifications={onToggleNotifications}
             onToggleSound={onToggleNotifSound}
             openJoinRequestSeq={guestJoinSeq}
-            openMenuRequestSeq={guestMenuSeq}
             openPassRequestSeq={guestPassSeq}
             openScanRequestSeq={guestScanSeq}
             onConsumeJoinRequest={handleConsumeGuestJoin}
-            onConsumeMenuRequest={handleConsumeGuestMenu}
             onConsumePassRequest={handleConsumeGuestPass}
             onConsumeScanRequest={handleConsumeGuestScan}
             onViewChange={handleGuestViewChange}
@@ -3598,12 +3599,10 @@ export function AppShell({
                 locale={locale}
                 activeId={v3GuestActiveId}
                 hasActivePass={guestActivity.hasActivePass}
-                canOrderMenu={guestActivity.canOrderMenu}
                 empty={!guestActivity.hasActivePass}
                 onSelect={(id) => {
                   if (id === 'ghome') setGuestView('home');
                   else if (id === 'gpass') setGuestPassSeq((n) => n + 1);
-                  else if (id === 'gmenu') setGuestMenuSeq((n) => n + 1);
                   else if (id === 'arch') pushSubScreen('archive');
                   else if (id === 'ghub') pushSubScreen('guest_hub');
                 }}

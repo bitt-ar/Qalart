@@ -194,7 +194,6 @@ export function V3ReportsView({
   const productCostMinor =
     fin?.productCostMinor ??
     (fin ? Math.max(0, fin.costedSalesMinor - fin.productGrossMarginMinor) : 0);
-  const trueNetProfit = totalSales - (productCostMinor + opBurdens);
   const completedCount = fin?.completedTicketCount ?? 0;
 
   const goalMinor = fin?.monthlyGoalMinor ?? null;
@@ -412,6 +411,7 @@ export function V3ReportsView({
                 type="button"
                 className="tl net k-f"
                 id="hubWallet"
+                data-testid="hub-open-profit-btn"
                 onClick={() => onOpenPage('profit')}
               >
                 <small>
@@ -449,7 +449,7 @@ export function V3ReportsView({
               <button
                 type="button"
                 className="tl k-e"
-                onClick={() => onOpenPage('top')}
+                onClick={() => onOpenPage('history', 'sales')}
               >
                 <small>{t(locale, 'hub.sales')}</small>
                 <FormattedMoney minor={totalSales} currency={currency} locale={locale} size="lg" />
@@ -543,32 +543,6 @@ export function V3ReportsView({
                 </div>
               </button>
             </div>
-          )}
-
-          {!standardMode && summary && (
-            <button
-              type="button"
-              className="rw"
-              data-testid="hub-open-profit-btn"
-              onClick={() => onOpenPage('profit')}
-            >
-              <span className="ri">
-                <Icon name="coin" />
-              </span>
-              <span className="rt">
-                <b>{t(locale, 'hub.profitBreakdown')}</b>
-              </span>
-              <span className="re">
-                <FormattedMoney
-                  minor={trueNetProfit}
-                  currency={currency}
-                  locale={locale}
-                  sign={trueNetProfit > 0 ? '+' : trueNetProfit < 0 ? '−' : ''}
-                  animate={false}
-                />
-              </span>
-              <Icon name="fw" />
-            </button>
           )}
 
           {summary && (

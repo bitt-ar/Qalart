@@ -113,7 +113,9 @@
 .v3 .bt.d { background:color-mix(in srgb,var(--rd) 13%,transparent);color:var(--rd) }
 .v3 .bt.g { width:auto;height:44px;padding:0 6px;font-size:15px!important }
 .v3 .bt.sm { width:auto;height:44px;padding:0 16px;font-size:14px!important }
-.v3 .bt:disabled { opacity:.45 }
+.v3 .bt:disabled,.v3 .ib:disabled,.v3 .rw:disabled,.v3 .selb button:disabled { opacity:.45 }
+/* These follow the page's own colour change instead of trailing behind it. */
+.v3 .vw.pg .ib { transition:none }
 .v3 .bt .num { font-size:22px }
 .v3 .col .bt.d, .v3 .dif .bt.d { background:var(--k);color:var(--b) }
 .v3 .rg { width:56px;height:56px;border-radius:50%;border:2.5px solid var(--k,var(--in))!important;display:grid;place-items:center;flex:none;transition:transform .12s }

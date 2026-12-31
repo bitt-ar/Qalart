@@ -5,7 +5,7 @@ import { Icon, PlusMenu, TabBar, type PlusMenuAction, type TabBarItem } from '@/
 import { OPERATOR_LABELS } from '../operator/helpers';
 
 export type OperatorTabId = 'home' | 'join' | 'store' | 'account';
-export type GuestNavId = 'ghome' | 'gpass' | 'gmenu' | 'arch' | 'ghub';
+export type GuestNavId = 'ghome' | 'gpass' | 'arch' | 'ghub';
 
 export interface V3OperatorNavProps {
   locale: LocaleCode;
@@ -90,7 +90,6 @@ export interface V3GuestNavProps {
   locale: LocaleCode;
   activeId: GuestNavId;
   hasActivePass: boolean;
-  canOrderMenu: boolean;
   empty?: boolean;
   onSelect: (id: GuestNavId) => void;
   onActiveTap?: (id: GuestNavId) => void;
@@ -101,7 +100,6 @@ export function V3GuestNav({
   locale,
   activeId,
   hasActivePass,
-  canOrderMenu,
   empty = false,
   onSelect,
   onActiveTap,
@@ -112,9 +110,7 @@ export function V3GuestNav({
     ...(hasActivePass
       ? [{ id: 'gpass', label: t(locale, 'nav.pass'), icon: 'ticket' as const }]
       : []),
-    ...(hasActivePass && canOrderMenu
-      ? [{ id: 'gmenu', label: t(locale, 'nav.order'), icon: 'bag' as const }]
-      : [{ id: 'arch', label: t(locale, 'drawer.archive'), icon: 'box' as const }]),
+    { id: 'arch', label: t(locale, 'drawer.archive'), icon: 'box' },
     { id: 'ghub', label: t(locale, 'nav.hub'), icon: 'users' },
   ];
 

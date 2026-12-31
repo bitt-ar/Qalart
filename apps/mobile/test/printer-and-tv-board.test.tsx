@@ -369,7 +369,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     const signScreen = screen.getByTestId('counter-sign-screen');
     expect(signScreen.querySelector('button[aria-label="Close"]')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Table Tent' }));
-    await user.click(screen.getByTestId('confirm-print-poster-btn'));
+    await user.click(screen.getByTestId('open-poster-dialog-btn'));
 
     await waitFor(() => {
       expect(printer.printQrPoster).toHaveBeenCalledWith(

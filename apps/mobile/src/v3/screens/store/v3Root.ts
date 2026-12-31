@@ -10,7 +10,9 @@ import {
   LIBRARY_COLORS,
   LIBRARY_ENTRIES,
   getLibraryEntriesByBusiness,
+  ITEM_LOOK_STORAGE_KEY,
   lookForItem,
+  lookForItemByData,
   specialtyToLibraryBusiness,
   type LibraryColorKey,
   type LibraryEntry,
@@ -136,7 +138,6 @@ export interface PosterLookOverride {
   isUploaded?: boolean;
 }
 
-const ITEM_LOOK_STORAGE_KEY = 'qalart.v3.itemLooks.v1';
 const POSTER_LOOK_STORAGE_KEY = 'qalart.v3.posterLooks.v1';
 
 function readJsonMap<T>(key: string): Record<string, T> {
@@ -204,7 +205,7 @@ export function resolveStoreItemLook(
   const hasItemIdentity = Boolean(item && (item.id || item.name || item.imagePath));
   const heroEntry = getLibraryEntriesByBusiness(specialty)[0] ?? LIBRARY_ENTRIES[0]!;
   const base: ResolvedLook = hasItemIdentity
-    ? lookForItem(item, specialty)
+    ? (override === undefined ? lookForItem : lookForItemByData)(item, specialty)
     : {
         kind: 'library',
         id: heroEntry.id,

@@ -119,6 +119,34 @@ export function useBackHandler(enabled: boolean, fn: () => void): void {
 }
 
 /**
+ * The second tap of a double tap often lands on a button that has just appeared under the finger.
+ * It is dropped when it hits another button at the same spot; tapping the same button twice still counts.
+ */
+export function installDoubleTapGuard(): () => void {
+  let last: { t: number; x: number; y: number; el: Element } | null = null;
+  const onClick = (e: globalThis.MouseEvent) => {
+    // Clicks without a finger position (keyboard, assistive tools) are never doubles.
+    if (e.detail === 0 || (e.clientX === 0 && e.clientY === 0) || !(e.target instanceof Element)) return;
+    const el = e.target.closest('button, a, label, [role="button"]');
+    if (!el) return;
+    const now = performance.now();
+    if (
+      last &&
+      last.el !== el &&
+      now - last.t < 400 &&
+      Math.hypot(e.clientX - last.x, e.clientY - last.y) < 24
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    last = { t: now, x: e.clientX, y: e.clientY, el };
+  };
+  window.addEventListener('click', onClick, true);
+  return () => window.removeEventListener('click', onClick, true);
+}
+
+/**
  * Dispatch hardware-back to registered handlers in LIFO order.
  * Returns true as soon as one handler consumes the back event.
  */

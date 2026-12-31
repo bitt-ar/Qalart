@@ -20,7 +20,7 @@ import {
   type QalartPrinterBridge,
 } from '@/lib/printer';
 import { loadPrinterConfig } from '@/lib/storage';
-import { registerBackHandler } from '@/lib/motion';
+import { useBackHandler } from '@/lib/motion';
 import { ScreenStage } from '@/v3/motion';
 import { V3OrderPage } from '@/v3/screens/order/V3OrderPage';
 import { V3OrderTray } from '@/v3/screens/order/V3OrderTray';
@@ -107,13 +107,23 @@ export function TicketOrderTray({
   const [activeCatId, setActiveCatId] = useState<string>(initialActiveCatId ?? 'all');
   const [draft, setDraft] = useState<TicketOrderItem[]>(ticket?.orderItems ?? []);
   const [dirty, setDirty] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const [printingKitchen, setPrintingKitchen] = useState(false);
   const [toastText, setToastText] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
+  // A background refresh must not wipe an order that is being edited; another ticket always starts clean.
+  const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
+  const draftTicketIdRef = useRef(ticket?.id);
   useEffect(() => {
+    const sameTicket = draftTicketIdRef.current === ticket?.id;
+    draftTicketIdRef.current = ticket?.id;
+    if (sameTicket && dirtyRef.current) return;
     setDraft(ticket?.orderItems ?? []);
     setDirty(false);
+    setSaveFailed(false);
   }, [ticket?.id, ticket?.eventSeq, ticket?.orderItems]);
 
   useEffect(() => {
@@ -245,7 +255,13 @@ export function TicketOrderTray({
       variantId: l.variantId,
       qty: l.qty,
     }));
-    await onSaveOrder(ticket.id, payload);
+    setSaveFailed(false);
+    try {
+      await onSaveOrder(ticket.id, payload);
+    } catch {
+      setSaveFailed(true);
+      return;
+    }
     setDirty(false);
     if (!embedded) setViewMode('order');
   }, [draft, embedded, onSaveOrder, ticket]);
@@ -281,13 +297,15 @@ export function TicketOrderTray({
 
   const showsOrder = !embedded && Boolean(ticket) && viewMode === 'order';
   const backToOrder = !embedded && Boolean(ticket) && viewMode === 'tray' && initialMode !== 'tray';
-  useEffect(() => {
-    if (!backToOrder) return undefined;
-    return registerBackHandler(() => {
-      setViewMode('order');
-      return true;
-    });
-  }, [backToOrder]);
+  const leaveTray = () => {
+    if (backToOrder) setViewMode('order');
+    else onBack?.();
+  };
+  const requestLeaveTray = () => {
+    if (dirty) setConfirmLeave(true);
+    else leaveTray();
+  };
+  useBackHandler(backToOrder || (!embedded && !showsOrder && dirty), requestLeaveTray);
 
   if (showsOrder && ticket) {
     return (
@@ -325,6 +343,16 @@ export function TicketOrderTray({
       draft={draft}
       activeCatId={activeCatId}
       dirty={dirty}
+      saveFailed={saveFailed}
+      confirmLeave={confirmLeave}
+      onCancelLeave={() => setConfirmLeave(false)}
+      onConfirmLeave={() => {
+        setConfirmLeave(false);
+        setDraft(ticket?.orderItems ?? []);
+        setDirty(false);
+        setSaveFailed(false);
+        leaveTray();
+      }}
       busy={busy}
       embedded={embedded}
       hapticsEnabled={hapticsEnabled}
@@ -337,20 +365,14 @@ export function TicketOrderTray({
         setDirty(true);
       }}
       onSave={() => void handleSave()}
-      onApproveChange={onApproveChange}
+      onApproveChange={(tk) => {
+        // The guest's approved order replaces what is in the tray.
+        setDirty(false);
+        onApproveChange(tk);
+      }}
       onDeclineChange={onDeclineChange}
       onPrintReceipt={onPrintReceipt}
-      onBack={
-        embedded
-          ? onBack
-          : () => {
-              if (backToOrder) {
-                setViewMode('order');
-              } else {
-                onBack?.();
-              }
-            }
-      }
+      onBack={embedded ? onBack : requestLeaveTray}
     />
   );
   if (embedded) return tray;
@@ -358,7 +380,7 @@ export function TicketOrderTray({
     <ScreenStage
       stageKey="tray"
       direction="forward"
-      onSwipeBack={backToOrder ? () => setViewMode('order') : undefined}
+      onSwipeBack={backToOrder && !dirty ? () => setViewMode('order') : undefined}
     >
       {tray}
     </ScreenStage>

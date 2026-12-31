@@ -38,6 +38,7 @@ import {
   summarizeOrderItems,
   waitMinutesLabel,
 } from './helpers';
+import { PausedBanner } from './OperatorStageHome';
 import { OrderSummary } from './OrderSummary';
 
 export interface OperatorListHomeProps {
@@ -314,8 +315,8 @@ export function OperatorListHome({
   const renderHero = () => {
     if (!activeQueue || isSearching) return null;
 
-    if (activeQueue.status === 'paused') {
-      const pausedDigits = formatStageDigits(heroTicket ? heroTicket.code : activeQueue.nextTicketSeq);
+    if (activeQueue.status === 'paused' && !heroTicket) {
+      const pausedDigits = formatStageDigits(activeQueue.nextTicketSeq);
       return (
         <section className="hro" data-testid="operator-hero-card">
           <div className="hrt">
@@ -546,6 +547,14 @@ export function OperatorListHome({
               </button>
             )}
 
+            {activeQueue?.status === 'paused' && heroTicket ? (
+              <PausedBanner
+                locale={locale}
+                busy={busy}
+                onResume={() => onResumeQueue(activeQueue)}
+              />
+            ) : null}
+
             {renderHero()}
 
             {activeQueue && (
@@ -602,9 +611,11 @@ export function OperatorListHome({
             >
               {rows.length === 0 ? (
                 <p className="nob">
-                  {activeSubFilter
-                    ? NO_GUESTS_IN_SUB[locale](activeSubFilter.name)
-                    : OPERATOR_LABELS.noOneWaiting[locale]}
+                  {isSearching
+                    ? t(locale, 'common.noResults')
+                    : activeSubFilter
+                      ? NO_GUESTS_IN_SUB[locale](activeSubFilter.name)
+                      : OPERATOR_LABELS.noOneWaiting[locale]}
                 </p>
               ) : (
                 rows.map((tk) => {

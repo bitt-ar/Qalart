@@ -209,7 +209,7 @@ export function V3BlockedDevicesPage({
           <div ref={listRef} className="rws" data-testid="blocked-devices-list">
             {filtered.length === 0 ? (
               <p className="nob" data-testid="blocked-devices-empty">
-                {t(locale, 'queue.bannedEmpty')}
+                {t(locale, bans.length > 0 ? 'common.noResults' : 'queue.bannedEmpty')}
               </p>
             ) : null}
             {filtered.map((ban) => {

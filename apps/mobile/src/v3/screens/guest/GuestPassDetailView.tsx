@@ -100,7 +100,7 @@ export interface GuestPassDetailViewProps {
   busy: boolean;
   enRouteBusy: boolean;
   onBack: () => void;
-  onOpenMenu: () => void;
+  onOpenMenu?: () => void;
   onRefresh: () => void;
   onOnMyWay: () => void;
   onToggleSound: (checked: boolean) => void;
@@ -277,7 +277,7 @@ export function GuestPassDetailView({
               <b>{storeName}</b>
               <small>{isTerminal ? statusLabel : `${livePassLabel} · ${queueName}`}</small>
             </button>
-            {isTerminal ? (
+            {isTerminal || !onOpenMenu ? (
               <span className="ib no" />
             ) : (
               <IconButton icon="more" ariaLabel={moreLabel} onClick={onOpenMenu} />

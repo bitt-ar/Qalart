@@ -349,7 +349,7 @@ export function V3ItemEditor({
                 disabled={savingCategory}
                 onClick={onCreateInlineCategory}
               >
-                {t(locale, 'catalog.addItem')}
+                {t(locale, 'catalog.addCategory')}
               </Button>
             </div>
           )}
@@ -496,14 +496,14 @@ export function V3ItemEditor({
             </div>
           ))}
 
+        </div>
+
+        <div className="foot" data-testid="editor-action-bar">
           {editorError && (
             <p className="errt" role="alert">
               {editorError}
             </p>
           )}
-        </div>
-
-        <div className="foot" data-testid="editor-action-bar">
           {isNewItem ? (
             <>
               <Button variant="s" disabled={saving} onClick={() => onSave(true)}>
@@ -515,7 +515,7 @@ export function V3ItemEditor({
             </>
           ) : (
             <>
-              <Button variant="s" disabled={saving} onClick={onDiscard}>
+              <Button variant="s" disabled={saving || !showDirtyDot} onClick={onDiscard}>
                 {t(locale, 'common.discard')}
               </Button>
               <Button variant="p" disabled={saving} onClick={() => onSave(false)}>

@@ -552,7 +552,9 @@ export function HubView({
   const handleApplyCustomRange = () => {
     const range = computeHubRangeForPeriod('custom', customFrom, customTo);
     if (!range) {
-      setRangeErr(t(locale, 'hub.maxWindowError'));
+      setRangeErr(
+        t(locale, customFrom && customTo && customFrom > customTo ? 'hub.rangeOrderError' : 'hub.maxWindowError'),
+      );
       return;
     }
     setRangeErr(null);

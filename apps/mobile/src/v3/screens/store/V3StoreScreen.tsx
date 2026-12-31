@@ -56,6 +56,8 @@ export interface V3StoreScreenProps {
   items: CatalogItem[];
   visibleItems: CatalogItem[];
   loading: boolean;
+  loadFailed?: boolean;
+  onRetryLoad?: () => void;
   error: string | null;
   activeCatId: string;
   lowOnly: boolean;
@@ -132,6 +134,8 @@ export function V3StoreScreen({
   items,
   visibleItems,
   loading,
+  loadFailed = false,
+  onRetryLoad,
   error,
   activeCatId,
   lowOnly,
@@ -348,7 +352,17 @@ export function V3StoreScreen({
           {loading ? (
             <Skeleton variant="card" />
           ) : displayItems.length === 0 ? (
-            items.length === 0 ? (
+            loadFailed ? (
+              <Empty
+                title={t(locale, 'catalog.loadFailed')}
+                imageSrc={fallbackEmptyLook.cutout ?? undefined}
+                action={
+                  <Button variant="p" onClick={onRetryLoad}>
+                    {t(locale, 'common.retry')}
+                  </Button>
+                }
+              />
+            ) : items.length === 0 ? (
               <Empty
                 title={t(locale, 'catalog.emptyTitle')}
                 body={t(locale, 'catalog.emptyBody')}
@@ -370,7 +384,7 @@ export function V3StoreScreen({
                 const look = resolveStoreItemLook(
                   item,
                   specialty,
-                  lookOverrides[item.id] ?? null,
+                  lookOverrides[item.id] ?? undefined,
                 );
                 const isUploaded = Boolean(resolveSafeImageUrl(item.imagePath));
                 const priceParts = formatMoneyParts(Math.round(item.price * 100), currency, locale);
@@ -461,6 +475,8 @@ export function V3StoreScreen({
                       <i className="ckb" aria-hidden="true">
                         {isSelected ? <Icon name="check" /> : null}
                       </i>
+                    ) : isOut && item.isAvailable ? (
+                      <span className="avb p">{t(locale, 'catalog.outBadge')}</span>
                     ) : (
                       <button
                         type="button"
@@ -472,11 +488,9 @@ export function V3StoreScreen({
                           onQuickToggleAvail(item);
                         }}
                       >
-                        {isOut
-                          ? t(locale, 'catalog.outBadge')
-                          : item.isAvailable
-                            ? t(locale, 'catalog.liveBadge')
-                            : t(locale, 'catalog.pausedBadge')}
+                        {item.isAvailable
+                          ? t(locale, 'catalog.liveBadge')
+                          : t(locale, 'catalog.pausedBadge')}
                       </button>
                     )}
 
@@ -519,9 +533,11 @@ export function V3StoreScreen({
                 <b>
                   <span className="num">{selectedIds.size}</span> {t(locale, 'catalog.selectedCount')}
                 </b>
-                <button type="button" onClick={onSelectAll}>
-                  {selectedAllVisible ? t(locale, 'catalog.doneSelecting') : t(locale, 'catalog.selectAll')}
-                </button>
+                {!selectedAllVisible ? (
+                  <button type="button" onClick={onSelectAll}>
+                    {t(locale, 'catalog.selectAll')}
+                  </button>
+                ) : null}
                 <button type="button" onClick={onClearSelect}>
                   {t(locale, 'catalog.doneSelecting')}
                 </button>

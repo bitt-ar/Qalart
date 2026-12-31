@@ -16,7 +16,7 @@ import {
   type MouseEvent,
 } from 'react';
 import { resolveSafeImageUrl } from '@/lib/images';
-import { PageStack, SwipeRow, type StackPageEntry } from '@/v3/motion';
+import { PageStack, Sheet, SwipeRow, type StackPageEntry } from '@/v3/motion';
 import {
   formatStageDigits,
   resolveTicketLook,
@@ -138,6 +138,10 @@ export interface V3OrderTrayProps {
   draft: TicketOrderItem[];
   activeCatId: string;
   dirty: boolean;
+  saveFailed?: boolean;
+  confirmLeave?: boolean;
+  onCancelLeave?: () => void;
+  onConfirmLeave?: () => void;
   busy?: boolean;
   embedded?: boolean;
   hapticsEnabled?: boolean;
@@ -166,6 +170,10 @@ export function V3OrderTray({
   draft,
   activeCatId,
   dirty,
+  saveFailed = false,
+  confirmLeave = false,
+  onCancelLeave,
+  onConfirmLeave,
   busy = false,
   embedded = false,
   hapticsEnabled = true,
@@ -268,14 +276,16 @@ export function V3OrderTray({
       </div>
     </div>
   ) : (
-    <div className={embedded ? 'v3-tray-embedded try tbr' : `vw pg try k-${look.colorKey}`}>
+    <div
+      className={embedded ? 'v3-tray-embedded try tbr' : `vw pg try k-${look.colorKey}`}
+      data-no-back={!embedded && dirty ? '' : undefined}
+    >
       {embedded && (
         <header>
           <h2>
             {t(locale, 'order.splitPaneTitle')}{' '}
             <bdi className="num">{formatStageDigits(ticket.code)}</bdi>
           </h2>
-          <em>{t(locale, 'order.splitPaneBadge')}</em>
         </header>
       )}
       {!embedded && (
@@ -452,7 +462,9 @@ export function V3OrderTray({
                   ) : null}
                   <b>{item.name}</b>
                   <span>
-                    {isOut ? (
+                    {!item.isAvailable ? (
+                      t(locale, 'catalog.pausedBadge')
+                    ) : isOut ? (
                       t(locale, 'order.outOfStock')
                     ) : (
                       <bdi className="mny">
@@ -470,6 +482,11 @@ export function V3OrderTray({
       </div>
 
       <div className="foot">
+        {saveFailed ? (
+          <p className="errt" role="alert" data-testid="order-save-error">
+            {t(locale, 'queue.errorGeneric')}
+          </p>
+        ) : null}
         <div className="tft">
           <span>{t(locale, 'order.totalLabel')}</span>
           <bdi className="mny" id="trayTotal">
@@ -510,6 +527,22 @@ export function V3OrderTray({
         </div>
       </div>
 
+      <Sheet
+        open={confirmLeave}
+        onClose={() => onCancelLeave?.()}
+        ariaLabel={t(locale, 'catalog.unsavedTitle')}
+        title={t(locale, 'catalog.unsavedTitle')}
+      >
+        <p className="lead">{t(locale, 'catalog.unsavedBody')}</p>
+        <div className="b2">
+          <Button variant="s" onClick={() => onCancelLeave?.()}>
+            {t(locale, 'common.cancel')}
+          </Button>
+          <Button variant="d" onClick={() => onConfirmLeave?.()}>
+            {t(locale, 'common.discard')}
+          </Button>
+        </div>
+      </Sheet>
     </div>
   );
 

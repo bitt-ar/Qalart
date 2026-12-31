@@ -221,18 +221,19 @@ export function SpotlightTourLauncher({
           <small>{t(locale, 'tour.part1Badge')}</small>
           <p>{t(locale, 'tour.part1Body')}</p>
         </button>
-        <button
-          type="button"
-          className="tmc k-e"
-          data-testid="tour-start-operator"
-          onClick={() => onStartPart('operator')}
-        >
-          <Icon name="store" />
-          <h2>{t(locale, 'tour.part2Title')}</h2>
-          <small>{t(locale, 'tour.part2Badge')}</small>
-          <p>{t(locale, 'tour.part2Body')}</p>
-          {role === 'guest' ? <b>{t(locale, 'tour.signInCta')}</b> : null}
-        </button>
+        {role === 'operator' ? (
+          <button
+            type="button"
+            className="tmc k-e"
+            data-testid="tour-start-operator"
+            onClick={() => onStartPart('operator')}
+          >
+            <Icon name="store" />
+            <h2>{t(locale, 'tour.part2Title')}</h2>
+            <small>{t(locale, 'tour.part2Badge')}</small>
+            <p>{t(locale, 'tour.part2Body')}</p>
+          </button>
+        ) : null}
         <div className="rws">
           <Row
             icon="play"
@@ -437,7 +438,8 @@ export function SpotlightTour({
         if (target) break;
       }
     }
-    if (!target) return { next: FALLBACK_RECT, hostW, hostH, hasLayout: true };
+    // Nothing to point at on this screen: the card explains it, no false highlight.
+    if (!target) return { next: { x: -40, y: hostH * 0.3, w: 0, h: 0 }, hostW, hostH, hasLayout: true };
     const r = target.getBoundingClientRect();
     const pad = spec.pad;
     const x = r.left - hostR.left - pad;
@@ -819,7 +821,7 @@ export function SpotlightTour({
                 {t(locale, 'tour.prev')}
               </button>
             )}
-            {isLast && part === 'guest' ? (
+            {isLast && part === 'guest' && role === 'operator' ? (
               <button
                 type="button"
                 className="y"

@@ -212,6 +212,7 @@ export function CatalogView({
   const hasDataRef = useRef(hasSeedData);
   const skipInitialFetchRef = useRef(hasInitialCatalog);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [activeCatId, setActiveCatId] = useState<string>('all');
   const [lowOnly, setLowOnly] = useState(false);
   const [showCsvImport, setShowCsvImport] = useState(false);
@@ -321,6 +322,7 @@ export function CatalogView({
       if (!isSilent) {
         setLoading(true);
         setError(null);
+        setLoadFailed(false);
       }
       try {
         const snap = await catalogRepository.getCatalog();
@@ -328,14 +330,15 @@ export function CatalogView({
         setCategories(snap.categories);
         setItems(snap.items);
         setError(null);
+        setLoadFailed(false);
         onCatalogChange?.(snap);
       } catch {
-        if (!isSilent) setError(t(locale, 'catalog.errorGeneric'));
+        if (!isSilent) setLoadFailed(true);
       } finally {
         if (!isSilent) setLoading(false);
       }
     },
-    [catalogRepository, locale, onCatalogChange],
+    [catalogRepository, onCatalogChange],
   );
 
   useEffect(() => {
@@ -530,7 +533,7 @@ export function CatalogView({
     if (savingCategory) return;
     const trimmed = nameInput.trim();
     if (!trimmed) {
-      setNewCatError('Enter a category name.');
+      setNewCatError(t(locale, 'catalog.errCategoryName'));
       return;
     }
     if (categories.length >= CATALOG_LIMITS.maxCategories) {
@@ -676,12 +679,12 @@ export function CatalogView({
     const name = (nameInputRef.current?.value ?? editorDraft.name).trim();
     const description = (descInputRef.current?.value ?? editorDraft.description).trim();
     if (!name) {
-      setEditorError('Enter an item name.');
+      setEditorError(t(locale, 'catalog.errName'));
       return;
     }
     const price = parseLocalizedNumber(editorDraft.price);
     if (editorDraft.price.trim() === '' || !Number.isFinite(price) || price < 0) {
-      setEditorError('Price must be zero or more.');
+      setEditorError(t(locale, 'catalog.errPrice'));
       return;
     }
     if (price > CATALOG_LIMITS.maxPrice) {
@@ -691,7 +694,7 @@ export function CatalogView({
     const costRaw = editorDraft.costPrice.trim();
     const costPrice = costRaw === '' ? null : parseLocalizedNumber(costRaw);
     if (costPrice !== null && (!Number.isFinite(costPrice) || costPrice < 0)) {
-      setEditorError('Cost price must be zero or more.');
+      setEditorError(t(locale, 'catalog.errCost'));
       return;
     }
     if (costPrice !== null && costPrice > CATALOG_LIMITS.maxPrice) {
@@ -699,7 +702,7 @@ export function CatalogView({
       return;
     }
     if (!editorDraft.categoryId) {
-      setEditorError('Create or select a category first.');
+      setEditorError(t(locale, 'catalog.errPickCategory'));
       return;
     }
 
@@ -723,7 +726,7 @@ export function CatalogView({
       if (!label && !vpRaw) continue;
       const vp = vpRaw === '' ? 0 : parseLocalizedNumber(vpRaw);
       if (!label || !Number.isFinite(vp) || vp < 0) {
-        setEditorError('Each variant needs a label and a non-negative price.');
+        setEditorError(t(locale, 'catalog.errVariant'));
         return;
       }
       if (vp > CATALOG_LIMITS.maxPrice) {
@@ -881,6 +884,8 @@ export function CatalogView({
         items={items}
         visibleItems={visibleItems}
         loading={loading}
+        loadFailed={loadFailed}
+        onRetryLoad={() => void loadCatalog()}
         error={error}
         activeCatId={activeCatId}
         lowOnly={lowOnly}

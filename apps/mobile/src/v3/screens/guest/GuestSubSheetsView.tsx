@@ -295,8 +295,8 @@ export interface GuestPassMenuSheetProps {
   open: boolean;
   locale: LocaleCode;
   title: string;
-  openLabel: string;
-  archiveLabel: string;
+  openLabel?: string;
+  archiveLabel?: string;
   leaveLabel?: string;
   showLeave: boolean;
   onOpen: () => void;
@@ -324,8 +324,8 @@ export function GuestPassMenuSheet({
     <GuestSheetPortal locale={locale}>
       <Sheet open={open} onClose={onClose} ariaLabel={title} title={title}>
         <div className="rws" data-testid="guest-pass-menu-sheet">
-          <Row icon="ticket" title={openLabel} onClick={onOpen} />
-          <Row icon="box" title={archiveLabel} onClick={onArchive} />
+          {openLabel ? <Row icon="ticket" title={openLabel} onClick={onOpen} /> : null}
+          {archiveLabel ? <Row icon="box" title={archiveLabel} onClick={onArchive} /> : null}
           {showLeave && leaveLabel && (
             <Row icon="out" title={leaveLabel} danger onClick={onLeave} />
           )}

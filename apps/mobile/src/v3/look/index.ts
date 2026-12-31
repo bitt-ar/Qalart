@@ -612,7 +612,44 @@ export function getAbstractLook(ticketSeq?: number | null): ResolvedLook {
   };
 }
 
+export const ITEM_LOOK_STORAGE_KEY = 'qalart.v3.itemLooks.v1';
+
+let storedLooksRaw: string | null = null;
+let storedLooks: Record<string, { libId?: string; colorKey?: LibraryColorKey }> = {};
+
+/** Picture and colour the owner picked for an item; kept on this device. */
+function storedLookFor(itemId: string | null | undefined) {
+  if (!itemId || typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(ITEM_LOOK_STORAGE_KEY);
+    if (raw !== storedLooksRaw) {
+      const parsed: unknown = raw ? JSON.parse(raw) : null;
+      storedLooks = parsed && typeof parsed === 'object' ? (parsed as typeof storedLooks) : {};
+      storedLooksRaw = raw;
+    }
+  } catch {
+    return null;
+  }
+  return storedLooks[itemId] ?? null;
+}
+
+/** The look of an item everywhere it is shown, including what the owner picked for it. */
 export function lookForItem(
+  item: LookItemInput | null | undefined,
+  specialty: string | null | undefined,
+): ResolvedLook {
+  const base = lookForItemByData(item, specialty);
+  const picked = storedLookFor(item?.id);
+  if (!picked) return base;
+  const entry =
+    base.kind === 'uploaded' ? undefined : LIBRARY_ENTRIES.find((e) => e.id === picked.libId);
+  const look = entry ? entryToResolved(entry, 'keyword') : base;
+  const colorKey = picked.colorKey ?? look.colorKey;
+  return { ...look, colorKey, colors: LIBRARY_COLORS[colorKey] };
+}
+
+/** The look from the item's own data only (uploaded picture, name, then a stable pick). */
+export function lookForItemByData(
   item: LookItemInput | null | undefined,
   specialty: string | null | undefined,
 ): ResolvedLook {

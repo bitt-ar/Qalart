@@ -103,10 +103,13 @@ export function V3CounterSign({
   const displayCode = selectedSub ? selectedSub.code : (queue?.code ?? '');
 
   const firstItem = catalogItems[0] ?? null;
-  const defaultLook = resolveStoreItemLook(firstItem, specialty, {
-    libId: posterLookOverride?.libId,
-    colorKey: posterLookOverride?.colorKey,
-  });
+  const defaultLook = resolveStoreItemLook(
+    firstItem,
+    specialty,
+    posterLookOverride
+      ? { libId: posterLookOverride.libId, colorKey: posterLookOverride.colorKey }
+      : undefined,
+  );
 
   const activeColorKey: LibraryColorKey = posterLookOverride?.colorKey ?? defaultLook.colorKey;
   const activeColorHex = LIBRARY_COLORS[activeColorKey].bg;
@@ -168,15 +171,6 @@ export function V3CounterSign({
                 onClick={() => onPrintPoster({ colorHex: activeColorHex, imageSrc: activeImageSrc })}
               >
                 {t(locale, 'printer.printStand')}
-              </Button>
-              <Button
-                variant="s"
-                icon="down"
-                data-testid="confirm-print-poster-btn"
-                disabled={busy}
-                onClick={() => onPrintPoster({ colorHex: activeColorHex, imageSrc: activeImageSrc })}
-              >
-                {t(locale, 'printer.downloadPdf')}
               </Button>
             </>
           ) : undefined

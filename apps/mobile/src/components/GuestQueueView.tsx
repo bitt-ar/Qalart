@@ -182,11 +182,9 @@ export interface GuestQueueViewProps {
   onToggleNotifications?: (enabled: boolean) => void;
   onToggleSound?: (enabled: boolean) => void;
   openJoinRequestSeq?: number;
-  openMenuRequestSeq?: number;
   openPassRequestSeq?: number;
   openScanRequestSeq?: number;
   onConsumeJoinRequest?: () => void;
-  onConsumeMenuRequest?: () => void;
   onConsumePassRequest?: () => void;
   onConsumeScanRequest?: () => void;
   onViewChange?: (view: 'home' | 'menu' | 'pass') => void;
@@ -287,11 +285,9 @@ export function GuestQueueView({
   onToggleNotifications,
   onToggleSound,
   openJoinRequestSeq = 0,
-  openMenuRequestSeq = 0,
   openPassRequestSeq = 0,
   openScanRequestSeq = 0,
   onConsumeJoinRequest,
-  onConsumeMenuRequest,
   onConsumePassRequest,
   onConsumeScanRequest,
   onViewChange,
@@ -784,23 +780,6 @@ export function GuestQueueView({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openJoinRequestSeq]);
-
-  useEffect(() => {
-    if (openMenuRequestSeq > 0) {
-      setError(null);
-      if (
-        ticketState?.ticket.status === 'waiting' &&
-        ticketState.store?.queueMode === 'product_menu'
-      ) {
-        void openChangeRequestMenu();
-      } else {
-        setJoinSheetOpen(true);
-      }
-      onConsumeMenuRequest?.();
-    }
-    // Trigger strictly when parent increments openMenuRequestSeq.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openMenuRequestSeq]);
 
   useEffect(() => {
     if (openPassRequestSeq > 0) {
@@ -1922,15 +1901,17 @@ export function GuestQueueView({
     );
   };
 
+  // A live ticket stays in the queue, so it can only be left; filing it away is for finished ones.
+  const canArchivePass = isTerminal || activeQueue?.status === 'closed';
   const renderPassMenuSheet = () => (
     <GuestPassMenuSheet
       open={Boolean(passMenuOpen && ticketState && activeTicket && activeQueue)}
       locale={locale}
       title={activeTicket ? PASS_MENU_LABELS[locale].title(activeTicket.code) : ''}
-      openLabel={PASS_MENU_LABELS[locale].open}
-      archiveLabel={PASS_MENU_LABELS[locale].archive}
+      openLabel={view === 'pass' ? undefined : PASS_MENU_LABELS[locale].open}
+      archiveLabel={canArchivePass ? PASS_MENU_LABELS[locale].archive : undefined}
       leaveLabel={PASS_MENU_LABELS[locale].leave}
-      showLeave={!isTerminal}
+      showLeave={!isTerminal && view !== 'pass'}
       onOpen={() => {
         setPassMenuOpen(false);
         setView('pass');
@@ -2166,11 +2147,9 @@ export function GuestQueueView({
                   );
 
     const subline =
-      statusTone === 'waiting'
+      statusTone === 'waiting' && aheadCount > 0
         ? `${t(locale, 'guest.waitTimeLabel')} ${
-            aheadCount > 0
-              ? waitMinutesLabel(aheadCount * 2, locale)
-              : t(locale, 'guest.stepReady')
+            waitMinutesLabel(aheadCount * 2, locale)
           }`
         : statusTone === 'completed' || statusTone === 'cancelled'
           ? menuMode && (activeTicket.orderItems?.length ?? 0) > 0
@@ -2355,7 +2334,7 @@ export function GuestQueueView({
         busy={busy}
         enRouteBusy={enRouteBusy}
         onBack={() => setView('home')}
-        onOpenMenu={() => setPassMenuOpen(true)}
+        onOpenMenu={canArchivePass ? () => setPassMenuOpen(true) : undefined}
         onRefresh={() => void handleRefresh()}
         onOnMyWay={() => void handleOnMyWay()}
         onToggleSound={handleSoundToggle}

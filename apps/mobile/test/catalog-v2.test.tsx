@@ -220,9 +220,7 @@ describe('Catalog v2 & CSV import UI seam (Ticket #22)', () => {
     expect(editorDialog.querySelector('.edv')).not.toBeNull();
     await user.click(screen.getByRole('button', { name: '+ New' }));
     await user.type(screen.getByLabelText('New category'), 'Tea Bar');
-    const addButtons = screen.getAllByRole('button', { name: 'Add item' });
-    // First inside inline category row
-    await user.click(addButtons[0]!);
+    await user.click(screen.getByRole('button', { name: 'Add category' }));
     await waitFor(() => expect(repo.categories.some((c) => c.name === 'Tea Bar')).toBe(true));
 
     await user.type(screen.getByLabelText('Item name'), 'Matcha');

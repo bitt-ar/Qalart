@@ -944,8 +944,13 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
       />,
     );
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Queue Options' }));
+    // On the pass itself Leave is already on the page, so there is no second menu for it.
+    await screen.findByRole('button', { name: 'Leave queue' });
+    expect(screen.queryByRole('button', { name: 'Queue Options' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.contextMenu(await screen.findByRole('button', { name: /007/ }));
     const passMenu = await screen.findByTestId('guest-pass-menu-sheet');
+    expect(within(passMenu).queryByRole('button', { name: /Archive/i })).toBeNull();
     expect(passMenu.querySelectorAll('.rt small')).toHaveLength(0);
     const menuDialog = passMenu.closest('[role="dialog"]');
     expect(menuDialog?.closest('.v3-guest-overlay')?.parentElement).toBe(document.body);

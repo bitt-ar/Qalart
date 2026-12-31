@@ -508,8 +508,7 @@ describe('Arabic IME typing in ImeInput / ImeTextarea and CatalogView', () => {
     ) as HTMLInputElement;
     fireEvent.compositionStart(inlineCatInput);
     fireEvent.compositionUpdate(inlineCatInput, { target: { value: 'مشروبات ساخنة' } });
-    const addButtons = screen.getAllByRole('button', { name: t('en', 'catalog.addItem') });
-    await user.click(addButtons[0]!);
+    await user.click(screen.getByRole('button', { name: t('en', 'catalog.addCategory') }));
 
     await waitFor(() => {
       expect(repo.categories.some((c) => c.name === 'مشروبات ساخنة')).toBe(true);

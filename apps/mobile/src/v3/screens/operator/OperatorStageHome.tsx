@@ -99,15 +99,42 @@ export interface OperatorStageHomeProps {
   onSurfaceChange?: (colorKey: SurfaceKey, cutoutSrc: string | null) => void;
 }
 
+/** Guests are still in the paused queue: the stage stays, this strip carries the state and Resume. */
+export function PausedBanner({
+  locale,
+  busy,
+  onResume,
+}: {
+  locale: LocaleCode;
+  busy: boolean;
+  onResume: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="bnr er psb"
+      data-testid="paused-banner"
+      disabled={busy}
+      onClick={onResume}
+    >
+      <Icon name="pause" />
+      <span>{t(locale, 'queue.statusPaused')}</span>
+      <b>{t(locale, 'queue.resume')}</b>
+    </button>
+  );
+}
+
 export function renderStageBanners(options: {
   locale: LocaleCode;
   offline: boolean;
   errorMessage: string | null;
   onRefresh: () => void;
+  paused?: { busy: boolean; onResume: () => void } | null;
 }): ReactNode {
-  if (!options.offline && !options.errorMessage) return null;
+  if (!options.offline && !options.errorMessage && !options.paused) return null;
   return (
     <div className="v3-stage-banners">
+      {options.paused ? <PausedBanner locale={options.locale} {...options.paused} /> : null}
       {options.offline && (
         <div className="bnr" role="status">
           <Icon name="wifi" />
@@ -378,7 +405,7 @@ export function OperatorStageHome({
     const ro = new ResizeObserver(place);
     ro.observe(activeBtn);
     return () => ro.disconnect();
-  }, [activeQueue?.id, activeSubFilter?.name, chipQueues.length, waitingCount]);
+  }, [activeQueue?.id, activeQueue?.status, activeSubFilter?.name, chipQueues.length, stageTickets.length, waitingCount]);
 
   // Header markup (search mode vs normal mode)
   const renderHeader = () => {
@@ -556,8 +583,8 @@ export function OperatorStageHome({
   }
 
   // Solo state 2: paused queue (desaturated drained backdrop, picture sinks 8px)
-  if (activeQueue.status === 'paused') {
-    const sampleTicket = stageTickets[0] ?? null;
+  if (activeQueue.status === 'paused' && stageTickets.length === 0) {
+    const sampleTicket = null as Ticket | null;
     const pausedLook = resolveTicketLook(
       sampleTicket,
       catalogItems,
@@ -879,6 +906,10 @@ export function OperatorStageHome({
     offline,
     errorMessage,
     onRefresh: () => void onRefresh(),
+    paused:
+      activeQueue.status === 'paused'
+        ? { busy, onResume: () => onResumeQueue(activeQueue) }
+        : null,
   });
 
   return (

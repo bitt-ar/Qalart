@@ -107,6 +107,23 @@ export function ScreenStage({ stageKey, direction = 'tab', onSwipeBack, children
     });
   }, []);
   useEffect(refresh);
+  // The colour choice changes the page itself, not this component.
+  const watchedRef = useRef<{ root: Element; mo: MutationObserver } | null>(null);
+  useEffect(() => {
+    const root = stageRef.current?.querySelector('.v3') ?? null;
+    if (!root || watchedRef.current?.root === root || typeof MutationObserver === 'undefined') return;
+    watchedRef.current?.mo.disconnect();
+    const mo = new MutationObserver(refresh);
+    mo.observe(root, { attributes: true, attributeFilter: ['class'] });
+    watchedRef.current = { root, mo };
+  });
+  useEffect(
+    () => () => {
+      watchedRef.current?.mo.disconnect();
+      watchedRef.current = null;
+    },
+    [],
+  );
   useEffect(() => {
     window.addEventListener('resize', refresh);
     return () => window.removeEventListener('resize', refresh);
