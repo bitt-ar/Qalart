@@ -112,6 +112,13 @@ async function writeKey(key: string, value: string): Promise<void> {
   }
 }
 
+/** The phone's language when the app has it, English otherwise. Used until a language is chosen in Settings. */
+export function deviceLocale(): LocaleCode {
+  const tag = typeof navigator === 'undefined' ? '' : (navigator.language ?? '');
+  const code = tag.toLowerCase().split(/[-_]/)[0];
+  return SUPPORTED_LOCALES.find((supported) => supported === code) ?? DEFAULT_PREFERENCES.locale;
+}
+
 export async function loadPreferences(): Promise<AppPreferences> {
   const [
     onboardingDone,
@@ -146,7 +153,7 @@ export async function loadPreferences(): Promise<AppPreferences> {
   const validLocale =
     locale && (SUPPORTED_LOCALES as readonly string[]).includes(locale)
       ? (locale as LocaleCode)
-      : DEFAULT_PREFERENCES.locale;
+      : deviceLocale();
 
   const validThemeMode =
     themeMode && (THEME_MODES as readonly string[]).includes(themeMode)
