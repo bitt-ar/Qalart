@@ -45,7 +45,7 @@ class QalartTvBoardTest {
                 storeName = "Forest Cafe",
                 queueName = "Main Bar",
                 queueCode = "FOR123",
-                joinUrl = "qalart://join?code=FOR123",
+                joinUrl = "https://qalart.quantomatter.uk/j/FOR123",
                 locale = "en",
                 isOffline = false,
                 nowServingCode = "#A-005",

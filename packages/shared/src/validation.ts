@@ -295,7 +295,7 @@ const MAX_QUEUE_CAPACITY = 100_000;
 
 const MAX_JOIN_PAYLOAD_BYTES = 256;
 const STRICT_JOIN_URI_RE =
-  /^qalart:\/\/join\?code=([A-Z0-9]{6,16})(?:&t=([A-Za-z0-9_-]{8,64}))?$/;
+  /^(?:qalart:\/\/join\?code=([A-Z0-9]{6,16})(?:&t=([A-Za-z0-9_-]{8,64}))?|https:\/\/qalart\.quantomatter\.uk\/j\/([A-Z0-9]{6,16}))$/;
 const utf8Encoder = new TextEncoder();
 
 /**
@@ -313,10 +313,11 @@ export function parseJoinPayload(raw: string | null | undefined): ParsedJoinPayl
   }
 
   const match = STRICT_JOIN_URI_RE.exec(raw);
-  if (!match || !match[1]) return null;
+  const code = match?.[1] ?? match?.[3];
+  if (!match || !code) return null;
 
   return {
-    code: match[1],
+    code,
     ...(match[2] ? { inviteToken: match[2] } : {}),
     rawPayload: raw,
   };

@@ -243,7 +243,7 @@ function makeMockPrinterBridge(): QalartPrinterBridge {
       ok: true,
       mode: 'pdf' as const,
       size: opts.size,
-      joinPayload: `qalart://join?code=${opts.code}`,
+      joinPayload: `https://qalart.quantomatter.uk/j/${opts.code.toUpperCase()}`,
     })),
   };
 }
@@ -372,7 +372,7 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
     expect(screen.getByRole('button', { name: /Copy code/i })).toHaveTextContent('TBL001');
     expect(screen.getByRole('img', { name: /Table 1/i })).toHaveAttribute(
       'data-qr-payload',
-      'qalart://join?code=TBL001',
+      'https://qalart.quantomatter.uk/j/TBL001',
     );
     expect(screen.queryByText('{{CODE}}')).toBeNull();
 

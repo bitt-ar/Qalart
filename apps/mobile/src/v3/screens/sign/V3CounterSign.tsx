@@ -255,7 +255,7 @@ export function V3CounterSign({
                 <small>{displayName}</small>
                 <div className="qrs">
                   <RealQrCode
-                    payload={buildJoinQrPayload(displayCode, selectedSub ? null : queue.inviteToken)}
+                    payload={buildJoinQrPayload(displayCode)}
                     size={224}
                     margin={4}
                     label={displayName}
