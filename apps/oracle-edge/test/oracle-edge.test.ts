@@ -10,7 +10,7 @@ import {
   type StreamTokenPayload,
   type TicketTokenPayload,
 } from '@qalart/shared';
-import type { OracleEdgeConfig } from '../src/config.js';
+import { loadConfig, type OracleEdgeConfig } from '../src/config.js';
 import { createOracleServer, type OracleEdgeServer } from '../src/server.js';
 
 const PRIMARY_SECRET = 'oracle-hmac-primary-secret-key-32-bytes';
@@ -985,5 +985,165 @@ describe('Oracle Edge (qalart-api) HTTP/SSE seam', () => {
     expect(deniedSse.status).toBe(401);
     expect(deniedSse.headers['access-control-allow-origin']).toBeUndefined();
     deniedSse.close();
+  });
+
+  it('defaults SSE_MAX_PER_IP to 200, keeps the guest total at 420, and defaults the web guest origin', () => {
+    expect(loadConfig({}).sseMaxPerIp).toBe(200);
+    expect(loadConfig({}).sseMaxGuest).toBe(420);
+    expect(loadConfig({}).guestWebOrigin).toBe('https://qalart.quantomatter.uk');
+    expect(loadConfig({ GUEST_WEB_ORIGIN: 'https://guest.example.test' }).guestWebOrigin).toBe(
+      'https://guest.example.test',
+    );
+  });
+
+  it('allows the web origin only for the guest ticket stream, and a refused stream stays readable', async () => {
+    const { instance, baseUrl, port } = await startServer({ sseMaxPerIp: 1 });
+    servers.push(instance);
+    const webOrigin = 'https://qalart.quantomatter.uk';
+
+    // Guest ticket stream: preflight and stream carry the web origin.
+    const guestPreflight = await fetch(`${baseUrl}/v2/stream/tickets/tk_web`, {
+      method: 'OPTIONS',
+      headers: { Origin: webOrigin },
+    });
+    expect(guestPreflight.status).toBe(204);
+    expect(guestPreflight.headers.get('access-control-allow-origin')).toBe(webOrigin);
+    expect(guestPreflight.headers.get('access-control-allow-methods')).toBe('GET, OPTIONS');
+
+    const gTok = await makeTicketToken('tk_web', 'q_web');
+    const guest = await openRawSse(port, '/v2/stream/tickets/tk_web', {
+      Authorization: `Bearer ${gTok}`,
+      Origin: webOrigin,
+      'CF-Connecting-IP': '203.0.113.60',
+    });
+    expect(guest.status).toBe(200);
+    expect(guest.headers['access-control-allow-origin']).toBe(webOrigin);
+
+    // Limit reached (1 per address): the web page can read the refusal and Retry-After.
+    const gTok2 = await makeTicketToken('tk_web_2', 'q_web');
+    const refused = await openRawSse(port, '/v2/stream/tickets/tk_web_2', {
+      Authorization: `Bearer ${gTok2}`,
+      Origin: webOrigin,
+      'CF-Connecting-IP': '203.0.113.60',
+    });
+    expect(refused.status).toBe(503);
+    expect(refused.headers['retry-after']).toBe('5');
+    expect(refused.headers['access-control-allow-origin']).toBe(webOrigin);
+    refused.close();
+
+    // Unknown origin still refused on the guest stream.
+    const unknownPreflight = await fetch(`${baseUrl}/v2/stream/tickets/tk_web`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://evil.example.com' },
+    });
+    expect(unknownPreflight.headers.get('access-control-allow-origin')).toBeNull();
+
+    // The web origin gains nothing else: operator/user streams and image routes.
+    for (const path of ['/v2/stream/queues/q_web', '/v2/stream/user']) {
+      const preflight = await fetch(`${baseUrl}${path}`, {
+        method: 'OPTIONS',
+        headers: { Origin: webOrigin },
+      });
+      expect(preflight.headers.get('access-control-allow-origin')).toBeNull();
+    }
+    const operatorDenied = await openRawSse(port, '/v2/stream/queues/q_web', {
+      Origin: webOrigin,
+      'CF-Connecting-IP': '203.0.113.61',
+    });
+    expect(operatorDenied.status).toBe(401);
+    expect(operatorDenied.headers['access-control-allow-origin']).toBeUndefined();
+    operatorDenied.close();
+
+    const imagePreflight = await fetch(`${baseUrl}/v1/images`, {
+      method: 'OPTIONS',
+      headers: { Origin: webOrigin },
+    });
+    expect(imagePreflight.headers.get('access-control-allow-origin')).toBeNull();
+    const imageUpload = await fetch(`${baseUrl}/v1/images`, {
+      method: 'POST',
+      headers: { Origin: webOrigin },
+    });
+    expect(imageUpload.status).toBe(401);
+    expect(imageUpload.headers.get('access-control-allow-origin')).toBeNull();
+    const imageDelete = await fetch(`${baseUrl}/v1/images/op_1/img_1`, {
+      method: 'DELETE',
+      headers: { Origin: webOrigin },
+    });
+    expect(imageDelete.status).toBe(401);
+    expect(imageDelete.headers.get('access-control-allow-origin')).toBeNull();
+
+    guest.close();
+  });
+
+  it('honours an overridden guest web origin instead of the default', async () => {
+    const { instance, baseUrl } = await startServer({
+      guestWebOrigin: 'https://guest.example.test',
+    });
+    servers.push(instance);
+
+    const overridden = await fetch(`${baseUrl}/v2/stream/tickets/tk_x`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://guest.example.test' },
+    });
+    expect(overridden.headers.get('access-control-allow-origin')).toBe(
+      'https://guest.example.test',
+    );
+    const defaulted = await fetch(`${baseUrl}/v2/stream/tickets/tk_x`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://qalart.quantomatter.uk' },
+    });
+    expect(defaulted.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it('allows 200 guest streams from one address and prints memory per stream', async () => {
+    const { instance, port, baseUrl } = await startServer({
+      sseMaxGuest: 420,
+      sseMaxPerIp: 200,
+    });
+    servers.push(instance);
+    const webOrigin = 'https://qalart.quantomatter.uk';
+    const tokens = await Promise.all(
+      Array.from({ length: 200 }, (_, i) => makeTicketToken(`tk_mem_${i}`, 'q_mem')),
+    );
+
+    const before = process.memoryUsage();
+    const streams: SseClientHandle[] = [];
+    try {
+      for (let i = 0; i < 200; i += 1) {
+        streams.push(
+          await openRawSse(port, `/v2/stream/tickets/tk_mem_${i}`, {
+            Authorization: `Bearer ${tokens[i]}`,
+            Origin: webOrigin,
+            'CF-Connecting-IP': '203.0.113.200',
+          }),
+        );
+      }
+      expect(streams.every((s) => s.status === 200)).toBe(true);
+      const health = await (await fetch(`${baseUrl}/health`)).json();
+      expect(health.activeGuestStreams).toBe(200);
+
+      const after = process.memoryUsage();
+      const rssPerStreamKiB = (after.rss - before.rss) / 200 / 1024;
+      console.log(
+        `[guest-stream-memory] 200 open streams (server+client, same process): ` +
+          `rss delta ${rssPerStreamKiB.toFixed(1)} KiB/stream (heapUsed delta ` +
+          `${((after.heapUsed - before.heapUsed) / 200 / 1024).toFixed(1)} KiB/stream)`,
+      );
+      expect(Number.isFinite(rssPerStreamKiB)).toBe(true);
+
+      // The 201st stream from the same address is refused, readable by the page.
+      const extraTok = await makeTicketToken('tk_mem_extra', 'q_mem');
+      const extra = await openRawSse(port, '/v2/stream/tickets/tk_mem_extra', {
+        Authorization: `Bearer ${extraTok}`,
+        Origin: webOrigin,
+        'CF-Connecting-IP': '203.0.113.200',
+      });
+      expect(extra.status).toBe(503);
+      expect(extra.headers['retry-after']).toBe('5');
+      expect(extra.headers['access-control-allow-origin']).toBe(webOrigin);
+      extra.close();
+    } finally {
+      for (const stream of streams) stream.close();
+    }
   });
 });
