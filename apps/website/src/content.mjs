@@ -8,7 +8,7 @@ export const SITE = {
   dev: 'Quantomatter',
   devUrl: 'https://quantomatter.uk',
   lastmod: '2026-12-30',
-  updated: { en: '30 December 2026', ar: '30 ديسمبر 2026' }
+  updated: { en: '1 January 2027', ar: '1 يناير 2027' }
 };
 
 export const PAGES = [
@@ -38,11 +38,11 @@ const T = {
     fPrivacy: 'Privacy', fTerms: 'Terms', fSupport: 'Support', fDelete: 'Delete account',
     fBy: 'By', footerPages: 'Pages',
     h1: 'Your turn comes to you.',
-    lead: 'Qalart is a free queue management app for Android: guests scan a QR code, get a number on their phone and are called when it is their turn.',
+    lead: 'Qalart is a free queue management app for Android. A guest scans the shop’s QR code with any phone camera, gets a number and is called when it is their turn.',
     serving: 'Now serving', next: 'Up next', join: 'Join the queue',
     shop: 'The whole shop from one phone', shopB: 'See who you are serving, what they ordered and who is next. Swipe to move between guests.',
     guest: 'It rings even when locked', guestB: 'A clear alert when the turn comes, and an “I’m on my way” button so you know they are coming.',
-    order: 'Orders before they arrive', orderB: 'Guests choose from your menu while they wait. You review any change before accepting it, and print the order on a thermal printer.',
+    order: 'Orders before they arrive', orderB: 'Guests choose from your menu in the app while they wait. You review any change before accepting it, and print the order on a thermal printer.',
     tv: 'A screen that calls with you', tvB: 'Show the line on any TV on the same network, with a voice that reads the number.',
     rep: 'Know what you made today', repB: 'Sales, costs and stock on one page, with export to Excel.',
     team: 'A counter for everyone', teamB: 'Invite your team. Guests see who called them and which counter to go to.',
@@ -92,11 +92,11 @@ const T = {
     fPrivacy: 'الخصوصية', fTerms: 'الشروط', fSupport: 'الدعم', fDelete: 'حذف الحساب',
     fBy: 'من', footerPages: 'الصفحات',
     h1: 'دورك يصلك، لا تقف له.',
-    lead: 'Qalart تطبيق مجاني لإدارة الطوابير على أندرويد: يمسح الزبون رمز QR، ويأخذ رقمه على هاتفه، ويُنادَى عندما يحين دوره.',
+    lead: 'Qalart تطبيق مجاني لإدارة الطوابير على أندرويد. يمسح الزبون رمز QR للمحل بكاميرا أي هاتف، فيأخذ رقمه ويُنادَى عندما يحين دوره.',
     serving: 'قيد الخدمة الآن', next: 'التالي', join: 'انضم إلى الطابور',
     shop: 'المحل كله من هاتف واحد', shopB: 'ترى من تخدمه الآن وطلبه ومن بعده. اسحب بإصبعك لتنتقل بين الزبائن.',
     guest: 'يرن هاتفه حتى وهو مقفل', guestB: 'تنبيه واضح عندما يحين الدور، وزر «أنا في طريقي» لتعرف أنه قادم.',
-    order: 'الطلب قبل الوصول', orderB: 'يختار الزبون من قائمتك وهو ينتظر. تراجع أي تعديل قبل أن تقبله، وتطبع الطلب على الطابعة الحرارية.',
+    order: 'الطلب قبل الوصول', orderB: 'يختار الزبون من قائمتك في التطبيق وهو ينتظر. تراجع أي تعديل قبل أن تقبله، وتطبع الطلب على الطابعة الحرارية.',
     tv: 'شاشة تنادي معك', tvB: 'اعرض الطابور على أي تلفاز في الشبكة نفسها، مع صوت ينادي الرقم.',
     rep: 'تعرف ربحك آخر اليوم', repB: 'المبيعات والتكاليف والمخزون في صفحة واحدة، وتصدّرها إلى Excel.',
     team: 'لكل موظف شباكه', teamB: 'ادعُ فريقك، ويظهر للزبون من ناداه وإلى أي شباك يذهب.',
@@ -138,11 +138,11 @@ export const META = {
   home: {
     en: {
       title: 'Qalart | Queue management app for Android',
-      desc: 'Qalart is a free queue management app for Android. Guests scan a QR code or enter a code, get a number on their phone and are called when it is their turn.'
+      desc: 'Qalart is a free queue management app for Android. Guests scan a QR code with any phone, take a number and are called with sound at their turn.'
     },
     ar: {
       title: 'Qalart | تطبيق إدارة الطوابير لأندرويد',
-      desc: 'Qalart تطبيق مجاني لإدارة الطوابير على أندرويد. يمسح الزبون رمز QR أو يدخل رمزًا من ستة أحرف، فيأخذ رقمه على هاتفه ويُنادَى عندما يحين دوره.'
+      desc: 'Qalart تطبيق مجاني لإدارة الطوابير على أندرويد. يمسح الزبون رمز QR للمحل بكاميرا أي هاتف، فيأخذ رقمه ويُنادَى عندما يحين دوره.'
     }
   },
   features: {
@@ -158,11 +158,11 @@ export const META = {
   guests: {
     en: {
       title: 'For guests | Join a queue with a QR code | Qalart',
-      desc: 'Join a queue with the free Qalart app for Android: scan the QR code or type a six-character code, follow your place and get a sound alert when called.'
+      desc: 'Join a Qalart queue: scan the shop QR code with any phone camera or with the app on Android, take a number, follow it and hear a sound when called.'
     },
     ar: {
       title: 'للزبائن | انضم إلى الطابور برمز QR | Qalart',
-      desc: 'انضم إلى الطابور عبر تطبيق Qalart المجاني لأندرويد: امسح رمز QR أو اكتب رمزًا من ستة أحرف، وتابع دورك واحصل على تنبيه صوتي عند النداء.'
+      desc: 'انضم إلى طابور Qalart: امسح رمز QR للمحل بكاميرا أي هاتف أو بالتطبيق على أندرويد، خذ رقمك وتابع دورك واسمع صوت النداء عند دورك.'
     }
   },
   businesses: {
@@ -198,11 +198,11 @@ export const META = {
   privacy: {
     en: {
       title: 'Privacy Policy | Qalart by Quantomatter',
-      desc: 'How Quantomatter collects, uses, stores and protects information when you use the Qalart mobile application and related services on Android.'
+      desc: 'How Quantomatter collects, uses, stores and protects information when you use the Qalart app on Android or the guest web page in a browser.'
     },
     ar: {
       title: 'سياسة الخصوصية | Qalart من Quantomatter',
-      desc: 'كيف تجمع Quantomatter المعلومات وتستخدمها وتحفظها وتحميها عند استخدامك تطبيق Qalart على أندرويد والخدمات المرتبطة به. تعرّف على حقوقك في الخصوصية.'
+      desc: 'كيف تجمع Quantomatter المعلومات وتستخدمها وتحفظها وتحميها عند استخدامك تطبيق Qalart على أندرويد أو صفحة الويب في المتصفح.'
     }
   },
   terms: {
@@ -251,10 +251,10 @@ export const FEATURES = {
         direct: 'Qalart lets the shop run its queue from one Android phone: call with one tap, hand over with press and hold, and the line moves to the next guest by itself.',
         facts: ['Call the next guest with one tap', 'Press and hold to hand over', 'Move a missing guest to the end', 'Block a device that abuses the queue', 'Pause or close the queue'] },
       { id: 'guest-alerts', surface: 'k-c', num: '044', tex: 'tex-cafe1', shot: 'turn', title: 'It rings even when locked',
-        direct: 'Qalart alerts the guest with sound when the shop calls their number, also on a locked phone if notifications are allowed.',
-        facts: ['Guests scan a QR code or type a six-character code', 'No account is needed for guests', 'Guests see their number, people ahead and expected waiting time', '“I’m on my way” tells the shop'] },
+        direct: 'Qalart alerts the guest with sound when the shop calls their number. While the web page is open, the call also appears full screen. A locked-phone notification works only in browsers that support it, after the guest allows notifications.',
+        facts: ['Guests scan with any phone camera or in the app, or type a code', 'No account is needed for guests', 'Guests see their number, people ahead and expected waiting time', '“I’m on my way” tells the shop'] },
       { id: 'orders', surface: 'k-d', num: '045', tex: 'tex-restaurant1', shot: 'order', title: 'Orders before they arrive',
-        direct: 'Qalart lets guests order while they wait if the shop turns on the optional menu, and the shop reviews any later change before accepting it.',
+        direct: 'Qalart lets guests order in the app while they wait if the shop turns on the optional menu, and the shop reviews any later change before accepting it.',
         facts: ['Menu with pictures, sizes and stock is optional', 'Guests order while waiting', 'Orders print on 80 mm ESC/POS network printers', 'Qalart does not take card payments; guests pay at the counter'] },
       { id: 'tv', surface: 'k-e', num: '046', tex: 'tex-cafe2', shot: 'tv', title: 'A screen that calls with you',
         direct: 'Qalart shows the queue on any television with a browser on the same Wi-Fi and a voice calls the number.',
@@ -285,10 +285,10 @@ export const FEATURES = {
         direct: 'يتيح Qalart للمحل إدارة طابوره من هاتف أندرويد واحد: ينادي بلمسة، ويسلّم بالضغط المستمر، وينتقل الطابور وحده إلى الزبون التالي.',
         facts: ['نادِ الزبون التالي بلمسة', 'اضغط باستمرار للتسليم', 'انقل الزبون الغائب إلى النهاية', 'احظر الجهاز الذي يسيء استخدام الطابور', 'أوقف الطابور أو أغلقه'] },
       { id: 'guest-alerts', surface: 'k-c', num: '044', tex: 'tex-cafe1', shot: 'turn', title: 'يرن هاتفه حتى وهو مقفل',
-        direct: 'ينبّه Qalart الزبون بصوت عندما ينادي المحل رقمه، وذلك أيضًا على الهاتف المقفل إذا كانت الإشعارات مسموحة.',
-        facts: ['يمسح الزبون رمز QR أو يكتب رمزًا من ستة أحرف', 'لا يلزم الزبون حساب', 'يرى الزبون رقمه وعدد من أمامه والوقت المتوقع', 'زر «أنا في طريقي» يخبر المحل'] },
+        direct: 'ينبّه Qalart الزبون بصوت عندما ينادي المحل رقمه. وعندما تكون صفحة الويب مفتوحة، يظهر النداء بملء الشاشة أيضًا. ولا يعمل إشعار الهاتف المقفل إلا في المتصفحات التي تدعمه، بعد أن يسمح الزبون بالإشعارات.',
+        facts: ['يمسح الزبون بكاميرا أي هاتف أو في التطبيق، أو يكتب رمزًا', 'لا يلزم الزبون حساب', 'يرى الزبون رقمه وعدد من أمامه والوقت المتوقع', 'زر «أنا في طريقي» يخبر المحل'] },
       { id: 'orders', surface: 'k-d', num: '045', tex: 'tex-restaurant1', shot: 'order', title: 'الطلب قبل الوصول',
-        direct: 'يتيح Qalart للزبائن الطلب أثناء الانتظار إذا فعّل المحل القائمة الاختيارية، ويراجع المحل أي تعديل لاحق قبل قبوله.',
+        direct: 'يتيح Qalart للزبائن الطلب في التطبيق أثناء الانتظار إذا فعّل المحل القائمة الاختيارية، ويراجع المحل أي تعديل لاحق قبل قبوله.',
         facts: ['القائمة بالصور والأحجام والمخزون اختيارية', 'يطلب الزبائن أثناء الانتظار', 'تُطبع الطلبات على طابعات شبكة ESC/POS مقاس 80 مم', 'لا يستلم Qalart الدفع بالبطاقة؛ يدفع الزبائن عند الكاونتر'] },
       { id: 'tv', surface: 'k-e', num: '046', tex: 'tex-cafe2', shot: 'tv', title: 'شاشة تنادي معك',
         direct: 'يعرض Qalart الطابور على أي تلفاز فيه متصفح على شبكة Wi-Fi نفسها، وينادي صوت الرقم.',
@@ -316,51 +316,51 @@ export const FEATURES = {
 export const GUESTS = {
   en: {
     h1: 'For guests: join the queue with a QR code',
-    lead: 'Qalart lets a guest join a shop’s queue with the Qalart app on an Android phone, without an account: scan the QR code or type the six-character code.',
+    lead: 'A guest can join a shop’s queue with any phone: scan the QR code with the camera and take a number on a web page, with no account and nothing to install. On Android, the Qalart app can open instead.',
     bands: [
       { id: 'what-you-need', surface: 'k-f', num: '043', tex: 'tex-cafe0', shot: 'scan', title: 'What you need',
-        direct: 'Qalart guests need the free Qalart app on an Android phone, but no account. There is no iPhone app and no web version for guests.',
-        facts: ['Android phone with the Qalart app', 'No account needed', 'No iPhone app', 'No web version for guests', 'Free on Google Play'] },
+        direct: 'A guest needs no account and installs nothing. Scan the shop’s QR code with any phone camera and a web page opens to take a number. On Android with the Qalart app, the app opens instead. There is no iPhone app; shops still use an Android phone.',
+        facts: ['Any phone camera, or the Qalart app on Android', 'No account needed', 'Nothing to install', 'No iPhone app', 'No phone? The shop can add you and hand you a printed slip', 'Free on Google Play'] },
       { id: 'how-to-join', surface: 'k-c', num: '044', tex: 'tex-cafe1', shot: 'sign', title: 'How to join a queue',
-        direct: 'A guest joins a Qalart queue by scanning the shop’s QR code with the app or by typing the six-character queue code.',
-        facts: ['Scan the QR code with the app', 'Or type the six-character code', 'Join without an account'] },
+        direct: 'A guest joins by scanning the shop’s QR code with a phone camera, which opens a web page, or by scanning or typing the six-character code in the Qalart app on Android.',
+        facts: ['Scan the QR code with any phone camera', 'Or scan or type the code in the app on Android', 'Join without an account'] },
       { id: 'your-ticket', surface: 'k-d', num: '045', tex: 'tex-restaurant1', shot: 'pass', title: 'Follow your ticket',
         direct: 'The Qalart ticket shows the guest’s own number, how many people are ahead and the expected waiting time.',
         facts: ['Your number', 'People ahead', 'Expected waiting time'] },
       { id: 'called', surface: 'k-e', num: '046', tex: 'tex-cafe2', shot: 'turn', title: 'When your turn comes',
-        direct: 'Qalart calls the guest with an alert and sound when their turn comes, also on a locked phone if notifications are allowed.',
-        facts: ['Sound alert when called', 'Works on a locked phone if notifications are allowed', '“I’m on my way” tells the shop'] },
+        direct: 'While the web page is open, Qalart calls the guest with sound and a full-screen view. On a locked phone, a notification works only in browsers that support it: on Android after one tap to allow it, and on iPhone with iOS 16.4 or newer only after the page was added to the Home Screen.',
+        facts: ['Sound and full screen while the web page is open', 'Locked-phone notification only where the browser supports it', '“I’m on my way” tells the shop'] },
       { id: 'missed-turn', surface: 'k-b', num: '047', tex: 'tex-salon0', shot: 'stage-next', title: 'If you miss your turn',
         direct: 'If a guest does not come when called, the shop can move them to the end of the Qalart queue, and the shop can pause or close the queue.',
         facts: ['Shop moves a missing guest to the end', 'Shop can pause or close the queue', 'Shop can block a device that abuses the queue'] },
       { id: 'order-while-waiting', surface: 'k-g', num: '048', tex: 'tex-clinic1', shot: 'menu', title: 'Order while you wait',
-        direct: 'If the shop turns on the optional menu, a Qalart guest can order while waiting and pays at the counter; Qalart does not take card payments.',
-        facts: ['Menu with pictures, sizes and stock is optional', 'Shop reviews a later change before accepting', 'Pay at the counter', 'Qalart does not take card payments'] }
+        direct: 'If the shop turns on the optional menu, a guest can order in the Qalart app while waiting and pays at the counter; products cannot be ordered on the web page, and Qalart does not take card payments.',
+        facts: ['Menu with pictures, sizes and stock is optional', 'Ordering is in the app, not on the web page', 'Shop reviews a later change before accepting', 'Pay at the counter', 'Qalart does not take card payments'] }
     ],
     endLead: 'Qalart works in English, Arabic, French, Spanish, German and Turkish.'
   },
   ar: {
     h1: 'للزبائن: انضم إلى الطابور برمز QR',
-    lead: 'يتيح Qalart للزبون الانضمام إلى طابور المحل عبر تطبيق Qalart على هاتف أندرويد، دون حساب: امسح رمز QR أو اكتب الرمز المكوّن من ستة أحرف.',
+    lead: 'يمكن للزبون الانضمام إلى طابور المحل بأي هاتف: يمسح رمز QR بالكاميرا ويأخذ رقمًا في صفحة ويب، دون حساب ودون تثبيت أي شيء. وعلى أندرويد، قد يفتح تطبيق Qalart بدلًا من ذلك.',
     bands: [
       { id: 'what-you-need', surface: 'k-f', num: '043', tex: 'tex-cafe0', shot: 'scan', title: 'ماذا تحتاج',
-        direct: 'يحتاج زبون Qalart إلى تطبيق Qalart المجاني على هاتف أندرويد، لكن دون حساب. لا يوجد تطبيق آيفون ولا نسخة ويب للزبائن.',
-        facts: ['هاتف أندرويد مع تطبيق Qalart', 'لا يلزم حساب', 'لا يوجد تطبيق آيفون', 'لا توجد نسخة ويب للزبائن', 'مجاني على Google Play'] },
+        direct: 'لا يحتاج الزبون إلى حساب ولا يثبّت شيئًا. امسح رمز QR للمحل بكاميرا أي هاتف، فتفتح صفحة ويب ليأخذ رقمه. وعلى أندرويد مع تطبيق Qalart، يفتح التطبيق بدلًا من ذلك. لا يوجد تطبيق لآيفون، وما زال المحل يستخدم هاتف أندرويد.',
+        facts: ['كاميرا أي هاتف، أو تطبيق Qalart على أندرويد', 'لا يلزم حساب', 'لا شيء يُثبَّت', 'لا يوجد تطبيق آيفون', 'بلا هاتف؟ يضيفك المحل ويعطيك قسيمة مطبوعة', 'مجاني على Google Play'] },
       { id: 'how-to-join', surface: 'k-c', num: '044', tex: 'tex-cafe1', shot: 'sign', title: 'كيف تنضم إلى طابور',
-        direct: 'ينضم الزبون إلى طابور Qalart بمسح رمز QR الخاص بالمحل عبر التطبيق أو بكتابة رمز الطابور المكوّن من ستة أحرف.',
-        facts: ['امسح رمز QR بالتطبيق', 'أو اكتب الرمز المكوّن من ستة أحرف', 'انضم دون حساب'] },
+        direct: 'ينضم الزبون بمسح رمز QR للمحل بكاميرا الهاتف، فتفتح صفحة ويب، أو بمسح الرمز المكوّن من ستة أحرف أو كتابته في تطبيق Qalart على أندرويد.',
+        facts: ['امسح رمز QR بكاميرا أي هاتف', 'أو امسح الرمز أو اكتبه في التطبيق على أندرويد', 'انضم دون حساب'] },
       { id: 'your-ticket', surface: 'k-d', num: '045', tex: 'tex-restaurant1', shot: 'pass', title: 'تابع تذكرتك',
         direct: 'تعرض تذكرة Qalart رقم الزبون نفسه وعدد من أمامه والوقت المتوقع للانتظار.',
         facts: ['رقمك', 'عدد من أمامك', 'الوقت المتوقع للانتظار'] },
       { id: 'called', surface: 'k-e', num: '046', tex: 'tex-cafe2', shot: 'turn', title: 'عندما يحين دورك',
-        direct: 'ينادي Qalart الزبون بتنبيه وصوت عندما يحين دوره، وذلك أيضًا على الهاتف المقفل إذا كانت الإشعارات مسموحة.',
-        facts: ['تنبيه صوتي عند النداء', 'يعمل على الهاتف المقفل إذا كانت الإشعارات مسموحة', 'زر «أنا في طريقي» يخبر المحل'] },
+        direct: 'عندما تكون صفحة الويب مفتوحة، ينادي Qalart الزبون بصوت وعرض بملء الشاشة. وعلى الهاتف المقفل، يعمل الإشعار فقط في المتصفحات التي تدعمه: على أندرويد بعد لمسة واحدة للسماح به، وعلى آيفون بنظام iOS 16.4 أو أحدث فقط بعد إضافة الصفحة إلى الشاشة الرئيسية.',
+        facts: ['صوت وملء الشاشة وصفحة الويب مفتوحة', 'إشعار الهاتف المقفل فقط حيث يدعمه المتصفح', 'زر «أنا في طريقي» يخبر المحل'] },
       { id: 'missed-turn', surface: 'k-b', num: '047', tex: 'tex-salon0', shot: 'stage-next', title: 'إذا فاتك دورك',
         direct: 'إذا لم يحضر الزبون عند ندائه، يمكن للمحل نقله إلى نهاية طابور Qalart، ويمكن للمحل أيضًا إيقاف الطابور أو إغلاقه.',
         facts: ['ينقل المحل الزبون الغائب إلى النهاية', 'يمكن للمحل إيقاف الطابور أو إغلاقه', 'يمكن للمحل حظر الجهاز الذي يسيء استخدام الطابور'] },
       { id: 'order-while-waiting', surface: 'k-g', num: '048', tex: 'tex-clinic1', shot: 'menu', title: 'اطلب أثناء الانتظار',
-        direct: 'إذا فعّل المحل القائمة الاختيارية، يمكن لزبون Qalart أن يطلب أثناء الانتظار ويدفع عند الكاونتر؛ ولا يستلم Qalart الدفع بالبطاقة.',
-        facts: ['القائمة بالصور والأحجام والمخزون اختيارية', 'يراجع المحل أي تعديل لاحق قبل قبوله', 'ادفع عند الكاونتر', 'لا يستلم Qalart الدفع بالبطاقة'] }
+        direct: 'إذا فعّل المحل القائمة الاختيارية، يمكن للزبون الطلب في تطبيق Qalart أثناء الانتظار ويدفع عند الكاونتر؛ ولا يمكن طلب المنتجات من صفحة الويب، ولا يستلم Qalart الدفع بالبطاقة.',
+        facts: ['القائمة بالصور والأحجام والمخزون اختيارية', 'الطلب في التطبيق، لا في صفحة الويب', 'يراجع المحل أي تعديل لاحق قبل قبوله', 'ادفع عند الكاونتر', 'لا يستلم Qalart الدفع بالبطاقة'] }
     ],
     endLead: 'يعمل Qalart بالإنجليزية والعربية والفرنسية والإسبانية والألمانية والتركية.'
   }
@@ -386,7 +386,7 @@ export const BUSINESSES = {
       { id: 'salons', surface: 'k-b', num: '046', tex: 'tex-salon0', shot: 'stage-salon', title: 'Salons',
         direct: 'Qalart is a queue management app for salons: guests take a number on their phone, see who is ahead and get a sound alert when their turn comes.',
         line: 'They take a walk and come back when the chair is free.',
-        facts: ['Sound alert, also on a locked phone if notifications are allowed', '“I’m on my way” tells the shop', 'Staff call under their own name or counter'] },
+        facts: ['Sound alert; locked-phone notification where the browser supports it', '“I’m on my way” tells the shop', 'Staff call under their own name or counter'] },
       { id: 'service-centres', surface: 'k-g', num: '047', tex: 'tex-office0', shot: 'stage-office', title: 'Service centres',
         direct: 'Qalart is a queue management app for service centres: every request gets its own line and the screen calls the next number.',
         line: 'Every request in its own line, and the screen calls.',
@@ -417,7 +417,7 @@ export const BUSINESSES = {
       { id: 'salons', surface: 'k-b', num: '046', tex: 'tex-salon0', shot: 'stage-salon', title: 'الصالونات',
         direct: 'Qalart تطبيق لإدارة الطوابير للصالونات: يأخذ الزبائن رقمًا على هواتفهم، ويرون من أمامهم، ويتلقون تنبيهًا صوتيًا عند مجيء دورهم.',
         line: 'يتمشى الزبون ويعود عندما يفرغ الكرسي.',
-        facts: ['تنبيه صوتي، أيضًا على الهاتف المقفل إذا كانت الإشعارات مسموحة', 'زر «أنا في طريقي» يخبر المحل', 'الموظفون ينادون باسمهم أو باسم شباكهم'] },
+        facts: ['تنبيه صوتي، وإشعار على الهاتف المقفل حيث يدعمه المتصفح', 'زر «أنا في طريقي» يخبر المحل', 'الموظفون ينادون باسمهم أو باسم شباكهم'] },
       { id: 'service-centres', surface: 'k-g', num: '047', tex: 'tex-office0', shot: 'stage-office', title: 'مراكز الخدمات',
         direct: 'Qalart تطبيق لإدارة الطوابير لمراكز الخدمات: كل معاملة في طابورها، والشاشة تنادي الرقم التالي.',
         line: 'كل معاملة في طابورها، والشاشة تنادي.',
@@ -438,10 +438,10 @@ export const FAQ = {
     items: [
       { q: 'What is Qalart?', a: 'Qalart is a free queue management app for Android by Quantomatter. It lets a shop call guests from one phone and lets guests follow a ticket and get a sound alert on their phone.' },
       { q: 'Is Qalart free?', a: 'Yes. Qalart is free on Google Play for Android.' },
-      { q: 'Does a guest need the app or an account?', a: 'A guest needs the Qalart app on an Android phone, but no account. There is no iPhone app and no web version for guests.' },
-      { q: 'Is there an iPhone app?', a: 'No. Qalart is available on Android through Google Play, and there is no iPhone app and no web version for guests.' },
-      { q: 'How does a guest join a queue?', a: 'A guest joins a Qalart queue by scanning the shop’s QR code with the app or by typing the six-character queue code.' },
-      { q: 'Does it ring on a locked phone?', a: 'Yes. Qalart sends an alert with sound when the shop calls the guest’s number, also on a locked phone if notifications are allowed.' },
+      { q: 'Does a guest need the app or an account?', a: 'No to both. A guest scans the shop’s QR code with any phone camera and takes a number on a web page, with no account and nothing to install. On Android with the Qalart app installed, the app opens instead.' },
+      { q: 'Is there an iPhone app?', a: 'No. There is no iPhone app. An iPhone guest scans the shop’s QR code with the camera and takes a number in the browser. Shops still use an Android phone with the Qalart app.' },
+      { q: 'How does a guest join a queue?', a: 'A guest scans the shop’s QR code with any phone camera and takes a number on the web page. In the Qalart app on Android, a guest can also scan the QR code or type the six-character queue code. No account is needed.' },
+      { q: 'Does it ring on a locked phone?', a: 'While the web page is open, the call comes with sound and a full-screen view. A notification on a locked phone works only in browsers that support it, after the guest allows notifications: on Android with one tap, and on iPhone with iOS 16.4 or newer only after the page was added to the Home Screen. In the app, alerts work on a locked phone if notifications are allowed.' },
       { q: 'What does the guest see on the ticket?', a: 'The Qalart ticket shows the guest’s own number, the people ahead and the expected waiting time. The guest can also press “I’m on my way” to tell the shop.' },
       { q: 'How does the shop call guests?', a: 'The shop calls with one tap and hands over with press and hold in Qalart. The shop can also move a missing guest to the end, block a device that abuses the queue, and pause or close the queue.' },
       { q: 'Does Qalart work on a TV?', a: 'Yes. Qalart shows the queue on any television with a browser on the same Wi-Fi, with a voice that calls the number.' },
@@ -462,10 +462,10 @@ export const FAQ = {
     items: [
       { q: 'ما هو Qalart؟', a: 'Qalart تطبيق مجاني لإدارة الطوابير على أندرويد من Quantomatter. يتيح للمحل نداء الزبائن من هاتف واحد، وللزبائن متابعة التذكرة والحصول على تنبيه صوتي على هواتفهم.' },
       { q: 'هل Qalart مجاني؟', a: 'نعم. Qalart مجاني على Google Play لأندرويد.' },
-      { q: 'هل يحتاج الزبون إلى التطبيق أو إلى حساب؟', a: 'يحتاج الزبون إلى تطبيق Qalart على هاتف أندرويد، لكن دون حساب. لا يوجد تطبيق آيفون ولا نسخة ويب للزبائن.' },
-      { q: 'هل يوجد تطبيق لآيفون؟', a: 'لا. Qalart متوفر على أندرويد عبر Google Play، ولا يوجد تطبيق آيفون ولا نسخة ويب للزبائن.' },
-      { q: 'كيف ينضم الزبون إلى الطابور؟', a: 'ينضم الزبون إلى طابور Qalart بمسح رمز QR الخاص بالمحل عبر التطبيق أو بكتابة رمز الطابور المكوّن من ستة أحرف.' },
-      { q: 'هل يرن الهاتف وهو مقفل؟', a: 'نعم. يرسل Qalart تنبيهًا بصوت عندما ينادي المحل رقم الزبون، وذلك أيضًا على الهاتف المقفل إذا كانت الإشعارات مسموحة.' },
+      { q: 'هل يحتاج الزبون إلى التطبيق أو إلى حساب؟', a: 'لا لهذا ولا ذاك. يمسح الزبون رمز QR للمحل بكاميرا أي هاتف ويأخذ رقمًا في صفحة ويب، دون حساب ودون تثبيت أي شيء. وعلى أندرويد مع تطبيق Qalart المثبّت، يفتح التطبيق بدلًا من ذلك.' },
+      { q: 'هل يوجد تطبيق لآيفون؟', a: 'لا. لا يوجد تطبيق لآيفون. يمسح الزبون على آيفون رمز QR للمحل بالكاميرا ويأخذ رقمًا في المتصفح. وما زال المحل يستخدم هاتف أندرويد مع تطبيق Qalart.' },
+      { q: 'كيف ينضم الزبون إلى الطابور؟', a: 'يمسح الزبون رمز QR للمحل بكاميرا أي هاتف ويأخذ رقمًا في صفحة الويب. وفي تطبيق Qalart على أندرويد، يمكنه أيضًا مسح رمز QR أو كتابة رمز الطابور المكوّن من ستة أحرف. ولا يلزم حساب.' },
+      { q: 'هل يرن الهاتف وهو مقفل؟', a: 'عندما تكون صفحة الويب مفتوحة، يأتي النداء بصوت وعرض بملء الشاشة. ويعمل الإشعار على الهاتف المقفل فقط في المتصفحات التي تدعمه، بعد أن يسمح الزبون بالإشعارات: على أندرويد بلمسة واحدة، وعلى آيفون بنظام iOS 16.4 أو أحدث فقط بعد إضافة الصفحة إلى الشاشة الرئيسية. وفي التطبيق، تعمل التنبيهات على الهاتف المقفل إذا كانت الإشعارات مسموحة.' },
       { q: 'ماذا يرى الزبون على التذكرة؟', a: 'تعرض تذكرة Qalart رقم الزبون نفسه وعدد من أمامه والوقت المتوقع للانتظار. ويمكن للزبون أيضًا الضغط على «أنا في طريقي» لإخبار المحل.' },
       { q: 'كيف ينادي المحل الزبائن؟', a: 'ينادي المحل بلمسة واحدة ويسلّم بالضغط المستمر في Qalart. ويمكن للمحل أيضًا نقل الزبون الغائب إلى النهاية، وحظر الجهاز الذي يسيء استخدام الطابور، وإيقاف الطابور أو إغلاقه.' },
       { q: 'هل يعمل Qalart على التلفاز؟', a: 'نعم. يعرض Qalart الطابور على أي تلفاز فيه متصفح على شبكة Wi-Fi نفسها، مع صوت ينادي الرقم.' },
@@ -489,7 +489,7 @@ export const LEGAL_AR = {
     notice: 'إذا اختلفت هذه النسخة العربية عن النص الإنجليزي، فالنص الإنجليزي هو المعتمد.',
     date: 'تاريخ السريان: أبريل 2026',
     h1: 'سياسة الخصوصية',
-    lead: 'توضح سياسة الخصوصية هذه كيف تجمع <strong>Quantomatter</strong> المعلومات وتستخدمها وتحفظها وتحميها عند استخدامك تطبيق <strong>Qalart</strong> للهاتف المحمول والخدمات المرتبطة به.',
+    lead: 'توضح سياسة الخصوصية هذه كيف تجمع <strong>Quantomatter</strong> المعلومات وتستخدمها وتحفظها وتحميها عند استخدامك تطبيق <strong>Qalart</strong> للهاتف المحمول وصفحة الويب والخدمات المرتبطة به.',
     body: `
 <section class="legal-card" id="sec-1"><h2>1. من نحن</h2>
 <p><strong>Qalart</strong> من تطوير <strong>Quantomatter</strong> وتشغيلها (<a href="https://quantomatter.uk" rel="noopener noreferrer">quantomatter.uk</a>). لأي سؤال عن الخصوصية أو أي طلب يتعلق بالبيانات، تواصل معنا عبر <a href="mailto:support@quantomatter.uk">support@quantomatter.uk</a>.</p></section>
@@ -497,6 +497,9 @@ export const LEGAL_AR = {
 <ul>
 <li><strong>معلومات حساب المشغّل (تسجيل الدخول عبر Google):</strong> عند تسجيل دخولك كمشغّل متجر باستخدام Google، نتلقى معرّف مستخدم Firebase واسم العرض والبريد الإلكتروني لغرض مصادقة مساحة عملك وإدارة وصول الفريق فقط.</li>
 <li><strong>استخدام الزبائن (لا يلزم حساب):</strong> يمكن للزبائن الانضمام إلى الطوابير عبر رمز QR أو رمز طابور من ستة أحرف دون إنشاء حساب. يقدّم الزبائن اسمًا اختياريًا للعرض في تذكرتهم ومعرّفًا مجهولًا للجهاز يُستخدم لإشعارات الدور ومنع إساءة الاستخدام.</li>
+<li><strong>صفحة الويب للزبون:</strong> من يمسح رمز QR للمحل بمتصفح الهاتف، دون حساب ودون تثبيت أي شيء، يأخذ رقمًا في صفحة ويب. تحتفظ صفحة الويب في هذا المتصفح برقم عشوائي لهذا المتصفح، وبالاسم الذي كتبه الزبون، وبالتذكرة الحالية مع مفتاحها. لا حساب ولا ملفات تعريف ارتباط ولا إعلانات. ومسح بيانات هذا الموقع في المتصفح يزيل هذه العناصر.</li>
+<li><strong>إشعارات صفحة الويب:</strong> إذا فعّل الزبون الإشعارات، يُحفظ العنوان الذي يعطيه المتصفح مع التذكرة ويُحذف عندما تنتهي التذكرة. وتُسلَّم الإشعارات عبر خدمة الإشعارات الفورية الخاصة بصانع المتصفح (مثل Google أو Apple أو Mozilla).</li>
+<li><strong>زبائن يضيفهم المحل:</strong> عندما يضيف المحل زبونًا لا هاتف له، يُحفظ الاسم الذي كتبه المحل على التذكرة، مثل اسم التذاكر الأخرى.</li>
 <li><strong>بيانات المتجر والتشغيل:</strong> ملف المتجر، والطوابير والطوابير الفرعية، وعناصر القائمة/الكتالوج وصور المنتجات المرفوعة، وطلبات الزبائن، والمصروفات التشغيلية المسجلة، ودعوات أعضاء الفريق بالبريد الإلكتروني، والسجلات المؤرشفة التي تختار الاحتفاظ بها.</li>
 <li><strong>الإشعارات الفورية والتفضيلات:</strong> رموز أجهزة Firebase Cloud Messaging (FCM) (عند تفعيل الإشعارات) وتفضيلات التطبيق مثل اللغة والعملة والمظهر والصوت والاهتزاز.</li>
 <li><strong>أذونات الكاميرا والشبكة المحلية:</strong> يُستخدم الوصول إلى الكاميرا فقط عند مسح رموز QR للطوابير أو تصوير عناصر القائمة. ويُستخدم الوصول إلى الشبكة المحلية فقط عند توصيل طابعة حرارية ESC/POS بمقاس 80 مم أو استضافة شاشة التلفاز المحلية عبر Wi-Fi.</li>

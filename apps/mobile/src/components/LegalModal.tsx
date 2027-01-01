@@ -351,6 +351,10 @@ const PRIVACY_SECTIONS: Record<LocaleCode, ReadonlyArray<{ h: string; p: string 
       p: 'Notification, vibration, and sound preferences control in-app banners and turn alerts. You can adjust or turn alerts off at any time from Notification Settings.',
     },
     {
+      h: 'Guest web page',
+      p: 'A guest who scans a shop QR code with a phone browser, without an account and without installing anything, takes a number on a web page. The web page keeps in this browser a random number for this browser, the name the guest typed, and the current ticket with its key; it uses no account, no cookies and no advertising, and clearing this website data in the browser removes these items. If the guest switches notifications on, the address the browser gives for them is kept with the ticket and deleted when the ticket ends, and notifications are delivered through the push service of the browser maker (for example Google, Apple or Mozilla). When the shop adds a guest who has no phone, the name the shop typed is kept on the ticket, like the name on other tickets.',
+    },
+    {
       h: 'Contact',
       p: 'For privacy questions about Qalart, contact the team through quantomatter.uk.',
     },
@@ -371,6 +375,10 @@ const PRIVACY_SECTIONS: Record<LocaleCode, ReadonlyArray<{ h: string; p: string 
     {
       h: 'الإشعارات',
       p: 'تتحكم تفضيلات الإشعارات والاهتزاز والصوت في التنبيهات داخل التطبيق وتنبيهات الدور. يمكنك تعديلها أو إيقافها في أي وقت من إعدادات الإشعارات.',
+    },
+    {
+      h: 'صفحة الويب للزبون',
+      p: 'من يمسح رمز QR للمحل بمتصفح الهاتف، دون حساب ودون تثبيت أي شيء، يأخذ رقمًا في صفحة ويب. تحتفظ صفحة الويب في هذا المتصفح برقم عشوائي لهذا المتصفح، وبالاسم الذي كتبه الزبون، وبالتذكرة الحالية مع مفتاحها. لا حساب ولا ملفات تعريف ارتباط ولا إعلانات. ومسح بيانات هذا الموقع في المتصفح يزيل هذه العناصر. إذا فعّل الزبون الإشعارات، يُحفظ العنوان الذي يعطيه المتصفح مع التذكرة ويُحذف عندما تنتهي التذكرة. وتُسلَّم الإشعارات عبر خدمة الإشعارات الفورية الخاصة بصانع المتصفح (مثل Google أو Apple أو Mozilla). وعندما يضيف المحل زبونًا لا هاتف له، يُحفظ الاسم الذي كتبه المحل على التذكرة، مثل اسم التذاكر الأخرى.',
     },
     {
       h: 'التواصل',
@@ -395,6 +403,10 @@ const PRIVACY_SECTIONS: Record<LocaleCode, ReadonlyArray<{ h: string; p: string 
       p: 'Les préférences de notification, vibration et son gèrent les bannières internes et alertes de tour. Vous pouvez les modifier ou désactiver à tout moment dans les paramètres.',
     },
     {
+      h: 'Page web client',
+      p: 'Un client qui scanne le QR d’une boutique avec le navigateur de son téléphone, sans compte et sans rien installer, prend un numéro sur une page web. La page web conserve dans ce navigateur un numéro aléatoire pour ce navigateur, le nom saisi par le client et le ticket actuel avec sa clé ; elle n’utilise ni compte, ni cookie, ni publicité, et l’effacement des données de ce site dans le navigateur supprime ces éléments. Si le client active les notifications, l’adresse donnée par le navigateur est conservée avec le ticket et supprimée à la fin du ticket, et les notifications sont transmises par le service push du fabricant du navigateur (par exemple Google, Apple ou Mozilla). Quand la boutique ajoute un client sans téléphone, le nom saisi par la boutique est conservé sur le ticket, comme le nom des autres tickets.',
+    },
+    {
       h: 'Contact',
       p: 'Pour toute question sur la confidentialité de Qalart, contactez l’équipe via quantomatter.uk.',
     },
@@ -415,6 +427,10 @@ const PRIVACY_SECTIONS: Record<LocaleCode, ReadonlyArray<{ h: string; p: string 
     {
       h: 'Notificaciones',
       p: 'Las preferencias de notificación, vibración y sonido controlan los avisos internos y las alertas de turno. Puedes ajustarlas o desactivarlas en cualquier momento.',
+    },
+    {
+      h: 'Página web del cliente',
+      p: 'Un cliente que escanea el QR de una tienda con el navegador de su teléfono, sin cuenta y sin instalar nada, toma un número en una página web. La página web guarda en este navegador un número aleatorio para este navegador, el nombre que escribió el cliente y el ticket actual con su clave; no usa cuenta, ni cookies, ni publicidad, y borrar los datos de este sitio en el navegador elimina estos elementos. Si el cliente activa las notificaciones, la dirección que da el navegador se guarda con el ticket y se borra cuando el ticket termina, y las notificaciones se entregan mediante el servicio push del fabricante del navegador (por ejemplo Google, Apple o Mozilla). Cuando la tienda añade un cliente sin teléfono, el nombre que escribió la tienda se guarda en el ticket, como el nombre de los demás tickets.',
     },
     {
       h: 'Contacto',
@@ -439,6 +455,10 @@ const PRIVACY_SECTIONS: Record<LocaleCode, ReadonlyArray<{ h: string; p: string 
       p: 'Benachrichtigungs-, Vibrations- und Toneinstellungen steuern In-App-Banner und Aufrufalarme. Sie können sie jederzeit in den Benachrichtigungseinstellungen anpassen oder abschalten.',
     },
     {
+      h: 'Gäste-Webseite',
+      p: 'Ein Gast, der den QR-Code eines Geschäfts mit dem Handy-Browser scannt, ohne Konto und ohne etwas zu installieren, nimmt eine Nummer auf einer Webseite. Die Webseite speichert in diesem Browser eine Zufallsnummer für diesen Browser, den vom Gast eingegebenen Namen und das aktuelle Ticket mit seinem Schlüssel; sie nutzt kein Konto, keine Cookies und keine Werbung, und das Löschen der Website-Daten im Browser entfernt diese Elemente. Wenn der Gast Benachrichtigungen aktiviert, wird die vom Browser angegebene Adresse mit dem Ticket gespeichert und gelöscht, wenn das Ticket endet, und Benachrichtigungen werden über den Push-Dienst des Browser-Herstellers zugestellt (zum Beispiel Google, Apple oder Mozilla). Wenn das Geschäft einen Gast ohne Telefon hinzufügt, wird der vom Geschäft eingegebene Name auf dem Ticket gespeichert, wie der Name auf anderen Tickets.',
+    },
+    {
       h: 'Kontakt',
       p: 'Bei Fragen zum Datenschutz von Qalart erreichen Sie das Team über quantomatter.uk.',
     },
@@ -459,6 +479,10 @@ const PRIVACY_SECTIONS: Record<LocaleCode, ReadonlyArray<{ h: string; p: string 
     {
       h: 'Bildirimler',
       p: 'Bildirim, titreşim ve ses tercihleri uygulama içi başlıkları ve sıra uyarılarını kontrol eder. İstediğiniz zaman Bildirim Ayarlarından düzenleyebilir veya kapatabilirsiniz.',
+    },
+    {
+      h: 'Misafir web sayfası',
+      p: 'Telefon tarayıcısıyla bir mağazanın QR kodunu tarayan, hesabı olmayan ve hiçbir şey yüklemeyen bir misafir, bir web sayfasında numara alır. Web sayfası bu tarayıcıda bu tarayıcı için rastgele bir numara, misafirin yazdığı adı ve anahtarıyla birlikte geçerli bileti saklar; hesap, çerez veya reklam kullanmaz ve bu sitenin tarayıcı verilerini temizlemek bu öğeleri kaldırır. Misafir bildirimleri açarsa, tarayıcının verdiği adres biletle birlikte saklanır ve bilet bittiğinde silinir; bildirimler tarayıcı üreticisinin push hizmeti üzerinden iletilir (örneğin Google, Apple veya Mozilla). Mağaza telefonu olmayan bir misafir eklediğinde, mağazanın yazdığı ad diğer biletlerdeki gibi bilette saklanır.',
     },
     {
       h: 'İletişim',

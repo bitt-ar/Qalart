@@ -430,7 +430,7 @@ for (const key of Object.keys(legalFn)) {
   if (key === 'privacy' || key === 'terms') {
     if (!h.includes('Effective Date: April 2026')) fail(`${p.url}: missing Effective Date: April 2026`);
   }
-  if (!h.includes('Last updated: 30 December 2026')) fail(`${p.url}: missing Last updated: 30 December 2026`);
+  if (!h.includes('Last updated: 1 January 2027')) fail(`${p.url}: missing Last updated: 1 January 2027`);
   if (/\(top-left\)/.test(h)) fail(`${p.url}: still contains (top-left)`);
   if (key === 'privacy' && !h.includes('Oracle Cloud for image storage and live updates')) fail(`${p.url}: missing privacy change 1`);
 
@@ -442,7 +442,7 @@ for (const key of Object.keys(legalFn)) {
     const engCards = (h.match(/class="legal-card"/g) || []).length;
     const arCards = (par.html.match(/class="legal-card"/g) || []).length;
     if (engCards !== arCards) fail(`/ar/${key}: legal section count ${arCards} != English ${engCards}`);
-    if (!par.html.includes('آخر تحديث: 30 ديسمبر 2026')) fail(`/ar/${key}: missing Arabic last updated`);
+    if (!par.html.includes('آخر تحديث: 1 يناير 2027')) fail(`/ar/${key}: missing Arabic last updated`);
     if (key === 'privacy' || key === 'terms') {
       if (!par.html.includes('تاريخ السريان: أبريل 2026')) fail(`/ar/${key}: missing Arabic effective date`);
     }
@@ -516,6 +516,18 @@ else {
   for (const pg of PAGES) if (!t.includes(base + pUrl('en', pg.slug))) fail(`llms-full.txt missing English page ${pg.slug || '/'}`);
   if (!t.includes('Privacy Policy') || !t.includes('Data is processed only')) fail('llms-full.txt missing legal text');
   if (t.length < 5000) fail('llms-full.txt unexpectedly short');
+}
+
+// guests have a web page: the old "no web version" wording must not come back
+const forbiddenGuestWeb = ['no web version', 'نسخة ويب للزبائن'];
+for (const p of pages) {
+  const h = p.html.toLowerCase();
+  for (const f of forbiddenGuestWeb) if (h.includes(f)) fail(`${p.url}: forbidden guest web text "${f}"`);
+}
+for (const [label, fpath] of [['llms.txt', llmsPath], ['llms-full.txt', llmsFullPath]]) {
+  if (!fs.existsSync(fpath)) continue;
+  const t = fs.readFileSync(fpath, 'utf8').toLowerCase();
+  for (const f of forbiddenGuestWeb) if (t.includes(f)) fail(`${label}: forbidden guest web text "${f}"`);
 }
 
 // icons / manifest
