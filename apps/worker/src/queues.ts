@@ -23,6 +23,7 @@ import {
   validateQueueUpdateInput,
   validateSwitchSubQueueInput,
   validateUpdateSubQueueInput,
+  validateWalkInTicketInput,
   verifyToken,
   type CurrencyCode,
   type DeleteSubQueueResponse,
@@ -30,6 +31,7 @@ import {
   type LocaleCode,
   type MainQueue,
   type OperatorDevice,
+  type OrderItemInput,
   type PublicQueue,
   type PublicQueueLookupResponse,
   type PublicStore,
@@ -66,6 +68,12 @@ import {
   parseTicketOrderJson,
   resolveAuthoritativeOrder,
 } from './orders.js';
+import {
+  hasWebPushSubscriptionsTable,
+  parseWebPushSubscriptionInput,
+  scheduleWebPushToTicket,
+  type WebPushDispatcher,
+} from './web-push.js';
 import type {
   OperatorDeviceRow,
   PublicQueueRow,
@@ -83,6 +91,7 @@ export interface QueueHandlerContext {
   ctx?: Pick<ExecutionContext, 'waitUntil'>;
   dispatch: QueueDeltaDispatcher;
   fcm?: FcmDispatcher;
+  webPush?: WebPushDispatcher;
 }
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -95,16 +104,22 @@ export const TEAM_PERMISSION_COLUMNS: Record<TeamPermission, string> = {
   removeGuests: 'can_remove_guests',
   manageQueue: 'can_manage_queue',
   manageSubQueues: 'can_manage_sub_queues',
+  addGuests: 'can_add_guests',
 };
 
 export function teamMemberPermissionsFromRow(
   row: Pick<
     TeamMemberRow,
-    'role' | 'can_edit_orders' | 'can_remove_guests' | 'can_manage_queue' | 'can_manage_sub_queues'
+    | 'role'
+    | 'can_edit_orders'
+    | 'can_remove_guests'
+    | 'can_manage_queue'
+    | 'can_manage_sub_queues'
+    | 'can_add_guests'
   >,
 ): TeamMemberPermissions {
   if (row.role === 'owner') {
-    return { editOrders: true, removeGuests: true, manageQueue: true, manageSubQueues: true };
+    return { editOrders: true, removeGuests: true, manageQueue: true, manageSubQueues: true, addGuests: true };
   }
   const permissions = { ...DEFAULT_TEAM_MEMBER_PERMISSIONS };
   for (const permission of Object.keys(TEAM_PERMISSION_COLUMNS) as TeamPermission[]) {
@@ -112,7 +127,8 @@ export function teamMemberPermissionsFromRow(
       | 'can_edit_orders'
       | 'can_remove_guests'
       | 'can_manage_queue'
-      | 'can_manage_sub_queues';
+      | 'can_manage_sub_queues'
+      | 'can_add_guests';
     const raw = row[column];
     if (typeof raw === 'number') permissions[permission] = raw === 1;
   }
@@ -369,6 +385,8 @@ export function rowToTicket(row: TicketRow, maskedGuestDeviceId: string): Ticket
     enRouteAtMs: row.en_route_at,
     completedAtMs: row.completed_at,
     cancelledAtMs: row.cancelled_at,
+    // Derived from the raw device id before masking: operators only ever see the masked id.
+    ...(row.guest_device_id.startsWith('walkin_') ? { walkIn: true } : {}),
   };
 }
 
@@ -1088,6 +1106,13 @@ export async function handleUpdateQueue(
   if (!updated) {
     return errorResponse(500, 'Failed to read updated queue.', request, env);
   }
+  if (patch.status === 'closed' && (await hasWebPushSubscriptionsTable(env.DB))) {
+    await env.DB.prepare(
+      'DELETE FROM web_push_subscriptions WHERE ticket_id IN (SELECT id FROM tickets WHERE queue_id = ?)',
+    )
+      .bind(queueId)
+      .run();
+  }
   if (hooks) {
     scheduleDispatch(hooks.ctx, hooks.dispatch, {
       type: patch.status === 'closed' ? 'queue_closed' : 'queue_updated',
@@ -1328,6 +1353,14 @@ export async function handleCallTicket(
         alarmMode: refreshed.ticket.alarm_mode === 1,
       });
     }
+    scheduleWebPushToTicket(hooks.ctx, hooks.webPush, env.DB, refreshed.ticket.id, {
+      type: 'turn_called',
+      ticketId: refreshed.ticket.id,
+      ticketCode: refreshed.ticket.code,
+      queueName: refreshed.queue.name,
+      caller: refreshed.ticket.called_by_identity,
+      locale: refreshed.ticket.locale as LocaleCode,
+    });
   }
   return jsonResponse(response, 200, request, env);
 }
@@ -1351,6 +1384,7 @@ export async function handleCompleteTicket(
   const nowMs = Date.now();
   const subQueuesSupported = await hasSubQueuesTable(env.DB);
   const catalogSupported = await hasCatalogItemsTable(env.DB);
+  const webPushSupported = await hasWebPushSubscriptionsTable(env.DB);
   const teamGuard = found.queue.team_id ? teamGuardClause('q') : '';
   const teamGuardBind: Array<string> = found.queue.team_id ? [user.uid] : [];
 
@@ -1430,6 +1464,11 @@ export async function handleCompleteTicket(
        WHERE id = ? AND changes() > 0`,
     ).bind(queueId),
   );
+  if (webPushSupported) {
+    statements.push(
+      env.DB.prepare('DELETE FROM web_push_subscriptions WHERE ticket_id = ?').bind(ticketId),
+    );
+  }
   const batchResults = await env.DB.batch(statements);
 
   if ((batchResults[ticketUpdateIdx]?.meta?.changes ?? 0) === 0) {
@@ -1581,7 +1620,7 @@ export async function handleCancelTicket(
     : 'q.operator_id = ?';
   const accessBind = [user.uid];
 
-  const batchResults = await env.DB.batch([
+  const cancelStatements: D1PreparedStatement[] = [
     env.DB.prepare(
       `UPDATE tickets
        SET status = 'cancelled', event_seq = event_seq + 1, cancelled_at = ?
@@ -1594,7 +1633,13 @@ export async function handleCancelTicket(
        SET version = version + 1
        WHERE id = ? AND changes() > 0`,
     ).bind(queueId),
-  ]);
+  ];
+  if (await hasWebPushSubscriptionsTable(env.DB)) {
+    cancelStatements.push(
+      env.DB.prepare('DELETE FROM web_push_subscriptions WHERE ticket_id = ?').bind(ticketId),
+    );
+  }
+  const batchResults = await env.DB.batch(cancelStatements);
 
   if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
     return errorResponse(409, 'Ticket is no longer active.', request, env);
@@ -1635,6 +1680,11 @@ export async function handleBanTicketDevice(
     return errorResponse(found.status, found.error, request, env, undefined, found.code);
   }
 
+  // Walk-In Tickets have no device to ban; check the raw id before any masking happens.
+  if (found.ticket.guest_device_id.startsWith('walkin_')) {
+    return errorResponse(409, 'A walk-in ticket has no device to ban.', request, env);
+  }
+
   const payload = await readOptionalJsonObject(request);
   const reason =
     typeof payload.reason === 'string'
@@ -1662,7 +1712,7 @@ export async function handleBanTicketDevice(
     : 'operator_id = ?';
   const accessBind = [user.uid];
 
-  const batchResults = await env.DB.batch([
+  const banStatements: D1PreparedStatement[] = [
     env.DB.prepare(
       `UPDATE tickets
        SET status = 'cancelled', event_seq = event_seq + 1, cancelled_at = ?
@@ -1701,7 +1751,13 @@ export async function handleBanTicketDevice(
        WHERE id = ?
          AND ${queueAccessCheckSql}`,
     ).bind(queueId, ...accessBind),
-  ]);
+  ];
+  if (await hasWebPushSubscriptionsTable(env.DB)) {
+    banStatements.push(
+      env.DB.prepare('DELETE FROM web_push_subscriptions WHERE ticket_id = ?').bind(ticketId),
+    );
+  }
+  const batchResults = await env.DB.batch(banStatements);
 
   if (
     (batchResults[0]?.meta?.changes ?? 0) === 0 &&
@@ -2012,6 +2068,311 @@ export async function handlePublicQueueLookup(
   return jsonResponse(payload, 200, request, env);
 }
 
+type InsertTicketResult =
+  | { ok: true; ticket: TicketRow; reopened: boolean }
+  | { ok: false; status: number; error: string };
+
+/**
+ * Shared ticket creation for the public Guest join and the Operator walk-in.
+ * Check order and messages are the public join's, unchanged: closed -> banned ->
+ * existing-active reopen -> paused -> invite token -> sub-queue state -> walk-in
+ * rate limit -> order-required rule -> authoritative pricing -> atomic insert.
+ */
+async function insertTicketForQueue(
+  env: WorkerEnv,
+  args: {
+    queue: QueueRow;
+    guestDeviceId: string;
+    guestName?: string;
+    locale?: LocaleCode;
+    resolvedSubQueue: SubQueueRow | null;
+    orderItems?: OrderItemInput[];
+    inviteToken?: string;
+    skipOrderRequired?: boolean;
+    walkInRateLimit?: boolean;
+    teamAccess?: { permission: TeamPermission; userId: string };
+  },
+): Promise<InsertTicketResult> {
+  const {
+    queue,
+    guestDeviceId,
+    guestName,
+    locale,
+    resolvedSubQueue,
+    orderItems,
+    inviteToken,
+  } = args;
+
+  // Check ordering (F5): closed -> banned -> existingActive reopen -> paused -> inviteToken -> atomic insert.
+  if (queue.status === 'closed') {
+    return { ok: false, status: 409, error: 'This queue is closed.' };
+  }
+
+  if (await isDeviceBanned(env.DB, queue.id, guestDeviceId)) {
+    return { ok: false, status: 403, error: 'This device is banned from this queue.' };
+  }
+
+  // Idempotent reopen of existing active ticket (works even if queue is paused or invite_token was rotated).
+  const existingActive = await env.DB.prepare(
+    `SELECT * FROM tickets
+     WHERE queue_id = ?
+       AND guest_device_id = ?
+       AND status IN ('waiting', 'called', 'en_route')
+     LIMIT 1`,
+  )
+    .bind(queue.id, guestDeviceId)
+    .first<TicketRow>();
+
+  if (existingActive) {
+    return { ok: true, ticket: existingActive, reopened: true };
+  }
+
+  if (queue.status === 'paused') {
+    return { ok: false, status: 409, error: 'This queue is currently paused.' };
+  }
+
+  if (inviteToken !== undefined) {
+    const provided = textEncoder.encode(inviteToken);
+    const expected = textEncoder.encode(queue.invite_token);
+    if (!constantTimeEqual(provided, expected)) {
+      return { ok: false, status: 403, error: 'Invalid or rotated invite token.' };
+    }
+  }
+
+  if (resolvedSubQueue) {
+    if (resolvedSubQueue.availability === 'occupied') {
+      return { ok: false, status: 409, error: 'This sub-queue is currently occupied.' };
+    }
+    if (resolvedSubQueue.availability === 'hidden') {
+      return { ok: false, status: 409, error: 'This sub-queue is not accepting new tickets.' };
+    }
+    if (resolvedSubQueue.availability === 'full') {
+      return { ok: false, status: 409, error: 'This sub-queue has reached capacity.' };
+    }
+  }
+
+  const nowMs = Date.now();
+  const ticketId = `tk_${crypto.randomUUID().replace(/-/g, '')}`;
+  const safeName = guestName ?? '';
+  const safeLocale: LocaleCode = locale ?? 'en';
+  const targetSubQueueId = resolvedSubQueue?.id ?? null;
+
+  if (args.walkInRateLimit) {
+    const recent = await env.DB.prepare(
+      `SELECT COUNT(*) AS cnt FROM tickets
+       WHERE queue_id = ? AND substr(guest_device_id, 1, 7) = 'walkin_' AND created_at > ?`,
+    )
+      .bind(queue.id, nowMs - 60_000)
+      .first<{ cnt: number }>();
+    if (Number(recent?.cnt ?? 0) >= 30) {
+      return { ok: false, status: 429, error: 'Too many requests.' };
+    }
+  }
+
+  // Enforce Product Menu Mode entry rule + authoritative server-side pricing from D1.
+  const requestedItems = orderItems ?? [];
+  if (!args.skipOrderRequired) {
+    const storePolicy = await loadPublicStoreByQueueId(env.DB, queue.id);
+    if (
+      storePolicy &&
+      storePolicy.queueMode === 'product_menu' &&
+      !storePolicy.allowJoinWithoutOrdering &&
+      requestedItems.length === 0
+    ) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Please add at least one item from the menu before joining this queue.',
+      };
+    }
+  }
+  const resolvedOrder = await resolveAuthoritativeOrder(
+    env.DB,
+    queue.operator_id,
+    requestedItems,
+  );
+  if (!resolvedOrder.ok) {
+    return { ok: false, status: resolvedOrder.status, error: resolvedOrder.error };
+  }
+  const initialOrderJson = resolvedOrder.value.orderJson;
+  const initialOrderTotal = resolvedOrder.value.totalMinor;
+  const initialOrderCostMinor = resolvedOrder.value.orderCostMinor;
+  const initialCostedSalesMinor = resolvedOrder.value.costedSalesMinor;
+
+  try {
+    const subGuard = targetSubQueueId
+      ? ` AND EXISTS (
+             SELECT 1 FROM sub_queues sq
+             WHERE sq.id = ? AND sq.queue_id = queues.id AND sq.deleted_at IS NULL
+               AND sq.availability = 'open'
+               AND (
+                 SELECT COUNT(*) FROM tickets t2
+                 WHERE t2.sub_queue_id = sq.id AND t2.status IN ('waiting', 'called', 'en_route')
+               ) < COALESCE(sq.capacity, ?)
+           )`
+      : '';
+    const subGuardForInsert = targetSubQueueId
+      ? ` AND EXISTS (
+             SELECT 1 FROM sub_queues sq
+             WHERE sq.id = ? AND sq.queue_id = q.id AND sq.deleted_at IS NULL
+               AND sq.availability = 'open'
+               AND (
+                 SELECT COUNT(*) FROM tickets t2
+                 WHERE t2.sub_queue_id = sq.id AND t2.status IN ('waiting', 'called', 'en_route')
+               ) < COALESCE(sq.capacity, ?)
+           )`
+      : '';
+
+    // Walk-in only: re-check the caller inside the SQL, as every other team-guarded write does.
+    let updateGuard = '';
+    let insertGuard = '';
+    const updateGuardBinds: string[] = [];
+    const insertGuardBinds: string[] = [];
+    if (args.teamAccess) {
+      if (queue.team_id) {
+        updateGuard = ` AND EXISTS (SELECT 1 FROM queues q WHERE q.id = queues.id AND ${teamGuardSql('q', { permission: args.teamAccess.permission })})`;
+        insertGuard = ` AND ${teamGuardSql('q', { permission: args.teamAccess.permission })}`;
+      } else {
+        updateGuard = ' AND operator_id = ?';
+        insertGuard = ' AND q.operator_id = ?';
+      }
+      updateGuardBinds.push(args.teamAccess.userId);
+      insertGuardBinds.push(args.teamAccess.userId);
+    }
+
+    const updateStmt = targetSubQueueId
+      ? env.DB.prepare(
+          `UPDATE queues
+           SET next_ticket_seq = next_ticket_seq + 1, version = version + 1
+           WHERE id = ? AND status = 'open'
+             AND NOT EXISTS (
+               SELECT 1 FROM queue_bans b
+               WHERE b.queue_id = queues.id AND b.guest_device_id = ?
+             )
+             AND (
+               SELECT COUNT(*) FROM tickets
+               WHERE queue_id = queues.id AND status IN ('waiting', 'called', 'en_route')
+             ) < COALESCE(capacity, ?)${subGuard}${updateGuard}`,
+        ).bind(
+          queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE,
+          targetSubQueueId, MAX_ACTIVE_TICKETS_PER_QUEUE,
+          ...updateGuardBinds,
+        )
+      : env.DB.prepare(
+          `UPDATE queues
+           SET next_ticket_seq = next_ticket_seq + 1, version = version + 1
+           WHERE id = ? AND status = 'open'
+             AND NOT EXISTS (
+               SELECT 1 FROM queue_bans b
+               WHERE b.queue_id = queues.id AND b.guest_device_id = ?
+             )
+             AND (
+               SELECT COUNT(*) FROM tickets
+               WHERE queue_id = queues.id AND status IN ('waiting', 'called', 'en_route')
+             ) < COALESCE(capacity, ?)${updateGuard}`,
+        ).bind(queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE, ...updateGuardBinds);
+
+    const insertSql = `INSERT INTO tickets (
+         id, queue_id, sub_queue_id, ticket_seq, event_seq, code, status,
+         guest_device_id, guest_name, locale, fcm_token, alarm_mode,
+         called_by_identity, order_json, pending_change_json, order_total,
+         order_cost_minor, costed_sales_minor,
+         created_at, called_at, en_route_at, completed_at, cancelled_at, sort_order
+       )
+       SELECT
+         ?, q.id, ?, q.next_ticket_seq, 1,
+         '#' || CASE
+           WHEN q.next_ticket_seq < 10 THEN '00' || q.next_ticket_seq
+           WHEN q.next_ticket_seq < 100 THEN '0' || q.next_ticket_seq
+           ELSE CAST(q.next_ticket_seq AS TEXT)
+         END,
+         'waiting', ?, ?, ?, NULL, 0, NULL, ?, NULL, ?,
+         ?, ?,
+         ?, NULL, NULL, NULL, NULL,
+         COALESCE((SELECT MAX(sort_order) FROM tickets WHERE queue_id = q.id), 0) + 1
+       FROM queues q
+       WHERE q.id = ? AND q.status = 'open'
+         AND NOT EXISTS (
+           SELECT 1 FROM queue_bans b
+           WHERE b.queue_id = q.id AND b.guest_device_id = ?
+         )
+         AND (
+           SELECT COUNT(*) FROM tickets
+           WHERE queue_id = q.id AND status IN ('waiting', 'called', 'en_route')
+         ) < COALESCE(q.capacity, ?)${subGuardForInsert}${insertGuard}`;
+
+    const insertStmt = targetSubQueueId
+      ? env.DB.prepare(insertSql).bind(
+          ticketId, targetSubQueueId, guestDeviceId, safeName, safeLocale,
+          initialOrderJson, initialOrderTotal,
+          initialOrderCostMinor, initialCostedSalesMinor, nowMs,
+          queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE,
+          targetSubQueueId, MAX_ACTIVE_TICKETS_PER_QUEUE,
+          ...insertGuardBinds,
+        )
+      : env.DB.prepare(insertSql).bind(
+          ticketId, targetSubQueueId, guestDeviceId, safeName, safeLocale,
+          initialOrderJson, initialOrderTotal,
+          initialOrderCostMinor, initialCostedSalesMinor, nowMs,
+          queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE,
+          ...insertGuardBinds,
+        );
+
+    const batchResults = await env.DB.batch([updateStmt, insertStmt]);
+
+    const insertedChanges = batchResults[1]?.meta?.changes ?? 0;
+    if (insertedChanges === 0) {
+      if (await isDeviceBanned(env.DB, queue.id, guestDeviceId)) {
+        return { ok: false, status: 403, error: 'This device is banned from this queue.' };
+      }
+      const current = await loadPublicQueueById(env.DB, queue.id);
+      if (!current || current.status !== 'open') {
+        return { ok: false, status: 409, error: 'This queue is not accepting new tickets.' };
+      }
+      if (targetSubQueueId) {
+        const sqNow = await loadSubQueueWithCounts(env.DB, targetSubQueueId, queue.id);
+        if (!sqNow) return { ok: false, status: 404, error: 'Sub-Queue not found.' };
+        const eff = computeEffectiveAvailability(sqNow.availability, sqNow.capacity, Number(sqNow.active_count ?? 0));
+        if (eff === 'occupied') return { ok: false, status: 409, error: 'This sub-queue is currently occupied.' };
+        if (eff === 'hidden') return { ok: false, status: 409, error: 'This sub-queue is not accepting new tickets.' };
+        if (eff === 'full') return { ok: false, status: 409, error: 'This sub-queue has reached capacity.' };
+      }
+      return { ok: false, status: 409, error: 'This queue has reached capacity.' };
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes('UNIQUE')) {
+      // Concurrent double-join by same device: reopen the winning ticket cleanly.
+      const winner = await env.DB.prepare(
+        `SELECT * FROM tickets
+         WHERE queue_id = ?
+           AND guest_device_id = ?
+           AND status IN ('waiting', 'called', 'en_route')
+         LIMIT 1`,
+      )
+        .bind(queue.id, guestDeviceId)
+        .first<TicketRow>();
+      if (winner) {
+        return { ok: true, ticket: winner, reopened: true };
+      }
+    }
+    return { ok: false, status: 500, error: 'Failed to join queue.' };
+  }
+
+  const inserted = await env.DB.prepare('SELECT * FROM tickets WHERE id = ? LIMIT 1')
+    .bind(ticketId)
+    .first<TicketRow>();
+  if (!inserted) {
+    return { ok: false, status: 500, error: 'Failed to load created ticket.' };
+  }
+
+  // Ensure canonical display code formatting matches shared helper.
+  if (inserted.code !== formatTicketCode(inserted.ticket_seq)) {
+    inserted.code = formatTicketCode(inserted.ticket_seq);
+  }
+  return { ok: true, ticket: inserted, reopened: false };
+}
+
 export async function handleGuestJoinQueue(
   request: Request,
   env: WorkerEnv,
@@ -2028,7 +2389,7 @@ export async function handleGuestJoinQueue(
   if (!validated.ok) {
     return errorResponse(400, validated.error, request, env);
   }
-  const { code, guestDeviceId, guestName, inviteToken, locale, subQueueId, orderItems } =
+  const { code, guestDeviceId, guestName, inviteToken, locale, subQueueId, orderItems, client } =
     validated.value;
   const subQueuesSupported = await hasSubQueuesTable(env.DB);
 
@@ -2065,253 +2426,165 @@ export async function handleGuestJoinQueue(
     return errorResponse(400, 'subQueueId does not match the provided Sub-Queue code.', request, env);
   }
 
-  // Check ordering (F5): closed -> banned -> existingActive reopen -> paused -> inviteToken -> atomic insert.
-  if (queue.status === 'closed') {
-    return errorResponse(409, 'This queue is closed.', request, env);
+  const result = await insertTicketForQueue(env, {
+    queue,
+    guestDeviceId,
+    guestName,
+    locale,
+    resolvedSubQueue,
+    orderItems,
+    inviteToken,
+    skipOrderRequired: client === 'web',
+  });
+  if (!result.ok) {
+    return errorResponse(result.status, result.error, request, env);
+  }
+  const response = await buildGuestStateResponse(env.DB, env, result.ticket, result.reopened);
+  if (hooks && !result.reopened) {
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'ticket_joined',
+      queueId: result.ticket.queue_id,
+      ticketId: result.ticket.id,
+      version: response.queue.version,
+      eventSeq: result.ticket.event_seq,
+    });
+  }
+  return jsonResponse(response, result.reopened ? 200 : 201, request, env);
+}
+
+export async function handleWalkInTicket(
+  request: Request,
+  env: WorkerEnv,
+  user: VerifiedFirebaseUser,
+  queueId: string,
+  hooks?: QueueHandlerContext,
+): Promise<Response> {
+  const body = await readJsonBody(request, env);
+  if (!body.ok) return body.response;
+
+  const validated = validateWalkInTicketInput(body.value);
+  if (!validated.ok) {
+    return errorResponse(400, validated.error, request, env);
   }
 
-  if (await isDeviceBanned(env.DB, queue.id, guestDeviceId)) {
+  const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid, { permission: 'addGuests' });
+  if (!auth.ok) {
+    return errorResponse(auth.status, auth.error, request, env, undefined, auth.code);
+  }
+  const queue = auth.queue;
+
+  const subQueuesSupported = await hasSubQueuesTable(env.DB);
+  let resolvedSubQueue: SubQueueRow | null = null;
+  if (validated.value.subQueueId) {
+    if (!subQueuesSupported) {
+      return errorResponse(404, 'Sub-Queue not found.', request, env);
+    }
+    resolvedSubQueue = await loadSubQueueWithCounts(env.DB, validated.value.subQueueId, queue.id);
+    if (!resolvedSubQueue) {
+      return errorResponse(404, 'Sub-Queue not found.', request, env);
+    }
+  }
+
+  const guestDeviceId = `walkin_${validated.value.clientRequestId.replace(/-/g, '').toLowerCase()}`;
+  const result = await insertTicketForQueue(env, {
+    queue,
+    guestDeviceId,
+    guestName: validated.value.guestName,
+    locale: validated.value.locale,
+    resolvedSubQueue,
+    orderItems: validated.value.orderItems,
+    skipOrderRequired: true,
+    walkInRateLimit: true,
+    teamAccess: { permission: 'addGuests', userId: user.uid },
+  });
+  if (!result.ok) {
+    return errorResponse(result.status, result.error, request, env);
+  }
+
+  const freshQueue = (await loadOwnedQueue(env.DB, queue.id, queue.operator_id)) ?? queue;
+  const response: TicketMutationResponse = {
+    ticket: await rowToOperatorTicket(env, result.ticket),
+    queue: rowToQueue(freshQueue),
+  };
+  if (subQueuesSupported && result.ticket.sub_queue_id) {
+    const sqRow = await loadSubQueueWithCounts(env.DB, result.ticket.sub_queue_id, queue.id);
+    response.subQueue = sqRow ? rowToSubQueue(sqRow) : null;
+  }
+  if (hooks && !result.reopened) {
+    scheduleDispatch(hooks.ctx, hooks.dispatch, {
+      type: 'ticket_joined',
+      queueId: result.ticket.queue_id,
+      ticketId: result.ticket.id,
+      version: freshQueue.version,
+      eventSeq: result.ticket.event_seq,
+    });
+  }
+  return jsonResponse(response, result.reopened ? 200 : 201, request, env);
+}
+
+export async function handlePutTicketWebPush(
+  request: Request,
+  env: WorkerEnv,
+  ticketId: string,
+): Promise<Response> {
+  const verified = await verifyGuestTicketToken(request, env, ticketId);
+  if (!verified.ok) return verified.response;
+
+  if (await isDeviceBanned(env.DB, verified.payload.queueId, verified.payload.guestDeviceId)) {
     return errorResponse(403, 'This device is banned from this queue.', request, env);
   }
 
-  // Idempotent reopen of existing active ticket (works even if queue is paused or invite_token was rotated).
-  const existingActive = await env.DB.prepare(
-    `SELECT * FROM tickets
-     WHERE queue_id = ?
-       AND guest_device_id = ?
-       AND status IN ('waiting', 'called', 'en_route')
-     LIMIT 1`,
+  const ticket = await env.DB.prepare(
+    'SELECT * FROM tickets WHERE id = ? AND queue_id = ? AND guest_device_id = ? LIMIT 1',
   )
-    .bind(queue.id, guestDeviceId)
+    .bind(ticketId, verified.payload.queueId, verified.payload.guestDeviceId)
     .first<TicketRow>();
-
-  if (existingActive) {
-    const payload = await buildGuestStateResponse(env.DB, env, existingActive, true);
-    return jsonResponse(payload, 200, request, env);
+  if (!ticket) {
+    return errorResponse(404, 'Ticket not found.', request, env);
+  }
+  if (!['waiting', 'called', 'en_route'].includes(ticket.status)) {
+    return errorResponse(409, 'Ticket is no longer active.', request, env);
   }
 
-  if (queue.status === 'paused') {
-    return errorResponse(409, 'This queue is currently paused.', request, env);
+  const body = await readJsonBody(request, env);
+  if (!body.ok) return body.response;
+  const parsed = parseWebPushSubscriptionInput(body.value);
+  if (!parsed.ok) {
+    return errorResponse(400, parsed.error, request, env);
   }
-
-  if (inviteToken !== undefined) {
-    const provided = textEncoder.encode(inviteToken);
-    const expected = textEncoder.encode(queue.invite_token);
-    if (!constantTimeEqual(provided, expected)) {
-      return errorResponse(403, 'Invalid or rotated invite token.', request, env);
-    }
-  }
-
-  if (resolvedSubQueue) {
-    if (resolvedSubQueue.availability === 'occupied') {
-      return errorResponse(409, 'This sub-queue is currently occupied.', request, env);
-    }
-    if (resolvedSubQueue.availability === 'hidden') {
-      return errorResponse(409, 'This sub-queue is not accepting new tickets.', request, env);
-    }
-    if (resolvedSubQueue.availability === 'full') {
-      return errorResponse(409, 'This sub-queue has reached capacity.', request, env);
-    }
+  if (!(await hasWebPushSubscriptionsTable(env.DB))) {
+    return errorResponse(503, 'Web Push is temporarily unavailable.', request, env);
   }
 
   const nowMs = Date.now();
-  const ticketId = `tk_${crypto.randomUUID().replace(/-/g, '')}`;
-  const safeName = guestName ?? '';
-  const safeLocale: LocaleCode = locale ?? 'en';
-  const targetSubQueueId = resolvedSubQueue?.id ?? null;
+  await env.DB.prepare(
+    `INSERT INTO web_push_subscriptions (ticket_id, endpoint, p256dh, auth, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(ticket_id) DO UPDATE SET
+       endpoint = excluded.endpoint,
+       p256dh = excluded.p256dh,
+       auth = excluded.auth,
+       updated_at = excluded.updated_at`,
+  )
+    .bind(ticketId, parsed.value.endpoint, parsed.value.keys.p256dh, parsed.value.keys.auth, nowMs, nowMs)
+    .run();
+  return jsonResponse({ subscribed: true, ticketId }, 200, request, env);
+}
 
-  // Enforce Product Menu Mode entry rule + authoritative server-side pricing from D1.
-  const storePolicy = await loadPublicStoreByQueueId(env.DB, queue.id);
-  const requestedItems = orderItems ?? [];
-  if (
-    storePolicy &&
-    storePolicy.queueMode === 'product_menu' &&
-    !storePolicy.allowJoinWithoutOrdering &&
-    requestedItems.length === 0
-  ) {
-    return errorResponse(
-      400,
-      'Please add at least one item from the menu before joining this queue.',
-      request,
-      env,
-    );
+export async function handleDeleteTicketWebPush(
+  request: Request,
+  env: WorkerEnv,
+  ticketId: string,
+): Promise<Response> {
+  const verified = await verifyGuestTicketToken(request, env, ticketId);
+  if (!verified.ok) return verified.response;
+
+  if (await hasWebPushSubscriptionsTable(env.DB)) {
+    await env.DB.prepare('DELETE FROM web_push_subscriptions WHERE ticket_id = ?')
+      .bind(ticketId)
+      .run();
   }
-  const resolvedOrder = await resolveAuthoritativeOrder(
-    env.DB,
-    queue.operator_id,
-    requestedItems,
-  );
-  if (!resolvedOrder.ok) {
-    return errorResponse(resolvedOrder.status, resolvedOrder.error, request, env);
-  }
-  const initialOrderJson = resolvedOrder.value.orderJson;
-  const initialOrderTotal = resolvedOrder.value.totalMinor;
-  const initialOrderCostMinor = resolvedOrder.value.orderCostMinor;
-  const initialCostedSalesMinor = resolvedOrder.value.costedSalesMinor;
-
-  try {
-    const subGuard = targetSubQueueId
-      ? ` AND EXISTS (
-             SELECT 1 FROM sub_queues sq
-             WHERE sq.id = ? AND sq.queue_id = queues.id AND sq.deleted_at IS NULL
-               AND sq.availability = 'open'
-               AND (
-                 SELECT COUNT(*) FROM tickets t2
-                 WHERE t2.sub_queue_id = sq.id AND t2.status IN ('waiting', 'called', 'en_route')
-               ) < COALESCE(sq.capacity, ?)
-           )`
-      : '';
-    const subGuardForInsert = targetSubQueueId
-      ? ` AND EXISTS (
-             SELECT 1 FROM sub_queues sq
-             WHERE sq.id = ? AND sq.queue_id = q.id AND sq.deleted_at IS NULL
-               AND sq.availability = 'open'
-               AND (
-                 SELECT COUNT(*) FROM tickets t2
-                 WHERE t2.sub_queue_id = sq.id AND t2.status IN ('waiting', 'called', 'en_route')
-               ) < COALESCE(sq.capacity, ?)
-           )`
-      : '';
-
-    const updateStmt = targetSubQueueId
-      ? env.DB.prepare(
-          `UPDATE queues
-           SET next_ticket_seq = next_ticket_seq + 1, version = version + 1
-           WHERE id = ? AND status = 'open'
-             AND NOT EXISTS (
-               SELECT 1 FROM queue_bans b
-               WHERE b.queue_id = queues.id AND b.guest_device_id = ?
-             )
-             AND (
-               SELECT COUNT(*) FROM tickets
-               WHERE queue_id = queues.id AND status IN ('waiting', 'called', 'en_route')
-             ) < COALESCE(capacity, ?)${subGuard}`,
-        ).bind(
-          queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE,
-          targetSubQueueId, MAX_ACTIVE_TICKETS_PER_QUEUE,
-        )
-      : env.DB.prepare(
-          `UPDATE queues
-           SET next_ticket_seq = next_ticket_seq + 1, version = version + 1
-           WHERE id = ? AND status = 'open'
-             AND NOT EXISTS (
-               SELECT 1 FROM queue_bans b
-               WHERE b.queue_id = queues.id AND b.guest_device_id = ?
-             )
-             AND (
-               SELECT COUNT(*) FROM tickets
-               WHERE queue_id = queues.id AND status IN ('waiting', 'called', 'en_route')
-             ) < COALESCE(capacity, ?)`,
-        ).bind(queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE);
-
-    const insertSql = `INSERT INTO tickets (
-         id, queue_id, sub_queue_id, ticket_seq, event_seq, code, status,
-         guest_device_id, guest_name, locale, fcm_token, alarm_mode,
-         called_by_identity, order_json, pending_change_json, order_total,
-         order_cost_minor, costed_sales_minor,
-         created_at, called_at, en_route_at, completed_at, cancelled_at, sort_order
-       )
-       SELECT
-         ?, q.id, ?, q.next_ticket_seq, 1,
-         '#' || CASE
-           WHEN q.next_ticket_seq < 10 THEN '00' || q.next_ticket_seq
-           WHEN q.next_ticket_seq < 100 THEN '0' || q.next_ticket_seq
-           ELSE CAST(q.next_ticket_seq AS TEXT)
-         END,
-         'waiting', ?, ?, ?, NULL, 0, NULL, ?, NULL, ?,
-         ?, ?,
-         ?, NULL, NULL, NULL, NULL,
-         COALESCE((SELECT MAX(sort_order) FROM tickets WHERE queue_id = q.id), 0) + 1
-       FROM queues q
-       WHERE q.id = ? AND q.status = 'open'
-         AND NOT EXISTS (
-           SELECT 1 FROM queue_bans b
-           WHERE b.queue_id = q.id AND b.guest_device_id = ?
-         )
-         AND (
-           SELECT COUNT(*) FROM tickets
-           WHERE queue_id = q.id AND status IN ('waiting', 'called', 'en_route')
-         ) < COALESCE(q.capacity, ?)${subGuardForInsert}`;
-
-    const insertStmt = targetSubQueueId
-      ? env.DB.prepare(insertSql).bind(
-          ticketId, targetSubQueueId, guestDeviceId, safeName, safeLocale,
-          initialOrderJson, initialOrderTotal,
-          initialOrderCostMinor, initialCostedSalesMinor, nowMs,
-          queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE,
-          targetSubQueueId, MAX_ACTIVE_TICKETS_PER_QUEUE,
-        )
-      : env.DB.prepare(insertSql).bind(
-          ticketId, targetSubQueueId, guestDeviceId, safeName, safeLocale,
-          initialOrderJson, initialOrderTotal,
-          initialOrderCostMinor, initialCostedSalesMinor, nowMs,
-          queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE,
-        );
-
-    const batchResults = await env.DB.batch([updateStmt, insertStmt]);
-
-    const insertedChanges = batchResults[1]?.meta?.changes ?? 0;
-    if (insertedChanges === 0) {
-      if (await isDeviceBanned(env.DB, queue.id, guestDeviceId)) {
-        return errorResponse(403, 'This device is banned from this queue.', request, env);
-      }
-      const current = await loadPublicQueueById(env.DB, queue.id);
-      if (!current || current.status !== 'open') {
-        return errorResponse(409, 'This queue is not accepting new tickets.', request, env);
-      }
-      if (targetSubQueueId) {
-        const sqNow = await loadSubQueueWithCounts(env.DB, targetSubQueueId, queue.id);
-        if (!sqNow) return errorResponse(404, 'Sub-Queue not found.', request, env);
-        const eff = computeEffectiveAvailability(sqNow.availability, sqNow.capacity, Number(sqNow.active_count ?? 0));
-        if (eff === 'occupied') return errorResponse(409, 'This sub-queue is currently occupied.', request, env);
-        if (eff === 'hidden') return errorResponse(409, 'This sub-queue is not accepting new tickets.', request, env);
-        if (eff === 'full') return errorResponse(409, 'This sub-queue has reached capacity.', request, env);
-      }
-      return errorResponse(409, 'This queue has reached capacity.', request, env);
-    }
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes('UNIQUE')) {
-      // Concurrent double-join by same device: reopen the winning ticket cleanly.
-      const winner = await env.DB.prepare(
-        `SELECT * FROM tickets
-         WHERE queue_id = ?
-           AND guest_device_id = ?
-           AND status IN ('waiting', 'called', 'en_route')
-         LIMIT 1`,
-      )
-        .bind(queue.id, guestDeviceId)
-        .first<TicketRow>();
-      if (winner) {
-        const payload = await buildGuestStateResponse(env.DB, env, winner, true);
-        return jsonResponse(payload, 200, request, env);
-      }
-    }
-    return errorResponse(500, 'Failed to join queue.', request, env);
-  }
-
-  const inserted = await env.DB.prepare('SELECT * FROM tickets WHERE id = ? LIMIT 1')
-    .bind(ticketId)
-    .first<TicketRow>();
-  if (!inserted) {
-    return errorResponse(500, 'Failed to load created ticket.', request, env);
-  }
-
-  // Ensure canonical display code formatting matches shared helper.
-  if (inserted.code !== formatTicketCode(inserted.ticket_seq)) {
-    inserted.code = formatTicketCode(inserted.ticket_seq);
-  }
-  const response = await buildGuestStateResponse(env.DB, env, inserted, false);
-  if (hooks) {
-    scheduleDispatch(hooks.ctx, hooks.dispatch, {
-      type: 'ticket_joined',
-      queueId: inserted.queue_id,
-      ticketId: inserted.id,
-      version: response.queue.version,
-      eventSeq: inserted.event_seq,
-    });
-  }
-  return jsonResponse(response, 201, request, env);
+  return jsonResponse({ subscribed: false, ticketId }, 200, request, env);
 }
 
 export async function handleGuestGetTicketState(
@@ -2657,7 +2930,7 @@ export async function handleGuestCancelTicket(
   }
 
   const nowMs = Date.now();
-  const batchResults = await env.DB.batch([
+  const guestCancelStatements: D1PreparedStatement[] = [
     env.DB.prepare(
       `UPDATE tickets
        SET status = 'cancelled', event_seq = event_seq + 1, cancelled_at = ?
@@ -2669,7 +2942,13 @@ export async function handleGuestCancelTicket(
        SET version = version + 1
        WHERE id = ? AND changes() > 0`,
     ).bind(ticket.queue_id),
-  ]);
+  ];
+  if (await hasWebPushSubscriptionsTable(env.DB)) {
+    guestCancelStatements.push(
+      env.DB.prepare('DELETE FROM web_push_subscriptions WHERE ticket_id = ?').bind(ticket.id),
+    );
+  }
+  const batchResults = await env.DB.batch(guestCancelStatements);
 
   if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
     return errorResponse(409, 'Ticket is no longer active.', request, env);

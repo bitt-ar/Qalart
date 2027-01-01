@@ -10,6 +10,7 @@ const PERMISSIONS = {
   removeGuests: true,
   manageQueue: false,
   manageSubQueues: false,
+  addGuests: false,
 };
 
 function makeMember(overrides: Partial<TeamMember> = {}): TeamMember {

@@ -90,6 +90,7 @@ import {
   handleCreateQueue,
   handleCreateSubQueue,
   handleDeleteSubQueue,
+  handleDeleteTicketWebPush,
   handleGetQueueState,
   handleGuestCancelTicket,
   handleGuestEnRoute,
@@ -102,12 +103,14 @@ import {
   handleMintStreamToken,
   handleMoveTicketToBack,
   handlePublicQueueLookup,
+  handlePutTicketWebPush,
   handleRegisterOperatorDevice,
   handleRestoreSubQueue,
   handleRotateInvite,
   handleUnbanQueueDevice,
   handleUpdateQueue,
   handleUpdateSubQueue,
+  handleWalkInTicket,
 } from './queues.js';
 import {
   handleAcceptTeamInvitation,
@@ -124,6 +127,11 @@ import {
   handleUpdateTeam,
   handleUpdateTeamMember,
 } from './teams.js';
+import {
+  createWebPushDispatcher,
+  type WebPushDispatcher,
+  type WebPushDispatcherOptions,
+} from './web-push.js';
 import { createRateLimiter, getClientIp } from './rate-limit.js';
 import type { StoreRow, WorkerEnv } from './types.js';
 
@@ -139,6 +147,8 @@ export type {
   JwksFetcher,
   OracleDispatcherOptions,
   QueueDeltaDispatcher,
+  WebPushDispatcher,
+  WebPushDispatcherOptions,
   WorkerEnv,
 };
 
@@ -366,6 +376,8 @@ export interface WorkerRateLimitOptions {
   windowMs?: number;
   joinMaxRequests?: number;
   lookupMaxRequests?: number;
+  ticketStateMaxRequests?: number;
+  ticketStateIpMaxRequests?: number;
   joinStore?: Map<string, number[]>;
   lookupStore?: Map<string, number[]>;
 }
@@ -379,6 +391,8 @@ export function createWorkerHandler(
     dispatcherOptions?: OracleDispatcherOptions;
     fcmDispatcher?: FcmDispatcher;
     fcmOptions?: FcmDispatcherOptions;
+    webPushDispatcher?: WebPushDispatcher;
+    webPushOptions?: WebPushDispatcherOptions;
   } = {},
 ): ExportedHandler<WorkerEnv> {
   const verifier = new FirebaseTokenVerifier(options.fetchJwks, options.verifierOptions);
@@ -396,7 +410,12 @@ export function createWorkerHandler(
     store: options.rateLimit?.lookupStore,
   });
   const ticketStateLimiter = createRateLimiter({
-    maxRequests: 60,
+    maxRequests: options.rateLimit?.ticketStateMaxRequests ?? 60,
+    windowMs,
+    now: options.rateLimit?.now,
+  });
+  const ticketStateIpLimiter = createRateLimiter({
+    maxRequests: options.rateLimit?.ticketStateIpMaxRequests ?? 600,
     windowMs,
     now: options.rateLimit?.now,
   });
@@ -429,6 +448,7 @@ export function createWorkerHandler(
         dispatch:
           options.dispatchEvent ?? createOracleDispatcher(env, options.dispatcherOptions),
         fcm: options.fcmDispatcher ?? createFcmDispatcher(env, options.fcmOptions),
+        webPush: options.webPushDispatcher ?? createWebPushDispatcher(env, options.webPushOptions),
       };
       const catalogCleanupHooks = {
         ctx,
@@ -502,6 +522,12 @@ export function createWorkerHandler(
         return handlePatchStoreMe(request, env, authResult.user);
       }
 
+      if (pathname === '/api/public/web-push-key') {
+        if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
+        const publicKey = env.VAPID_PUBLIC_KEY?.trim() ? env.VAPID_PUBLIC_KEY.trim() : null;
+        return jsonResponse({ publicKey }, 200, request, env);
+      }
+
       // Public & Guest Standard Queue endpoints (zero account required)
       if (pathname === '/api/public/queues/lookup') {
         if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
@@ -543,15 +569,40 @@ export function createWorkerHandler(
       const guestStateMatch = /^\/api\/tickets\/([^/]+)\/state$/.exec(pathname);
       if (guestStateMatch?.[1]) {
         if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
-        const limit = ticketStateLimiter.check(getClientIp(request));
+        const ticketId = safeDecodeSegment(guestStateMatch[1]);
+        if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
+        const clientIp = getClientIp(request);
+        const ticketLimit = ticketStateLimiter.check(`${clientIp}:${ticketId}`);
+        if (!ticketLimit.allowed) {
+          return errorResponse(429, 'Too many requests.', request, env, {
+            'Retry-After': String(ticketLimit.retryAfterSeconds),
+          });
+        }
+        const ipLimit = ticketStateIpLimiter.check(clientIp);
+        if (!ipLimit.allowed) {
+          return errorResponse(429, 'Too many requests.', request, env, {
+            'Retry-After': String(ipLimit.retryAfterSeconds),
+          });
+        }
+        return handleGuestGetTicketState(request, env, ticketId);
+      }
+
+      const guestWebPushMatch = /^\/api\/tickets\/([^/]+)\/web-push$/.exec(pathname);
+      if (guestWebPushMatch?.[1]) {
+        if (method !== 'PUT' && method !== 'DELETE') {
+          return errorResponse(405, 'Method not allowed.', request, env);
+        }
+        const limit = ticketMutationLimiter.check(getClientIp(request));
         if (!limit.allowed) {
           return errorResponse(429, 'Too many requests.', request, env, {
             'Retry-After': String(limit.retryAfterSeconds),
           });
         }
-        const ticketId = safeDecodeSegment(guestStateMatch[1]);
+        const ticketId = safeDecodeSegment(guestWebPushMatch[1]);
         if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
-        return handleGuestGetTicketState(request, env, ticketId);
+        return method === 'PUT'
+          ? handlePutTicketWebPush(request, env, ticketId)
+          : handleDeleteTicketWebPush(request, env, ticketId);
       }
 
       const guestEnRouteMatch = /^\/api\/tickets\/([^/]+)\/en-route$/.exec(pathname);
@@ -1009,6 +1060,14 @@ export function createWorkerHandler(
           const queueId = safeDecodeSegment(queueStateMatch[1]);
           if (!queueId) return errorResponse(400, 'Invalid queue identifier.', request, env);
           return handleGetQueueState(request, env, authResult.user, queueId);
+        }
+
+        const walkInMatch = /^\/api\/queues\/([^/]+)\/walk-in$/.exec(pathname);
+        if (walkInMatch?.[1]) {
+          if (method !== 'POST') return errorResponse(405, 'Method not allowed.', request, env);
+          const queueId = safeDecodeSegment(walkInMatch[1]);
+          if (!queueId) return errorResponse(400, 'Invalid queue identifier.', request, env);
+          return handleWalkInTicket(request, env, authResult.user, queueId, dispatchHooks);
         }
 
         const streamTokenMatch = /^\/api\/queues\/([^/]+)\/stream-token$/.exec(pathname);

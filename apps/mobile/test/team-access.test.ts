@@ -36,6 +36,7 @@ describe('queueAccess', () => {
       removeGuests: true,
       manageQueue: true,
       manageSubQueues: true,
+      addGuests: true,
     });
     expect(queueAccess(undefined, [])).toEqual(solo);
     expect(queueAccess(null, [])).toEqual(solo);
@@ -49,7 +50,7 @@ describe('queueAccess', () => {
 
   it('finds the team in the detail team when the list has not matched it yet', () => {
     const detailTeam = makeTeam({
-      permissions: { editOrders: false, removeGuests: true, manageQueue: true, manageSubQueues: false },
+      permissions: { editOrders: false, removeGuests: true, manageQueue: true, manageSubQueues: false, addGuests: false },
     });
     const access = queueAccess(teamQueue, [], detailTeam);
     expect(access.isOwner).toBe(false);
@@ -73,6 +74,7 @@ describe('queueAccess', () => {
       removeGuests: true,
       manageQueue: true,
       manageSubQueues: true,
+      addGuests: true,
     });
   });
 
@@ -88,6 +90,7 @@ describe('queueAccess', () => {
       removeGuests: false,
       manageQueue: true,
       manageSubQueues: true,
+      addGuests: false,
     };
     expect(queueAccess(teamQueue, [makeTeam({ permissions })]).can).toEqual(permissions);
   });
