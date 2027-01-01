@@ -56,6 +56,7 @@ import type {
   TeamsListResponse,
   Ticket,
   TicketMutationResponse,
+  WalkInTicketInput,
   UnbanDeviceResponse,
   UpdateCatalogCategoryInput,
   UpdateCatalogItemInput,
@@ -120,6 +121,10 @@ export interface QueueRepository {
     queueId: string,
     ticketId: string,
     options?: { reason?: string },
+  ): Promise<TicketMutationResponse>;
+  addWalkInTicket?(
+    queueId: string,
+    input: WalkInTicketInput,
   ): Promise<TicketMutationResponse>;
   listQueueBans?(queueId: string): Promise<QueueBansResponse>;
   unbanQueueDevice?(queueId: string, guestDeviceId: string): Promise<UnbanDeviceResponse>;

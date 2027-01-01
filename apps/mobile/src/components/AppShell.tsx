@@ -28,6 +28,7 @@ import {
   type ThemePalette,
   type Ticket,
   type UpdateSubQueueInput,
+  type WalkInTicketInput,
 } from '@qalart/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { capacitorAlertsBridge, playTurnChime, type QalartAlertsBridge } from '@/lib/alerts';
@@ -121,8 +122,10 @@ import {
   OperatorQueuesHome,
   OperatorStageHome,
   renderStageBanners,
+  V3AddGuestSheet,
   V3BlockedDevicesPage,
   V3ConfirmBanSheet,
+  V3GuestAddedSheet,
   V3RatingSheet,
   V3TicketOptionsSheet,
 } from '@/v3/screens/operator';
@@ -652,6 +655,9 @@ export function AppShell({
   const [arcOpen, setArcOpen] = useState(false);
   const [sheet, setSheet] = useState<ActiveSheet>(null);
   const [queueSheet, setQueueSheet] = useState<QueueSheetState>(null);
+  const [addGuestOpen, setAddGuestOpen] = useState(false);
+  const [addedTicket, setAddedTicket] = useState<Ticket | null>(null);
+  const [addGuestPrinterReady, setAddGuestPrinterReady] = useState(false);
   const [tourLauncherOpen, setTourLauncherOpen] = useState(false);
   const [activeTourPart, setActiveTourPart] = useState<TourPart | null>(null);
   const [subQueueSheet, setSubQueueSheet] = useState<SubQueueSheetState>(null);
@@ -2236,6 +2242,53 @@ export function AppShell({
     }
   };
 
+  // This phone's printer or the store's saved one decides "Add and print" vs "Add".
+  useEffect(() => {
+    if (!addGuestOpen) return;
+    let alive = true;
+    void loadPrinterConfig().then((cfg) => {
+      if (alive) setAddGuestPrinterReady(Boolean(pickPrinter(cfg, store).printerIp));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [addGuestOpen, store]);
+
+  const handleAddWalkIn = async (input: WalkInTicketInput): Promise<void> => {
+    const queue = activeQueue;
+    if (!queue || typeof queueRepository.addWalkInTicket !== 'function') {
+      throw new Error('Walk-in tickets are not available.');
+    }
+    try {
+      const res = await queueRepository.addWalkInTicket(queue.id, input);
+      applyQueueUpdate(res.queue);
+      // The new Ticket shows in the list at once; the refresh below only reconciles.
+      setQueueState((prev) =>
+        prev && prev.queue.id === res.queue.id
+          ? {
+              ...prev,
+              tickets: prev.tickets.some((tk) => tk.id === res.ticket.id)
+                ? prev.tickets
+                : [...prev.tickets, res.ticket],
+            }
+          : prev,
+      );
+      void refreshQueueState(res.queue.id);
+      setAddGuestOpen(false);
+      setAddedTicket(res.ticket);
+      if (addGuestPrinterReady) {
+        void handlePrintTicketReceipt(res.ticket);
+      }
+    } catch (err) {
+      if (isPermissionDenied(err)) {
+        void loadTeams(true);
+      } else if (isTeamEviction(err) && queue.teamId) {
+        evictTeamRef.current(queue.teamId, true);
+      }
+      throw err;
+    }
+  };
+
   const openStoreEditor = () => {
     setSheet('store');
   };
@@ -2272,6 +2325,10 @@ export function AppShell({
         setSubQueueSheet(null);
       } else if (ticketOptionsTicket) {
         setTicketOptionsTicket(null);
+      } else if (addedTicket) {
+        setAddedTicket(null);
+      } else if (addGuestOpen) {
+        setAddGuestOpen(false);
       } else if (queueSheet) {
         setQueueSheet(null);
       } else if (sheet) {
@@ -2286,7 +2343,7 @@ export function AppShell({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [arcOpen, drawerOpen, homeSearchOpen, legalKind, queueSheet, searchQuery, sheet, subQueueSheet, ticketOptionsTicket]);
+  }, [addedTicket, addGuestOpen, arcOpen, drawerOpen, homeSearchOpen, legalKind, queueSheet, searchQuery, sheet, subQueueSheet, ticketOptionsTicket]);
 
   const guestBackRef = useRef<(() => boolean) | null>(null);
   const catalogBackRef = useRef<(() => boolean) | null>(null);
@@ -2321,6 +2378,14 @@ export function AppShell({
       }
       if (ticketOptionsTicket) {
         setTicketOptionsTicket(null);
+        return true;
+      }
+      if (addedTicket) {
+        setAddedTicket(null);
+        return true;
+      }
+      if (addGuestOpen) {
+        setAddGuestOpen(false);
         return true;
       }
       if (activeLifecyclePrompt && isIdleHome) {
@@ -2402,6 +2467,8 @@ export function AppShell({
     Boolean(legalKind) ||
     arcOpen ||
     Boolean(ticketOptionsTicket) ||
+    Boolean(addedTicket) ||
+    addGuestOpen ||
     Boolean(sheet) ||
     Boolean(queueSheet) ||
     Boolean(subQueueSheet);
@@ -2673,6 +2740,21 @@ export function AppShell({
               }
             },
           },
+          ...(role === 'operator' &&
+          activeQueue &&
+          !showQueuesHome &&
+          activeQueue.status === 'open' &&
+          activeQueueAccess.can.addGuests
+            ? [
+                {
+                  id: 'add_guest',
+                  label: t(locale, 'arc.addGuest'),
+                  icon: 'users' as const,
+                  colorKey: 'f' as const,
+                  onSelect: () => setAddGuestOpen(true),
+                },
+              ]
+            : []),
         ];
 
   const v3GuestActiveId: GuestNavId =
@@ -3929,6 +4011,39 @@ export function AppShell({
             }
           />
         </div>
+
+        {addGuestOpen && activeQueue ? (
+          <V3AddGuestSheet
+            open
+            onClose={() => setAddGuestOpen(false)}
+            locale={locale}
+            currency={store?.currency ?? 'USD'}
+            specialty={store?.specialty}
+            subQueues={queueState?.subQueues ?? []}
+            catalogItems={operatorCatalog.items}
+            showProducts={store?.queueMode === 'product_menu'}
+            printerReady={addGuestPrinterReady}
+            onSubmit={handleAddWalkIn}
+          />
+        ) : null}
+
+        {addedTicket ? (
+          <V3GuestAddedSheet
+            open
+            onClose={() => setAddedTicket(null)}
+            locale={locale}
+            ticket={addedTicket}
+            subQueueName={
+              addedTicket.subQueueId
+                ? queueState?.subQueues?.find((sq) => sq.id === addedTicket.subQueueId)?.name ?? null
+                : null
+            }
+            catalogItems={operatorCatalog.items}
+            specialty={store?.specialty}
+            standardMode={standardMode}
+            onPrintAgain={() => void handlePrintTicketReceipt(addedTicket)}
+          />
+        ) : null}
 
         <div style={{ pointerEvents: queueSheet?.kind === 'confirm_ban' ? 'auto' : 'none' }}>
           <V3ConfirmBanSheet
