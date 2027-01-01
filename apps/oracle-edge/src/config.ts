@@ -1,5 +1,7 @@
 import { DISPATCH_CLOCK_SKEW_MS } from '@qalart/shared';
 
+export const DEFAULT_GUEST_WEB_ORIGIN = 'https://qalart.quantomatter.uk';
+
 export interface OracleEdgeConfig {
   host: string;
   port: number;
@@ -21,6 +23,7 @@ export interface OracleEdgeConfig {
   imageUploadTimeoutMs?: number;
   imageTransformTimeoutMs?: number;
   publicBaseUrl?: string;
+  guestWebOrigin?: string;
 }
 
 function parsePositiveInt(raw: string | undefined, fallback: number): number {
@@ -49,7 +52,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): OracleEdgeConf
     hmacSecretPrev,
     sseMaxGuest: parsePositiveInt(env.SSE_MAX_GUEST, 420),
     sseMaxOperator: parsePositiveInt(env.SSE_MAX_OPERATOR, 80),
-    sseMaxPerIp: parsePositiveInt(env.SSE_MAX_PER_IP, 50),
+    sseMaxPerIp: parsePositiveInt(env.SSE_MAX_PER_IP, 200),
     sseHeartbeatMs: parsePositiveInt(env.SSE_HEARTBEAT_MS, 25_000),
     sseMaxWritableBytes: parsePositiveInt(env.SSE_MAX_WRITABLE_BYTES, 65_536),
     dispatchWindowMs: parsePositiveInt(env.DISPATCH_WINDOW_MS, DISPATCH_CLOCK_SKEW_MS),
@@ -63,5 +66,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): OracleEdgeConf
     imageUploadTimeoutMs: parsePositiveInt(env.IMAGE_UPLOAD_TIMEOUT_MS, 30_000),
     imageTransformTimeoutMs: parsePositiveInt(env.IMAGE_TRANSFORM_TIMEOUT_MS, 15_000),
     publicBaseUrl: env.PUBLIC_BASE_URL?.trim() || '',
+    guestWebOrigin: env.GUEST_WEB_ORIGIN?.trim() || DEFAULT_GUEST_WEB_ORIGIN,
   };
 }

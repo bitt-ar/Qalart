@@ -9,7 +9,7 @@ import {
   type TicketTokenPayload,
   type UserStreamTokenPayload,
 } from '@qalart/shared';
-import type { OracleEdgeConfig } from './config.js';
+import { DEFAULT_GUEST_WEB_ORIGIN, type OracleEdgeConfig } from './config.js';
 import { ImagePipeline, isSafeImageSegment } from './images.js';
 import { NonceCache } from './nonce-cache.js';
 import { SseHub } from './sse-hub.js';
@@ -258,9 +258,14 @@ export function createOracleServer(
     }
   }
 
+  const guestWebOrigin =
+    normalizeOrigin(config.guestWebOrigin?.trim() || DEFAULT_GUEST_WEB_ORIGIN) ??
+    DEFAULT_GUEST_WEB_ORIGIN;
+
   const LOOPBACK_ORIGIN_RE = /^http:\/\/(?:127\.0\.0\.1|10\.0\.2\.2)(?::\d+)?$/;
 
-  function isAllowedOrigin(origin: string): boolean {
+  function isAllowedOrigin(origin: string, allowGuestWebOrigin = false): boolean {
+    if (origin === guestWebOrigin) return allowGuestWebOrigin;
     return (
       allowedOrigins.has(origin) ||
       (!config.trustCfHeader && LOOPBACK_ORIGIN_RE.test(origin))
@@ -283,12 +288,12 @@ export function createOracleServer(
 
   function corsHeaders(
     req: IncomingMessage,
-    options?: { methods?: string; headers?: string },
+    options?: { methods?: string; headers?: string; allowGuestWebOrigin?: boolean },
   ): Record<string, string> {
     const rawOrigin = getHeaderString(req, 'origin');
     if (!rawOrigin) return {};
     const origin = normalizeOrigin(rawOrigin);
-    if (!origin || !isAllowedOrigin(origin)) return {};
+    if (!origin || !isAllowedOrigin(origin, options?.allowGuestWebOrigin ?? false)) return {};
     return {
       'Access-Control-Allow-Origin': origin,
       'Access-Control-Allow-Methods': options?.methods ?? 'GET, POST, DELETE, OPTIONS',
@@ -298,11 +303,20 @@ export function createOracleServer(
     };
   }
 
-  function streamCorsHeaders(req: IncomingMessage): Record<string, string> {
-    return corsHeaders(req, {
+  function streamCorsHeaders(
+    req: IncomingMessage,
+    allowGuestWebOrigin = false,
+  ): Record<string, string> {
+    const headers = corsHeaders(req, {
       methods: 'GET, OPTIONS',
       headers: 'Authorization, Cache-Control, Last-Event-ID',
+      allowGuestWebOrigin,
     });
+    // A browser page cannot read Retry-After of a refused stream unless it is exposed.
+    if (headers['Access-Control-Allow-Origin']) {
+      headers['Access-Control-Expose-Headers'] = 'Retry-After';
+    }
+    return headers;
   }
 
   const keys = {
@@ -638,7 +652,7 @@ export function createOracleServer(
       // Guest SSE: GET /v2/stream/tickets/:ticketId
       const ticketStreamMatch = /^\/v2\/stream\/tickets\/([^/]+)$/.exec(pathname);
       if (ticketStreamMatch?.[1]) {
-        const streamCors = streamCorsHeaders(req);
+        const streamCors = streamCorsHeaders(req, true);
         if (method === 'OPTIONS') {
           res.writeHead(204, {
             'X-Content-Type-Options': 'nosniff',
