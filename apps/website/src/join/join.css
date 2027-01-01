@@ -74,6 +74,7 @@ input:focus{outline:0}
 .chs{display:flex;gap:7px;flex-wrap:wrap}
 .chs button{min-height:42px;padding:0 15px;border-radius:21px;font-weight:800;font-size:14.5px;border:2px solid var(--tx);display:flex;align-items:center;gap:7px;background:transparent;color:var(--tx)}
 .chs button[aria-pressed="true"]{background:var(--in);color:var(--ip)}
+.chs button:disabled{opacity:1}
 .playlink{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;font-weight:800;font-size:14px;color:var(--tx);text-decoration:underline;text-underline-offset:4px}
 
 /* ---------- waiting pass ---------- */

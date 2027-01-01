@@ -106,19 +106,15 @@ export function lookupBlockKind(lookup) {
  * Sub-Queue chips for the join form. A scanned Sub-Queue code matches one
  * Sub-Queue: show only it, selected and not switchable. Chips with a choice
  * only when there is no match and the picker is on; without the picker the
- * first available Sub-Queue stays the silent default, as before.
+ * Guest joins the Main Queue, like in the app.
  */
 export function joinSubQueueChoice(lookup, preserveSubId = null) {
   const matched = lookup?.matchedSubQueue ?? null;
   const available = Array.isArray(lookup?.availableSubQueues) ? lookup.availableSubQueues : [];
   if (matched) return { chips: [matched], selectedId: matched.id, switchable: false };
-  const pickerOn = Boolean(lookup?.subQueuePickerEnabled);
-  const chips = pickerOn ? available : [];
-  const selectedId =
-    preserveSubId && available.some((s) => s.id === preserveSubId)
-      ? preserveSubId
-      : (available[0]?.id ?? null);
-  return { chips, selectedId, switchable: pickerOn && chips.length > 0 };
+  const chips = lookup?.subQueuePickerEnabled ? available : [];
+  const selectedId = chips.some((s) => s.id === preserveSubId) ? preserveSubId : (chips[0]?.id ?? null);
+  return { chips, selectedId, switchable: chips.length > 0 };
 }
 
 export function displayTicketCode(code) {

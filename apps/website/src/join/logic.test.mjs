@@ -132,7 +132,7 @@ test('joinSubQueueChoice shows only the matched sub-queue, unswitchable', () => 
   const noPicker = joinSubQueueChoice(
     { matchedSubQueue: null, availableSubQueues: [matched, other], subQueuePickerEnabled: false },
   );
-  assert.deepEqual(noPicker, { chips: [], selectedId: 'sq1', switchable: false });
+  assert.deepEqual(noPicker, { chips: [], selectedId: null, switchable: false });
 
   const empty = joinSubQueueChoice({ matchedSubQueue: null, availableSubQueues: [], subQueuePickerEnabled: true });
   assert.deepEqual(empty, { chips: [], selectedId: null, switchable: false });

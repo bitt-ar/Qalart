@@ -870,9 +870,10 @@ function stopLive() {
 }
 
 function schedulePoll(me = live) {
-  if (!me || me.stopped || me.streamOpen) return;
-  if (me.pollTimer) clearTimeout(me.pollTimer);
+  // A timer that already runs stays: reconnect attempts must not push the next question back.
+  if (!me || me.stopped || me.streamOpen || me.pollTimer) return;
   me.pollTimer = setTimeout(async () => {
+    me.pollTimer = null;
     if (me.stopped) return;
     await refreshState();
     schedulePoll(me);
