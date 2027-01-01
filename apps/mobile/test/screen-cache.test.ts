@@ -431,6 +431,7 @@ describe('screen-cache persistent SWR module', () => {
         onUpdateMemberProfile: noopAsync,
         onKickMember: noopAsync,
         onLeaveTeam: noopAsync,
+        onDeleteTeam: noopAsync,
         onOpenTeamQueue: vi.fn(),
         onOpenTeamQueueOptions: vi.fn(),
         onOpenTeamQueueQr: vi.fn(),

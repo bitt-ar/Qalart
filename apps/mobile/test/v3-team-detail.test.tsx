@@ -97,7 +97,11 @@ function makeDetail(
   };
 }
 
-function setup(detail: TeamDetailResponse, currentUserUid = 'uid-owner') {
+function setup(
+  detail: TeamDetailResponse,
+  currentUserUid = 'uid-owner',
+  propOverrides: Partial<V3TeamDetailScreenProps> = {},
+) {
   const props: V3TeamDetailScreenProps = {
     locale: 'en',
     detail,
@@ -109,6 +113,7 @@ function setup(detail: TeamDetailResponse, currentUserUid = 'uid-owner') {
     editingMember: null,
     kickTarget: null,
     leaveOpen: false,
+    deleteOpen: false,
     isSelfMember: (m) => m.memberUid === currentUserUid,
     onBack: vi.fn(),
     onOpenEditTeam: vi.fn(),
@@ -126,6 +131,9 @@ function setup(detail: TeamDetailResponse, currentUserUid = 'uid-owner') {
     onOpenLeave: vi.fn(),
     onCancelLeave: vi.fn(),
     onConfirmLeave: vi.fn(async () => undefined),
+    onOpenDelete: vi.fn(),
+    onCancelDelete: vi.fn(),
+    onConfirmDelete: vi.fn(async () => undefined),
     onOpenTeamQueue: vi.fn(),
     onOpenTeamQueueOptions: vi.fn(),
     onOpenTeamQueueQr: vi.fn(),
@@ -134,6 +142,7 @@ function setup(detail: TeamDetailResponse, currentUserUid = 'uid-owner') {
     onAddSubQueue: vi.fn(),
     onOpenSubQueueOptions: vi.fn(),
     onOpenSubQueueQr: vi.fn(),
+    ...propOverrides,
   };
   render(<V3TeamDetailScreen {...props} />);
   return props;
@@ -218,5 +227,91 @@ describe('V3 team detail queue card', () => {
     expect(dg).not.toBeNull();
     expect(dg).toHaveTextContent('12345');
     expect(dg).toHaveAttribute('data-len', '5');
+  });
+
+  it('owner gets labelled Edit Team and Delete Team rows, one Add Sub-Queue row button, and the pencil/plus icons are gone', async () => {
+    const user = userEvent.setup();
+    const detail = makeDetail('owner');
+    const props = setup(detail);
+
+    // Exactly one edit control, and it is the labelled row.
+    expect(screen.getAllByRole('button', { name: 'Edit Team' })).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Edit Team' }));
+    expect(props.onOpenEditTeam).toHaveBeenCalledTimes(1);
+
+    const deleteBtn = screen.getByTestId('delete-team-btn');
+    expect(deleteBtn).toHaveTextContent('Delete Team');
+    await user.click(deleteBtn);
+    expect(props.onOpenDelete).toHaveBeenCalledTimes(1);
+
+    // Exactly one Add Sub-Queue control: the full row under the Sub-Queue rows.
+    expect(screen.getAllByRole('button', { name: 'Add Sub-Queue' })).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Add Sub-Queue' }));
+    expect(props.onAddSubQueue).toHaveBeenCalledTimes(1);
+    expect(props.onAddSubQueue).toHaveBeenCalledWith('q_team_1');
+  });
+
+  it('member sees no delete or edit team rows', () => {
+    setup(makeDetail('member'), 'uid-staff');
+
+    expect(screen.queryByTestId('delete-team-btn')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit Team' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('leave-team-btn')).toBeInTheDocument();
+  });
+
+  it('delete confirm sheet with an open queue names the team, warns about members and the queue, and confirms once', async () => {
+    const user = userEvent.setup();
+    const detail = makeDetail('owner');
+    const props = setup(detail, 'uid-owner', { deleteOpen: true });
+
+    expect(screen.getByText('Delete team?')).toBeInTheDocument();
+    expect(screen.getAllByText('Terrace Crew').length).toBeGreaterThan(0);
+    expect(screen.getByText('Members lose access, your reports stay.')).toBeInTheDocument();
+    expect(screen.getByText('The open queue will be closed too.')).toBeInTheDocument();
+
+    await user.click(screen.getByTestId('confirm-delete-btn'));
+    expect(props.onConfirmDelete).toHaveBeenCalledTimes(1);
+    expect(props.onConfirmDelete).toHaveBeenCalledWith('team_1');
+    expect(props.onCancelDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it('delete confirm sheet without an open queue uses the plain delete label', async () => {
+    const user = userEvent.setup();
+    const detail = makeDetail('owner', makeQueue({ status: 'closed' }));
+    setup(detail, 'uid-owner', { deleteOpen: true });
+
+    expect(screen.queryByText('The open queue will be closed too.')).not.toBeInTheDocument();
+    const confirm = screen.getByTestId('confirm-delete-btn');
+    expect(confirm).toHaveTextContent('Delete Team');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  });
+
+  it('a failed delete keeps the sheet open, shows the error in it, and blocks double taps while busy', async () => {
+    const user = userEvent.setup();
+    let rejectDelete: (err: Error) => void = () => undefined;
+    const onConfirmDelete = vi.fn(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectDelete = reject;
+        }),
+    );
+    const props = setup(makeDetail('owner'), 'uid-owner', {
+      deleteOpen: true,
+      onConfirmDelete,
+    });
+
+    const confirm = screen.getByTestId('confirm-delete-btn');
+    await user.click(confirm);
+    expect(confirm).toBeDisabled();
+    await user.click(confirm);
+    expect(onConfirmDelete).toHaveBeenCalledTimes(1);
+    expect(props.onCancelDelete).not.toHaveBeenCalled();
+
+    await act(async () => {
+      rejectDelete(new Error('Could not close the queue.'));
+    });
+    expect(screen.getByTestId('delete-error')).toHaveTextContent('Could not complete team action. Try again.');
+    expect(props.onCancelDelete).not.toHaveBeenCalled();
+    expect(screen.getByTestId('confirm-delete-btn')).toBeEnabled();
   });
 });

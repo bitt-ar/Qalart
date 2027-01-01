@@ -2,8 +2,8 @@
 
 import {
   t,
-  type CatalogItem,
   type LocaleCode,
+  type PublicCatalogItem,
   type Ticket,
 } from '@qalart/shared';
 import { Sheet } from '@/v3/motion';
@@ -16,7 +16,7 @@ export interface V3GuestAddedSheetProps {
   locale: LocaleCode;
   ticket: Ticket | null;
   subQueueName: string | null;
-  catalogItems: readonly CatalogItem[];
+  catalogItems: readonly PublicCatalogItem[];
   specialty?: string | null;
   standardMode: boolean;
   onPrintAgain: () => void;

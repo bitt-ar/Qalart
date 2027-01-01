@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   TEAM_PERMISSION_DENIED_CODE,
   t,
+  type CatalogCategory,
   type CatalogItem,
   type CatalogRepository,
   type MainQueue,
@@ -24,8 +25,9 @@ import { createDemoHarness } from '../src/demo/repositories';
 import { DEMO_MAIN_QUEUE_ID } from '../src/demo/seed';
 import { DemoWorld } from '../src/demo/world';
 import { D1AdapterError } from '../src/lib/d1-adapter';
+import { dispatchBackHandler } from '../src/lib/motion';
 import type { QalartPrinterBridge } from '../src/lib/printer';
-import { V3AddGuestSheet } from '../src/v3/screens/operator/V3AddGuestSheet';
+import { V3AddGuestPage } from '../src/v3/screens/operator/V3AddGuestPage';
 import { V3GuestAddedSheet } from '../src/v3/screens/operator/V3GuestAddedSheet';
 import { V3TicketOptionsSheet } from '../src/v3/screens/operator/TicketSheets';
 import { V3MemberProfileSheet } from '../src/v3/screens/teams/V3TeamSheets';
@@ -60,6 +62,18 @@ function makeItem(overrides: Partial<CatalogItem> = {}): CatalogItem {
     variants: [],
     imagePath: null,
     foodArt: null,
+    sortOrder: 0,
+    createdAtMs: 1_700_000_000_000,
+    updatedAtMs: 1_700_000_000_000,
+    ...overrides,
+  };
+}
+
+function makeCategory(overrides: Partial<CatalogCategory> = {}): CatalogCategory {
+  return {
+    id: 'cat-1',
+    operatorId: 'op-1',
+    name: 'Coffee',
     sortOrder: 0,
     createdAtMs: 1_700_000_000_000,
     updatedAtMs: 1_700_000_000_000,
@@ -126,20 +140,21 @@ const OPERA = makeItem({
   ],
 });
 
-function renderAddSheet(
-  overrides: Partial<React.ComponentProps<typeof V3AddGuestSheet>> = {},
+function renderAddPage(
+  overrides: Partial<React.ComponentProps<typeof V3AddGuestPage>> = {},
 ) {
   const onSubmit = overrides.onSubmit ?? (vi.fn(async () => undefined) as never);
+  const onClose = overrides.onClose ?? vi.fn();
   const utils = render(
     <div className="v3 th-clay">
-      <V3AddGuestSheet
-        open
-        onClose={vi.fn()}
+      <V3AddGuestPage
+        onClose={onClose}
         locale="en"
         currency="USD"
         specialty="cafe"
         subQueues={[makeSubQueue(), makeSubQueue({ id: 'sub-car', name: 'Car', code: 'CAR001' })]}
         catalogItems={[FLAT, MATCHA, TOAST, OPERA]}
+        categories={[makeCategory()]}
         showProducts
         printerReady
         onSubmit={onSubmit}
@@ -147,13 +162,13 @@ function renderAddSheet(
       />
     </div>,
   );
-  return { ...utils, onSubmit };
+  return { ...utils, onSubmit, onClose };
 }
 
-describe('V3AddGuestSheet', () => {
+describe('V3AddGuestPage', () => {
   it('taps add products, shows counts and the total, and blocks out-of-stock and unavailable items', async () => {
     const user = userEvent.setup();
-    renderAddSheet();
+    renderAddPage();
     const dialog = await screen.findByRole('dialog', { name: 'Add a guest' });
 
     expect(within(dialog).getByLabelText('Name (optional)')).toBeInTheDocument();
@@ -175,7 +190,7 @@ describe('V3AddGuestSheet', () => {
 
   it('opens the choices for a variant product and a second tap reopens them', async () => {
     const user = userEvent.setup();
-    renderAddSheet();
+    renderAddPage();
     const dialog = await screen.findByRole('dialog', { name: 'Add a guest' });
 
     await user.click(within(dialog).getByTestId('menu-item-item-opera'));
@@ -194,7 +209,7 @@ describe('V3AddGuestSheet', () => {
   });
 
   it('a long press opens the quantity choices so the product can be taken away again', async () => {
-    renderAddSheet();
+    renderAddPage();
     const dialog = await screen.findByRole('dialog', { name: 'Add a guest' });
     const flat = within(dialog).getByTestId('menu-item-item-flat');
 
@@ -218,7 +233,7 @@ describe('V3AddGuestSheet', () => {
           gate.release = resolve;
         }),
     );
-    renderAddSheet({ onSubmit: onSubmit as never });
+    renderAddPage({ onSubmit: onSubmit as never });
     const dialog = await screen.findByRole('dialog', { name: 'Add a guest' });
 
     await user.type(within(dialog).getByLabelText('Name (optional)'), 'Layan Ahmed');
@@ -243,7 +258,7 @@ describe('V3AddGuestSheet', () => {
       .fn(async (_input: WalkInTicketInput) => undefined)
       .mockRejectedValueOnce(new D1AdapterError(409, 'This queue is currently paused.', 'queue_paused'))
       .mockResolvedValueOnce(undefined);
-    renderAddSheet({ onSubmit: onSubmit as never });
+    renderAddPage({ onSubmit: onSubmit as never });
     const dialog = await screen.findByRole('dialog', { name: 'Add a guest' });
 
     await user.type(within(dialog).getByLabelText('Name (optional)'), 'Sara');
@@ -269,7 +284,7 @@ describe('V3AddGuestSheet', () => {
       .mockRejectedValueOnce(
         new D1AdapterError(403, 'Missing permission.', TEAM_PERMISSION_DENIED_CODE),
       );
-    renderAddSheet({ onSubmit: onSubmit as never });
+    renderAddPage({ onSubmit: onSubmit as never });
     const dialog = await screen.findByRole('dialog', { name: 'Add a guest' });
 
     await user.click(within(dialog).getByRole('button', { name: 'Add and print' }));
@@ -288,7 +303,7 @@ describe('V3AddGuestSheet', () => {
   it('a second tap on the chosen Sub-Queue adds the guest to the Main Queue only', async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn(async (_input: WalkInTicketInput) => undefined);
-    renderAddSheet({ onSubmit: onSubmit as never });
+    renderAddPage({ onSubmit: onSubmit as never });
     const dialog = await screen.findByRole('dialog', { name: 'Add a guest' });
 
     await user.click(within(dialog).getByRole('button', { name: 'Seating' }));
@@ -304,7 +319,7 @@ describe('V3AddGuestSheet', () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn(async (_input: WalkInTicketInput) => undefined)
       .mockRejectedValueOnce(new D1AdapterError(409, server));
-    renderAddSheet({ onSubmit: onSubmit as never });
+    renderAddPage({ onSubmit: onSubmit as never });
     const dialog = await screen.findByRole('dialog', { name: 'Add a guest' });
     await user.click(within(dialog).getByRole('button', { name: 'Add and print' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(shown);
@@ -316,7 +331,7 @@ describe('V3AddGuestSheet', () => {
     Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true });
     try {
       const onSubmit = vi.fn(async (_input: WalkInTicketInput) => undefined);
-      renderAddSheet({ onSubmit: onSubmit as never });
+      renderAddPage({ onSubmit: onSubmit as never });
       const dialog = await screen.findByRole('dialog', { name: 'Add a guest' });
       await user.click(within(dialog).getByRole('button', { name: 'Add and print' }));
       await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
@@ -329,13 +344,13 @@ describe('V3AddGuestSheet', () => {
   it('uses one clientRequestId per opened sheet', async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn(async (_input: WalkInTicketInput) => undefined);
-    const first = renderAddSheet({ onSubmit: onSubmit as never });
+    const first = renderAddPage({ onSubmit: onSubmit as never });
     const dialog = await screen.findByRole('dialog', { name: 'Add a guest' });
     await user.click(within(dialog).getByRole('button', { name: 'Add and print' }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     first.unmount();
 
-    renderAddSheet({ onSubmit: onSubmit as never });
+    renderAddPage({ onSubmit: onSubmit as never });
     const dialog2 = await screen.findByRole('dialog', { name: 'Add a guest' });
     await user.click(within(dialog2).getByRole('button', { name: 'Add and print' }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
@@ -347,7 +362,7 @@ describe('V3AddGuestSheet', () => {
   it('without products and without a printer it only asks for name and says Add', async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn(async (_input: WalkInTicketInput) => undefined);
-    renderAddSheet({ onSubmit: onSubmit as never, showProducts: false, printerReady: false, subQueues: [] });
+    renderAddPage({ onSubmit: onSubmit as never, showProducts: false, printerReady: false, subQueues: [] });
     const dialog = await screen.findByRole('dialog', { name: 'Add a guest' });
 
     expect(within(dialog).queryByTestId('menu-item-item-flat')).not.toBeInTheDocument();
@@ -360,6 +375,155 @@ describe('V3AddGuestSheet', () => {
     expect(input.guestName).toBe('Omar');
     expect(input.subQueueId).toBeUndefined();
     expect(input.orderItems).toBeUndefined();
+  });
+
+  it('the back arrow closes the page', async () => {
+    const user = userEvent.setup();
+    const { onClose } = renderAddPage();
+    const dialog = await screen.findByRole('dialog', { name: 'Add a guest' });
+    await user.click(within(dialog).getByRole('button', { name: 'Back' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('the hardware back closes the page', async () => {
+    const { onClose } = renderAddPage();
+    await screen.findByRole('dialog', { name: 'Add a guest' });
+    expect(dispatchBackHandler()).toBe(true);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('minus on a chosen product without choices takes one away, clear empties the tray', async () => {
+    const user = userEvent.setup();
+    renderAddPage();
+    const dialog = await screen.findByRole('dialog', { name: 'Add a guest' });
+    const flat = within(dialog).getByTestId('menu-item-item-flat');
+
+    expect(within(dialog).queryByRole('button', { name: 'Remove one Flat white' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Clear tray' })).not.toBeInTheDocument();
+    await user.click(flat);
+    await user.click(flat);
+    expect(flat.querySelector('.itc')).toHaveTextContent('2');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Remove one Flat white' }));
+    // The minus tap took one away and did not also add one through the card.
+    expect(flat.querySelector('.itc')).toHaveTextContent('1');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Clear tray' }));
+    await waitFor(() => expect(flat.querySelector('.itc')).not.toBeInTheDocument());
+    expect(within(dialog).queryByRole('button', { name: 'Clear tray' })).not.toBeInTheDocument();
+    expect(within(dialog).getByText('0')).toBeInTheDocument();
+  });
+
+  it('60 products in 8 categories: chips skip empty categories, filter and Arabic search keep the tray', async () => {
+    const user = userEvent.setup();
+    const categories = [
+      ...Array.from({ length: 8 }, (_, i) =>
+        makeCategory({ id: `big-cat-${i + 1}`, name: `Shelf ${i + 1}`, sortOrder: i }),
+      ),
+      makeCategory({ id: 'big-cat-empty', name: 'Empty shelf', sortOrder: 8 }),
+    ];
+    const items: CatalogItem[] = [];
+    for (let c = 0; c < 8; c += 1) {
+      for (let n = 0; n < 7; n += 1) {
+        items.push(
+          makeItem({
+            id: `big-${c}-${n}`,
+            categoryId: `big-cat-${c + 1}`,
+            name: c === 1 && n === 0 ? 'قهوة عربية' : `Drink ${c + 1}-${n}`,
+            price: 10,
+          }),
+        );
+      }
+    }
+    items.push(
+      makeItem({ id: 'big-extra-1', categoryId: 'big-cat-1', name: 'Extra one', price: 10 }),
+      makeItem({ id: 'big-extra-2', categoryId: 'big-cat-1', name: 'Extra two', price: 10 }),
+      makeItem({ id: 'big-extra-3', categoryId: 'big-cat-1', name: 'Extra three', price: 10 }),
+      makeItem({ id: 'big-extra-4', categoryId: 'big-cat-1', name: 'Extra four', price: 10 }),
+    );
+    expect(items).toHaveLength(60);
+
+    const onSubmit = vi.fn(async (_input: WalkInTicketInput) => undefined);
+    renderAddPage({ catalogItems: items, categories, onSubmit: onSubmit as never });
+    const dialog = await screen.findByRole('dialog', { name: 'Add a guest' });
+
+    // All first, then the shop categories that have products, in order.
+    const chipNames = within(dialog)
+      .getAllByRole('button')
+      .map((b) => b.textContent?.trim())
+      .filter((label) => label === 'All' || label?.startsWith('Shelf ') || label === 'Empty shelf');
+    expect(chipNames).toEqual(['All', ...Array.from({ length: 8 }, (_, i) => `Shelf ${i + 1}`)]);
+
+    const search = within(dialog).getByPlaceholderText('Search');
+    await user.click(within(dialog).getByTestId('menu-item-big-0-0'));
+    await user.click(within(dialog).getByRole('button', { name: 'Shelf 2' }));
+    expect(within(dialog).queryByTestId('menu-item-big-0-0')).not.toBeInTheDocument();
+    expect(within(dialog).getByTestId('menu-item-big-1-0')).toBeInTheDocument();
+    await user.click(within(dialog).getByTestId('menu-item-big-1-0'));
+
+    // Search ignores hamza/ta-marbuta forms: قهوه finds قهوة, across categories.
+    await user.type(search, 'قهوه');
+    expect(within(dialog).getByTestId('menu-item-big-1-0')).toBeInTheDocument();
+    expect(within(dialog).queryByTestId('menu-item-big-0-0')).not.toBeInTheDocument();
+    expect(within(dialog).queryByTestId('menu-item-big-2-0')).not.toBeInTheDocument();
+
+    await user.clear(search);
+    await user.click(within(dialog).getByRole('button', { name: 'All' }));
+    expect(
+      within(dialog).getByTestId('menu-item-big-0-0').querySelector('.itc'),
+    ).toHaveTextContent('1');
+    expect(
+      within(dialog).getByTestId('menu-item-big-1-0').querySelector('.itc'),
+    ).toHaveTextContent('1');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Add and print' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({
+      orderItems: [
+        { itemId: 'big-0-0', variantId: null, qty: 1 },
+        { itemId: 'big-1-0', variantId: null, qty: 1 },
+      ],
+    });
+  });
+
+  it('no search field with few products, and a live queue update keeps the half-filled page', async () => {
+    const user = userEvent.setup();
+    const utils = renderAddPage();
+    const dialog = await screen.findByRole('dialog', { name: 'Add a guest' });
+    expect(within(dialog).queryByPlaceholderText('Search')).not.toBeInTheDocument();
+
+    await user.type(within(dialog).getByLabelText('Name (optional)'), 'Sara');
+    await user.click(within(dialog).getByTestId('menu-item-item-flat'));
+    await user.click(within(dialog).getByRole('button', { name: 'Car' }));
+
+    utils.rerender(
+      <div className="v3 th-clay">
+        <V3AddGuestPage
+          onClose={vi.fn()}
+          locale="en"
+          currency="USD"
+          specialty="cafe"
+          subQueues={[
+            makeSubQueue({ effectiveAvailability: 'full' }),
+            makeSubQueue({ id: 'sub-car', name: 'Car', code: 'CAR001' }),
+          ]}
+          catalogItems={[
+            ...[FLAT, MATCHA, TOAST, OPERA],
+            makeItem({ id: 'item-new', name: 'New soup', price: 9 }),
+          ]}
+          categories={[makeCategory()]}
+          showProducts
+          printerReady
+          onSubmit={vi.fn(async () => undefined)}
+        />
+      </div>,
+    );
+
+    const dialog2 = await screen.findByRole('dialog', { name: 'Add a guest' });
+    expect(within(dialog2).getByLabelText('Name (optional)')).toHaveValue('Sara');
+    expect(within(dialog2).getByTestId('menu-item-item-flat').querySelector('.itc')).toHaveTextContent('1');
+    expect(within(dialog2).getByRole('button', { name: 'Car' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(dialog2).getByTestId('menu-item-item-new')).toBeInTheDocument();
   });
 });
 
@@ -744,6 +908,7 @@ function makeTeamRepo(
     updateMemberProfile: vi.fn(async () => detail.members[1]!),
     removeMember: vi.fn(async () => undefined),
     leaveTeam: vi.fn(async () => undefined),
+    deleteTeam: vi.fn(async () => undefined),
     mintUserStreamToken: vi.fn(async () => ({
       streamToken: 'ut_test_token',
       expiresAtMs: Date.now() + 60_000,
@@ -824,6 +989,63 @@ describe('add a guest in the + menu', () => {
     renderShell({ permissions: { ...DEFAULT_PERMS } });
     const items = await openArc();
     expect(items.map((i) => i.textContent)).not.toContain(t('en', 'arc.addGuest'));
+  });
+
+  it('a team member adds from the team owner\'s menu, never from their own shop\'s', async () => {
+    const user = userEvent.setup();
+    const lookupPublicQueueDetails = vi.fn(async () => ({
+      queue: makeQueue(),
+      store: {
+        id: 's_owner',
+        displayName: 'Owner Shop',
+        specialty: 'cafe_bakery',
+        locale: 'en',
+        currency: 'EUR',
+        openingHours: '',
+        queueMode: 'product_menu',
+        subQueuePickerEnabled: false,
+        allowGuestOrders: true,
+        allowJoinWithoutOrdering: true,
+      },
+      matchedSubQueue: null,
+      subQueuePickerEnabled: false,
+      availableSubQueues: [],
+    }));
+    const getPublicCatalogByQueueCode = vi.fn(async () => ({
+      operatorId: 'x',
+      categories: [{ id: 'c1', name: 'Drinks', sortOrder: 0 }],
+      items: [
+        {
+          id: 'owner_item',
+          categoryId: 'c1',
+          name: 'Owner Tea',
+          description: '',
+          price: 3,
+          trackStock: false,
+          stock: null,
+          isAvailable: true,
+          variants: [],
+          imagePath: null,
+          foodArt: null,
+          sortOrder: 0,
+        },
+      ],
+    }));
+    const { queueRepository } = renderShell({
+      permissions: { ...DEFAULT_PERMS, addGuests: true },
+      queueRepoOverrides: {
+        lookupPublicQueueDetails,
+        getPublicCatalogByQueueCode,
+      } as unknown as Partial<QueueRepository>,
+    });
+    const items = await openArc();
+    fireEvent.click(items[items.length - 1]!);
+    fireEvent.click(await screen.findByTestId('menu-item-owner_item'));
+    await user.click(screen.getByTestId('add-guest-submit'));
+    await waitFor(() => expect(queueRepository.addWalkInTicket).toHaveBeenCalledTimes(1));
+    const call = (queueRepository.addWalkInTicket as ReturnType<typeof vi.fn>).mock
+      .calls[0]![1] as WalkInTicketInput;
+    expect(call.orderItems).toEqual([{ itemId: 'owner_item', variantId: null, qty: 1 }]);
   });
 
   it('is hidden while the queue is paused', async () => {

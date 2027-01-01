@@ -199,6 +199,26 @@
   margin-top: 10px;
 }
 
+.v3.v3-teams-host .v3-tm-owner-actions {
+  margin-top: 18px;
+}
+
+.v3.v3-teams-host .v3-tm-owner-actions .rw.dgr {
+  margin-top: 0;
+}
+
+.v3.v3-teams-host .v3-member-sheet .v3-tm-member-foot {
+  --pdb: max(24px, calc(var(--sa-bottom) + 16px));
+  position: sticky;
+  bottom: calc(-1 * var(--pdb));
+  z-index: 3;
+  display: grid;
+  gap: 10px;
+  margin: 14px -18px calc(-1 * var(--pdb));
+  padding: 10px 18px var(--pdb);
+  background: var(--sb);
+}
+
 .v3.v3-teams-host .v3-tm-inv-desc {
   font-size: 13.5px;
   line-height: 1.45;

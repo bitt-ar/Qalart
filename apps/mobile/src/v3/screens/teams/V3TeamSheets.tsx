@@ -241,8 +241,31 @@ export function V3MemberProfileSheet({
       ariaLabel={t(locale, 'teams.editMemberTitle')}
       title={memberTitle}
       className="v3-member-sheet"
+      footer={
+        <div className="v3-tm-member-foot">
+          <Button
+            type="submit"
+            form="teamMemberForm"
+            variant="p"
+            disabled={busy}
+          >
+            {t(locale, 'common.save')}
+          </Button>
+          {canKick && (
+            <Button
+              type="button"
+              variant="d"
+              data-testid={`kick-btn-${member.memberUid}`}
+              disabled={busy}
+              onClick={onRequestKick}
+            >
+              {t(locale, 'teams.kickMember')}
+            </Button>
+          )}
+        </div>
+      }
     >
-      <form onSubmit={(e) => void handleSubmit(e)}>
+      <form id="teamMemberForm" onSubmit={(e) => void handleSubmit(e)}>
         <Field
           id="memDisplayNameInput"
           label={t(locale, 'teams.displayNameLabel')}
@@ -284,20 +307,6 @@ export function V3MemberProfileSheet({
             <Icon name="warn" />
             {saveErr}
           </p>
-        )}
-        <Button type="submit" variant="p" disabled={busy}>
-          {t(locale, 'common.save')}
-        </Button>
-        {canKick && (
-          <Button
-            type="button"
-            variant="d"
-            data-testid={`kick-btn-${member.memberUid}`}
-            disabled={busy}
-            onClick={onRequestKick}
-          >
-            {t(locale, 'teams.kickMember')}
-          </Button>
         )}
       </form>
     </Sheet>

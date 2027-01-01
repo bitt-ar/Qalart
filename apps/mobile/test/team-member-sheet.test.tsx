@@ -176,6 +176,7 @@ describe('TeamDetailView self save', () => {
         onUpdateMemberProfile={vi.fn(async () => undefined)}
         onKickMember={vi.fn(async () => undefined)}
         onLeaveTeam={vi.fn(async () => undefined)}
+        onDeleteTeam={vi.fn(async () => undefined)}
         onOpenTeamQueue={vi.fn()}
         onOpenTeamQueueOptions={vi.fn()}
         onOpenTeamQueueQr={vi.fn()}
