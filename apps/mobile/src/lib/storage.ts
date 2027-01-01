@@ -207,9 +207,15 @@ async function removeKey(key: string): Promise<void> {
   }
 }
 
-function generateGuestDeviceId(): string {
+/** A random UUID, also on old WebViews without `crypto.randomUUID`. */
+export function randomUuid(): string {
+  const hex = randomHexId();
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
+
+function randomHexId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return `dev_${crypto.randomUUID().replace(/-/g, '')}`;
+    return crypto.randomUUID().replace(/-/g, '');
   }
   const bytes = new Uint8Array(16);
   if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
@@ -219,7 +225,11 @@ function generateGuestDeviceId(): string {
       bytes[i] = Math.floor(Math.random() * 256);
     }
   }
-  return `dev_${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function generateGuestDeviceId(): string {
+  return `dev_${randomHexId()}`;
 }
 
 export async function getOrCreateGuestDeviceId(): Promise<string> {

@@ -217,7 +217,7 @@ export function V3TicketOptionsSheet({
               }}
             />
           ) : null}
-          {onBan ? (
+          {onBan && !ticket.walkIn ? (
             <Row
               icon="ban"
               danger
