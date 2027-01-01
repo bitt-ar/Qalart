@@ -285,6 +285,47 @@ describe('V3AddGuestSheet', () => {
     );
   });
 
+  it('a second tap on the chosen Sub-Queue adds the guest to the Main Queue only', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn(async (_input: WalkInTicketInput) => undefined);
+    renderAddSheet({ onSubmit: onSubmit as never });
+    const dialog = await screen.findByRole('dialog', { name: 'Add a guest' });
+
+    await user.click(within(dialog).getByRole('button', { name: 'Seating' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Add and print' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0]![0]).not.toHaveProperty('subQueueId');
+  });
+
+  it.each([
+    ['This sub-queue is not accepting new tickets.', 'This Sub-Queue is currently hidden.'],
+    ['This queue is not accepting new tickets.', 'This queue is closed.'],
+  ])('turns the refusal "%s" into its own text', async (server, shown) => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn(async (_input: WalkInTicketInput) => undefined)
+      .mockRejectedValueOnce(new D1AdapterError(409, server));
+    renderAddSheet({ onSubmit: onSubmit as never });
+    const dialog = await screen.findByRole('dialog', { name: 'Add a guest' });
+    await user.click(within(dialog).getByRole('button', { name: 'Add and print' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(shown);
+  });
+
+  it('sends a valid UUID on an old WebView without crypto.randomUUID', async () => {
+    const user = userEvent.setup();
+    const real = crypto.randomUUID;
+    Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true });
+    try {
+      const onSubmit = vi.fn(async (_input: WalkInTicketInput) => undefined);
+      renderAddSheet({ onSubmit: onSubmit as never });
+      const dialog = await screen.findByRole('dialog', { name: 'Add a guest' });
+      await user.click(within(dialog).getByRole('button', { name: 'Add and print' }));
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect((onSubmit.mock.calls[0]![0] as WalkInTicketInput).clientRequestId).toMatch(UUID_RE);
+    } finally {
+      Object.defineProperty(crypto, 'randomUUID', { value: real, configurable: true });
+    }
+  });
+
   it('uses one clientRequestId per opened sheet', async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn(async (_input: WalkInTicketInput) => undefined);

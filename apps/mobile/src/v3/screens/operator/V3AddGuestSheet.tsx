@@ -13,6 +13,7 @@ import { useRef, useState } from 'react';
 import { ItemPhoto } from '@/components/ItemPhoto';
 import { D1AdapterError } from '@/lib/d1-adapter';
 import { effectivePrice, lineKey, toMinorUnits, useMenuCart } from '@/lib/menu-cart';
+import { randomUuid } from '@/lib/storage';
 import { isPermissionDenied, isTeamEviction } from '@/lib/team-access';
 import { Sheet } from '@/v3/motion';
 import { useTapHold } from '@/v3/motion/tapHold';
@@ -44,14 +45,13 @@ function addGuestErrorMessage(locale: LocaleCode, err: unknown): string {
     if (err.status === 409) {
       const msg = err.message.toLowerCase();
       if (msg.includes('occupied')) return t(locale, 'subq.errorOccupied');
-      if (msg.includes('hidden')) return t(locale, 'subq.errorHidden');
+      if (msg.includes('hidden') || msg.includes('sub-queue is not accepting')) return t(locale, 'subq.errorHidden');
       if (msg.includes('sub-queue') && (msg.includes('capacity') || msg.includes('full'))) {
         return t(locale, 'subq.errorFull');
       }
       if (msg.includes('paused')) return t(locale, 'guest.errorPaused');
-      if (msg.includes('closed')) return t(locale, 'guest.errorClosed');
+      if (msg.includes('closed') || msg.includes('not accepting')) return t(locale, 'guest.errorClosed');
       if (msg.includes('capacity') || msg.includes('full')) return t(locale, 'guest.errorFull');
-      return err.message;
     }
   }
   return t(locale, 'queue.errorGeneric');
@@ -74,7 +74,7 @@ export function V3AddGuestSheet({
   printerReady,
   onSubmit,
 }: V3AddGuestSheetProps) {
-  const [clientRequestId] = useState(() => crypto.randomUUID());
+  const [clientRequestId] = useState(() => randomUuid());
   const [name, setName] = useState('');
   const openSubs = subQueues.filter(
     (sq) => sq.deletedAtMs === null && sq.effectiveAvailability === 'open',
@@ -202,7 +202,7 @@ export function V3AddGuestSheet({
           <Chips
             items={openSubs.map((sq) => ({ id: sq.id, label: sq.name }))}
             activeId={subQueueId}
-            onChange={setSubQueueId}
+            onChange={(id) => setSubQueueId((prev) => (prev === id ? '' : id))}
             wrap
           />
         ) : null}

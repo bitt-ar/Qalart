@@ -8,7 +8,7 @@ import {
 } from '@qalart/shared';
 import { Sheet } from '@/v3/motion';
 import { Button } from '@/v3/ui';
-import { formatStageDigits, resolveTicketLook } from './helpers';
+import { formatStageDigits, resolveTicketLook, stageDigitScaleClass } from './helpers';
 
 export interface V3GuestAddedSheetProps {
   open: boolean;
@@ -53,7 +53,7 @@ export function V3GuestAddedSheet({
         <>
           <div className="hro">
             <b
-              className="num hrd"
+              className={`num hrd ${stageDigitScaleClass(digits)}`.trimEnd()}
               style={look.texture ? { backgroundImage: `url(${look.texture})` } : undefined}
             >
               {digits}
