@@ -31,6 +31,7 @@ function walkHtml(dir, rel = '') {
     const full = path.join(dir, ent.name);
     if (ent.isDirectory()) { if (r !== 'assets') walkHtml(full, r); }
     else if (ent.name.endsWith('.html')) {
+      if (r === 'join.html') continue; // the /j/<CODE> page is checked separately below
       let url;
       if (r === 'index.html') url = '/';
       else if (r.endsWith('/index.html')) url = '/' + r.slice(0, -'/index.html'.length);
@@ -353,12 +354,26 @@ for (const f of cssFiles) {
   }
   if (/@import/.test(css)) fail('CSS contains @import');
 }
-const jsFiles = fs.readdirSync(path.join(distDir, 'assets', 'js')).map((f) => path.join(distDir, 'assets', 'js', f));
+const jsFiles = [];
+(function walkJs(dir) {
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, ent.name);
+    if (ent.isDirectory()) walkJs(full);
+    else jsFiles.push(full);
+  }
+})(path.join(distDir, 'assets', 'js'));
 if (!jsFiles.length) fail('No JS output');
 for (const f of jsFiles) {
   const js = fs.readFileSync(f, 'utf8');
-  if (/https?:\/\//.test(js)) fail('JS contains external URL');
-  if (!/\.[0-9a-f]{8}\.js$/.test(path.basename(f))) fail('JS filename is not hashed');
+  const isJoin = f.includes(`${path.sep}join${path.sep}`);
+  // The join page legitimately names the stream host (connect-src) and Google Play (a link href).
+  const stripped = isJoin
+    ? js.split('https://qalart-22edwadwq134r.quantomatter.uk').join('')
+        .split('https://play.google.com/store/apps/details?id=com.qalart').join('')
+        .split('http://www.w3.org/2000/svg').join('')
+    : js;
+  if (/https?:\/\//.test(stripped)) fail('JS contains external URL');
+  if (!/\.[0-9a-f]{8}\.(js|mjs)$/.test(path.basename(f))) fail('JS filename is not hashed');
 }
 
 /* ---------- legal English exactness ---------- */
@@ -515,6 +530,115 @@ if (fs.existsSync(path.join(distDir, 'site.webmanifest'))) {
   } catch (e) { fail('site.webmanifest invalid JSON: ' + e.message); }
 }
 
+/* ---------- web join page (/j/<CODE>) ---------- */
+{
+  const joinHtmlPath = path.join(distDir, 'join.html');
+  if (!fs.existsSync(joinHtmlPath)) fail('dist/join.html missing');
+  else {
+    const h = fs.readFileSync(joinHtmlPath, 'utf8');
+    for (const need of [
+      'width=device-width, initial-scale=1, viewport-fit=cover',
+      '<meta name="robots" content="noindex">',
+      '<meta name="mobile-web-app-capable" content="yes">',
+      '<meta name="apple-mobile-web-app-capable" content="yes">',
+      '<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
+      '<link rel="manifest" href="/join.webmanifest">',
+    ]) if (!h.includes(need)) fail(`join.html missing: ${need}`);
+    const scripts = [...h.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]);
+    if (scripts.length !== 1 || !/type="module"/.test(scripts[0]) || !/src="\/assets\/js\/join\/page\.[0-9a-f]{8}\.mjs"/.test(scripts[0])) {
+      fail(`join.html: expected one hashed module script, found ${scripts.join(' | ')}`);
+    }
+    if (!/<link rel="stylesheet" href="\/assets\/css\/join\.[0-9a-f]{8}\.css">/.test(h)) fail('join.html: missing hashed join stylesheet');
+    if (/<script\b[^>]*>(?![\s\S]*?<\/script>)/.test(h.replace(/<script[^>]*><\/script>/g, ''))) fail('join.html: inline script content found');
+    if (/\sstyle\s*=/.test(h)) fail('join.html: inline style attribute found');
+    if (/<style\b/i.test(h)) fail('join.html: inline style block found');
+    if (/\son[a-z]+\s*=/i.test(h)) fail('join.html: inline event handler found');
+    if (h.includes('unsafe-inline')) fail('join.html: unsafe-inline found');
+    for (const m of h.matchAll(/\/assets\/[A-Za-z0-9_\-./]+/g)) {
+      if (!/\.[0-9a-f]{8}\.[a-z0-9]+$/i.test(m[0])) fail(`join.html: asset URL without content hash: ${m[0]}`);
+      else if (!resolveInternal(m[0])) fail(`join.html: missing asset ${m[0]}`);
+    }
+  }
+  // manifest: fixed path, icons resolve, and no start_url (the added-from /j/<CODE> address is the start)
+  const joinManifestPath = path.join(distDir, 'join.webmanifest');
+  if (!fs.existsSync(joinManifestPath)) fail('dist/join.webmanifest missing');
+  else {
+    try {
+      const m = JSON.parse(fs.readFileSync(joinManifestPath, 'utf8'));
+      if ('start_url' in m) fail('join.webmanifest must not have start_url');
+      if (!Array.isArray(m.icons) || m.icons.length < 2) fail('join.webmanifest missing icons');
+      for (const ic of m.icons || []) if (!resolveInternal(ic.src)) fail(`join.webmanifest icon missing: ${ic.src}`);
+    } catch (e) { fail('join.webmanifest invalid JSON: ' + e.message); }
+  }
+  // service worker at a fixed path, with hashed icon URLs baked in
+  const swPath = path.join(distDir, 'join-sw.js');
+  if (!fs.existsSync(swPath)) fail('dist/join-sw.js missing');
+  else {
+    const sw = fs.readFileSync(swPath, 'utf8');
+    if (!sw.includes("addEventListener('push'")) fail('join-sw.js: no push listener');
+    if (sw.includes('__ICON')) fail('join-sw.js: unreplaced icon token');
+    for (const m of sw.matchAll(/\/assets\/[A-Za-z0-9_\-./]+/g)) {
+      if (!resolveInternal(m[0])) fail(`join-sw.js: missing asset ${m[0]}`);
+    }
+  }
+  // Android App Links: exact package + Play signing fingerprint, no redirect (a plain file)
+  const assetlinksPath = path.join(distDir, '.well-known', 'assetlinks.json');
+  if (!fs.existsSync(assetlinksPath)) fail('dist/.well-known/assetlinks.json missing');
+  else {
+    try {
+      const links = JSON.parse(fs.readFileSync(assetlinksPath, 'utf8'));
+      const fp = '9B:05:80:08:6F:9B:E8:45:BA:BF:A5:C7:68:E8:7D:B8:B2:21:43:02:45:C5:87:30:3A:11:E2:20:56:20:E3:88';
+      const hit = links.find((l) => l.target && l.target.package_name === 'com.qalart');
+      if (!hit) fail('assetlinks.json: no com.qalart target');
+      else if (!(hit.target.sha256_cert_fingerprints || []).includes(fp)) fail('assetlinks.json: wrong certificate fingerprint');
+    } catch (e) { fail('assetlinks.json invalid JSON: ' + e.message); }
+  }
+  // join JS modules: hashed names, imports resolve to hashed siblings, chime + pictures copied
+  const joinJsDir = path.join(distDir, 'assets', 'js', 'join');
+  if (!fs.existsSync(joinJsDir)) fail('dist/assets/js/join missing');
+  else {
+    const names = fs.readdirSync(joinJsDir);
+    for (const need of ['page', 'api', 'state', 'strings', 'push', 'sound', 'look', 'assets']) {
+      if (!names.some((n) => n.startsWith(need + '.'))) fail(`join JS missing module ${need}`);
+    }
+    for (const n of names) {
+      const text = fs.readFileSync(path.join(joinJsDir, n), 'utf8');
+      for (const m of text.matchAll(/from\s+'\.\/([^']+)'/g)) {
+        if (!names.includes(m[1])) fail(`join JS ${n}: import target missing ${m[1]}`);
+      }
+    }
+    const assetsMod = names.find((n) => n.startsWith('assets.'));
+    if (assetsMod) {
+      const text = fs.readFileSync(path.join(joinJsDir, assetsMod), 'utf8');
+      for (const m of text.matchAll(/\/assets\/[A-Za-z0-9_\-./]+/g)) {
+        if (!resolveInternal(m[0])) fail(`join assets module: missing file ${m[0]}`);
+      }
+      if (!text.includes('qalart_sound_01_brass_bell')) fail('join assets module: app chime not copied');
+    }
+  }
+  // texture classes: one per library m_ picture
+  const joinCssFile = fs.readdirSync(path.join(distDir, 'assets', 'css')).find((n) => n.startsWith('join.'));
+  if (!joinCssFile) fail('join stylesheet missing');
+  else {
+    const css = fs.readFileSync(path.join(distDir, 'assets', 'css', joinCssFile), 'utf8');
+    const texCount = (css.match(/\.tex-[a-z]+\d+\{/g) || []).length;
+    if (texCount !== 72) fail(`join stylesheet: expected 72 texture classes, found ${texCount}`);
+  }
+  // worker routing + CSP: code pattern, exactly one CSP set in worker.mjs, x-real-ip from Cloudflare only
+  const workerSrc = fs.readFileSync(path.join(__dirname, 'worker.mjs'), 'utf8');
+  if (!workerSrc.includes('/^\\/j\\/([A-Za-z0-9]{6,16})$/')) fail('worker.mjs: /j/<CODE> pattern missing');
+  const cspSets = workerSrc.match(/headers\.set\("content-security-policy"/g) || [];
+  if (cspSets.length !== 1) fail(`worker.mjs: expected exactly one CSP set, found ${cspSets.length}`);
+  for (const need of [
+    "connect-src 'self' https://qalart-22edwadwq134r.quantomatter.uk",
+    "worker-src 'self'", "manifest-src 'self'", "media-src 'self'",
+    'headers.delete("x-real-ip")', 'headers.set("x-real-ip", cfIp)',
+    'cf-connecting-ip',
+  ]) if (!workerSrc.includes(need)) fail(`worker.mjs missing: ${need}`);
+  if (workerSrc.includes('unsafe-inline')) fail('worker.mjs: CSP contains unsafe-inline');
+  if (headersTxt.includes('connect-src')) fail('_headers must not carry a second CSP for /j/* (worker.mjs owns it)');
+}
+
 /* ---------- output static result so far ---------- */
 if (errors.length) {
   console.log(`STATIC FAIL (${errors.length})`);
@@ -582,6 +706,25 @@ server.close();
 if (childOut) process.stdout.write(childOut);
 if (childErr) process.stderr.write(childErr);
 if (code !== 0 && code !== -1) fail(`Browser checks failed with exit code ${code}`);
+
+/* ---------- web join page browser check (own fake API + screenshots) ---------- */
+{
+  const os = await import('node:os');
+  const joinOut = process.env.JOIN_CHECK_OUT || fs.mkdtempSync(path.join(os.tmpdir(), 'qalart-join-check-'));
+  const joinEnv = { ...process.env, PYTHONIOENCODING: 'utf8', JOIN_CHECK_OUT: joinOut };
+  const joinChild = spawn('python', [path.join(__dirname, 'tools', 'check_join.py')], { env: joinEnv });
+  let joinOutText = '';
+  let joinErrText = '';
+  joinChild.stdout.on('data', (d) => { joinOutText += d.toString(); });
+  joinChild.stderr.on('data', (d) => { joinErrText += d.toString(); });
+  const joinCode = await new Promise((resolve) => {
+    joinChild.on('error', (e) => { fail('Could not run join browser script: ' + e.message); resolve(-1); });
+    joinChild.on('close', (c) => resolve(c));
+  });
+  if (joinOutText) process.stdout.write(joinOutText);
+  if (joinErrText) process.stderr.write(joinErrText);
+  if (joinCode !== 0 && joinCode !== -1) fail(`Join browser checks failed with exit code ${joinCode} (screenshots: ${joinOut})`);
+}
 
 if (errors.length) {
   console.log(`FAIL (${errors.length})`);

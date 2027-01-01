@@ -742,6 +742,102 @@ for (const lang of ['en', 'ar']) {
 }
 writePage('404.html', notFoundPage());
 
+/* ---------- web join page (/j/<CODE>, served by worker.mjs) ---------- */
+{
+  const joinSrc = path.join(srcDir, 'join');
+  const mobilePublic = path.resolve(__dirname, '..', 'mobile', 'public');
+
+  // Library pictures + the app's default chime (qalart_sound_01), copied at build time.
+  const copyHashed = (srcFile, outRel) => {
+    const buf = fs.readFileSync(srcFile);
+    const ext = path.extname(outRel);
+    const hashedRel = `${outRel.slice(0, -ext.length)}.${hash8(buf)}${ext}`;
+    const full = path.join(distDir, hashedRel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, buf);
+    return '/' + hashedRel;
+  };
+  const cutUrls = {};
+  const texClasses = [];
+  const libDir = path.join(mobilePublic, 'assets', 'library');
+  for (const name of fs.readdirSync(libDir).sort()) {
+    if (!name.endsWith('.webp')) continue;
+    const url = copyHashed(path.join(libDir, name), 'assets/library/' + name);
+    const id = name.slice(2, -5);
+    if (name.startsWith('c_')) cutUrls[id] = url;
+    else if (name.startsWith('m_')) texClasses.push(`.tex-${id}{background-image:url("${url}")}`);
+  }
+  const soundUrl = copyHashed(
+    path.join(mobilePublic, 'assets', 'sounds', 'qalart_sound_01_brass_bell.mp3'),
+    'assets/sounds/qalart_sound_01_brass_bell.mp3',
+  );
+
+  // ES modules: hash each file, then point the relative imports at the hashed names.
+  const moduleNames = fs.readdirSync(joinSrc)
+    .filter((n) => n.endsWith('.mjs') && !n.includes('.test.'))
+    .sort();
+  const generated = {
+    'assets.mjs': `export const ASSETS = ${JSON.stringify({ sound: soundUrl, cut: cutUrls })};\n`,
+  };
+  const sources = {};
+  for (const name of moduleNames) sources[name] = fs.readFileSync(path.join(joinSrc, name), 'utf8');
+  Object.assign(sources, generated);
+  const hashedNames = {};
+  for (const [name, text] of Object.entries(sources)) {
+    const baseName = name.replace(/\.mjs$/, '');
+    hashedNames[name] = `${baseName}.${hash8(text)}.mjs`;
+  }
+  const joinJsDir = path.join(distDir, 'assets', 'js', 'join');
+  fs.mkdirSync(joinJsDir, { recursive: true });
+  for (const [name, text] of Object.entries(sources)) {
+    const rewritten = text.replace(/from\s+'\.\/([A-Za-z0-9_-]+\.mjs)'/g, (m, dep) => {
+      if (!hashedNames[dep]) throw new Error('Join module imports unknown module: ' + dep);
+      return `from './${hashedNames[dep]}'`;
+    });
+    fs.writeFileSync(path.join(joinJsDir, hashedNames[name]), rewritten);
+  }
+  const joinJsUrl = '/assets/js/join/' + hashedNames['page.mjs'];
+
+  // Stylesheet: hashed fonts (via replaceAssetRefs) + one texture class per library picture.
+  let joinCss = replaceAssetRefs(fs.readFileSync(path.join(joinSrc, 'join.css'), 'utf8'));
+  joinCss += '\n' + texClasses.join('\n') + '\n';
+  const joinCssOut = `css/join.${hash8(joinCss)}.css`;
+  fs.writeFileSync(path.join(distDir, 'assets', joinCssOut), joinCss);
+  const joinCssUrl = '/assets/' + joinCssOut;
+
+  const joinHtml = fs.readFileSync(path.join(joinSrc, 'index.html'), 'utf8')
+    .replace('__JOIN_CSS__', joinCssUrl)
+    .replace('__JOIN_JS__', joinJsUrl);
+  fs.writeFileSync(path.join(distDir, 'join.html'), joinHtml);
+
+  // Service worker at a fixed path (scope /), with the hashed icon URLs baked in.
+  const swText = fs.readFileSync(path.join(joinSrc, 'sw.js'), 'utf8')
+    .replace('__ICON192__', assetUrl('icons/icon-192.png'))
+    .replace('__ICON32__', assetUrl('icons/favicon-32.png'));
+  fs.writeFileSync(path.join(distDir, 'join-sw.js'), swText);
+
+  // Manifest at a fixed path. No start_url: the Home Screen copy opens the /j/<CODE> address it was added from.
+  fs.writeFileSync(path.join(distDir, 'join.webmanifest'), JSON.stringify({
+    name: 'Qalart', short_name: 'Qalart', display: 'standalone',
+    background_color: '#FFF9EF', theme_color: '#FFF9EF',
+    icons: [
+      { src: assetUrl('icons/icon-192.png'), sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: assetUrl('icons/icon-512.png'), sizes: '512x512', type: 'image/png', purpose: 'any' },
+    ],
+  }, null, 2));
+
+  // Android App Links verification for com.qalart (Google Play signing certificate).
+  fs.mkdirSync(path.join(distDir, '.well-known'), { recursive: true });
+  fs.writeFileSync(path.join(distDir, '.well-known', 'assetlinks.json'), JSON.stringify([{
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: {
+      namespace: 'android_app',
+      package_name: 'com.qalart',
+      sha256_cert_fingerprints: ['9B:05:80:08:6F:9B:E8:45:BA:BF:A5:C7:68:E8:7D:B8:B2:21:43:02:45:C5:87:30:3A:11:E2:20:56:20:E3:88'],
+    },
+  }], null, 2));
+}
+
 /* ---------- _redirects ---------- */
 fs.writeFileSync(path.join(distDir, '_redirects'), [
   '/home / 301',
@@ -770,6 +866,16 @@ fs.writeFileSync(path.join(distDir, '_headers'), `/*
 /llms-full.txt
   ! Content-Type
   Content-Type: text/plain; charset=utf-8
+
+/join.webmanifest
+  Content-Type: application/manifest+json
+
+/join-sw.js
+  Content-Type: text/javascript; charset=utf-8
+  Cache-Control: no-cache
+
+/.well-known/assetlinks.json
+  Content-Type: application/json
 `);
 
 /* ---------- robots.txt ---------- */
