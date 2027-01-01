@@ -451,13 +451,17 @@ describe('Qalart v2.0 mobile client seams', () => {
       resolve(import.meta.dirname, '../../worker/src'),
     ];
     // The public join host is a canonical constant of the QR link (#59), allowed
-    // only in the one builder; the API host stays env-configured everywhere.
-    const joinHostFile = resolve(import.meta.dirname, '../src/lib/qr-encode.ts');
+    // only in the files below; the API host stays env-configured everywhere.
+    // The worker names itself to the browser push services with the same host (#57).
+    const joinHostFiles = [
+      resolve(import.meta.dirname, '../src/lib/qr-encode.ts'),
+      resolve(import.meta.dirname, '../../worker/src/web-push.ts'),
+    ];
     for (const dir of dirs) {
       for (const file of collectFiles(dir)) {
         const content = readFileSync(file, 'utf8');
         expect(content, file).not.toContain('qalart-22edwadwq134r.quantomatter.uk');
-        if (file !== joinHostFile) {
+        if (!joinHostFiles.includes(file)) {
           expect(content, file).not.toContain('qalart.quantomatter.uk');
         }
         expect(content, file).not.toContain('dangerouslySetInnerHTML');

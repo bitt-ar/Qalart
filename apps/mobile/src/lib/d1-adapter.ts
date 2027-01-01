@@ -64,6 +64,7 @@ import type {
   UpdateTeamMemberByOwnerInput,
   UpdateTeamMemberInput,
   UserStreamTokenResponse,
+  WalkInTicketInput,
 } from '@qalart/shared';
 import { getApiBaseUrl } from './config';
 
@@ -287,6 +288,19 @@ export class D1Adapter
       {
         method: 'POST',
         body: JSON.stringify(options ?? {}),
+      },
+    );
+  }
+
+  async addWalkInTicket(
+    queueId: string,
+    input: WalkInTicketInput,
+  ): Promise<TicketMutationResponse> {
+    return this.request<TicketMutationResponse>(
+      `/api/queues/${encodeURIComponent(queueId)}/walk-in`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
       },
     );
   }

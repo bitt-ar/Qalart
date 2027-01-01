@@ -178,6 +178,7 @@ const PERMISSION_ROWS: Array<{
   { key: 'removeGuests', icon: 'ban', label: 'teams.perm.removeGuests' },
   { key: 'manageQueue', icon: 'pause', label: 'teams.perm.manageQueue' },
   { key: 'manageSubQueues', icon: 'door', label: 'teams.perm.manageSubQueues' },
+  { key: 'addGuests', icon: 'users', label: 'teams.perm.addGuests' },
 ];
 
 /**

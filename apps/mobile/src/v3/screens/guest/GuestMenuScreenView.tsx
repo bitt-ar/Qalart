@@ -254,7 +254,7 @@ export function GuestMenuScreenView({
 }
 
 /** One product over the menu: picture, price, its choices and how many. */
-function GuestProductSheet({
+export function GuestProductSheet({
   locale,
   detail,
   currencyText,

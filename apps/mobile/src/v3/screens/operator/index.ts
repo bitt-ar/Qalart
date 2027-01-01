@@ -10,6 +10,8 @@ export {
   type V3TicketOptionsSheetProps,
 } from './TicketSheets';
 export { V3BlockedDevicesPage, type V3BlockedDevicesPageProps } from './V3BlockedDevicesPage';
+export { V3AddGuestSheet, type V3AddGuestSheetProps } from './V3AddGuestSheet';
+export { V3GuestAddedSheet, type V3GuestAddedSheetProps } from './V3GuestAddedSheet';
 export {
   NO_GUESTS_IN_SUB,
   OPERATOR_LABELS,

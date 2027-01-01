@@ -66,6 +66,7 @@ import type {
   UpdateTeamInput,
   UpdateTeamMemberInput,
   UserStreamTokenResponse,
+  WalkInTicketInput,
 } from '@qalart/shared';
 import type { QalartAlertsBridge, TicketStreamEvent } from '@/lib/alerts';
 import type { AuthBridge, NativeGoogleSignInResult } from '@/lib/auth';
@@ -366,6 +367,86 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         eventSeq: ticket.eventSeq,
       });
       return { ticket: world.clone(ticket), queue: world.clone(queue) };
+    },
+    async addWalkInTicket(
+      queueId: string,
+      input: WalkInTicketInput,
+    ): Promise<TicketMutationResponse> {
+      await world.guard();
+      const queue = world.state.queues.find((q) => q.id === queueId);
+      if (!queue) throw new D1AdapterError(404, 'Queue not found.', 'queue_not_found');
+      const guestDeviceId = `walkin_${input.clientRequestId.replace(/-/g, '').toLowerCase()}`;
+      const existing = world.state.tickets.find(
+        (t) => t.queueId === queue.id && t.guestDeviceId === guestDeviceId,
+      );
+      if (existing) {
+        return {
+          ticket: world.clone(existing),
+          queue: world.clone(world.recomputeCounts(queue.id) ?? queue),
+        };
+      }
+      if (queue.status === 'paused') throw new D1AdapterError(409, 'Queue is paused.', 'queue_paused');
+      if (queue.status === 'closed') throw new D1AdapterError(409, 'Queue is closed.', 'queue_closed');
+      const active = world.getActiveTickets(queue.id);
+      if (queue.capacity !== null && active.length >= queue.capacity) {
+        throw new D1AdapterError(409, 'Queue is full.', 'queue_full');
+      }
+      const targetSub = input.subQueueId
+        ? world.state.subQueues.find((s) => s.id === input.subQueueId && s.deletedAtMs === null) ?? null
+        : null;
+      if (input.subQueueId && !targetSub) {
+        throw new D1AdapterError(404, 'Sub-Queue not found.', 'subqueue_not_found');
+      }
+      if (targetSub) {
+        const eff = world.computeEffectiveAvailability(targetSub);
+        if (eff === 'full' || eff === 'occupied' || eff === 'hidden') {
+          throw new D1AdapterError(409, `Sub-queue is ${eff}.`, `subqueue_${eff}`);
+        }
+      }
+      const priced = input.orderItems?.length
+        ? world.priceOrderLines(input.orderItems)
+        : { orderItems: [], totalMinor: 0 };
+      const seq = queue.nextTicketSeq;
+      queue.nextTicketSeq += 1;
+      const now = Date.now();
+      const ticket: Ticket = {
+        id: world.nextId('t'),
+        queueId: queue.id,
+        subQueueId: targetSub?.id ?? null,
+        ticketSeq: seq,
+        eventSeq: 1,
+        code: `#${String(seq).padStart(3, '0')}`,
+        status: 'waiting',
+        guestDeviceId,
+        guestName: (input.guestName ?? '').trim(),
+        locale: input.locale ?? world.state.locale,
+        alarmMode: false,
+        calledByIdentity: null,
+        orderItems: priced.orderItems,
+        orderTotalMinor: priced.totalMinor,
+        pendingChange: null,
+        sortOrder: seq * 10,
+        createdAtMs: now,
+        calledAtMs: null,
+        enRouteAtMs: null,
+        completedAtMs: null,
+        cancelledAtMs: null,
+        walkIn: true,
+      };
+      world.state.tickets.push(ticket);
+      const updated = world.bumpQueueVersion(queue.id);
+      world.emit({
+        type: 'ticket_joined',
+        queueId: queue.id,
+        ticketId: ticket.id,
+        version: updated.version,
+        eventSeq: ticket.eventSeq,
+      });
+      return {
+        ticket: world.clone(ticket),
+        queue: world.clone(updated),
+        ...(targetSub ? { subQueue: world.clone(targetSub) } : {}),
+      };
     },
     async banTicketDevice(
       queueId: string,
