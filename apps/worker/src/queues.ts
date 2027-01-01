@@ -2103,6 +2103,16 @@ async function insertTicketForQueue(
     inviteToken,
   } = args;
 
+  // A repeated walk-in request returns its Ticket even when it was served or cancelled meanwhile.
+  if (args.walkInRateLimit) {
+    const sameRequest = await env.DB.prepare(
+      'SELECT * FROM tickets WHERE queue_id = ? AND guest_device_id = ? LIMIT 1',
+    )
+      .bind(queue.id, guestDeviceId)
+      .first<TicketRow>();
+    if (sameRequest) return { ok: true, ticket: sameRequest, reopened: true };
+  }
+
   // Check ordering (F5): closed -> banned -> existingActive reopen -> paused -> inviteToken -> atomic insert.
   if (queue.status === 'closed') {
     return { ok: false, status: 409, error: 'This queue is closed.' };

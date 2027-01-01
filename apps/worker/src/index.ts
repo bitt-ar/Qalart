@@ -524,7 +524,8 @@ export function createWorkerHandler(
 
       if (pathname === '/api/public/web-push-key') {
         if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
-        const publicKey = env.VAPID_PUBLIC_KEY?.trim() ? env.VAPID_PUBLIC_KEY.trim() : null;
+        const publicKey =
+          (env.VAPID_PRIVATE_KEY?.trim() && env.VAPID_PUBLIC_KEY?.trim()) || null;
         return jsonResponse({ publicKey }, 200, request, env);
       }
 
@@ -572,16 +573,17 @@ export function createWorkerHandler(
         const ticketId = safeDecodeSegment(guestStateMatch[1]);
         if (!ticketId) return errorResponse(400, 'Invalid ticket identifier.', request, env);
         const clientIp = getClientIp(request);
-        const ticketLimit = ticketStateLimiter.check(`${clientIp}:${ticketId}`);
-        if (!ticketLimit.allowed) {
-          return errorResponse(429, 'Too many requests.', request, env, {
-            'Retry-After': String(ticketLimit.retryAfterSeconds),
-          });
-        }
+        // The address first, so one client cannot fill the limiter with made-up ticket ids.
         const ipLimit = ticketStateIpLimiter.check(clientIp);
         if (!ipLimit.allowed) {
           return errorResponse(429, 'Too many requests.', request, env, {
             'Retry-After': String(ipLimit.retryAfterSeconds),
+          });
+        }
+        const ticketLimit = ticketStateLimiter.check(`${clientIp}:${ticketId}`);
+        if (!ticketLimit.allowed) {
+          return errorResponse(429, 'Too many requests.', request, env, {
+            'Retry-After': String(ticketLimit.retryAfterSeconds),
           });
         }
         return handleGuestGetTicketState(request, env, ticketId);
@@ -592,7 +594,8 @@ export function createWorkerHandler(
         if (method !== 'PUT' && method !== 'DELETE') {
           return errorResponse(405, 'Method not allowed.', request, env);
         }
-        const limit = ticketMutationLimiter.check(getClientIp(request));
+        // Its own bucket: guests on one shop Wi-Fi must not use up each other's "on my way".
+        const limit = ticketMutationLimiter.check(`web-push:${getClientIp(request)}`);
         if (!limit.allowed) {
           return errorResponse(429, 'Too many requests.', request, env, {
             'Retry-After': String(limit.retryAfterSeconds),

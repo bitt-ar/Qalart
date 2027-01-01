@@ -27,7 +27,9 @@ export interface WebPushDispatcher {
 
 const encoder = new TextEncoder();
 const RECORD_SIZE = 4096;
-const PUSH_TTL_SECONDS = 60;
+const PUSH_TTL_SECONDS = 120;
+/** Contact for the push services; must be an https or mailto address. */
+const VAPID_SUBJECT = 'https://qalart.quantomatter.uk';
 const VAPID_EXP_SECONDS = 12 * 60 * 60;
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -272,11 +274,13 @@ async function createVapidAuthorization(
   } catch {
     return null;
   }
-  const subject = (env.PUBLIC_BASE_URL ?? '').trim();
-  const sub = subject.startsWith('mailto:') || subject.startsWith('https://') ? subject : `mailto:${subject}`;
   const header = toBase64Url(encoder.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
   const claims = toBase64Url(
-    encoder.encode(JSON.stringify({ aud, exp: Math.floor(nowMs / 1000) + VAPID_EXP_SECONDS, sub })),
+    encoder.encode(JSON.stringify({
+        aud,
+        exp: Math.floor(nowMs / 1000) + VAPID_EXP_SECONDS,
+        sub: VAPID_SUBJECT,
+      })),
   );
   const signingInput = `${header}.${claims}`;
   const signature = new Uint8Array(

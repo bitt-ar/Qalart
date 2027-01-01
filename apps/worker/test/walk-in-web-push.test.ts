@@ -335,6 +335,12 @@ describe('Walk-In Tickets, addGuests permission and Web Push (#57)', () => {
     const count = await db.prepare('SELECT COUNT(*) AS cnt FROM tickets WHERE queue_id = ?').bind(queue.id).first<{ cnt: number }>();
     expect(count?.cnt).toBe(1);
     expect(dispatched.filter((e) => e.type === 'ticket_joined')).toHaveLength(1);
+
+    // A late retry, after the guest was already served, still makes no second ticket.
+    await db.prepare("UPDATE tickets SET status = 'completed' WHERE id = ?").bind(body.ticket.id).run();
+    const late = await walkIn(queue.id, ownerToken, { clientRequestId, guestName: 'Walked In' });
+    expect(late.status).toBe(200);
+    expect(((await late.json()) as TicketMutationResponse).ticket.id).toBe(body.ticket.id);
   });
 
   it('team member without addGuests is denied with the coded 403; with it, allowed; other-team user is 403', async () => {
