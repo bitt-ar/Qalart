@@ -6,6 +6,10 @@ import {
   pollDelayMs, displayTicketCode, nowServingDisplay, stepIndexFor, waitingNow,
   parseTicket, serializeTicket, serializeHashTicket, parseHashTicket, createSilenceWatcher,
   streamRefusedDelayMs, lookupBlockKind, joinSubQueueChoice,
+  trayAdjust, trayQtyForItem, traySummary, trayOrderItems, pruneTray, trayLineKey,
+  effectivePriceMinor, minPriceMinor, isItemOutOfStock, tabCategories,
+  visibleMenuItems, isProductMenu, menuDockMode, moneyPartsMinor, formatMoneyMinor,
+  passOrderSummary, libraryIdFromCutout,
 } from './state.mjs';
 import { createApi, ApiError } from './api.mjs';
 import { createSound } from './sound.mjs';
@@ -29,6 +33,9 @@ const ICONS = {
   vol: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   warn: '<path d="M12 4 21 19.5H3z"/><path d="M12 10v4.5M12 17v.1"/>',
+  back: '<path d="M14.5 4.5 8 12l6.5 7.5"/>',
+  trash: '<path d="M4 7h16M9.5 7V4.5h5V7m-7.5 0 1 13h8l1-13M10 11v5M14 11v5"/>',
+  minus: '<path d="M5 12h14"/>',
 };
 
 const locale = pickLocale(navigator.languages ?? [navigator.language]);
@@ -115,12 +122,50 @@ function errorText(kind) {
     case 'sub-occupied': return t(locale, 'subq.errorOccupied');
     case 'sub-hidden': return t(locale, 'subq.errorHidden');
     case 'sub-full': return t(locale, 'subq.errorFull');
+    case 'item-gone': return t(locale, 'order.itemGone');
     case 'notfound': return t(locale, 'guest.errorNotFound');
     case 'ratelimit': return t(locale, 'tooMany');
     case 'network': return t(locale, 'network');
     case 'unauthorized': return t(locale, 'genericError');
     default: return t(locale, 'genericError');
   }
+}
+
+/* ---------- product menu (lazily bundled look) ---------- */
+const IMAGE_HOST = 'https://qalart-22edwadwq134r.quantomatter.uk';
+let menuSession = null; // {lookup,name,subId,catalog,tray,activeCatId,busy,errorKind}
+let menuOpen = false;
+let menuRefs = null;
+let detailItemId = null;
+let detailRefs = null;
+let popPurpose = null; // 'sheet' | 'menu' | null: why the next popstate fires
+let menuHistoryPushed = false;
+let sheetHistoryPushed = false;
+let lookMod = null;
+let lookModPromise = null;
+
+function moneyEl(minor, currency) {
+  const { num, cur } = moneyPartsMinor(minor, currency, locale);
+  const wrap = el('bdi', 'mny');
+  wrap.append(el('span', 'num', num), document.createTextNode(' '), el('small', null, cur));
+  return wrap;
+}
+
+/** lookForItem + isValidImagePath, bundled from the app at build time; fetched only when a menu opens. */
+function loadLookMod() {
+  if (!lookModPromise) {
+    lookModPromise = import('./menu-look.mjs')
+      .then((m) => { lookMod = m; return m; })
+      .catch(() => { lookMod = null; return null; });
+  }
+  return lookModPromise;
+}
+
+function pushViewHistory(kind) {
+  try {
+    history.pushState({ qalartView: kind }, '', location.pathname + location.search);
+    return true;
+  } catch { return false; }
 }
 
 /* ---------- storage ---------- */
@@ -213,8 +258,24 @@ function renderLookupTop(lookup) {
   return wrap;
 }
 
+function finishJoin(resp, name) {
+  stored = {
+    ticketId: resp.ticket.id,
+    ticketToken: resp.ticketToken,
+    queueCode: urlCode,
+    deviceId: deviceId(),
+    guestName: name,
+    soundOn: true,
+  };
+  writeTicket();
+  sound.unlock();
+  applyState(resp);
+  startLive();
+}
+
 function renderJoinView(lookup, errorKind, preserve) {
   stopLive();
+  root.classList.remove('mn-wide');
   const store = lookup?.store;
   root.replaceChildren();
   root.append(renderHeader(store?.displayName, 'Qalart'));
@@ -278,11 +339,18 @@ function renderJoinView(lookup, errorKind, preserve) {
     renderJoinView(lookup, kind, kept);
   }
 
-  const takeBtn = btn('bt p', t(locale, 'take'), 'ticket', async () => {
+  const menuMode = isProductMenu(lookup);
+  const takeBtn = btn('bt p', menuMode ? t(locale, 'guest.joinBtn') : t(locale, 'take'), 'ticket', async () => {
     sound.unlock();
+    const name = input.value.trim();
+    if (menuMode) {
+      takeBtn.disabled = true;
+      takeBtn.querySelector('span').textContent = t(locale, 'guest.joining');
+      await attemptOpenMenu(lookup, { name: input.value, subId: selectedSubId });
+      return;
+    }
     takeBtn.disabled = true;
     takeBtn.querySelector('span').textContent = t(locale, 'guest.joining');
-    const name = input.value.trim();
     let resp;
     try {
       resp = await api.join({
@@ -294,20 +362,12 @@ function renderJoinView(lookup, errorKind, preserve) {
       await afterJoinError(kind, { name: input.value, subId: selectedSubId });
       return;
     }
-    stored = {
-      ticketId: resp.ticket.id,
-      ticketToken: resp.ticketToken,
-      queueCode: urlCode,
-      deviceId: deviceId(),
-      guestName: name,
-      soundOn: true,
-    };
-    writeTicket();
-    sound.unlock();
-    applyState(resp);
-    startLive();
+    finishJoin(resp, name);
   });
   form.append(takeBtn);
+  if (preserve?.retryMenu) {
+    form.append(btn('bt s', t(locale, 'common.retry'), null, () => attemptOpenMenu(lookup, { name: input.value, subId: selectedSubId })));
+  }
   if (isAndroidBrowser()) form.append(playLink());
   top.append(form);
   root.append(top);
@@ -315,6 +375,7 @@ function renderJoinView(lookup, errorKind, preserve) {
 
 function renderMessageView({ title, body, storeName, queueName, look, retry, kind }) {
   stopLive();
+  root.classList.remove('mn-wide');
   root.replaceChildren();
   setColor(look?.colorKey ?? 'a');
   root.append(renderHeader(storeName, 'Qalart'));
@@ -370,6 +431,403 @@ async function loadLookupFlow() {
     return;
   }
   renderJoinView(lookup, null);
+}
+
+/* ---------- product menu page ---------- */
+function menuCurrency() {
+  return menuSession?.lookup?.store?.currency ?? 'USD';
+}
+
+/** Load the catalog, then open the menu. A catalog 404 opens the empty menu (the app's
+ *  d1-adapter returns null there and GuestQueueView shows the empty catalog); any other
+ *  failure stays on the join screen with a message and a retry — never a silent join. */
+async function attemptOpenMenu(lookup, kept) {
+  let catalog;
+  try {
+    catalog = await api.catalog(urlCode);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) {
+      catalog = { operatorId: lookup?.queue?.code ?? urlCode, categories: [], items: [] };
+    } else {
+      const kind = e instanceof ApiError ? classifyApiError(e.status, e.message) : 'network';
+      renderJoinView(lookup, kind, { ...kept, retryMenu: true });
+      return;
+    }
+  }
+  await loadLookMod();
+  const items = Array.isArray(catalog?.items) ? catalog.items : [];
+  const categories = Array.isArray(catalog?.categories) ? catalog.categories : [];
+  menuSession = {
+    lookup,
+    name: kept?.name ?? '',
+    subId: kept?.subId ?? null,
+    catalog: { categories, items },
+    tray: pruneTray(menuSession?.tray ?? {}, items),
+    activeCatId: 'all',
+    busy: false,
+    errorKind: null,
+  };
+  menuOpen = true;
+  menuHistoryPushed = pushViewHistory('menu');
+  renderMenuView();
+}
+
+function pictureFor(item) {
+  const specialty = menuSession?.lookup?.store?.specialty;
+  let colorKey = 'a';
+  let libUrl = null;
+  let framed = false;
+  if (lookMod) {
+    const lib = lookMod.lookForItem({ ...item, imagePath: null }, specialty);
+    colorKey = lib.colorKey ?? 'a';
+    const id = libraryIdFromCutout(lib.cutout);
+    libUrl = id ? (ASSETS.cut[id] ?? null) : null;
+    framed = lookMod.lookForItem(item, specialty).framed === true;
+  }
+  const uploadedUrl = lookMod && lookMod.isValidImagePath(item.imagePath) ? IMAGE_HOST + item.imagePath : null;
+  return { colorKey, libUrl, uploadedUrl, framed };
+}
+
+function makePicture(pic) {
+  const box = el('span', 'mn-pic' + (pic.framed && pic.uploadedUrl ? ' framed' : ''));
+  const src = pic.uploadedUrl ?? pic.libUrl;
+  if (src) {
+    const img = el('img', 'cut mn-img');
+    img.src = src;
+    img.alt = '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.addEventListener('error', () => {
+      if (!img.dataset.fbk && pic.uploadedUrl && pic.libUrl) { img.dataset.fbk = '1'; img.src = pic.libUrl; }
+      else img.remove();
+    });
+    box.append(img);
+  }
+  return box;
+}
+
+function adjustTray(item, variantId, delta) {
+  if (!menuSession) return;
+  menuSession.tray = trayAdjust(menuSession.tray, item, variantId, delta);
+  refreshTrayUI();
+  if (detailItemId === item.id) refreshDetailUI();
+}
+
+function refreshTrayUI() {
+  const s = menuSession;
+  if (!s || !menuRefs) return;
+  const items = s.catalog.items ?? [];
+  const sum = traySummary(s.tray, items);
+  menuRefs.totalHolder.replaceChildren(moneyEl(sum.totalMinor, menuCurrency()));
+  menuRefs.clearBtn.hidden = sum.count === 0;
+  const mode = menuDockMode({ count: sum.count, allowJoinWithoutOrdering: s.lookup?.store?.allowJoinWithoutOrdering });
+  menuRefs.dockMode = mode;
+  menuRefs.dockBtn.className = mode === 'joinWithoutOrdering' ? 'bt s' : 'bt p';
+  menuRefs.dockBtn.disabled = s.busy || mode === 'confirmDisabled';
+  menuRefs.dockBtn.querySelector('span').textContent = mode === 'joinWithoutOrdering'
+    ? t(locale, 'order.joinWithoutOrdering')
+    : t(locale, 'order.confirmAndJoin');
+  for (const refs of menuRefs.cards.values()) {
+    const qty = trayQtyForItem(s.tray, refs.item.id);
+    refs.count.hidden = qty === 0;
+    if (qty > 0) {
+      refs.count.textContent = String(qty);
+      refs.count.classList.remove('pop');
+      void refs.count.offsetWidth;
+      refs.count.classList.add('pop');
+    }
+    refs.root.classList.toggle('has', qty > 0);
+    refs.minus.hidden = qty === 0 || refs.item.variants.length > 0;
+    refs.main.disabled = isItemOutOfStock(refs.item) || s.busy;
+  }
+}
+
+function buildCard(item) {
+  const out = isItemOutOfStock(item);
+  const pic = pictureFor(item);
+  const card = el('div', `mn-it k-${pic.colorKey}${out ? ' off' : ''}`);
+  const main = el('button', 'mn-it-main');
+  main.type = 'button';
+  main.disabled = out;
+  main.dataset.itemId = item.id;
+  main.setAttribute('aria-label', `${t(locale, 'order.addOneAria')} ${item.name}`);
+  const price = el('span', 'mn-price');
+  price.append(moneyEl(minPriceMinor(item), menuCurrency()));
+  main.append(makePicture(pic), el('strong', null, item.name), price);
+  if (out) main.append(el('span', 'avb p', t(locale, 'order.outOfStock')));
+  const count = el('b', 'num mn-count');
+  count.hidden = true;
+  main.append(count);
+  main.addEventListener('click', () => {
+    if (item.variants.length > 0) openDetail(item);
+    else adjustTray(item, null, 1);
+  });
+  const minus = el('button', 'mn-minus');
+  minus.type = 'button';
+  minus.hidden = true;
+  minus.setAttribute('aria-label', `${t(locale, 'order.removeOneAria')} ${item.name}`);
+  minus.append(icon('minus'));
+  minus.addEventListener('click', () => adjustTray(item, null, -1));
+  card.append(main, minus);
+  menuRefs.cards.set(item.id, { root: card, main, minus, count, item });
+  return card;
+}
+
+function renderMenuGrid() {
+  const s = menuSession;
+  const items = s.catalog.items ?? [];
+  const cats = s.catalog.categories ?? [];
+  const tabs = tabCategories(cats, items, t(locale, 'order.allCategories'));
+  const shown = visibleMenuItems(items, s.activeCatId ?? 'all', tabs.length > 1);
+  menuRefs.grid.replaceChildren();
+  menuRefs.cards.clear();
+  if (shown.length === 0) {
+    menuRefs.grid.append(el('p', 'mn-empty', t(locale, 'order.noItemsHere')));
+    return;
+  }
+  for (const item of shown) menuRefs.grid.append(buildCard(item));
+}
+
+function renderMenuView() {
+  stopLive();
+  const s = menuSession;
+  const store = s.lookup?.store;
+  root.classList.add('mn-wide');
+  root.replaceChildren();
+  const wrap = el('div', 'mn');
+
+  const head = el('header', 'mn-hd');
+  const backBtn = el('button', 'mn-back');
+  backBtn.type = 'button';
+  backBtn.setAttribute('aria-label', t(locale, 'common.back'));
+  backBtn.append(icon('back'));
+  backBtn.addEventListener('click', backFromMenu);
+  const titles = el('div', 'mn-tt');
+  titles.append(
+    el('b', null, store?.displayName || s.lookup?.queue?.name || urlCode || 'Qalart'),
+    el('small', null, s.lookup?.queue?.name ?? ''),
+  );
+  head.append(backBtn, titles, el('span', 'mn-back-sp'));
+
+  const scroller = el('div', 'mn-scroll');
+  const err = el('p', 'errt');
+  err.setAttribute('role', 'alert');
+  err.hidden = !s.errorKind;
+  if (s.errorKind) err.textContent = errorText(s.errorKind);
+
+  const chips = el('div', 'mn-chips');
+  chips.setAttribute('role', 'group');
+  for (const c of tabCategories(s.catalog.categories ?? [], s.catalog.items ?? [], t(locale, 'order.allCategories'))) {
+    const chip = btn('mn-chip', c.label, null, () => {
+      menuSession.activeCatId = c.id;
+      chips.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.catId === c.id)));
+      renderMenuGrid();
+      refreshTrayUI();
+      scroller.scrollTop = 0;
+    });
+    chip.dataset.catId = c.id;
+    chip.setAttribute('aria-pressed', String(c.id === (s.activeCatId ?? 'all')));
+    chips.append(chip);
+  }
+
+  const grid = el('div', 'mn-grid');
+  scroller.append(err, chips, grid);
+
+  const dock = el('div', 'mn-dock');
+  const tft = el('div', 'tft');
+  const totalHolder = el('span', 'mn-total');
+  const clearBtn = el('button', 'mn-clear');
+  clearBtn.type = 'button';
+  clearBtn.setAttribute('aria-label', t(locale, 'order.clearTray'));
+  clearBtn.append(icon('trash'));
+  clearBtn.addEventListener('click', () => {
+    if (!menuSession || menuSession.busy) return;
+    menuSession.tray = {};
+    refreshTrayUI();
+    if (detailItemId) refreshDetailUI();
+  });
+  tft.append(el('span', null, t(locale, 'order.totalLabel')), totalHolder, clearBtn);
+  const dockBtn = btn('bt p', '', null, confirmDock);
+  dock.append(tft, dockBtn);
+
+  menuRefs = { grid, chips, err, totalHolder, clearBtn, dockBtn, dockMode: 'confirmDisabled', cards: new Map() };
+  wrap.append(head, scroller, dock);
+  root.append(wrap);
+  renderMenuGrid();
+  refreshTrayUI();
+}
+
+function confirmDock() {
+  const s = menuSession;
+  if (!s || s.busy || !menuRefs || menuRefs.dockMode === 'confirmDisabled') return;
+  void confirmMenuJoin(menuRefs.dockMode === 'confirm' ? trayOrderItems(s.tray) : []);
+}
+
+async function confirmMenuJoin(orderItems) {
+  const s = menuSession;
+  s.busy = true;
+  const name = (s.name ?? '').trim();
+  refreshTrayUI();
+  let resp;
+  try {
+    resp = await api.join({
+      code: urlCode, deviceId: deviceId(), guestName: name, locale,
+      subQueueId: s.subId ?? undefined, orderItems,
+    });
+  } catch (e) {
+    s.errorKind = e instanceof ApiError ? classifyApiError(e.status, e.message) : 'network';
+    s.busy = false;
+    // A product may have sold out meanwhile: reload the catalog and drop only what is no longer possible.
+    try {
+      const fresh = await api.catalog(urlCode);
+      if (fresh && Array.isArray(fresh.items)) {
+        s.catalog = { categories: Array.isArray(fresh.categories) ? fresh.categories : [], items: fresh.items };
+        s.tray = pruneTray(s.tray, fresh.items);
+      }
+    } catch { /* keep the tray as it was */ }
+    // The Sub-Queue choice on the join screen must be fresh when the guest goes back to it.
+    if (['sub-occupied', 'sub-full', 'sub-hidden'].includes(s.errorKind)) {
+      try { s.lookup = await api.lookup(urlCode); } catch { /* keep the old lookup */ }
+    }
+    if (menuSession !== s) return; // the guest left and opened the menu again
+    if (menuOpen) renderMenuView();
+    else renderJoinView(s.lookup, s.errorKind, { name: s.name, subId: s.subId });
+    return;
+  }
+  menuSession = null;
+  menuOpen = false;
+  menuHistoryPushed = false;
+  sheetHistoryPushed = false;
+  popPurpose = null;
+  detailItemId = null;
+  detailRefs = null;
+  menuRefs = null;
+  root.classList.remove('mn-wide');
+  try { history.replaceState({}, '', location.pathname + location.search); } catch {}
+  finishJoin(resp, name);
+}
+
+function exitMenuToJoin() {
+  menuOpen = false;
+  detailItemId = null;
+  detailRefs = null;
+  closeSheet();
+  const s = menuSession;
+  root.classList.remove('mn-wide');
+  if (s) renderJoinView(s.lookup, null, { name: s.name, subId: s.subId });
+}
+
+function backFromMenu() {
+  if (menuHistoryPushed) {
+    popPurpose = 'menu';
+    menuHistoryPushed = false;
+    try { history.back(); return; } catch { popPurpose = null; }
+  }
+  exitMenuToJoin();
+}
+
+function closeDetailViaUi() {
+  if (!detailItemId) return;
+  if (sheetHistoryPushed) {
+    popPurpose = 'sheet';
+    sheetHistoryPushed = false;
+    try { history.back(); return; } catch { popPurpose = null; }
+  }
+  detailItemId = null;
+  detailRefs = null;
+  closeSheet();
+}
+
+window.addEventListener('popstate', () => {
+  if (popPurpose === 'sheet') {
+    popPurpose = null;
+    sheetHistoryPushed = false;
+    detailItemId = null;
+    detailRefs = null;
+    closeSheet();
+    return;
+  }
+  if (popPurpose === 'menu') {
+    popPurpose = null;
+    exitMenuToJoin();
+    return;
+  }
+  if (detailItemId) {
+    detailItemId = null;
+    detailRefs = null;
+    sheetHistoryPushed = false;
+    closeSheet();
+    return;
+  }
+  if (menuOpen) exitMenuToJoin();
+});
+
+function openDetail(item) {
+  detailItemId = item.id;
+  sheetHistoryPushed = pushViewHistory('sheet');
+  const pic = pictureFor(item);
+  const currency = menuCurrency();
+  openSheet((sheet) => {
+    sheet.classList.add('mn-sheet');
+    sheet.setAttribute('aria-label', item.name);
+    const pdi = el('div', `mn-pdi k-${pic.colorKey}`);
+    pdi.append(makePicture(pic));
+    const pdh = el('div', 'mn-pdh');
+    pdh.append(el('h2', null, item.name), moneyEl(minPriceMinor(item), currency));
+    sheet.append(pdi, pdh);
+    if (item.description?.trim()) sheet.append(el('p', 'lead', item.description.trim()));
+    const rows = el('div', 'rws');
+    detailRefs = { rows: new Map() };
+    for (const v of item.variants) {
+      const row = el('div', 'rw');
+      const rt = el('span', 'rt');
+      rt.append(el('b', null, v.label), el('small', null, formatMoneyMinor(effectivePriceMinor(item, v), currency, locale)));
+      const re = el('span', 're');
+      const stp = el('span', 'stp');
+      const minusBtn = el('button', null);
+      minusBtn.type = 'button';
+      minusBtn.setAttribute('aria-label', `${t(locale, 'order.removeOneAria')} ${v.label}`);
+      minusBtn.append(icon('minus'));
+      minusBtn.addEventListener('click', () => adjustTray(item, v.id, -1));
+      const qtyEl = el('b', 'num', '0');
+      const plusBtn = el('button', null);
+      plusBtn.type = 'button';
+      plusBtn.setAttribute('aria-label', `${t(locale, 'order.addOneAria')} ${v.label}`);
+      plusBtn.append(icon('plus'));
+      plusBtn.addEventListener('click', () => adjustTray(item, v.id, 1));
+      stp.append(minusBtn, qtyEl, plusBtn);
+      re.append(stp);
+      row.append(rt, re);
+      rows.append(row);
+      detailRefs.rows.set(v.id, { qtyEl, minusBtn, plusBtn });
+    }
+    sheet.append(rows);
+    sheet.append(btn('bt p', t(locale, 'common.done'), null, () => closeDetailViaUi()));
+  }, () => closeDetailViaUi());
+  refreshDetailUI();
+}
+
+function refreshDetailUI() {
+  const s = menuSession;
+  if (!s || !detailItemId || !detailRefs) return;
+  const item = (s.catalog.items ?? []).find((it) => it.id === detailItemId);
+  if (!item) {
+    detailItemId = null;
+    detailRefs = null;
+    closeSheet();
+    return;
+  }
+  const total = trayQtyForItem(s.tray, item.id);
+  const stock = item.trackStock ? Math.max(0, Math.floor(item.stock ?? 0)) : undefined;
+  for (const v of item.variants) {
+    const refs = detailRefs.rows.get(v.id);
+    if (!refs) continue;
+    const qty = s.tray[trayLineKey(item.id, v.id)]?.qty ?? 0;
+    refs.qtyEl.textContent = String(qty);
+    refs.minusBtn.disabled = qty <= 0 || s.busy;
+    const maxQty = stock !== undefined ? Math.max(0, stock - (total - qty)) : 99;
+    refs.plusBtn.disabled = s.busy || qty >= maxQty || qty >= 99;
+  }
 }
 
 /* ---------- waiting pass ---------- */
@@ -467,7 +925,23 @@ function renderWaitingView(state) {
     g2.append(note);
   }
 
-  pst.append(errBanner, hro, keepBanner, pushOnBanner, stpb, svn, g2);
+  const ord = passOrderSummary(ticket);
+  let ordBox = null;
+  if (ord.lines.length > 0) {
+    ordBox = el('section', 'ordr');
+    ordBox.append(el('small', 'ordr-t', t(locale, 'order.yourOrder')));
+    for (const line of ord.lines) {
+      const nm = line.variantLabel ? `${line.name} (${line.variantLabel})` : line.name;
+      const r = el('div', 'ordr-line');
+      r.append(el('span', 'num', `${line.qty}×`), document.createTextNode(` ${nm}`));
+      ordBox.append(r);
+    }
+    const tot = el('div', 'ordr-total');
+    tot.append(el('span', null, t(locale, 'order.totalLabel')), moneyEl(ord.totalMinor, store?.currency ?? 'USD'));
+    ordBox.append(tot);
+  }
+
+  pst.append(errBanner, hro, ...(ordBox ? [ordBox] : []), keepBanner, pushOnBanner, stpb, svn, g2);
   root.append(pst);
 
   refs = { strong, em, pill, stpb, svn, svnNow, svnGap, errBanner, keepBanner, pushOnBanner, cta, soundRow, codeRow, nameRow, joinedRow, digits };

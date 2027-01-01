@@ -2,7 +2,7 @@ const JOIN_CODE_RE = /^\/j\/([A-Za-z0-9]{6,16})$/;
 // Exactly one Content-Security-Policy is sent for /j/<CODE>: it is set here (not in
 // _headers, whose rules follow the requested asset path) so the /* policy never adds a second one.
 const JOIN_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self' data:; connect-src 'self' https://qalart-22edwadwq134r.quantomatter.uk; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://qalart-22edwadwq134r.quantomatter.uk; font-src 'self'; media-src 'self' data:; connect-src 'self' https://qalart-22edwadwq134r.quantomatter.uk; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 export default {
   async fetch(request, env) {

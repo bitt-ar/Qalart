@@ -17,6 +17,8 @@ export function makeDeviceId(randomBytes) {
 export function classifyApiError(status, message) {
   const msg = String(message ?? '').toLowerCase();
   if (status === 0) return 'network';
+  // Names of products are inside these messages ("Full breakfast"), so they are matched first.
+  if (/^(item|catalog item|variant) "/.test(msg)) return 'item-gone';
   if (msg.includes('token')) return 'unauthorized';
   if (status === 401) return 'unauthorized';
   if (status === 403) return 'banned';
@@ -115,6 +117,168 @@ export function joinSubQueueChoice(lookup, preserveSubId = null) {
   const chips = lookup?.subQueuePickerEnabled ? available : [];
   const selectedId = chips.some((s) => s.id === preserveSubId) ? preserveSubId : (chips[0]?.id ?? null);
   return { chips, selectedId, switchable: chips.length > 0 };
+}
+
+/* ---------- product menu tray (mirrors apps/mobile/src/lib/menu-cart.ts) ---------- */
+
+export function trayLineKey(itemId, variantId) {
+  return `${itemId}::${variantId ?? ''}`;
+}
+
+export function toMinorUnits(price) {
+  return Math.max(0, Math.round(price * 100));
+}
+
+export function effectivePriceMinor(item, variant) {
+  return toMinorUnits(variant && variant.price > 0 ? variant.price : item.price);
+}
+
+export function minPriceMinor(item) {
+  return item.variants.length > 0
+    ? Math.min(...item.variants.map((v) => effectivePriceMinor(item, v)))
+    : toMinorUnits(item.price);
+}
+
+export function isItemOutOfStock(item) {
+  return item.trackStock && Math.max(0, Math.floor(item.stock ?? 0)) <= 0;
+}
+
+/** One adjust step, exactly like useMenuCart: tracked stock is shared across choices, a line caps at 99. */
+export function trayAdjust(cart, item, variantId, delta) {
+  const next = { ...cart };
+  const key = trayLineKey(item.id, variantId);
+  const current = next[key]?.qty ?? 0;
+  const otherQty = Object.values(cart)
+    .filter((line) => line.itemId === item.id && line.variantId !== (variantId ?? null))
+    .reduce((sum, line) => sum + line.qty, 0);
+  let nextQty = current + delta;
+  if (item.trackStock) {
+    const stockCap = Math.max(0, Math.floor(item.stock ?? 0));
+    nextQty = Math.min(nextQty, Math.max(0, stockCap - otherQty));
+  }
+  if (nextQty <= 0) delete next[key];
+  else next[key] = { itemId: item.id, variantId: variantId ?? null, qty: Math.min(99, nextQty) };
+  return next;
+}
+
+export function trayQtyForItem(cart, itemId) {
+  let total = 0;
+  for (const line of Object.values(cart)) if (line.itemId === itemId) total += line.qty;
+  return total;
+}
+
+export function traySummary(cart, items) {
+  const byId = new Map(items.map((it) => [it.id, it]));
+  let count = 0;
+  let totalMinor = 0;
+  for (const line of Object.values(cart)) {
+    const item = byId.get(line.itemId);
+    if (!item) continue;
+    const variant = line.variantId ? item.variants.find((v) => v.id === line.variantId) : null;
+    count += line.qty;
+    totalMinor += effectivePriceMinor(item, variant) * line.qty;
+  }
+  return { count, totalMinor };
+}
+
+export function trayOrderItems(cart) {
+  return Object.values(cart)
+    .filter((line) => line.qty > 0)
+    .map((line) => ({ itemId: line.itemId, variantId: line.variantId ?? null, qty: line.qty }));
+}
+
+/** After a fresh catalog: drop lines that are no longer possible, clamp the rest to remaining stock. */
+export function pruneTray(cart, items) {
+  const byId = new Map(items.map((it) => [it.id, it]));
+  const next = {};
+  const remaining = new Map();
+  for (const line of Object.values(cart)) {
+    const item = byId.get(line.itemId);
+    if (!item) continue;
+    if (line.variantId && !item.variants.some((v) => v.id === line.variantId)) continue;
+    let qty = Math.min(99, line.qty);
+    if (item.trackStock) {
+      if (!remaining.has(item.id)) remaining.set(item.id, Math.max(0, Math.floor(item.stock ?? 0)));
+      qty = Math.min(qty, remaining.get(item.id));
+      if (qty <= 0) continue;
+      remaining.set(item.id, remaining.get(item.id) - qty);
+    }
+    if (qty <= 0) continue;
+    next[trayLineKey(line.itemId, line.variantId)] = { itemId: line.itemId, variantId: line.variantId ?? null, qty };
+  }
+  return next;
+}
+
+export function showCategoryTabs(categories, items) {
+  return categories.length > 1 || items.length > 6;
+}
+
+export function tabCategories(categories, items, allLabel) {
+  const all = { id: 'all', label: allLabel };
+  return showCategoryTabs(categories, items)
+    ? [all, ...categories.map((c) => ({ id: c.id, label: c.name }))]
+    : [all];
+}
+
+export function visibleMenuItems(items, activeCatId, tabsShown) {
+  return activeCatId === 'all' || !tabsShown ? items : items.filter((it) => it.categoryId === activeCatId);
+}
+
+export function isProductMenu(lookup) {
+  return lookup?.store?.queueMode === 'product_menu';
+}
+
+/** Dock button for the tray: confirm with items, else join-without-ordering unless the shop forbids it (app: !== false). */
+export function menuDockMode({ count, allowJoinWithoutOrdering }) {
+  if (count > 0) return 'confirm';
+  return allowJoinWithoutOrdering !== false ? 'joinWithoutOrdering' : 'confirmDisabled';
+}
+
+function currencyLabel(currency, locale) {
+  if (locale !== 'ar') return currency;
+  const part = new Intl.NumberFormat('ar-u-nu-latn', { style: 'currency', currency })
+    .formatToParts(0)
+    .find((x) => x.type === 'currency')?.value;
+  const clean = part?.replace(/[\u200e\u200f]/g, '').replace(/\.$/, '').trim();
+  return clean || currency;
+}
+
+export function moneyPartsMinor(minor, currency, locale) {
+  const major = minor / 100;
+  const whole = Math.abs(major - Math.round(major)) < 0.001;
+  const num = major.toLocaleString(locale === 'ar' ? 'en' : locale, {
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+  return { num, cur: currencyLabel(currency, locale) };
+}
+
+/** Money as the app counter shows it: whole majors without decimals, currency code (local short form in Arabic). */
+export function formatMoneyMinor(minor, currency, locale) {
+  const { num, cur } = moneyPartsMinor(minor, currency, locale);
+  return `${num} ${cur}`;
+}
+
+/** The guest's order for the waiting pass, from the Ticket state the server already sends. */
+export function passOrderSummary(ticket) {
+  const lines = (ticket?.orderItems ?? [])
+    .filter((line) => line && line.qty > 0)
+    .map((line) => ({
+      qty: line.qty,
+      name: line.name ?? '',
+      variantLabel: line.variantLabel ?? null,
+      lineTotalMinor: line.lineTotalMinor ?? 0,
+    }));
+  const totalMinor = Number.isFinite(ticket?.orderTotalMinor)
+    ? ticket.orderTotalMinor
+    : lines.reduce((sum, line) => sum + line.lineTotalMinor, 0);
+  return { lines, totalMinor };
+}
+
+/** Bundled lookForItem returns `/assets/library/c_<id>.webp`; the site copies that picture hashed. */
+export function libraryIdFromCutout(cutout) {
+  const m = /^\/assets\/library\/c_(.+)\.webp$/.exec(cutout ?? '');
+  return m ? m[1] : null;
 }
 
 export function displayTicketCode(code) {
