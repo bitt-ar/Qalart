@@ -819,6 +819,13 @@ export class D1Adapter
     );
   }
 
+  async deleteTeam(teamId: string): Promise<void> {
+    await this.request<{ deleted: boolean }>(
+      `/api/teams/${encodeURIComponent(teamId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
   async mintUserStreamToken(): Promise<UserStreamTokenResponse> {
     return this.request<UserStreamTokenResponse>('/api/stream-token/user', {
       method: 'POST',

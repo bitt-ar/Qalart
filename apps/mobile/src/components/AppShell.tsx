@@ -3245,6 +3245,30 @@ export function AppShell({
                   setTeamsBusy(false);
                 }
               }}
+              onDeleteTeam={async (teamId) => {
+                if (!teamRepository) return;
+                setTeamsBusy(true);
+                setTeamsError(null);
+                try {
+                  const openQueue =
+                    teamDetail?.team.id === teamId ? teamDetail.activeQueue : null;
+                  if (openQueue && openQueue.status !== 'closed') {
+                    const closed = await queueRepository.updateQueue(openQueue.id, {
+                      status: 'closed',
+                    });
+                    applyQueueUpdate(closed);
+                  }
+                  try {
+                    await teamRepository.deleteTeam(teamId);
+                  } catch (err) {
+                    if (!(err instanceof D1AdapterError && err.status === 404)) throw err;
+                  }
+                  evictTeamRef.current(teamId, false);
+                  setTeamsNotice(t(locale, 'teams.deletedNotice'));
+                } finally {
+                  setTeamsBusy(false);
+                }
+              }}
               onOpenTeamQueue={(q) => {
                 setActiveQueueId(q.id);
                 writeCachedActiveQueueId(cacheOwnerKeyRef.current, q.id);

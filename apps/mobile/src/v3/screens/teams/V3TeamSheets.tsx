@@ -209,7 +209,7 @@ export function V3MemberProfileSheet({
   const showPermissions =
     canKick && member.role !== 'owner' && member.permissions !== undefined;
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = async (e: { preventDefault: () => void }) => {
     e.preventDefault();
     const patch: UpdateTeamMemberByOwnerInput = {
       displayName: displayName.trim().slice(0, TEAM_LIMITS.maxDisplayName),
@@ -241,6 +241,29 @@ export function V3MemberProfileSheet({
       ariaLabel={t(locale, 'teams.editMemberTitle')}
       title={memberTitle}
       className="v3-member-sheet"
+      footer={
+        <div className="v3-tm-member-foot">
+          <Button
+            type="button"
+            variant="p"
+            disabled={busy}
+            onClick={(e) => void handleSubmit(e)}
+          >
+            {t(locale, 'common.save')}
+          </Button>
+          {canKick && (
+            <Button
+              type="button"
+              variant="d"
+              data-testid={`kick-btn-${member.memberUid}`}
+              disabled={busy}
+              onClick={onRequestKick}
+            >
+              {t(locale, 'teams.kickMember')}
+            </Button>
+          )}
+        </div>
+      }
     >
       <form onSubmit={(e) => void handleSubmit(e)}>
         <Field
@@ -284,20 +307,6 @@ export function V3MemberProfileSheet({
             <Icon name="warn" />
             {saveErr}
           </p>
-        )}
-        <Button type="submit" variant="p" disabled={busy}>
-          {t(locale, 'common.save')}
-        </Button>
-        {canKick && (
-          <Button
-            type="button"
-            variant="d"
-            data-testid={`kick-btn-${member.memberUid}`}
-            disabled={busy}
-            onClick={onRequestKick}
-          >
-            {t(locale, 'teams.kickMember')}
-          </Button>
         )}
       </form>
     </Sheet>

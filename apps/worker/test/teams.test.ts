@@ -1020,4 +1020,207 @@ describe('Teams, Caller Identity & instant leave/kick eviction (Ticket #24)', ()
       ).status,
     ).toBe(403);
   });
+
+  it('owner deletes a team: closed queues stay with the owner, members/invitations gone, quota freed', async () => {
+    const { team } = (await (
+      await req(
+        '/api/teams',
+        { method: 'POST', body: JSON.stringify({ name: 'Delete Crew' }) },
+        ownerToken,
+      )
+    ).json()) as TeamDetailResponse;
+
+    const inv = (await (
+      await req(
+        `/api/teams/${team.id}/invitations`,
+        { method: 'POST', body: JSON.stringify({ email: 'sara@garden.test' }) },
+        ownerToken,
+      )
+    ).json()) as TeamInvitation;
+    await req(`/api/team-invitations/${inv.id}/accept`, { method: 'POST' }, staffToken);
+    // A still-pending invitation must disappear with the team too.
+    await req(
+      `/api/teams/${team.id}/invitations`,
+      { method: 'POST', body: JSON.stringify({ email: 'other@garden.test' }) },
+      ownerToken,
+    );
+
+    const teamQ = (await (
+      await req(
+        '/api/queues',
+        { method: 'POST', body: JSON.stringify({ name: 'Delete Line', teamId: team.id }) },
+        ownerToken,
+      )
+    ).json()) as MainQueue;
+    const closeRes = await req(
+      `/api/queues/${teamQ.id}`,
+      { method: 'PATCH', body: JSON.stringify({ status: 'closed' }) },
+      ownerToken,
+    );
+    expect(closeRes.status).toBe(200);
+
+    const del = await req(`/api/teams/${team.id}`, { method: 'DELETE' }, ownerToken);
+    expect(del.status).toBe(200);
+    await expect(del.json()).resolves.toEqual({ deleted: true, teamId: team.id });
+
+    expect(
+      await db
+        .prepare('SELECT 1 AS ok FROM teams WHERE id = ?')
+        .bind(team.id)
+        .first(),
+    ).toBeNull();
+    expect(
+      await db
+        .prepare('SELECT COUNT(*) AS c FROM team_members WHERE team_id = ?')
+        .bind(team.id)
+        .first<{ c: number }>(),
+    ).toEqual({ c: 0 });
+    expect(
+      await db
+        .prepare('SELECT COUNT(*) AS c FROM team_invitations WHERE team_id = ?')
+        .bind(team.id)
+        .first<{ c: number }>(),
+    ).toEqual({ c: 0 });
+
+    // The closed queue keeps its archive for the owner, with no team attached.
+    const qRow = await db
+      .prepare('SELECT team_id, operator_id, status FROM queues WHERE id = ?')
+      .bind(teamQ.id)
+      .first<{ team_id: string | null; operator_id: string; status: string }>();
+    expect(qRow).toEqual({ team_id: null, operator_id: 'uid-owner', status: 'closed' });
+    const archRes = await req('/api/archive/queues', {}, ownerToken);
+    expect(archRes.status).toBe(200);
+    const arch = (await archRes.json()) as { queues: Array<{ id: string; teamId: string | null }> };
+    expect(arch.queues.map((q) => q.id)).toContain(teamQ.id);
+    expect(arch.queues.find((q) => q.id === teamQ.id)?.teamId).toBeNull();
+
+    // The former member has no access to the team or its (now solo) queue.
+    expect((await req(`/api/teams/${team.id}`, { method: 'GET' }, staffToken)).status).toBe(404);
+    expect(
+      (await req(`/api/queues/${teamQ.id}/state`, { method: 'GET' }, staffToken)).status,
+    ).not.toBe(200);
+    const memberArch = (await (
+      await req('/api/archive/queues', {}, staffToken)
+    ).json()) as { queues: Array<{ id: string }> };
+    expect(memberArch.queues.map((q) => q.id)).not.toContain(teamQ.id);
+
+    // Second delete is a 404, and opening a queue for the deleted team fails.
+    expect((await req(`/api/teams/${team.id}`, { method: 'DELETE' }, ownerToken)).status).toBe(
+      404,
+    );
+    expect(
+      (
+        await req(
+          '/api/queues',
+          { method: 'POST', body: JSON.stringify({ name: 'Zombie Line', teamId: team.id }) },
+          ownerToken,
+        )
+      ).status,
+    ).toBe(404);
+
+    // Quota freed: fill the 2-team quota, delete one, create another.
+    const extra1 = (await (
+      await req(
+        '/api/teams',
+        { method: 'POST', body: JSON.stringify({ name: 'Quota One' }) },
+        ownerToken,
+      )
+    ).json()) as TeamDetailResponse;
+    await req('/api/teams', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Quota Two' }),
+    }, ownerToken);
+    expect(
+      (
+        await req(
+          '/api/teams',
+          { method: 'POST', body: JSON.stringify({ name: 'Quota Three' }) },
+          ownerToken,
+        )
+      ).status,
+    ).toBe(409);
+    expect(
+      (await req(`/api/teams/${extra1.team.id}`, { method: 'DELETE' }, ownerToken)).status,
+    ).toBe(200);
+    expect(
+      (
+        await req(
+          '/api/teams',
+          { method: 'POST', body: JSON.stringify({ name: 'Quota Three' }) },
+          ownerToken,
+        )
+      ).status,
+    ).toBe(201);
+  });
+
+  it('only the owner can delete a team: member and stranger get 403, unknown team 404', async () => {
+    const { team } = (await (
+      await req(
+        '/api/teams',
+        { method: 'POST', body: JSON.stringify({ name: 'Guard Crew' }) },
+        ownerToken,
+      )
+    ).json()) as TeamDetailResponse;
+    const inv = (await (
+      await req(
+        `/api/teams/${team.id}/invitations`,
+        { method: 'POST', body: JSON.stringify({ email: 'sara@garden.test' }) },
+        ownerToken,
+      )
+    ).json()) as TeamInvitation;
+    await req(`/api/team-invitations/${inv.id}/accept`, { method: 'POST' }, staffToken);
+
+    expect((await req(`/api/teams/${team.id}`, { method: 'DELETE' }, staffToken)).status).toBe(
+      403,
+    );
+    expect((await req(`/api/teams/${team.id}`, { method: 'DELETE' }, thirdToken)).status).toBe(
+      403,
+    );
+    expect((await req(`/api/teams/team_missing`, { method: 'DELETE' }, ownerToken)).status).toBe(
+      404,
+    );
+    // Nothing was deleted.
+    expect((await req(`/api/teams/${team.id}`, { method: 'GET' }, ownerToken)).status).toBe(200);
+  });
+
+  it('refuses to delete a team with an open or paused queue, then allows it once closed', async () => {
+    const { team } = (await (
+      await req(
+        '/api/teams',
+        { method: 'POST', body: JSON.stringify({ name: 'Busy Crew' }) },
+        ownerToken,
+      )
+    ).json()) as TeamDetailResponse;
+    const teamQ = (await (
+      await req(
+        '/api/queues',
+        { method: 'POST', body: JSON.stringify({ name: 'Busy Line', teamId: team.id }) },
+        ownerToken,
+      )
+    ).json()) as MainQueue;
+
+    const blocked = await req(`/api/teams/${team.id}`, { method: 'DELETE' }, ownerToken);
+    expect(blocked.status).toBe(409);
+    await expect(blocked.json()).resolves.toMatchObject({
+      error: 'Close the team queue before deleting the team.',
+    });
+    expect((await req(`/api/teams/${team.id}`, { method: 'GET' }, ownerToken)).status).toBe(200);
+
+    await req(
+      `/api/queues/${teamQ.id}`,
+      { method: 'PATCH', body: JSON.stringify({ status: 'paused' }) },
+      ownerToken,
+    );
+    const blockedPaused = await req(`/api/teams/${team.id}`, { method: 'DELETE' }, ownerToken);
+    expect(blockedPaused.status).toBe(409);
+
+    await req(
+      `/api/queues/${teamQ.id}`,
+      { method: 'PATCH', body: JSON.stringify({ status: 'closed' }) },
+      ownerToken,
+    );
+    expect((await req(`/api/teams/${team.id}`, { method: 'DELETE' }, ownerToken)).status).toBe(
+      200,
+    );
+  });
 });

@@ -806,6 +806,9 @@ export async function handleCreateQueue(
             SELECT 1 FROM queues q2 WHERE q2.team_id = ? AND q2.status IN ('open', 'paused')
           )
           AND EXISTS (
+            SELECT 1 FROM teams t WHERE t.id = ?
+          )
+          AND EXISTS (
             SELECT 1 FROM team_members tm
             WHERE tm.team_id = ? AND tm.member_uid = ? AND tm.role = 'owner'
           )`,
@@ -821,10 +824,19 @@ export async function handleCreateQueue(
             nowMs,
             teamId,
             teamId,
+            teamId,
             user.uid,
           )
           .run();
         if ((res.meta?.changes ?? 0) === 0) {
+          const teamStillExists = await env.DB.prepare(
+            'SELECT 1 AS ok FROM teams WHERE id = ? LIMIT 1',
+          )
+            .bind(teamId)
+            .first<{ ok: number }>();
+          if (!teamStillExists) {
+            return errorResponse(404, 'Team not found.', request, env);
+          }
           return errorResponse(409, 'This team already has an active queue.', request, env);
         }
       } else {
