@@ -1,0 +1,103 @@
+// @ts-nocheck
+import { act, render } from '@testing-library/react';
+import { it } from 'vitest';
+import { writeFileSync } from 'node:fs';
+import { t } from '@qalart/shared';
+import { Sheet } from '@/v3/motion';
+import { Button, Chips, Cut, Field, Icon, Row } from '@/v3/ui';
+import { GuestPassDetailView } from '@/v3/screens/guest/GuestPassDetailView';
+import { TurnAlertView } from '@/v3/screens/guest/TurnAlertView';
+import { GuestSheetPortal } from '@/v3/screens/guest/GuestSheetPortal';
+import { OperatorStageHome } from '@/v3/screens/operator';
+import { V3OperatorNav } from '@/v3/screens/shell';
+import { RealQrCode } from '@/components/RealQrCode';
+
+const OUT = process.env.PROTO_OUT!;
+const n = () => {};
+const X = {
+  ar: { store: 'قهوة الركن', queue: 'طابور الصباح', wait: '3 ينتظرون الآن', take: 'خذ رقمًا', subs: ['الجلسات', 'السيارة'], keep: 'أبقِ هذه الصفحة مفتوحة ليصلك النداء', notify: 'نبّهني والهاتف مقفل', guest: 'ليان أحمد', sound: 'صوت عند الدور',
+    ios: 'إشعار والهاتف مقفل', s1: 'اضغط زر المشاركة في المتصفح', s2: 'اختر «إضافة إلى الشاشة الرئيسية»', s3: 'افتح Qalart من الشاشة الرئيسية واسمح بالإشعارات', ok: 'فهمت',
+    add: 'إضافة زبون', print: 'أضف واطبع', done: 'تم', again: 'اطبع مرة أخرى', total: 'الإجمالي', cur: 'ر.س', items: [['فلات وايت', 16, 'cafe0', 'a', 2], ['ماتشا مثلجة', 18, 'cafe1', 'b', 0], ['توست أفوكادو', 12, 'cafe3', 'd', 1], ['أوبرا بالفستق', 20, 'cafe4', 'e', 0]], caller: 'الشباك 2', noname: 'الاسم (اختياري)' },
+  en: { store: 'Corner Coffee', queue: 'Morning line', wait: '3 waiting now', take: 'Take a number', subs: ['Seating', 'Car'], keep: 'Keep this page open so we can call you', notify: 'Notify me when locked', guest: 'Layan Ahmed', sound: 'Sound at my turn',
+    ios: 'Notify me when locked', s1: 'Tap the browser’s Share button', s2: 'Choose “Add to Home Screen”', s3: 'Open Qalart from the Home Screen and allow notifications', ok: 'Got it',
+    add: 'Add a guest', print: 'Add and print', done: 'Done', again: 'Print again', total: 'Total', cur: 'SAR', items: [['Flat white', 16, 'cafe0', 'a', 2], ['Iced matcha', 18, 'cafe1', 'b', 0], ['Avocado toast', 12, 'cafe3', 'd', 1], ['Pistachio opera', 20, 'cafe4', 'e', 0]], caller: 'Counter 2', noname: 'Name (optional)' },
+};
+const tex = (i) => `/assets/library/m_${i}.webp`;
+const cut = (i) => `/assets/library/c_${i}.webp`;
+async function dump(name, ui, after) {
+  const r = render(ui);
+  await act(async () => { await new Promise((f) => setTimeout(f, 420)); });
+  after?.();
+  // innerHTML drops what was typed into inputs
+  document.querySelectorAll('input').forEach((i) => i.setAttribute('value', i.value));
+  writeFileSync(`${OUT}/${name}.html`, document.body.innerHTML);
+  r.unmount();
+}
+const SubChips = ({ x, k }) => <Chips items={x.subs.map((s, i) => ({ id: String(i), label: s }))} activeId="0" onChange={n} wrap className={k} />;
+const pass = (l, x, over = {}, kids = null) => (
+  <GuestPassDetailView locale={l} colorKey="a" textureUrl={tex('cafe0')} storeName={x.store} queueName={x.queue} queueCode="RB7K42" ticketId="t" ticketCode="045" guestName={x.guest} joinedTime="10:24"
+    statusLabel={t(l, 'guest.stepWaiting')} statusTone="waiting" headline={t(l, 'guest.peopleAheadAria', { count: '3' }).replace('{count}', '3')} subline={x.subs[0]} aheadCount={3} nowServingCode="042" callerIdentity={null}
+    stepIndex={1} stepLabels={[t(l, 'guest.stepJoined'), t(l, 'guest.stepWaiting'), t(l, 'guest.stepReady')]} progressAria="" peopleAheadAria="" nowServingLabel={t(l, 'guest.nowServingLabel')}
+    backLabel="" moreLabel="" livePassLabel={t(l, 'guest.livePass')} yourPassLabel="" refreshLabel={t(l, 'queue.refreshBtn')} codeShortLabel={t(l, 'guest.codeShort')} nameLabel={t(l, 'guest.nameLabel').replace(/\s*\(.*/, '')}
+    joinedLabel={t(l, 'guest.joinedLabel')} soundChimeLabel={x.sound} soundChecked showSoundToggle onMyWayLabel={t(l, 'turn.onMyWay')} sendingLabel="" newJoinLabel="" onNewJoin={n} menuMode={false}
+    requestChangeLabel="" yourOrderLabel="" wasLabel="" addedLabel="" removedLabel="" currency="SAR" orderTotalMinor={0} orderLines={[]} showOrderSection={false} showEditOrderBtn={false} canSwitchSubQueue={false}
+    switchLabel="" leaveLabel={t(l, 'guest.leaveQueue')} keepTicketLabel="" cancelConfirmTitle="" cancelConfirmBody="" confirmLeaveOpen={false} busy={false} enRouteBusy={false} onBack={n} onRefresh={n} onOnMyWay={n}
+    onToggleSound={n} onOpenEditOrder={n} onCancelChangeRequest={n} onOpenSwitchSubQueue={n} onOpenLeaveConfirm={n} onCloseLeaveConfirm={n} onConfirmLeave={n} {...over}>
+    <div id="kp" className="bnr"><Icon name="bell" /><span>{x.keep}</span></div><div id="ntf"><Button variant="p" icon="bell">{x.notify}</Button></div>{kids}
+  </GuestPassDetailView>
+);
+const arrange = () => {
+  const s = document.querySelector('.pst>.scroll'); const k = document.getElementById('kp'); const h = s?.querySelector('.hro');
+  if (s && k && h) h.after(k);
+  const c = document.querySelector('.pst .hro .cta .bt, .pst .hro .cta button'); if (c) { c.replaceWith(document.getElementById('ntf')!.firstElementChild!); } document.getElementById('ntf')?.remove();
+  const b = document.querySelector('.pst .hd .ib'); if (b) { b.className = 'ib no'; b.innerHTML = ''; }
+};
+const q = (x) => ({ id: 'q1', operatorId: 'o', teamId: null, name: x.queue, code: 'RB7K42', inviteToken: 'i', status: 'open', capacity: null, version: 1, nextTicketSeq: 46, nowServingSeq: 42, createdAtMs: Date.now() - 6e5, closedAtMs: null, waitingCount: 2, servingCount: 1 });
+const tk = (seq, name, status) => ({ id: 't' + seq, queueId: 'q1', subQueueId: null, ticketSeq: seq, eventSeq: 1, code: '0' + seq, status, guestDeviceId: 'd' + seq, guestName: name, locale: 'ar', alarmMode: false, calledByIdentity: null, orderTotalMinor: 0, sortOrder: seq, createdAtMs: Date.now() - 3e5, calledAtMs: status === 'called' ? Date.now() - 4e4 : null, enRouteAtMs: null, completedAtMs: null, cancelledAtMs: null });
+const Home = ({ l, x, open, children }) => (
+  <div className="v3 th-clay" dir={l === 'ar' ? 'rtl' : 'ltr'} lang={l} style={{ position: 'fixed', inset: 0 }}>
+    <OperatorStageHome locale={l} storeName={x.store} storeSpecialty="cafe" specialty="cafe" activeQueue={q(x)} queueState={{ queue: q(x), tickets: [tk(42, x.guest, 'called'), tk(43, l === 'ar' ? 'يوسف علي' : 'Yusuf Ali', 'waiting'), tk(44, l === 'ar' ? 'سارة' : 'Sara', 'waiting')], subQueues: [], waitingCount: 2, servingCount: 1 }}
+      catalogItems={[]} currency="SAR" standardMode={false} offline={false} errorMessage={null} busy={false} subFilterId="all" searchOpen={false} searchQuery=""
+      onOpenDrawer={n} onBack={n} onOpenSubQueue={n} onSubFilterChange={n} onOpenSearch={n} onCloseSearch={n} onSearchChange={n} onOpenQr={n} onOpenQueueMenu={n} onResumeQueue={n} onRefresh={n} onCallTicket={n} onRingTicket={n} onCompleteTicket={n} onMoveBackTicket={n} onOpenTicket={n} onOpenTicketOptions={n} />
+    <V3OperatorNav locale={l} activeTab="home" arcOpen={open} onArcOpenChange={n} onSelectTab={n} onPrimaryAdd={n} arcActions={[
+      { id: 'q', label: t(l, 'arc.newQueue'), icon: 'store', colorKey: 'a', onSelect: n }, { id: 's', label: t(l, 'arc.newSubQueue'), icon: 'door', colorKey: 'e', onSelect: n },
+      { id: 'b', label: t(l, 'arc.recordBurden'), icon: 'coin', colorKey: 'b', onSelect: n }, { id: 'g', label: x.add, icon: 'users', colorKey: 'f', onSelect: n }]} />
+    {children}
+  </div>
+);
+for (const l of ['ar', 'en'] as const) {
+  const x = X[l];
+  it('guest ' + l, async () => {
+    await dump(`w1-${l}-join`, pass(l, x), () => {
+      const s = document.querySelector('.pst>.scroll')!; s.innerHTML = ''; arrange(); document.getElementById('kp')?.remove();
+      s.append(document.getElementById('joinbox')!);
+    }).catch(() => {});
+    await dump(`w1-${l}-join`, pass(l, x, {}, (
+      <div id="joinbox" className="jn">
+        <Cut src={cut('cafe0')} alt="" />
+        <strong className="jt">{x.queue}</strong><span className="pi">{x.wait}</span>
+        <div className="jf"><Field id="nm" label={t(l, 'guest.nameLabel')} placeholder={t(l, 'guest.namePlaceholder')} value="" onValueChange={n} /><SubChips x={x} /><Button variant="p" icon="ticket">{x.take}</Button></div>
+      </div>)), () => {
+      const s = document.querySelector('.pst>.scroll')!; const j = document.getElementById('joinbox')!; arrange(); s.innerHTML = ''; s.append(j); document.getElementById('kp')?.remove();
+      document.querySelector('.pst .hd .tt small')!.textContent = 'Qalart';
+    });
+    await dump(`w2-${l}-wait`, pass(l, x), arrange);
+    await dump(`w3-${l}-ios`, pass(l, x, {}, (
+      <GuestSheetPortal locale={l}><Sheet open onClose={n} ariaLabel={x.ios} title={x.ios}>
+        <div className="rws"><Row icon="share" title={x.s1} /><Row icon="plus" title={x.s2} /><Row icon="bell" title={x.s3} /></div><Button variant="p">{x.ok}</Button>
+      </Sheet></GuestSheetPortal>)), arrange);
+    await dump(`w4-${l}-turn`, <TurnAlertView locale={l} ariaLabel="" title={t(l, 'turn.title')} ticketCode="045" callerLabel={x.caller} subtitle={`${x.queue} · ${x.store}`} showCodeLabel={t(l, 'turn.showCode')} onMyWayLabel={t(l, 'turn.onMyWay')} sendingLabel="" busy={false} standard colorKey="a" textureUrl={tex('cafe0')} cuts={[]} onOnMyWay={n} />);
+  });
+  it('operator ' + l, async () => {
+    await dump(`o1-${l}-plus`, <Home l={l} x={x} open />, () => document.querySelector('.v3.th-clay')!.append(document.querySelector('.v3-arc-ov')!));
+    await dump(`o2-${l}-add`, <Home l={l} x={x} open={false}><GuestSheetPortal locale={l}><Sheet open onClose={n} ariaLabel={x.add} title={x.add} className="ags" footer={<div className="agf"><div className="tft"><span>{x.total}</span><bdi className="mny"><span className="num">44</span> <small>{x.cur}</small></bdi></div><Button variant="p" icon="print">{x.print}</Button></div>}>
+      <div className="q-sheet-form"><Field id="nm" label={x.noname} placeholder={t(l, 'guest.namePlaceholder')} value={x.guest} onValueChange={n} /><SubChips x={x} />
+        <div className="sg">{x.items.map(([nm, p, id, k, c]) => <button key={id} type="button" className={`it k-${k}${c ? ' has' : ''}`}><Cut src={cut(id)} alt="" /><strong>{nm}</strong><span className="itp"><bdi className="mny"><span className="num">{p}</span> <small>{x.cur}</small></bdi></span>{c ? <b className="num itc">{c}</b> : null}</button>)}</div></div>
+    </Sheet></GuestSheetPortal></Home>);
+    await dump(`o3-${l}-done`, <Home l={l} x={x} open={false}><GuestSheetPortal locale={l}><Sheet open colored colorKey="a" onClose={n} ariaLabel="" className="agd">
+      <div className="hro"><b className="num hrd" style={{ backgroundImage: `url(${tex('cafe0')})` }}>045</b><span className="hri"><span className="hrn"><strong>{x.guest}</strong><em>{x.subs[0]}</em></span></span></div>
+      <Button variant="p">{x.done}</Button><Button variant="s" icon="print">{x.again}</Button>
+    </Sheet></GuestSheetPortal></Home>);
+    await dump(`o4-${l}-slip`, <div className="v3 slip" dir={l === 'ar' ? 'rtl' : 'ltr'}><RealQrCode payload="https://qalart.quantomatter.uk/j/RB7K42" size={176} /></div>);
+  });
+}

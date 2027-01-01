@@ -11,7 +11,7 @@ A signed-in business owner or **Team** member who runs **Main Queues**, serves *
 _Avoid_: Admin, cashier, merchant
 
 **Guest**:
-A customer who joins a **Main Queue** or **Sub-Queue** and tracks their **Ticket** on their device without creating an account.
+A customer with a place in a **Main Queue** or **Sub-Queue**, without an account, who follows their **Ticket** on their own device or holds a **Walk-In Ticket**.
 _Avoid_: Anonymous user, client, visitor
 
 **Team**:
@@ -47,6 +47,10 @@ _Avoid_: Table lock, hold mode
 **Ticket**:
 A **Guest**'s numbered place in a **Main Queue** (optionally tagged with a **Sub-Queue** and carrying an **Order**), moving through waiting, called, **En Route**, no-show moved-to-back, completed, or cancelled states.
 _Avoid_: Entry, pass, voucher
+
+**Walk-In Ticket**:
+A **Ticket** that an **Operator** opens for a **Guest** without a phone, called only by the **TV Board** or aloud because no device follows it, and handed over as a printed slip or a spoken number.
+_Avoid_: Manual ticket, external guest, offline ticket
 
 **En Route**:
 An acknowledgment state on a called **Ticket** triggered when the **Guest** taps *"I'm on my way"* (from the turn notification or in-app alert), signaling the **Operator** that the **Guest** is approaching and should not be marked as a no-show.
