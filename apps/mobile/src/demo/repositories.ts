@@ -1728,7 +1728,8 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
     getDiagnostics: async () => world.clone(world.diagnostics),
     openNotificationSettings: async () => true,
     // Real on a phone, so the clock and battery stay readable in the demo build too.
-    setStatusBarStyle: (dark) => capacitorAlertsBridge.setStatusBarStyle(dark),
+    setStatusBarStyle: (dark, navDark, statusBarColor, navigationBarColor) =>
+      capacitorAlertsBridge.setStatusBarStyle(dark, navDark, statusBarColor, navigationBarColor),
     setAlertSound: async () => true,
     onEnRouteFromNotification: () => () => undefined,
     onFcmTokenRefreshed: () => () => undefined,

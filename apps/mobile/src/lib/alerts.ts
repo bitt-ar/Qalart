@@ -70,7 +70,12 @@ interface QalartAlertsNativePlugin {
   markEnRoute(input: { ticketId: string }): Promise<{ ok: boolean }>;
   getDiagnostics(input: { alarmMode: boolean }): Promise<AlertDiagnosticsResult>;
   openNotificationSettings(input: { target?: AlertSettingsTarget }): Promise<{ opened: boolean }>;
-  setStatusBarStyle(input: { dark: boolean; navDark?: boolean }): Promise<{ applied: boolean }>;
+  setStatusBarStyle(input: {
+    dark: boolean;
+    navDark?: boolean;
+    statusBarColor?: string;
+    navigationBarColor?: string;
+  }): Promise<{ applied: boolean }>;
   shareLink(input: { title: string; text: string }): Promise<{ opened: boolean }>;
   setAlertSound(input: { soundId: string }): Promise<{ applied: boolean; soundId?: string }>;
   addListener(
@@ -102,7 +107,12 @@ export interface QalartAlertsBridge {
   getDiagnostics(alarmMode: boolean): Promise<AlertDiagnosticsResult>;
   openNotificationSettings(target?: AlertSettingsTarget): Promise<boolean>;
   /** Light icons for a dark surface. navDark is for the bottom bar when its surface differs. */
-  setStatusBarStyle(dark: boolean, navDark?: boolean): Promise<boolean>;
+  setStatusBarStyle(
+    dark: boolean,
+    navDark?: boolean,
+    statusBarColor?: string,
+    navigationBarColor?: string,
+  ): Promise<boolean>;
   /** Opens the phone's own share sheet; false when there is none. */
   shareLink?(title: string, text: string): Promise<boolean>;
   setAlertSound?(soundId: AlertSoundId): Promise<boolean>;
@@ -311,10 +321,20 @@ export const capacitorAlertsBridge: QalartAlertsBridge = {
     }
   },
 
-  async setStatusBarStyle(dark: boolean, navDark: boolean = dark): Promise<boolean> {
+  async setStatusBarStyle(
+    dark: boolean,
+    navDark: boolean = dark,
+    statusBarColor?: string,
+    navigationBarColor?: string,
+  ): Promise<boolean> {
     if (!Capacitor.isNativePlatform()) return false;
     try {
-      const res = await NativeAlerts.setStatusBarStyle({ dark, navDark });
+      const res = await NativeAlerts.setStatusBarStyle({
+        dark,
+        navDark,
+        ...(statusBarColor ? { statusBarColor } : {}),
+        ...(navigationBarColor ? { navigationBarColor } : {}),
+      });
       return Boolean(res.applied);
     } catch {
       return false;

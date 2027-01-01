@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { QalartAlertsBridge } from './alerts';
 
 type Rgba = [number, number, number, number];
@@ -50,6 +50,36 @@ function isDark(points: Array<Rgba | null>): boolean | null {
   return lum / known.length < 0.179;
 }
 
+interface BarSample {
+  hex: string;
+  dark: boolean;
+}
+
+function toHex(r: number, g: number, b: number): string {
+  const channel = (v: number) =>
+    Math.round(Math.min(1, Math.max(0, v)) * 255)
+      .toString(16)
+      .padStart(2, '0');
+  return `#${channel(r)}${channel(g)}${channel(b)}`;
+}
+
+function sample(points: Array<Rgba | null>): BarSample | null {
+  const known = points.filter((p): p is Rgba => p !== null);
+  if (known.length === 0) return null;
+  const avg = [0, 1, 2].map(
+    (i) => known.reduce((sum, p) => sum + p[i]!, 0) / known.length,
+  );
+  return { hex: toHex(avg[0]!, avg[1]!, avg[2]!), dark: isDark(known) ?? true };
+}
+
+/** The tour and boot hold cover the page with #000b, so the bars take the same tint. */
+function shade(sample: BarSample): BarSample {
+  const c = parseHex(sample.hex);
+  const keep = 1 - 0xbb / 0xff;
+  const rgb: Rgba = [(c?.[0] ?? 0) * keep, (c?.[1] ?? 0) * keep, (c?.[2] ?? 0) * keep, 1];
+  return { hex: toHex(rgb[0], rgb[1], rgb[2]), dark: isDark([rgb]) ?? true };
+}
+
 /**
  * Keeps the clock, battery and bottom bar readable on whatever is really behind them: a page, a
  * product colour, a dimmed sheet. It looks at the screen instead of trusting the theme, because the
@@ -60,6 +90,10 @@ export function useSystemBarContrast(
   themeDark: boolean,
   forceDark: boolean,
 ): void {
+  // An unreadable sample keeps the last colour that was sent instead of flashing the theme colour.
+  const lastTop = useRef<BarSample | null>(null);
+  const lastBottom = useRef<BarSample | null>(null);
+
   useEffect(() => {
     let last = '';
     let timer: number | null = null;
@@ -70,13 +104,25 @@ export function useSystemBarContrast(
       const h = window.innerHeight;
       // The tour darkens the page with the shadow of its spotlight, which no point on it reports.
       const dimmed = forceDark || document.querySelector('[data-dims-page]') !== null;
-      const top = dimmed ? true : (isDark([colorAt(w * 0.12, 12), colorAt(w * 0.88, 12)]) ?? themeDark);
-      const bottom = dimmed ? true : (isDark([colorAt(w * 0.3, h - 6), colorAt(w * 0.7, h - 6)]) ?? top);
-      const next = `${top}|${bottom}`;
+      const topSample = sample([colorAt(w * 0.12, 12), colorAt(w * 0.88, 12)]);
+      if (topSample) lastTop.current = topSample;
+      const bottomSample = sample([colorAt(w * 0.3, h - 6), colorAt(w * 0.7, h - 6)]);
+      if (bottomSample) lastBottom.current = bottomSample;
+      const baseTop = lastTop.current;
+      const baseBottom = lastBottom.current ?? baseTop;
+      const top = baseTop ? (dimmed ? shade(baseTop) : baseTop) : null;
+      const bottom = baseBottom ? (dimmed ? shade(baseBottom) : baseBottom) : top;
+      const topDark = top ? top.dark : dimmed || themeDark;
+      const bottomDark = bottom ? bottom.dark : topDark;
+      const next =
+        top && bottom
+          ? `${top.hex}|${bottom.hex}|${topDark}|${bottomDark}`
+          : `${topDark}|${bottomDark}`;
       if (!force && next === last) return;
       last = next;
-      if (bottom === top) void bridge.setStatusBarStyle(top);
-      else void bridge.setStatusBarStyle(top, bottom);
+      if (top && bottom) void bridge.setStatusBarStyle(topDark, bottomDark, top.hex, bottom.hex);
+      else if (bottomDark === topDark) void bridge.setStatusBarStyle(topDark);
+      else void bridge.setStatusBarStyle(topDark, bottomDark);
     };
 
     // Movement changes the page many times a second; look at most every 200 ms, and once more after

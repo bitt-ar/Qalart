@@ -2,6 +2,7 @@ package com.qalart.plugins.alerts
 
 import android.Manifest
 import android.content.Intent
+import android.graphics.Color
 import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -295,19 +296,52 @@ class QalartAlertsPlugin : Plugin() {
     fun setStatusBarStyle(call: PluginCall) {
         val dark = call.getBoolean("dark", false) ?: false
         val navDark = call.getBoolean("navDark", dark) ?: dark
+        val statusBarColor = parseHexColor(call.getString("statusBarColor"))
+        val navigationBarColor = parseHexColor(call.getString("navigationBarColor"))
         val act = activity
         if (act == null) {
             call.resolve(JSObject().put("applied", false))
             return
         }
         act.runOnUiThread {
-            val controller = WindowInsetsControllerCompat(act.window, act.window.decorView)
+            val window = act.window
+            val controller = WindowInsetsControllerCompat(window, window.decorView)
+            var lightNavIcons = navDark
+            // Android 15 draws edge to edge, so older versions paint the bars themselves.
+            if (Build.VERSION.SDK_INT < 35) {
+                statusBarColor?.let { window.statusBarColor = it }
+                navigationBarColor?.let { color ->
+                    // Android 8 and older are unreliable with dark nav icons; white icons need a dark bar.
+                    if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.O && !navDark) {
+                        lightNavIcons = true
+                        window.navigationBarColor = darkenNavColor(color)
+                    } else {
+                        window.navigationBarColor = color
+                    }
+                }
+            }
             // Light icons on Dark Mode background; dark icons on Light Mode Warm Cream background.
             controller.isAppearanceLightStatusBars = !dark
-            controller.isAppearanceLightNavigationBars = !navDark
+            controller.isAppearanceLightNavigationBars = !lightNavIcons
             call.resolve(JSObject().put("applied", true))
         }
     }
+
+    private fun parseHexColor(raw: String?): Int? {
+        if (raw == null || !Regex("^#[0-9a-fA-F]{6}$").matches(raw)) return null
+        return try {
+            Color.parseColor(raw)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    private fun darkenNavColor(color: Int): Int =
+        Color.rgb(
+            (Color.red(color) * 0.4).toInt(),
+            (Color.green(color) * 0.4).toInt(),
+            (Color.blue(color) * 0.4).toInt(),
+        )
 
     @PluginMethod
     fun setAlertSound(call: PluginCall) {
