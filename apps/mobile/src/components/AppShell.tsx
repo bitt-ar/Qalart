@@ -122,7 +122,7 @@ import {
   OperatorQueuesHome,
   OperatorStageHome,
   renderStageBanners,
-  V3AddGuestSheet,
+  V3AddGuestPage,
   V3BlockedDevicesPage,
   V3ConfirmBanSheet,
   V3GuestAddedSheet,
@@ -2242,17 +2242,26 @@ export function AppShell({
     }
   };
 
-  // This phone's printer or the store's saved one decides "Add and print" vs "Add".
+  // Opening the add-guest page refreshes the Catalog and re-reads the printer,
+  // which decides "Add and print" vs "Add".
   useEffect(() => {
     if (!addGuestOpen) return;
     let alive = true;
+    if (typeof catalogRepository.getCatalog === 'function') {
+      void catalogRepository
+        .getCatalog()
+        .then((snap) => {
+          if (alive) handleCatalogChange(snap);
+        })
+        .catch(() => undefined);
+    }
     void loadPrinterConfig().then((cfg) => {
       if (alive) setAddGuestPrinterReady(Boolean(pickPrinter(cfg, store).printerIp));
     });
     return () => {
       alive = false;
     };
-  }, [addGuestOpen, store]);
+  }, [addGuestOpen, catalogRepository, handleCatalogChange, store]);
 
   const handleAddWalkIn = async (input: WalkInTicketInput): Promise<void> => {
     const queue = activeQueue;
@@ -4013,14 +4022,14 @@ export function AppShell({
         </div>
 
         {addGuestOpen && activeQueue ? (
-          <V3AddGuestSheet
-            open
+          <V3AddGuestPage
             onClose={() => setAddGuestOpen(false)}
             locale={locale}
             currency={store?.currency ?? 'USD'}
             specialty={store?.specialty}
             subQueues={queueState?.subQueues ?? []}
             catalogItems={operatorCatalog.items}
+            categories={operatorCatalog.categories}
             showProducts={store?.queueMode === 'product_menu'}
             printerReady={addGuestPrinterReady}
             onSubmit={handleAddWalkIn}
