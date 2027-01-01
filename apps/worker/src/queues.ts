@@ -1358,6 +1358,7 @@ export async function handleCallTicket(
       ticketId: refreshed.ticket.id,
       ticketCode: refreshed.ticket.code,
       queueName: refreshed.queue.name,
+      queueCode: refreshed.queue.code,
       caller: refreshed.ticket.called_by_identity,
       locale: refreshed.ticket.locale as LocaleCode,
     });
