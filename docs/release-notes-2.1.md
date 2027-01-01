@@ -1,0 +1,1 @@
+Version 2.1: guests can take a number on a web page by scanning the shop QR code with any phone camera, with no account and nothing to install. On Android with the app, the app opens. Shops can add a guest without a phone and print a slip. Print your QR code again so that iPhone guests can use it.

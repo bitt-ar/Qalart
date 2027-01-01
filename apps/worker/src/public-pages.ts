@@ -416,7 +416,7 @@ function privacyPolicyPage(): string {
         <h1>Privacy Policy</h1>
         <p class="lead">
           This Privacy Policy explains how <strong>Quantomatter</strong> collects, uses, stores, and protects
-          information when you use the <strong>Qalart</strong> mobile application and related services.
+          information when you use the <strong>Qalart</strong> mobile application, the guest web page, and related services.
         </p>
       </section>
 
@@ -435,6 +435,9 @@ function privacyPolicyPage(): string {
         <ul>
           <li><strong>Operator Account Information (Google Sign-In):</strong> When you sign in as a store operator using Google, we receive your Firebase User ID, display name, and email address solely to authenticate your workspace and manage team access.</li>
           <li><strong>Guest Usage (No Account Required):</strong> Guests can join queues by QR code or 6-character queue code without creating an account. Guests provide an optional display name for their ticket and an anonymous device identifier used for turn notifications and abuse prevention.</li>
+          <li><strong>Guest web page:</strong> A guest who scans a shop QR code with a phone browser, without an account and without installing anything, takes a number on a web page. The web page keeps in this browser a random number for this browser, the name the guest typed, and the current ticket with its key. It uses no account, no cookies and no advertising. Clearing this website data in the browser removes these items.</li>
+          <li><strong>Guest web page notifications:</strong> If the guest switches notifications on, the address the browser gives for them is kept with the ticket and deleted when the ticket ends. Notifications are delivered through the push service of the browser maker (for example Google, Apple or Mozilla).</li>
+          <li><strong>Guests added by the shop:</strong> When the shop adds a guest who has no phone, the name the shop typed is kept on the ticket, like the name on other tickets.</li>
           <li><strong>Store &amp; Operational Data:</strong> Store profile, queues and sub-queues, menu/catalog items and uploaded product photos, guest orders, logged operational expenses, team member email invitations, and archived records you choose to keep.</li>
           <li><strong>Push Notifications &amp; Preferences:</strong> Firebase Cloud Messaging (FCM) device tokens (when notifications are enabled) and app preferences such as language, currency, theme, sound, and vibration settings.</li>
           <li><strong>Camera &amp; Local Network Permissions:</strong> Camera access is used only when scanning queue QR codes or photographing menu items. Local network access is used only when you connect an 80 mm ESC/POS thermal printer or host a local Wi-Fi Live TV Board.</li>
