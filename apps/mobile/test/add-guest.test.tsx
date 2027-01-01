@@ -990,6 +990,63 @@ describe('add a guest in the + menu', () => {
     expect(items.map((i) => i.textContent)).not.toContain(t('en', 'arc.addGuest'));
   });
 
+  it('a team member adds from the team owner\'s menu, never from their own shop\'s', async () => {
+    const user = userEvent.setup();
+    const lookupPublicQueueDetails = vi.fn(async () => ({
+      queue: makeQueue(),
+      store: {
+        id: 's_owner',
+        displayName: 'Owner Shop',
+        specialty: 'cafe_bakery',
+        locale: 'en',
+        currency: 'EUR',
+        openingHours: '',
+        queueMode: 'product_menu',
+        subQueuePickerEnabled: false,
+        allowGuestOrders: true,
+        allowJoinWithoutOrdering: true,
+      },
+      matchedSubQueue: null,
+      subQueuePickerEnabled: false,
+      availableSubQueues: [],
+    }));
+    const getPublicCatalogByQueueCode = vi.fn(async () => ({
+      operatorId: 'x',
+      categories: [{ id: 'c1', name: 'Drinks', sortOrder: 0 }],
+      items: [
+        {
+          id: 'owner_item',
+          categoryId: 'c1',
+          name: 'Owner Tea',
+          description: '',
+          price: 3,
+          trackStock: false,
+          stock: null,
+          isAvailable: true,
+          variants: [],
+          imagePath: null,
+          foodArt: null,
+          sortOrder: 0,
+        },
+      ],
+    }));
+    const { queueRepository } = renderShell({
+      permissions: { ...DEFAULT_PERMS, addGuests: true },
+      queueRepoOverrides: {
+        lookupPublicQueueDetails,
+        getPublicCatalogByQueueCode,
+      } as unknown as Partial<QueueRepository>,
+    });
+    const items = await openArc();
+    fireEvent.click(items[items.length - 1]!);
+    fireEvent.click(await screen.findByTestId('menu-item-owner_item'));
+    await user.click(screen.getByTestId('add-guest-submit'));
+    await waitFor(() => expect(queueRepository.addWalkInTicket).toHaveBeenCalledTimes(1));
+    const call = (queueRepository.addWalkInTicket as ReturnType<typeof vi.fn>).mock
+      .calls[0]![1] as WalkInTicketInput;
+    expect(call.orderItems).toEqual([{ itemId: 'owner_item', variantId: null, qty: 1 }]);
+  });
+
   it('is hidden while the queue is paused', async () => {
     const paused = makeQueue({ status: 'paused' });
     renderShell({

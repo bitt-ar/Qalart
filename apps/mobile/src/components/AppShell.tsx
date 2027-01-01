@@ -11,7 +11,10 @@ import {
   type LocaleCode,
   type MainQueue,
   type OrderItemInput,
+  type PublicCatalogCategory,
+  type PublicCatalogItem,
   type PublicQueueLookupResponse,
+  type PublicStore,
   type QueueBanRecord,
   type QueueRepository,
   type CreateSubQueueInput,
@@ -656,6 +659,13 @@ export function AppShell({
   const [sheet, setSheet] = useState<ActiveSheet>(null);
   const [queueSheet, setQueueSheet] = useState<QueueSheetState>(null);
   const [addGuestOpen, setAddGuestOpen] = useState(false);
+  // A Team member adds guests from the Team owner's menu, never from their own shop's.
+  const [teamMenu, setTeamMenu] = useState<{
+    queueId: string;
+    store: PublicStore | null;
+    categories: PublicCatalogCategory[];
+    items: PublicCatalogItem[];
+  } | null>(null);
   const [addedTicket, setAddedTicket] = useState<Ticket | null>(null);
   const [addGuestPrinterReady, setAddGuestPrinterReady] = useState(false);
   const [tourLauncherOpen, setTourLauncherOpen] = useState(false);
@@ -2162,16 +2172,19 @@ export function AppShell({
       const sqName = tk.subQueueId
         ? (queueState?.subQueues?.find((sq) => sq.id === tk.subQueueId)?.name ?? null)
         : null;
+      // A Team member's slip carries the Team owner's shop, not the member's own.
+      const ownerShop =
+        !activeQueueAccess.isOwner && teamMenu?.queueId === activeQueue.id ? teamMenu.store : null;
       const res = await printerBridge.printReceipt(
         buildReceiptOptionsFromTicket({
-          storeName: store?.displayName ?? 'Qalart',
-          storePhone: store?.phone,
-          storeAddress: store?.address,
-          receiptFooter: store?.receiptFooter,
+          storeName: (ownerShop ?? store)?.displayName ?? 'Qalart',
+          storePhone: ownerShop ? undefined : store?.phone,
+          storeAddress: ownerShop ? undefined : store?.address,
+          receiptFooter: ownerShop ? undefined : store?.receiptFooter,
           queueName: activeQueue.name,
           subQueueName: sqName,
           joinCode: activeQueue.code,
-          currency: store?.currency ?? 'USD',
+          currency: (ownerShop ?? store)?.currency ?? 'USD',
           locale,
           ticket: tk,
           ...pickPrinter(cfg, store),
@@ -2187,7 +2200,15 @@ export function AppShell({
         setPrintToast(res.error || t(locale, 'printer.printFailed'));
       }
     },
-    [activeQueue, locale, printerBridge, queueState?.subQueues, store],
+    [
+      activeQueue,
+      activeQueueAccess.isOwner,
+      locale,
+      printerBridge,
+      queueState?.subQueues,
+      store,
+      teamMenu,
+    ],
   );
   const handlePrintTicketReceipt = useCallback(
     (tk: Ticket) => runPrint(() => printTicketReceipt(tk)),
@@ -2247,21 +2268,58 @@ export function AppShell({
   useEffect(() => {
     if (!addGuestOpen) return;
     let alive = true;
-    if (typeof catalogRepository.getCatalog === 'function') {
-      void catalogRepository
-        .getCatalog()
-        .then((snap) => {
-          if (alive) handleCatalogChange(snap);
-        })
-        .catch(() => undefined);
-    }
     void loadPrinterConfig().then((cfg) => {
       if (alive) setAddGuestPrinterReady(Boolean(pickPrinter(cfg, store).printerIp));
     });
     return () => {
       alive = false;
     };
-  }, [addGuestOpen, catalogRepository, handleCatalogChange, store]);
+  }, [addGuestOpen, store]);
+
+  const addGuestQueueId = addGuestOpen ? (activeQueue?.id ?? null) : null;
+  const addGuestQueueCode = activeQueue?.code ?? null;
+  const addGuestForeign = !activeQueueAccess.isOwner;
+  const addGuestMenu =
+    addGuestForeign && teamMenu && teamMenu.queueId === activeQueue?.id ? teamMenu : null;
+
+  // Opening the add-guest page refreshes the Catalog it shows.
+  useEffect(() => {
+    if (!addGuestQueueId || !addGuestQueueCode) return;
+    let alive = true;
+    if (!addGuestForeign) {
+      void catalogRepository
+        .getCatalog()
+        .then((snap) => {
+          if (alive) handleCatalogChange(snap);
+        })
+        .catch(() => undefined);
+    } else {
+      void Promise.all([
+        queueRepository.lookupPublicQueueDetails(addGuestQueueCode),
+        queueRepository.getPublicCatalogByQueueCode?.(addGuestQueueCode) ?? null,
+      ])
+        .then(([details, catalog]) => {
+          if (!alive) return;
+          setTeamMenu({
+            queueId: addGuestQueueId,
+            store: details?.store ?? null,
+            categories: catalog?.categories ?? [],
+            items: catalog?.items ?? [],
+          });
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      alive = false;
+    };
+  }, [
+    addGuestForeign,
+    addGuestQueueCode,
+    addGuestQueueId,
+    catalogRepository,
+    handleCatalogChange,
+    queueRepository,
+  ]);
 
   const handleAddWalkIn = async (input: WalkInTicketInput): Promise<void> => {
     const queue = activeQueue;
@@ -4025,12 +4083,16 @@ export function AppShell({
           <V3AddGuestPage
             onClose={() => setAddGuestOpen(false)}
             locale={locale}
-            currency={store?.currency ?? 'USD'}
-            specialty={store?.specialty}
+            currency={(addGuestForeign ? addGuestMenu?.store : store)?.currency ?? 'USD'}
+            specialty={(addGuestForeign ? addGuestMenu?.store : store)?.specialty}
             subQueues={queueState?.subQueues ?? []}
-            catalogItems={operatorCatalog.items}
-            categories={operatorCatalog.categories}
-            showProducts={store?.queueMode === 'product_menu'}
+            catalogItems={addGuestForeign ? (addGuestMenu?.items ?? []) : operatorCatalog.items}
+            categories={
+              addGuestForeign ? (addGuestMenu?.categories ?? []) : operatorCatalog.categories
+            }
+            showProducts={
+              (addGuestForeign ? addGuestMenu?.store : store)?.queueMode === 'product_menu'
+            }
             printerReady={addGuestPrinterReady}
             onSubmit={handleAddWalkIn}
           />
@@ -4047,8 +4109,8 @@ export function AppShell({
                 ? queueState?.subQueues?.find((sq) => sq.id === addedTicket.subQueueId)?.name ?? null
                 : null
             }
-            catalogItems={operatorCatalog.items}
-            specialty={store?.specialty}
+            catalogItems={addGuestForeign ? (addGuestMenu?.items ?? []) : operatorCatalog.items}
+            specialty={(addGuestForeign ? addGuestMenu?.store : store)?.specialty}
             standardMode={standardMode}
             onPrintAgain={() => void handlePrintTicketReceipt(addedTicket)}
           />

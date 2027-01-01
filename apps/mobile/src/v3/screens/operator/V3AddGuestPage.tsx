@@ -4,10 +4,10 @@ import {
   INPUT_LIMITS,
   getLocaleDirection,
   t,
-  type CatalogCategory,
-  type CatalogItem,
   type CurrencyCode,
   type LocaleCode,
+  type PublicCatalogCategory,
+  type PublicCatalogItem,
   type SubQueue,
   type WalkInTicketInput,
 } from '@qalart/shared';
@@ -40,8 +40,8 @@ export interface V3AddGuestPageProps {
   currency: CurrencyCode;
   specialty?: string | null;
   subQueues: readonly SubQueue[];
-  catalogItems: readonly CatalogItem[];
-  categories?: readonly CatalogCategory[];
+  catalogItems: readonly PublicCatalogItem[];
+  categories?: readonly PublicCatalogCategory[];
   showProducts: boolean;
   printerReady: boolean;
   onSubmit: (input: WalkInTicketInput) => Promise<void>;
@@ -123,6 +123,24 @@ export function V3AddGuestPage({
 
   const showCategoryTabs = menuShowsCategoryTabs(categories.length, catalogItems.length);
   const showSearch = catalogItems.length > 12;
+  const searching = normalizeLookText(query) !== '';
+  const stickyRef = useRef<HTMLDivElement | null>(null);
+
+  // A search looks in every category, so picking one ends the search; the new
+  // shelf starts at its first product when the grid was scrolled down.
+  const changeCategory = (id: string) => {
+    setQuery('');
+    setActiveCatId(id);
+    const bar = stickyRef.current;
+    const scroller = bar?.parentElement;
+    const above = bar?.previousElementSibling;
+    if (!scroller || !above) return;
+    const barRest =
+      above.getBoundingClientRect().bottom -
+      scroller.getBoundingClientRect().top +
+      scroller.scrollTop;
+    if (scroller.scrollTop > barRest) scroller.scrollTop = barRest;
+  };
   const categoryChips = useMemo(() => {
     const withItems = new Set(catalogItems.map((item) => item.categoryId));
     return [
@@ -289,7 +307,7 @@ export function V3AddGuestPage({
         {showProducts ? (
           <>
             {showSearch || showCategoryTabs ? (
-              <div className="v3-ag-sticky">
+              <div ref={stickyRef} className="v3-ag-sticky">
                 {showSearch ? (
                   <Field
                     type="search"
@@ -302,7 +320,11 @@ export function V3AddGuestPage({
                   />
                 ) : null}
                 {showCategoryTabs ? (
-                  <Chips items={categoryChips} activeId={activeCatId} onChange={setActiveCatId} />
+                  <Chips
+                    items={categoryChips}
+                    activeId={searching ? 'all' : activeCatId}
+                    onChange={changeCategory}
+                  />
                 ) : null}
               </div>
             ) : null}

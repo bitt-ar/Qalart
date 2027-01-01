@@ -387,6 +387,8 @@
 .v3 .v3-ag-sticky { position:sticky;top:0;z-index:6;margin:2px -16px 10px;padding:12px 16px 2px;background:var(--pg) }
 .v3 .itm { width:44px;height:44px;flex:none;border-radius:50%;background:var(--k);color:var(--b);display:grid;place-items:center;cursor:pointer;touch-action:manipulation }
 .v3 .itm:active { filter:brightness(.92) }
+.v3 .v3-add-guest-page .tft { min-height:44px }
+.v3 .v3-add-guest-page input[type=search]::-webkit-search-cancel-button { -webkit-appearance:none;appearance:none }
 @media (min-width:700px) { .v3 .v3-add-guest-page .sg { grid-template-columns:repeat(3,1fr) } }
 .v3 .agd .hro .hrd { font-size:calc(212 * var(--hw));line-height:calc(200 * var(--hw)) }
 .v3 .agd .hro .hrd.v3-gh-md { font-size:calc(158 * var(--hw));line-height:calc(160 * var(--hw)) }
