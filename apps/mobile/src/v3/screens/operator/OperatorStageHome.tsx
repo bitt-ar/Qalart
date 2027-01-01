@@ -684,7 +684,7 @@ export function OperatorStageHome({
     const roleLabel = isServing
       ? t(locale, 'operator.servingLabel')
       : idx === 0
-        ? OPERATOR_LABELS.noGuestAtCounter[locale]
+        ? OPERATOR_LABELS.next[locale]
         : OPERATOR_LABELS.upNext[locale];
 
     return {
