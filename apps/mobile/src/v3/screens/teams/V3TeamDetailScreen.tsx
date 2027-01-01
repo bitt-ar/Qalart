@@ -11,7 +11,7 @@ import {
   type UpdateTeamInput,
   type UpdateTeamMemberByOwnerInput,
 } from '@qalart/shared';
-import { useState, type FormEvent, ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { queueAccess } from '@/lib/team-access';
 import { Sheet } from '@/v3/motion';
 import { triggerHaptic } from '@/v3/motion/haptics';
@@ -184,10 +184,8 @@ export function V3TeamDetailScreen({
     try {
       await onConfirmDelete(team.id);
       onCancelDelete();
-    } catch (err) {
-      setDeleteError(
-        err instanceof Error && err.message ? err.message : t(locale, 'teams.errorGeneric'),
-      );
+    } catch {
+      setDeleteError(t(locale, 'teams.errorGeneric'));
     } finally {
       setDeleteBusy(false);
     }
@@ -497,20 +495,22 @@ export function V3TeamDetailScreen({
                       {inviteErr}
                     </p>
                   )}
-                  <div className="v3-tm-owner-actions">
+                  <div className="rws v3-tm-owner-actions">
                     <button
                       type="button"
-                      className="lk"
+                      className="rw"
                       data-testid="edit-team-btn"
                       disabled={busy}
                       onClick={onOpenEditTeam}
                     >
                       <Icon name="edit" />
-                      {t(locale, 'teams.editTitle')}
+                      <span className="rt">
+                        <b>{t(locale, 'teams.editTitle')}</b>
+                      </span>
                     </button>
                     <button
                       type="button"
-                      className="lk dgr"
+                      className="rw dgr"
                       data-testid="delete-team-btn"
                       disabled={busy}
                       onClick={() => {
@@ -519,7 +519,9 @@ export function V3TeamDetailScreen({
                       }}
                     >
                       <Icon name="trash" />
-                      {t(locale, 'teams.deleteTeam')}
+                      <span className="rt">
+                        <b>{t(locale, 'teams.deleteTeam')}</b>
+                      </span>
                     </button>
                   </div>
                 </>
@@ -632,7 +634,9 @@ export function V3TeamDetailScreen({
 
           <Sheet
             open={deleteOpen}
-            onClose={onCancelDelete}
+            onClose={() => {
+              if (!deleteBusy) onCancelDelete();
+            }}
             ariaLabel={t(locale, 'teams.deleteConfirmTitle')}
             title={t(locale, 'teams.deleteConfirmTitle')}
           >

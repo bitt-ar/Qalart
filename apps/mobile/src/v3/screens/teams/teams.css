@@ -200,8 +200,11 @@
 }
 
 .v3.v3-teams-host .v3-tm-owner-actions {
-  display: grid;
-  margin-top: 14px;
+  margin-top: 18px;
+}
+
+.v3.v3-teams-host .v3-tm-owner-actions .rw.dgr {
+  margin-top: 0;
 }
 
 .v3.v3-teams-host .v3-member-sheet .v3-tm-member-foot {

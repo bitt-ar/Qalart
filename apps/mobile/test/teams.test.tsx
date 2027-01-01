@@ -799,7 +799,7 @@ describe('Teams, Caller Identity & instant leave/kick eviction UI (Ticket #24)',
     await user.click(screen.getByTestId('confirm-delete-btn'));
 
     expect(await screen.findByTestId('delete-error')).toHaveTextContent(
-      'Could not close the queue.',
+      'Could not complete team action. Try again.',
     );
     expect(onDelete).not.toHaveBeenCalled();
     expect(screen.getByTestId('confirm-delete-btn')).toBeInTheDocument();

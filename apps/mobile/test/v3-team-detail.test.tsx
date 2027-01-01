@@ -310,7 +310,7 @@ describe('V3 team detail queue card', () => {
     await act(async () => {
       rejectDelete(new Error('Could not close the queue.'));
     });
-    expect(screen.getByTestId('delete-error')).toHaveTextContent('Could not close the queue.');
+    expect(screen.getByTestId('delete-error')).toHaveTextContent('Could not complete team action. Try again.');
     expect(props.onCancelDelete).not.toHaveBeenCalled();
     expect(screen.getByTestId('confirm-delete-btn')).toBeEnabled();
   });

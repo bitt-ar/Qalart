@@ -209,7 +209,7 @@ export function V3MemberProfileSheet({
   const showPermissions =
     canKick && member.role !== 'owner' && member.permissions !== undefined;
 
-  const handleSubmit = async (e: { preventDefault: () => void }) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const patch: UpdateTeamMemberByOwnerInput = {
       displayName: displayName.trim().slice(0, TEAM_LIMITS.maxDisplayName),
@@ -244,10 +244,10 @@ export function V3MemberProfileSheet({
       footer={
         <div className="v3-tm-member-foot">
           <Button
-            type="button"
+            type="submit"
+            form="teamMemberForm"
             variant="p"
             disabled={busy}
-            onClick={(e) => void handleSubmit(e)}
           >
             {t(locale, 'common.save')}
           </Button>
@@ -265,7 +265,7 @@ export function V3MemberProfileSheet({
         </div>
       }
     >
-      <form onSubmit={(e) => void handleSubmit(e)}>
+      <form id="teamMemberForm" onSubmit={(e) => void handleSubmit(e)}>
         <Field
           id="memDisplayNameInput"
           label={t(locale, 'teams.displayNameLabel')}
