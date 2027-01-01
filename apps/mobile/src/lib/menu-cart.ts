@@ -1,5 +1,6 @@
-import type { OrderItemInput } from '@qalart/shared';
+import { t, type LocaleCode, type OrderItemInput } from '@qalart/shared';
 import { useMemo, useState } from 'react';
+import { lookForItem } from '@/v3/look';
 
 /** The parts of a Catalog item the tray needs; both the public and operator items qualify. */
 export interface MenuCartItem {
@@ -24,6 +25,120 @@ export function effectivePrice(
 
 export function lineKey(itemId: string, variantId: string | null): string {
   return `${itemId}::${variantId ?? ''}`;
+}
+
+export interface MenuProductVariantOption {
+  id: string;
+  itemId: string;
+  label: string;
+  priceMajor: number;
+  qty: number;
+  maxQty?: number;
+  disabled: boolean;
+  addAriaLabel: string;
+  removeAriaLabel: string;
+  onAdd: () => void;
+  onRemove: () => void;
+}
+
+export interface MenuProductDetailSheet {
+  name: string;
+  priceMajor: number;
+  colorKey: ReturnType<typeof lookForItem>['colorKey'];
+  cutoutUrl: string | null;
+  uploadedImagePath?: string | null;
+  framed?: boolean;
+  description: string | null;
+  qty: number;
+  maxQty?: number;
+  trayQtyAria: string;
+  variants?: MenuProductVariantOption[];
+  decreaseLabel: string;
+  increaseLabel: string;
+  addLabel: string;
+  doneLabel: string;
+  onAddToTray: () => void;
+  onChangeQty: (next: number) => void;
+  onClose: () => void;
+}
+
+/**
+ * Product detail sheet data (look, stock, variants) shared by the Guest menu
+ * and the operator's add-a-guest sheet, so both prepare it the same way.
+ */
+export interface MenuProductDetailItem {
+  id: string;
+  name: string;
+  description?: string | null;
+  price: number;
+  trackStock: boolean;
+  stock: number | null;
+  imagePath?: string | null;
+  foodArt?: string | null;
+  variants: readonly { id: string; label: string; price: number }[];
+}
+
+export function productDetailSheetData<T extends MenuProductDetailItem>(
+  item: T | null,
+  args: {
+    specialty?: string | null;
+    locale: LocaleCode;
+    cart: Readonly<Record<string, OrderItemInput>>;
+    totalQtyForItem: (itemId: string) => number;
+    adjust: (item: T, variantId: string | null, delta: number) => void;
+    setExactQty: (item: T, nextQty: number) => void;
+    busy: boolean;
+    onClose: () => void;
+  },
+): MenuProductDetailSheet | undefined {
+  if (!item) return undefined;
+  const { locale, cart, totalQtyForItem, adjust, setExactQty, busy, onClose } = args;
+  const look = lookForItem({ ...item, imagePath: null }, args.specialty);
+  const stock = item.trackStock ? Math.max(0, Math.floor(item.stock ?? 0)) : undefined;
+  const qty = totalQtyForItem(item.id);
+  const variants =
+    item.variants.length > 0
+      ? item.variants.map((variant) => {
+          const vQty = cart[lineKey(item.id, variant.id)]?.qty ?? 0;
+          const vMax = stock !== undefined ? Math.max(0, stock - (qty - vQty)) : undefined;
+          return {
+            id: variant.id,
+            itemId: item.id,
+            label: variant.label,
+            priceMajor: effectivePrice(item, variant),
+            qty: vQty,
+            maxQty: vMax,
+            disabled: busy || (stock !== undefined && stock <= 0),
+            addAriaLabel: `${t(locale, 'order.addOneAria')} ${variant.label}`,
+            removeAriaLabel: `${t(locale, 'order.removeOneAria')} ${variant.label}`,
+            onAdd: () => adjust(item, variant.id, 1),
+            onRemove: () => adjust(item, variant.id, -1),
+          };
+        })
+      : undefined;
+  return {
+    name: item.name,
+    priceMajor:
+      item.variants.length > 0
+        ? Math.min(...item.variants.map((v) => effectivePrice(item, v)))
+        : item.price,
+    colorKey: look.colorKey,
+    cutoutUrl: look.cutout,
+    uploadedImagePath: item.imagePath ?? null,
+    framed: lookForItem(item, args.specialty).framed === true,
+    description: item.description?.trim() || null,
+    qty,
+    maxQty: stock,
+    trayQtyAria: t(locale, 'order.productTrayQtyAria'),
+    variants,
+    decreaseLabel: t(locale, 'order.removeOneAria'),
+    increaseLabel: t(locale, 'order.addOneAria'),
+    addLabel: t(locale, 'order.productAddToTray'),
+    doneLabel: t(locale, 'common.done'),
+    onAddToTray: () => adjust(item, null, 1),
+    onChangeQty: (next) => setExactQty(item, next),
+    onClose,
+  };
 }
 
 export function cartSignature(entries: Array<{ itemId: string; variantId?: string | null; qty: number }>): string {

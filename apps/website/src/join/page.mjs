@@ -4,7 +4,7 @@ import { t, pickLocale, dirOf, aheadText, waitingText } from './strings.mjs';
 import {
   parseJoinCodePath, makeDeviceId, classifyApiError, callKeyFor, shouldRing,
   pollDelayMs, displayTicketCode, nowServingDisplay, stepIndexFor, waitingNow,
-  parseTicket, serializeHashTicket, parseHashTicket, createSilenceWatcher,
+  parseTicket, serializeTicket, serializeHashTicket, parseHashTicket, createSilenceWatcher,
   streamRefusedDelayMs, lookupBlockKind, joinSubQueueChoice,
 } from './state.mjs';
 import { createApi, ApiError } from './api.mjs';
@@ -128,7 +128,7 @@ function readTicket() {
   try { return parseTicket(localStorage.getItem(TICKET_KEY)); } catch { return null; }
 }
 function writeTicket() {
-  try { if (stored) localStorage.setItem(TICKET_KEY, JSON.stringify(stored)); else localStorage.removeItem(TICKET_KEY); } catch {}
+  try { if (stored) localStorage.setItem(TICKET_KEY, serializeTicket(stored)); else localStorage.removeItem(TICKET_KEY); } catch {}
 }
 function deviceId() {
   try {

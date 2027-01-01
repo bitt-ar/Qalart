@@ -93,12 +93,5 @@ export function createApi(fetchImpl) {
         body: JSON.stringify(subscription),
       });
     },
-
-    deleteWebPush(ticketId, ticketToken) {
-      return request(`/api/tickets/${encodeURIComponent(ticketId)}/web-push`, {
-        method: 'DELETE',
-        headers: authHeaders(ticketToken),
-      });
-    },
   };
 }

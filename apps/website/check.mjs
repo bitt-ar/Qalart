@@ -639,6 +639,47 @@ if (fs.existsSync(path.join(distDir, 'site.webmanifest'))) {
   ]) if (!workerSrc.includes(need)) fail(`worker.mjs missing: ${need}`);
   if (workerSrc.includes('unsafe-inline')) fail('worker.mjs: CSP contains unsafe-inline');
   if (headersTxt.includes('connect-src')) fail('_headers must not carry a second CSP for /j/* (worker.mjs owns it)');
+
+  // Copied-data drift: the join page's look data and COPIED texts are copies of the app's;
+  // fail when they differ from apps/mobile/src/v3/look and packages/shared/src/i18n.ts.
+  {
+    const { LIBRARY, TEXTURE_COLOURS, ABSTRACT } = await import('./src/join/look-data.mjs');
+    const { COLORS } = await import('./src/join/look.mjs');
+    const { COPIED } = await import('./src/join/strings-data.mjs');
+    const repoRoot = path.resolve(__dirname, '..', '..');
+    const lookTs = fs.readFileSync(path.join(repoRoot, 'apps/mobile/src/v3/look/index.ts'), 'utf8').replace(/\r\n/g, '\n');
+    const appLibrary = [...lookTs.matchAll(/makeEntry\('([^']+)',\s*'([^']+)',\s*'([^']+)'/g)].map((m) => [m[1], m[2], m[3]]);
+    if (JSON.stringify(appLibrary) !== JSON.stringify(LIBRARY)) fail('join look-data: LIBRARY differs from apps/mobile/src/v3/look');
+    const appAbstract = [...lookTs.matchAll(/\{ index: \d+, colorKey: '([^']+)', id: '([^']+)'/g)].map((m) => [m[2], m[1]]);
+    if (JSON.stringify(appAbstract) !== JSON.stringify(ABSTRACT)) fail('join look-data: ABSTRACT differs from apps/mobile/src/v3/look');
+    const texTs = fs.readFileSync(path.join(repoRoot, 'apps/mobile/src/v3/look/texture-colours.ts'), 'utf8');
+    const appTextures = {};
+    for (const m of texTs.matchAll(/(\w+): '([^']*)'/g)) appTextures[m[1]] = m[2];
+    if (JSON.stringify(appTextures) !== JSON.stringify(TEXTURE_COLOURS)) fail('join look-data: TEXTURE_COLOURS differs from apps/mobile/src/v3/look/texture-colours.ts');
+    const colorBlock = (lookTs.match(/LIBRARY_COLORS[^=]*=\s*\{([\s\S]*?)\n\};/) || [])[1] || '';
+    const appColors = {};
+    for (const m of colorBlock.matchAll(/(\w): \{ bg: '([^']+)', ink: '([^']+)' \}/g)) appColors[m[1]] = { bg: m[2], ink: m[3] };
+    if (JSON.stringify(appColors) !== JSON.stringify(COLORS)) fail('join look COLORS differs from apps/mobile/src/v3/look LIBRARY_COLORS');
+
+    // Copied texts that are different on purpose, as `${locale}:${key}`. None today:
+    // every COPIED text matches i18n.ts exactly. Add an entry only with a deliberate reason.
+    const INTENTIONAL_COPY_DIFFERENCES = new Set([]);
+    const i18nTs = fs.readFileSync(path.join(repoRoot, 'packages/shared/src/i18n.ts'), 'utf8').replace(/\r\n/g, '\n');
+    const bundleDefs = [
+      ['en', 'EN_MESSAGES'], ['ar', 'AR_MESSAGES'], ['fr', 'FR_MESSAGES'],
+      ['es', 'ES_MESSAGES'], ['de', 'DE_MESSAGES'], ['tr', 'TR_MESSAGES'],
+    ].map(([loc, name]) => ({ loc, start: i18nTs.indexOf(name) }));
+    const unesc = (s) => s.replace(/\\'/g, "'").replace(/\\\\/g, '\\');
+    bundleDefs.forEach(({ loc, start }, i) => {
+      const end = i + 1 < bundleDefs.length ? bundleDefs[i + 1].start : i18nTs.length;
+      const src = {};
+      for (const m of i18nTs.slice(start, end).matchAll(/'((?:[^'\\]|\\.)*)'\s*:\s*'((?:[^'\\]|\\.)*)'/g)) src[unesc(m[1])] = unesc(m[2]);
+      for (const [key, value] of Object.entries(COPIED[loc] || {})) {
+        if (INTENTIONAL_COPY_DIFFERENCES.has(`${loc}:${key}`)) continue;
+        if (src[key] !== value) fail(`join strings-data: ${loc}.${key} differs from packages/shared/src/i18n.ts`);
+      }
+    });
+  }
 }
 
 /* ---------- output static result so far ---------- */

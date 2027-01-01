@@ -9,8 +9,10 @@ import {
   TEAM_PERMISSION_DENIED_CODE,
   TICKET_TOKEN_TTL_MS,
   UNDO_SUB_QUEUE_TOKEN_TTL_MS,
+  WALK_IN_DEVICE_PREFIX,
   constantTimeEqual,
   formatTicketCode,
+  isWalkInDeviceId,
   normalizeQueueCode,
   sanitizeText,
   signToken,
@@ -69,6 +71,7 @@ import {
   resolveAuthoritativeOrder,
 } from './orders.js';
 import {
+  deleteWebPushSubscriptionsStmt,
   hasWebPushSubscriptionsTable,
   parseWebPushSubscriptionInput,
   scheduleWebPushToTicket,
@@ -386,7 +389,7 @@ export function rowToTicket(row: TicketRow, maskedGuestDeviceId: string): Ticket
     completedAtMs: row.completed_at,
     cancelledAtMs: row.cancelled_at,
     // Derived from the raw device id before masking: operators only ever see the masked id.
-    ...(row.guest_device_id.startsWith('walkin_') ? { walkIn: true } : {}),
+    ...(isWalkInDeviceId(row.guest_device_id) ? { walkIn: true } : {}),
   };
 }
 
@@ -1107,11 +1110,7 @@ export async function handleUpdateQueue(
     return errorResponse(500, 'Failed to read updated queue.', request, env);
   }
   if (patch.status === 'closed' && (await hasWebPushSubscriptionsTable(env.DB))) {
-    await env.DB.prepare(
-      'DELETE FROM web_push_subscriptions WHERE ticket_id IN (SELECT id FROM tickets WHERE queue_id = ?)',
-    )
-      .bind(queueId)
-      .run();
+    await deleteWebPushSubscriptionsStmt(env.DB, { queueId }).run();
   }
   if (hooks) {
     scheduleDispatch(hooks.ctx, hooks.dispatch, {
@@ -1467,7 +1466,7 @@ export async function handleCompleteTicket(
   );
   if (webPushSupported) {
     statements.push(
-      env.DB.prepare('DELETE FROM web_push_subscriptions WHERE ticket_id = ?').bind(ticketId),
+      deleteWebPushSubscriptionsStmt(env.DB, { ticketId }),
     );
   }
   const batchResults = await env.DB.batch(statements);
@@ -1637,7 +1636,7 @@ export async function handleCancelTicket(
   ];
   if (await hasWebPushSubscriptionsTable(env.DB)) {
     cancelStatements.push(
-      env.DB.prepare('DELETE FROM web_push_subscriptions WHERE ticket_id = ?').bind(ticketId),
+      deleteWebPushSubscriptionsStmt(env.DB, { ticketId }),
     );
   }
   const batchResults = await env.DB.batch(cancelStatements);
@@ -1682,7 +1681,7 @@ export async function handleBanTicketDevice(
   }
 
   // Walk-In Tickets have no device to ban; check the raw id before any masking happens.
-  if (found.ticket.guest_device_id.startsWith('walkin_')) {
+  if (isWalkInDeviceId(found.ticket.guest_device_id)) {
     return errorResponse(409, 'A walk-in ticket has no device to ban.', request, env);
   }
 
@@ -1755,7 +1754,7 @@ export async function handleBanTicketDevice(
   ];
   if (await hasWebPushSubscriptionsTable(env.DB)) {
     banStatements.push(
-      env.DB.prepare('DELETE FROM web_push_subscriptions WHERE ticket_id = ?').bind(ticketId),
+      deleteWebPushSubscriptionsStmt(env.DB, { ticketId }),
     );
   }
   const batchResults = await env.DB.batch(banStatements);
@@ -2089,8 +2088,7 @@ async function insertTicketForQueue(
     resolvedSubQueue: SubQueueRow | null;
     orderItems?: OrderItemInput[];
     inviteToken?: string;
-    skipOrderRequired?: boolean;
-    walkInRateLimit?: boolean;
+    kind: 'guest' | 'web-guest' | 'walk-in';
     teamAccess?: { permission: TeamPermission; userId: string };
   },
 ): Promise<InsertTicketResult> {
@@ -2104,8 +2102,10 @@ async function insertTicketForQueue(
     inviteToken,
   } = args;
 
+  const isWalkIn = args.kind === 'walk-in';
+
   // A repeated walk-in request returns its Ticket even when it was served or cancelled meanwhile.
-  if (args.walkInRateLimit) {
+  if (isWalkIn) {
     const sameRequest = await env.DB.prepare(
       'SELECT * FROM tickets WHERE queue_id = ? AND guest_device_id = ? LIMIT 1',
     )
@@ -2171,20 +2171,20 @@ async function insertTicketForQueue(
   const countRecentWalkIns = async (): Promise<number> => {
     const recent = await env.DB.prepare(
       `SELECT COUNT(*) AS cnt FROM tickets
-       WHERE queue_id = ? AND substr(guest_device_id, 1, 7) = 'walkin_' AND created_at > ?`,
+       WHERE queue_id = ? AND substr(guest_device_id, 1, ?) = ? AND created_at > ?`,
     )
-      .bind(queue.id, nowMs - 60_000)
+      .bind(queue.id, WALK_IN_DEVICE_PREFIX.length, WALK_IN_DEVICE_PREFIX, nowMs - 60_000)
       .first<{ cnt: number }>();
     return Number(recent?.cnt ?? 0);
   };
 
-  if (args.walkInRateLimit && (await countRecentWalkIns()) >= 30) {
+  if (isWalkIn && (await countRecentWalkIns()) >= 30) {
     return { ok: false, status: 429, error: 'Too many requests.' };
   }
 
   // Enforce Product Menu Mode entry rule + authoritative server-side pricing from D1.
   const requestedItems = orderItems ?? [];
-  if (!args.skipOrderRequired) {
+  if (args.kind === 'guest') {
     const storePolicy = await loadPublicStoreByQueueId(env.DB, queue.id);
     if (
       storePolicy &&
@@ -2255,19 +2255,21 @@ async function insertTicketForQueue(
 
     // Walk-in only: the 30/min count inside both guarded statements, so parallel
     // requests cannot all pass an earlier SELECT. The early check above stays.
-    const walkInRateGuardUpdate = args.walkInRateLimit
+    const walkInRateGuardUpdate = isWalkIn
       ? ` AND (
            SELECT COUNT(*) FROM tickets wr
-           WHERE wr.queue_id = queues.id AND substr(wr.guest_device_id, 1, 7) = 'walkin_' AND wr.created_at > ?
+           WHERE wr.queue_id = queues.id AND substr(wr.guest_device_id, 1, ?) = ? AND wr.created_at > ?
          ) < 30`
       : '';
-    const walkInRateGuardInsert = args.walkInRateLimit
+    const walkInRateGuardInsert = isWalkIn
       ? ` AND (
            SELECT COUNT(*) FROM tickets wr
-           WHERE wr.queue_id = q.id AND substr(wr.guest_device_id, 1, 7) = 'walkin_' AND wr.created_at > ?
+           WHERE wr.queue_id = q.id AND substr(wr.guest_device_id, 1, ?) = ? AND wr.created_at > ?
          ) < 30`
       : '';
-    const walkInRateBinds = args.walkInRateLimit ? [nowMs - 60_000] : [];
+    const walkInRateBinds = isWalkIn
+      ? [WALK_IN_DEVICE_PREFIX.length, WALK_IN_DEVICE_PREFIX, nowMs - 60_000]
+      : [];
 
     const updateStmt = targetSubQueueId
       ? env.DB.prepare(
@@ -2374,7 +2376,7 @@ async function insertTicketForQueue(
         if (eff === 'hidden') return { ok: false, status: 409, error: 'This sub-queue is not accepting new tickets.' };
         if (eff === 'full') return { ok: false, status: 409, error: 'This sub-queue has reached capacity.' };
       }
-      if (args.walkInRateLimit && (await countRecentWalkIns()) >= 30) {
+      if (isWalkIn && (await countRecentWalkIns()) >= 30) {
         return { ok: false, status: 429, error: 'Too many requests.' };
       }
       return { ok: false, status: 409, error: 'This queue has reached capacity.' };
@@ -2474,7 +2476,7 @@ export async function handleGuestJoinQueue(
     resolvedSubQueue,
     orderItems,
     inviteToken,
-    skipOrderRequired: client === 'web',
+    kind: client === 'web' ? 'web-guest' : 'guest',
   });
   if (!result.ok) {
     return errorResponse(result.status, result.error, request, env);
@@ -2525,7 +2527,7 @@ export async function handleWalkInTicket(
     }
   }
 
-  const guestDeviceId = `walkin_${validated.value.clientRequestId.replace(/-/g, '').toLowerCase()}`;
+  const guestDeviceId = `${WALK_IN_DEVICE_PREFIX}${validated.value.clientRequestId.replace(/-/g, '').toLowerCase()}`;
   const result = await insertTicketForQueue(env, {
     queue,
     guestDeviceId,
@@ -2533,8 +2535,7 @@ export async function handleWalkInTicket(
     locale: validated.value.locale,
     resolvedSubQueue,
     orderItems: validated.value.orderItems,
-    skipOrderRequired: true,
-    walkInRateLimit: true,
+    kind: 'walk-in',
     teamAccess: { permission: 'addGuests', userId: user.uid },
   });
   if (!result.ok) {
@@ -2632,9 +2633,7 @@ export async function handleDeleteTicketWebPush(
   if (!verified.ok) return verified.response;
 
   if (await hasWebPushSubscriptionsTable(env.DB)) {
-    await env.DB.prepare('DELETE FROM web_push_subscriptions WHERE ticket_id = ?')
-      .bind(ticketId)
-      .run();
+    await deleteWebPushSubscriptionsStmt(env.DB, { ticketId }).run();
   }
   return jsonResponse({ subscribed: false, ticketId }, 200, request, env);
 }
@@ -2997,7 +2996,7 @@ export async function handleGuestCancelTicket(
   ];
   if (await hasWebPushSubscriptionsTable(env.DB)) {
     guestCancelStatements.push(
-      env.DB.prepare('DELETE FROM web_push_subscriptions WHERE ticket_id = ?').bind(ticket.id),
+      deleteWebPushSubscriptionsStmt(env.DB, { ticketId: ticket.id }),
     );
   }
   const batchResults = await env.DB.batch(guestCancelStatements);

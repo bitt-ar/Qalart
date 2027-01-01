@@ -70,7 +70,6 @@ export interface PrintQrPosterOptions {
   storeName: string;
   queueName: string;
   code: string;
-  inviteToken?: string;
   size: PosterSize;
   locale?: LocaleCode;
   /** Optional `#RGB` or `#RRGGBB` theme background colour. */

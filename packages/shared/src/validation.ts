@@ -15,6 +15,7 @@ import {
   SUPPORTED_LOCALES,
   TEAM_LIMITS,
   TEAM_PERMISSIONS,
+  isWalkInDeviceId,
   THEME_MODES,
   type BurdenKind,
   type CatalogBulkActionInput,
@@ -493,7 +494,7 @@ export function validateGuestJoinInput(raw: unknown): ValidationResult<GuestJoin
     guestDeviceId.length < 4 ||
     guestDeviceId.length > INPUT_LIMITS.guestDeviceId ||
     !DEVICE_ID_RE.test(guestDeviceId) ||
-    guestDeviceId.startsWith('walkin_')
+    isWalkInDeviceId(guestDeviceId)
   ) {
     return { ok: false, error: 'guestDeviceId is invalid.' };
   }

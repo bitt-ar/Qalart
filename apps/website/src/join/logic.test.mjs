@@ -242,8 +242,7 @@ test('api lookup/join/state/en-route/cancel/web-push use same-origin paths and t
   await api.putWebPush('tk_1', 'tokA', { endpoint: 'https://push.example/x', keys: { p256dh: 'p', auth: 'a' } });
   assert.equal(calls[6].url, '/api/tickets/tk_1/web-push');
   assert.equal(calls[6].init.method, 'PUT');
-  await api.deleteWebPush('tk_1', 'tokA');
-  assert.equal(calls[7].init.method, 'DELETE');
+  assert.equal(api.deleteWebPush, undefined);
 });
 
 test('api surfaces status and server message as ApiError, network failure as status 0', async () => {

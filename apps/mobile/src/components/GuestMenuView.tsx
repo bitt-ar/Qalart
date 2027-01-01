@@ -10,12 +10,11 @@ import {
   type TicketOrderItem,
 } from '@qalart/shared';
 import { useMemo, useState } from 'react';
-import { cartSignature, effectivePrice, lineKey, useMenuCart } from '@/lib/menu-cart';
+import { cartSignature, effectivePrice, productDetailSheetData, useMenuCart } from '@/lib/menu-cart';
 import { lookForItem } from '@/v3/look';
 import {
   GuestMenuScreenView,
   type GuestMenuCardItem,
-  type GuestMenuVariantOption,
 } from '@/v3/screens/guest/GuestMenuScreenView';
 
 export interface GuestMenuViewProps {
@@ -146,36 +145,16 @@ export function GuestMenuView({
   });
 
   const detailItem = detailItemId ? itemById.get(detailItemId) ?? null : null;
-  const detailLook = detailItem ? lookForItem({ ...detailItem, imagePath: null }, specialty) : null;
-  const detailStock =
-    detailItem && detailItem.trackStock
-      ? Math.max(0, Math.floor(detailItem.stock ?? 0))
-      : undefined;
-  const detailQty = detailItem ? totalQtyForItem(detailItem.id) : 0;
-
-  const detailVariants: GuestMenuVariantOption[] | undefined =
-    detailItem && detailItem.variants.length > 0
-      ? detailItem.variants.map((variant) => {
-          const vQty = cart[lineKey(detailItem.id, variant.id)]?.qty ?? 0;
-          const vMax =
-            detailStock !== undefined
-              ? Math.max(0, detailStock - (detailQty - vQty))
-              : undefined;
-          return {
-            id: variant.id,
-            itemId: detailItem.id,
-            label: variant.label,
-            priceMajor: effectivePrice(detailItem, variant),
-            qty: vQty,
-            maxQty: vMax,
-            disabled: busy || (detailStock !== undefined && detailStock <= 0),
-            addAriaLabel: `${t(locale, 'order.addOneAria')} ${variant.label}`,
-            removeAriaLabel: `${t(locale, 'order.removeOneAria')} ${variant.label}`,
-            onAdd: () => adjustVariantCart(detailItem, variant.id, 1),
-            onRemove: () => adjustVariantCart(detailItem, variant.id, -1),
-          };
-        })
-      : undefined;
+  const detailSheet = productDetailSheetData(detailItem, {
+    specialty,
+    locale,
+    cart,
+    totalQtyForItem,
+    adjust: adjustVariantCart,
+    setExactQty,
+    busy,
+    onClose: () => setDetailItemId(null),
+  });
 
   const handleConfirm = () => {
     const orderItems = Object.values(cart).filter((line) => line.qty > 0);
@@ -218,33 +197,7 @@ export function GuestMenuView({
       onConfirm={handleConfirm}
       onJoinWithoutOrdering={onJoinWithoutOrdering}
       onBack={onBack}
-      detailSheet={
-        detailItem && detailLook
-          ? {
-              name: detailItem.name,
-              priceMajor:
-                detailItem.variants.length > 0
-                  ? Math.min(...detailItem.variants.map((v) => effectivePrice(detailItem, v)))
-                  : detailItem.price,
-              colorKey: detailLook.colorKey,
-              cutoutUrl: detailLook.cutout,
-              uploadedImagePath: detailItem.imagePath ?? null,
-              framed: lookForItem(detailItem, specialty).framed === true,
-              description: detailItem.description?.trim() || null,
-              qty: detailQty,
-              maxQty: detailStock,
-              trayQtyAria: t(locale, 'order.productTrayQtyAria'),
-              variants: detailVariants,
-              decreaseLabel: t(locale, 'order.removeOneAria'),
-              increaseLabel: t(locale, 'order.addOneAria'),
-              addLabel: t(locale, 'order.productAddToTray'),
-              doneLabel: t(locale, 'common.done'),
-              onAddToTray: () => adjustVariantCart(detailItem, null, 1),
-              onChangeQty: (next) => setExactQty(detailItem, next),
-              onClose: () => setDetailItemId(null),
-            }
-          : undefined
-      }
+      detailSheet={detailSheet}
     />
   );
 }
