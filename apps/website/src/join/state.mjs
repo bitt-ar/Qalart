@@ -72,6 +72,55 @@ export function pollDelayMs(failures) {
   return Math.min(20000 * 2 ** step, 120000);
 }
 
+/**
+ * Wait before reconnecting a refused stream (429/503): honour Retry-After in
+ * seconds (at most 60s), never below the current backoff, and the next backoff
+ * keeps growing instead of going back to 1s.
+ */
+export function streamRefusedDelayMs(retryAfterHeader, backoffMs) {
+  const backoff = Number.isFinite(backoffMs) && backoffMs > 0 ? backoffMs : 1000;
+  const secs = Number(retryAfterHeader);
+  const retryMs = Number.isFinite(secs) && secs > 0 ? Math.min(secs * 1000, 60000) : 0;
+  const delayMs = Math.max(backoff, retryMs);
+  return { delayMs, nextBackoffMs: Math.min(Math.max(delayMs, backoff * 2), 60000) };
+}
+
+/** Message kind blocking the join view for this lookup, or null when joining may proceed. */
+export function lookupBlockKind(lookup) {
+  const queue = lookup?.queue;
+  if (!queue) return null;
+  if (queue.status === 'closed') return 'closed';
+  if (queue.status === 'paused') return 'paused';
+  const matched = lookup.matchedSubQueue;
+  if (matched && matched.effectiveAvailability && matched.effectiveAvailability !== 'open') {
+    return matched.effectiveAvailability === 'occupied'
+      ? 'sub-occupied'
+      : matched.effectiveAvailability === 'full'
+        ? 'sub-full'
+        : 'sub-hidden';
+  }
+  return null;
+}
+
+/**
+ * Sub-Queue chips for the join form. A scanned Sub-Queue code matches one
+ * Sub-Queue: show only it, selected and not switchable. Chips with a choice
+ * only when there is no match and the picker is on; without the picker the
+ * first available Sub-Queue stays the silent default, as before.
+ */
+export function joinSubQueueChoice(lookup, preserveSubId = null) {
+  const matched = lookup?.matchedSubQueue ?? null;
+  const available = Array.isArray(lookup?.availableSubQueues) ? lookup.availableSubQueues : [];
+  if (matched) return { chips: [matched], selectedId: matched.id, switchable: false };
+  const pickerOn = Boolean(lookup?.subQueuePickerEnabled);
+  const chips = pickerOn ? available : [];
+  const selectedId =
+    preserveSubId && available.some((s) => s.id === preserveSubId)
+      ? preserveSubId
+      : (available[0]?.id ?? null);
+  return { chips, selectedId, switchable: pickerOn && chips.length > 0 };
+}
+
 export function displayTicketCode(code) {
   return String(code ?? '').replace(/^#/, '').padStart(3, '0');
 }

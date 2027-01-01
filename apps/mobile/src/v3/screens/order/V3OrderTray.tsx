@@ -15,6 +15,7 @@ import {
   useState,
   type MouseEvent,
 } from 'react';
+import { effectivePrice, lineKey, toMinorUnits } from '@/lib/menu-cart';
 import { PageStack, Sheet, SwipeRow, type StackPageEntry } from '@/v3/motion';
 import {
   formatStageDigits,
@@ -111,21 +112,8 @@ const PRODUCT_DETAIL_LABELS: Record<
   },
 };
 
-function lineKey(itemId: string, variantId: string | null): string {
-  return `${itemId}::${variantId ?? ''}`;
-}
-
 function itemDisplayName(item: Pick<TicketOrderItem, 'name' | 'variantLabel'>): string {
   return item.variantLabel ? `${item.name} (${item.variantLabel})` : item.name;
-}
-
-function effectivePrice(item: CatalogItem, variant: CatalogItem['variants'][number] | null | undefined): number {
-  if (variant && variant.price > 0) return variant.price;
-  return item.price;
-}
-
-function toMinorUnits(price: number): number {
-  return Math.max(0, Math.round(price * 100));
 }
 
 export interface V3OrderTrayProps {

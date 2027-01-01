@@ -119,6 +119,7 @@ describe('Teams, Caller Identity & instant leave/kick eviction (Ticket #24)', ()
     '0013_queue_bans_metadata.sql',
     '0014_queue_bans_subqueue.sql',
     '0015_team_member_permissions.sql',
+    '0016_walk_in_and_web_push.sql',
   ].map((file) =>
     readFileSync(resolve(import.meta.dirname, `../migrations/${file}`), 'utf8'),
   );

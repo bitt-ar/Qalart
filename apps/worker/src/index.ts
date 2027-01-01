@@ -9,6 +9,7 @@ import {
   type Store,
   type StoreSpecialty,
   type ThemeMode,
+  type WebPushKeyResponse,
 } from '@qalart/shared';
 import {
   handleDeleteAccount,
@@ -526,7 +527,8 @@ export function createWorkerHandler(
         if (method !== 'GET') return errorResponse(405, 'Method not allowed.', request, env);
         const publicKey =
           (env.VAPID_PRIVATE_KEY?.trim() && env.VAPID_PUBLIC_KEY?.trim()) || null;
-        return jsonResponse({ publicKey }, 200, request, env);
+        const body: WebPushKeyResponse = { publicKey };
+        return jsonResponse(body, 200, request, env);
       }
 
       // Public & Guest Standard Queue endpoints (zero account required)

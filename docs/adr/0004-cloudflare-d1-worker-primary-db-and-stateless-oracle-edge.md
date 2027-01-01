@@ -20,3 +20,11 @@ Qalart v2.0 uses **Cloudflare Workers + Cloudflare D1 (SQLite)** (Free tier: 5M 
 - **CSV & `.xlsx` stay off Oracle:** Client parses CSV (≤100 rows) → `Worker /api/catalog/import` atomic `batch()`; `.xlsx` runs 100% on-device (≤12-month window).
 - **Durable backups beyond Time Travel:** Nightly `wrangler d1 export` via systemd timer on Oracle's 50 GB SSD (gzip, 30-day retention) + weekly off-box copy.
 - **Explicitly accepted risk (Cloudflare SPOF):** Routing `/api/*`, `/v1/images/*`, `/v2/stream/*`, and FCM dispatch through Cloudflare makes Cloudflare a single point of failure for live availability during a global CF outage; persistent state remains durable in D1 and clients self-heal automatically upon recovery. This is an explicitly accepted trade-off for $0/month operation at 10× Spark capacity.
+
+## Amendment 2027-01-01 (guest web page)
+
+The guest web page (`/j/<CODE>`, spec #56) amends the self-healing SSE consequence above in three respects; the rest of this ADR is unchanged:
+
+- **Fallback polling on the web page only:** the guest web page may ask for the state of its own Ticket every 20 s, growing to 120 s on repeated errors, ONLY while its stream (`/v2/stream/tickets/<id>`) is refused or lost. In the apps, client `/api` polling stays forbidden as before.
+- **Per-address stream cap raised to 200:** the flood backstop per `CF-Connecting-IP` is `200` connections instead of `50`, because all guests of a shop share the address of its Wi-Fi (and CGNAT). The totals do not change: `420` Guest and `80` Operator-Team connections within the global `500`.
+- **Guest web origin on the guest stream only:** the browser origin of the guest web page may open the guest Ticket stream (`/v2/stream/tickets/<id>`) and no other stream; operator and user streams keep their existing origins.

@@ -1,3 +1,4 @@
+import { WALK_IN_DEVICE_PREFIX } from '@qalart/shared';
 import { capacitorAlertsBridge } from '@/lib/alerts';
 import { buildJoinQrPayload } from '@/lib/qr-encode';
 import type {
@@ -375,7 +376,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       await world.guard();
       const queue = world.state.queues.find((q) => q.id === queueId);
       if (!queue) throw new D1AdapterError(404, 'Queue not found.', 'queue_not_found');
-      const guestDeviceId = `walkin_${input.clientRequestId.replace(/-/g, '').toLowerCase()}`;
+      const guestDeviceId = `${WALK_IN_DEVICE_PREFIX}${input.clientRequestId.replace(/-/g, '').toLowerCase()}`;
       const existing = world.state.tickets.find(
         (t) => t.queueId === queue.id && t.guestDeviceId === guestDeviceId,
       );

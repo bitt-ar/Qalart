@@ -93,6 +93,11 @@ export const STREAM_TOKEN_TTL_MS = 15 * 60 * 1000;
 export const DISPATCH_CLOCK_SKEW_MS = 60 * 1000;
 export const QUEUE_CODE_LENGTH = 6;
 export const QUEUE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** Prefix of the synthetic device id of a Walk-In Ticket (never a real Guest device). */
+export const WALK_IN_DEVICE_PREFIX = 'walkin_';
+export function isWalkInDeviceId(deviceId: string | null | undefined): boolean {
+  return typeof deviceId === 'string' && deviceId.startsWith(WALK_IN_DEVICE_PREFIX);
+}
 
 export const ORDER_CHANGE_REQUEST_STATUSES = ['pending', 'approved', 'declined'] as const;
 export type OrderChangeRequestStatus = (typeof ORDER_CHANGE_REQUEST_STATUSES)[number];

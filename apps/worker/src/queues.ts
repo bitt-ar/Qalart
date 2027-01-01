@@ -9,8 +9,10 @@ import {
   TEAM_PERMISSION_DENIED_CODE,
   TICKET_TOKEN_TTL_MS,
   UNDO_SUB_QUEUE_TOKEN_TTL_MS,
+  WALK_IN_DEVICE_PREFIX,
   constantTimeEqual,
   formatTicketCode,
+  isWalkInDeviceId,
   normalizeQueueCode,
   sanitizeText,
   signToken,
@@ -69,6 +71,7 @@ import {
   resolveAuthoritativeOrder,
 } from './orders.js';
 import {
+  deleteWebPushSubscriptionsStmt,
   hasWebPushSubscriptionsTable,
   parseWebPushSubscriptionInput,
   scheduleWebPushToTicket,
@@ -386,7 +389,7 @@ export function rowToTicket(row: TicketRow, maskedGuestDeviceId: string): Ticket
     completedAtMs: row.completed_at,
     cancelledAtMs: row.cancelled_at,
     // Derived from the raw device id before masking: operators only ever see the masked id.
-    ...(row.guest_device_id.startsWith('walkin_') ? { walkIn: true } : {}),
+    ...(isWalkInDeviceId(row.guest_device_id) ? { walkIn: true } : {}),
   };
 }
 
@@ -1107,11 +1110,7 @@ export async function handleUpdateQueue(
     return errorResponse(500, 'Failed to read updated queue.', request, env);
   }
   if (patch.status === 'closed' && (await hasWebPushSubscriptionsTable(env.DB))) {
-    await env.DB.prepare(
-      'DELETE FROM web_push_subscriptions WHERE ticket_id IN (SELECT id FROM tickets WHERE queue_id = ?)',
-    )
-      .bind(queueId)
-      .run();
+    await deleteWebPushSubscriptionsStmt(env.DB, { queueId }).run();
   }
   if (hooks) {
     scheduleDispatch(hooks.ctx, hooks.dispatch, {
@@ -1467,7 +1466,7 @@ export async function handleCompleteTicket(
   );
   if (webPushSupported) {
     statements.push(
-      env.DB.prepare('DELETE FROM web_push_subscriptions WHERE ticket_id = ?').bind(ticketId),
+      deleteWebPushSubscriptionsStmt(env.DB, { ticketId }),
     );
   }
   const batchResults = await env.DB.batch(statements);
@@ -1637,7 +1636,7 @@ export async function handleCancelTicket(
   ];
   if (await hasWebPushSubscriptionsTable(env.DB)) {
     cancelStatements.push(
-      env.DB.prepare('DELETE FROM web_push_subscriptions WHERE ticket_id = ?').bind(ticketId),
+      deleteWebPushSubscriptionsStmt(env.DB, { ticketId }),
     );
   }
   const batchResults = await env.DB.batch(cancelStatements);
@@ -1682,7 +1681,7 @@ export async function handleBanTicketDevice(
   }
 
   // Walk-In Tickets have no device to ban; check the raw id before any masking happens.
-  if (found.ticket.guest_device_id.startsWith('walkin_')) {
+  if (isWalkInDeviceId(found.ticket.guest_device_id)) {
     return errorResponse(409, 'A walk-in ticket has no device to ban.', request, env);
   }
 
@@ -1755,7 +1754,7 @@ export async function handleBanTicketDevice(
   ];
   if (await hasWebPushSubscriptionsTable(env.DB)) {
     banStatements.push(
-      env.DB.prepare('DELETE FROM web_push_subscriptions WHERE ticket_id = ?').bind(ticketId),
+      deleteWebPushSubscriptionsStmt(env.DB, { ticketId }),
     );
   }
   const batchResults = await env.DB.batch(banStatements);
@@ -2071,7 +2070,7 @@ export async function handlePublicQueueLookup(
 
 type InsertTicketResult =
   | { ok: true; ticket: TicketRow; reopened: boolean }
-  | { ok: false; status: number; error: string };
+  | { ok: false; status: number; error: string; code?: string };
 
 /**
  * Shared ticket creation for the public Guest join and the Operator walk-in.
@@ -2089,8 +2088,7 @@ async function insertTicketForQueue(
     resolvedSubQueue: SubQueueRow | null;
     orderItems?: OrderItemInput[];
     inviteToken?: string;
-    skipOrderRequired?: boolean;
-    walkInRateLimit?: boolean;
+    kind: 'guest' | 'web-guest' | 'walk-in';
     teamAccess?: { permission: TeamPermission; userId: string };
   },
 ): Promise<InsertTicketResult> {
@@ -2104,8 +2102,10 @@ async function insertTicketForQueue(
     inviteToken,
   } = args;
 
+  const isWalkIn = args.kind === 'walk-in';
+
   // A repeated walk-in request returns its Ticket even when it was served or cancelled meanwhile.
-  if (args.walkInRateLimit) {
+  if (isWalkIn) {
     const sameRequest = await env.DB.prepare(
       'SELECT * FROM tickets WHERE queue_id = ? AND guest_device_id = ? LIMIT 1',
     )
@@ -2168,21 +2168,23 @@ async function insertTicketForQueue(
   const safeLocale: LocaleCode = locale ?? 'en';
   const targetSubQueueId = resolvedSubQueue?.id ?? null;
 
-  if (args.walkInRateLimit) {
+  const countRecentWalkIns = async (): Promise<number> => {
     const recent = await env.DB.prepare(
       `SELECT COUNT(*) AS cnt FROM tickets
-       WHERE queue_id = ? AND substr(guest_device_id, 1, 7) = 'walkin_' AND created_at > ?`,
+       WHERE queue_id = ? AND substr(guest_device_id, 1, ?) = ? AND created_at > ?`,
     )
-      .bind(queue.id, nowMs - 60_000)
+      .bind(queue.id, WALK_IN_DEVICE_PREFIX.length, WALK_IN_DEVICE_PREFIX, nowMs - 60_000)
       .first<{ cnt: number }>();
-    if (Number(recent?.cnt ?? 0) >= 30) {
-      return { ok: false, status: 429, error: 'Too many requests.' };
-    }
+    return Number(recent?.cnt ?? 0);
+  };
+
+  if (isWalkIn && (await countRecentWalkIns()) >= 30) {
+    return { ok: false, status: 429, error: 'Too many requests.' };
   }
 
   // Enforce Product Menu Mode entry rule + authoritative server-side pricing from D1.
   const requestedItems = orderItems ?? [];
-  if (!args.skipOrderRequired) {
+  if (args.kind === 'guest') {
     const storePolicy = await loadPublicStoreByQueueId(env.DB, queue.id);
     if (
       storePolicy &&
@@ -2251,6 +2253,24 @@ async function insertTicketForQueue(
       insertGuardBinds.push(args.teamAccess.userId);
     }
 
+    // Walk-in only: the 30/min count inside both guarded statements, so parallel
+    // requests cannot all pass an earlier SELECT. The early check above stays.
+    const walkInRateGuardUpdate = isWalkIn
+      ? ` AND (
+           SELECT COUNT(*) FROM tickets wr
+           WHERE wr.queue_id = queues.id AND substr(wr.guest_device_id, 1, ?) = ? AND wr.created_at > ?
+         ) < 30`
+      : '';
+    const walkInRateGuardInsert = isWalkIn
+      ? ` AND (
+           SELECT COUNT(*) FROM tickets wr
+           WHERE wr.queue_id = q.id AND substr(wr.guest_device_id, 1, ?) = ? AND wr.created_at > ?
+         ) < 30`
+      : '';
+    const walkInRateBinds = isWalkIn
+      ? [WALK_IN_DEVICE_PREFIX.length, WALK_IN_DEVICE_PREFIX, nowMs - 60_000]
+      : [];
+
     const updateStmt = targetSubQueueId
       ? env.DB.prepare(
           `UPDATE queues
@@ -2263,11 +2283,11 @@ async function insertTicketForQueue(
              AND (
                SELECT COUNT(*) FROM tickets
                WHERE queue_id = queues.id AND status IN ('waiting', 'called', 'en_route')
-             ) < COALESCE(capacity, ?)${subGuard}${updateGuard}`,
+             ) < COALESCE(capacity, ?)${subGuard}${updateGuard}${walkInRateGuardUpdate}`,
         ).bind(
           queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE,
           targetSubQueueId, MAX_ACTIVE_TICKETS_PER_QUEUE,
-          ...updateGuardBinds,
+          ...updateGuardBinds, ...walkInRateBinds,
         )
       : env.DB.prepare(
           `UPDATE queues
@@ -2280,8 +2300,8 @@ async function insertTicketForQueue(
              AND (
                SELECT COUNT(*) FROM tickets
                WHERE queue_id = queues.id AND status IN ('waiting', 'called', 'en_route')
-             ) < COALESCE(capacity, ?)${updateGuard}`,
-        ).bind(queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE, ...updateGuardBinds);
+             ) < COALESCE(capacity, ?)${updateGuard}${walkInRateGuardUpdate}`,
+        ).bind(queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE, ...updateGuardBinds, ...walkInRateBinds);
 
     const insertSql = `INSERT INTO tickets (
          id, queue_id, sub_queue_id, ticket_seq, event_seq, code, status,
@@ -2310,7 +2330,7 @@ async function insertTicketForQueue(
          AND (
            SELECT COUNT(*) FROM tickets
            WHERE queue_id = q.id AND status IN ('waiting', 'called', 'en_route')
-         ) < COALESCE(q.capacity, ?)${subGuardForInsert}${insertGuard}`;
+         ) < COALESCE(q.capacity, ?)${subGuardForInsert}${insertGuard}${walkInRateGuardInsert}`;
 
     const insertStmt = targetSubQueueId
       ? env.DB.prepare(insertSql).bind(
@@ -2319,20 +2339,28 @@ async function insertTicketForQueue(
           initialOrderCostMinor, initialCostedSalesMinor, nowMs,
           queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE,
           targetSubQueueId, MAX_ACTIVE_TICKETS_PER_QUEUE,
-          ...insertGuardBinds,
+          ...insertGuardBinds, ...walkInRateBinds,
         )
       : env.DB.prepare(insertSql).bind(
           ticketId, targetSubQueueId, guestDeviceId, safeName, safeLocale,
           initialOrderJson, initialOrderTotal,
           initialOrderCostMinor, initialCostedSalesMinor, nowMs,
           queue.id, guestDeviceId, MAX_ACTIVE_TICKETS_PER_QUEUE,
-          ...insertGuardBinds,
+          ...insertGuardBinds, ...walkInRateBinds,
         );
 
     const batchResults = await env.DB.batch([updateStmt, insertStmt]);
 
     const insertedChanges = batchResults[1]?.meta?.changes ?? 0;
     if (insertedChanges === 0) {
+      if (args.teamAccess) {
+        const recheck = await loadAuthorizedQueue(env.DB, queue.id, args.teamAccess.userId, {
+          permission: args.teamAccess.permission,
+        });
+        if (!recheck.ok) {
+          return { ok: false, status: recheck.status, error: recheck.error, code: recheck.code };
+        }
+      }
       if (await isDeviceBanned(env.DB, queue.id, guestDeviceId)) {
         return { ok: false, status: 403, error: 'This device is banned from this queue.' };
       }
@@ -2347,6 +2375,9 @@ async function insertTicketForQueue(
         if (eff === 'occupied') return { ok: false, status: 409, error: 'This sub-queue is currently occupied.' };
         if (eff === 'hidden') return { ok: false, status: 409, error: 'This sub-queue is not accepting new tickets.' };
         if (eff === 'full') return { ok: false, status: 409, error: 'This sub-queue has reached capacity.' };
+      }
+      if (isWalkIn && (await countRecentWalkIns()) >= 30) {
+        return { ok: false, status: 429, error: 'Too many requests.' };
       }
       return { ok: false, status: 409, error: 'This queue has reached capacity.' };
     }
@@ -2445,7 +2476,7 @@ export async function handleGuestJoinQueue(
     resolvedSubQueue,
     orderItems,
     inviteToken,
-    skipOrderRequired: client === 'web',
+    kind: client === 'web' ? 'web-guest' : 'guest',
   });
   if (!result.ok) {
     return errorResponse(result.status, result.error, request, env);
@@ -2496,7 +2527,7 @@ export async function handleWalkInTicket(
     }
   }
 
-  const guestDeviceId = `walkin_${validated.value.clientRequestId.replace(/-/g, '').toLowerCase()}`;
+  const guestDeviceId = `${WALK_IN_DEVICE_PREFIX}${validated.value.clientRequestId.replace(/-/g, '').toLowerCase()}`;
   const result = await insertTicketForQueue(env, {
     queue,
     guestDeviceId,
@@ -2504,12 +2535,11 @@ export async function handleWalkInTicket(
     locale: validated.value.locale,
     resolvedSubQueue,
     orderItems: validated.value.orderItems,
-    skipOrderRequired: true,
-    walkInRateLimit: true,
+    kind: 'walk-in',
     teamAccess: { permission: 'addGuests', userId: user.uid },
   });
   if (!result.ok) {
-    return errorResponse(result.status, result.error, request, env);
+    return errorResponse(result.status, result.error, request, env, undefined, result.code);
   }
 
   const freshQueue = (await loadOwnedQueue(env.DB, queue.id, queue.operator_id)) ?? queue;
@@ -2568,17 +2598,29 @@ export async function handlePutTicketWebPush(
   }
 
   const nowMs = Date.now();
-  await env.DB.prepare(
+  // The Ticket may have ended while the body was read above; store only if it is still active.
+  const inserted = await env.DB.prepare(
     `INSERT INTO web_push_subscriptions (ticket_id, endpoint, p256dh, auth, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)
+     SELECT ?, ?, ?, ?, ?, ?
+     WHERE EXISTS (
+       SELECT 1 FROM tickets
+       WHERE id = ? AND queue_id = ? AND guest_device_id = ?
+         AND status IN ('waiting', 'called', 'en_route')
+     )
      ON CONFLICT(ticket_id) DO UPDATE SET
        endpoint = excluded.endpoint,
        p256dh = excluded.p256dh,
        auth = excluded.auth,
        updated_at = excluded.updated_at`,
   )
-    .bind(ticketId, parsed.value.endpoint, parsed.value.keys.p256dh, parsed.value.keys.auth, nowMs, nowMs)
+    .bind(
+      ticketId, parsed.value.endpoint, parsed.value.keys.p256dh, parsed.value.keys.auth, nowMs, nowMs,
+      ticketId, verified.payload.queueId, verified.payload.guestDeviceId,
+    )
     .run();
+  if ((inserted.meta?.changes ?? 0) === 0) {
+    return errorResponse(409, 'Ticket is no longer active.', request, env);
+  }
   return jsonResponse({ subscribed: true, ticketId }, 200, request, env);
 }
 
@@ -2591,9 +2633,7 @@ export async function handleDeleteTicketWebPush(
   if (!verified.ok) return verified.response;
 
   if (await hasWebPushSubscriptionsTable(env.DB)) {
-    await env.DB.prepare('DELETE FROM web_push_subscriptions WHERE ticket_id = ?')
-      .bind(ticketId)
-      .run();
+    await deleteWebPushSubscriptionsStmt(env.DB, { ticketId }).run();
   }
   return jsonResponse({ subscribed: false, ticketId }, 200, request, env);
 }
@@ -2956,7 +2996,7 @@ export async function handleGuestCancelTicket(
   ];
   if (await hasWebPushSubscriptionsTable(env.DB)) {
     guestCancelStatements.push(
-      env.DB.prepare('DELETE FROM web_push_subscriptions WHERE ticket_id = ?').bind(ticket.id),
+      deleteWebPushSubscriptionsStmt(env.DB, { ticketId: ticket.id }),
     );
   }
   const batchResults = await env.DB.batch(guestCancelStatements);

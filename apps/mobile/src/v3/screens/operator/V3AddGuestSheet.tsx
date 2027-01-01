@@ -12,14 +12,14 @@ import {
 import { useRef, useState } from 'react';
 import { ItemPhoto } from '@/components/ItemPhoto';
 import { D1AdapterError } from '@/lib/d1-adapter';
-import { effectivePrice, lineKey, toMinorUnits, useMenuCart } from '@/lib/menu-cart';
+import { effectivePrice, productDetailSheetData, toMinorUnits, useMenuCart } from '@/lib/menu-cart';
 import { randomUuid } from '@/lib/storage';
 import { isPermissionDenied, isTeamEviction } from '@/lib/team-access';
 import { Sheet } from '@/v3/motion';
 import { useTapHold } from '@/v3/motion/tapHold';
 import { lookForItem } from '@/v3/look';
 import { Button, Chips, Cut, Field, Icon } from '@/v3/ui';
-import { GuestProductSheet, type GuestMenuVariantOption } from '../guest/GuestMenuScreenView';
+import { GuestProductSheet } from '../guest/GuestMenuScreenView';
 import { currencyLabel, formatMoneyParts } from './helpers';
 
 export interface V3AddGuestSheetProps {
@@ -122,35 +122,16 @@ export function V3AddGuestSheet({
   };
 
   const detailItem = detailItemId ? itemById.get(detailItemId) ?? null : null;
-  const detailLook = detailItem ? lookForItem({ ...detailItem, imagePath: null }, specialty) : null;
-  const detailStock =
-    detailItem && detailItem.trackStock
-      ? Math.max(0, Math.floor(detailItem.stock ?? 0))
-      : undefined;
-  const detailQty = detailItem ? totalQtyForItem(detailItem.id) : 0;
-  const detailVariants: GuestMenuVariantOption[] | undefined =
-    detailItem && detailItem.variants.length > 0
-      ? detailItem.variants.map((variant) => {
-          const vQty = cart[lineKey(detailItem.id, variant.id)]?.qty ?? 0;
-          const vMax =
-            detailStock !== undefined
-              ? Math.max(0, detailStock - (detailQty - vQty))
-              : undefined;
-          return {
-            id: variant.id,
-            itemId: detailItem.id,
-            label: variant.label,
-            priceMajor: effectivePrice(detailItem, variant),
-            qty: vQty,
-            maxQty: vMax,
-            disabled: submitting || (detailStock !== undefined && detailStock <= 0),
-            addAriaLabel: `${t(locale, 'order.addOneAria')} ${variant.label}`,
-            removeAriaLabel: `${t(locale, 'order.removeOneAria')} ${variant.label}`,
-            onAdd: () => adjust(detailItem, variant.id, 1),
-            onRemove: () => adjust(detailItem, variant.id, -1),
-          };
-        })
-      : undefined;
+  const detailSheet = productDetailSheetData(detailItem, {
+    specialty,
+    locale,
+    cart,
+    totalQtyForItem,
+    adjust,
+    setExactQty,
+    busy: submitting,
+    onClose: () => setDetailItemId(null),
+  });
 
   return (
     <Sheet
@@ -257,34 +238,8 @@ export function V3AddGuestSheet({
           </div>
         ) : null}
       </div>
-      {detailItem && detailLook ? (
-        <GuestProductSheet
-          locale={locale}
-          currencyText={currencyText}
-          detail={{
-            name: detailItem.name,
-            priceMajor:
-              detailItem.variants.length > 0
-                ? Math.min(...detailItem.variants.map((v) => effectivePrice(detailItem, v)))
-                : detailItem.price,
-            colorKey: detailLook.colorKey,
-            cutoutUrl: detailLook.cutout,
-            uploadedImagePath: detailItem.imagePath ?? null,
-            framed: lookForItem(detailItem, specialty).framed === true,
-            description: detailItem.description?.trim() || null,
-            qty: detailQty,
-            maxQty: detailStock,
-            trayQtyAria: t(locale, 'order.productTrayQtyAria'),
-            variants: detailVariants,
-            decreaseLabel: t(locale, 'order.removeOneAria'),
-            increaseLabel: t(locale, 'order.addOneAria'),
-            addLabel: t(locale, 'order.productAddToTray'),
-            doneLabel: t(locale, 'common.done'),
-            onAddToTray: () => adjust(detailItem, null, 1),
-            onChangeQty: (next) => setExactQty(detailItem, next),
-            onClose: () => setDetailItemId(null),
-          }}
-        />
+      {detailSheet ? (
+        <GuestProductSheet locale={locale} currencyText={currencyText} detail={detailSheet} />
       ) : null}
     </Sheet>
   );

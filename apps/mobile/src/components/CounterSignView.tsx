@@ -126,7 +126,6 @@ export function CounterSignView({
           storeName: storeName || 'Qalart',
           queueName: displayName,
           code: displayCode,
-          ...(selectedSub ? {} : { inviteToken: queue.inviteToken }),
           size: posterSize,
           locale,
           colorHex: opts.colorHex,

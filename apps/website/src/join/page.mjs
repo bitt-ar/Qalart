@@ -4,7 +4,8 @@ import { t, pickLocale, dirOf, aheadText, waitingText } from './strings.mjs';
 import {
   parseJoinCodePath, makeDeviceId, classifyApiError, callKeyFor, shouldRing,
   pollDelayMs, displayTicketCode, nowServingDisplay, stepIndexFor, waitingNow,
-  parseTicket, serializeHashTicket, parseHashTicket, createSilenceWatcher,
+  parseTicket, serializeTicket, serializeHashTicket, parseHashTicket, createSilenceWatcher,
+  streamRefusedDelayMs, lookupBlockKind, joinSubQueueChoice,
 } from './state.mjs';
 import { createApi, ApiError } from './api.mjs';
 import { createSound } from './sound.mjs';
@@ -127,7 +128,7 @@ function readTicket() {
   try { return parseTicket(localStorage.getItem(TICKET_KEY)); } catch { return null; }
 }
 function writeTicket() {
-  try { if (stored) localStorage.setItem(TICKET_KEY, JSON.stringify(stored)); else localStorage.removeItem(TICKET_KEY); } catch {}
+  try { if (stored) localStorage.setItem(TICKET_KEY, serializeTicket(stored)); else localStorage.removeItem(TICKET_KEY); } catch {}
 }
 function deviceId() {
   try {
@@ -238,30 +239,24 @@ function renderJoinView(lookup, errorKind, preserve) {
   field.append(input);
   form.append(field);
 
-  const matched = lookup.matchedSubQueue ?? null;
-  const pickerOn = Boolean(lookup.subQueuePickerEnabled);
-  const available = Array.isArray(lookup.availableSubQueues) ? lookup.availableSubQueues : [];
-  let selectedSubId = (preserve?.subId && available.some((s) => s.id === preserve.subId))
-    ? preserve.subId
-    : (matched?.id ?? available[0]?.id ?? null);
-  const chipSubs = pickerOn || matched ? available : [];
-  if (chipSubs.length > 0) {
+  const choice = joinSubQueueChoice(lookup, preserve?.subId ?? null);
+  let selectedSubId = choice.selectedId;
+  if (choice.chips.length > 0) {
     const chips = el('div', 'chs');
     chips.setAttribute('role', 'group');
     chips.setAttribute('aria-label', t(locale, 'chooseSub'));
-    for (const sq of chipSubs) {
-      const c = btn('', sq.name, null, () => {
+    for (const sq of choice.chips) {
+      const c = btn('', sq.name, null, choice.switchable ? () => {
         selectedSubId = sq.id;
         chips.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.subId === sq.id)));
-      });
+      } : null);
       c.type = 'button';
+      if (!choice.switchable) c.disabled = true;
       c.dataset.subId = sq.id;
       c.setAttribute('aria-pressed', String(sq.id === selectedSubId));
       chips.append(c);
     }
     form.append(chips);
-  } else if (matched) {
-    selectedSubId = matched.id;
   }
 
   async function afterJoinError(kind, kept) {
@@ -269,12 +264,9 @@ function renderJoinView(lookup, errorKind, preserve) {
       try {
         const fresh = await api.lookup(urlCode);
         sessionLook = lookFor(fresh.store?.specialty, urlCode);
-        if (fresh.queue.status === 'closed') {
-          renderMessageView({ title: t(locale, 'guest.errorClosed'), storeName: fresh.store?.displayName, queueName: fresh.queue.name, look: sessionLook });
-          return;
-        }
-        if (fresh.queue.status === 'paused') {
-          renderMessageView({ title: t(locale, 'guest.errorPaused'), storeName: fresh.store?.displayName, queueName: fresh.queue.name, look: sessionLook });
+        const blockKind = lookupBlockKind(fresh);
+        if (blockKind) {
+          renderMessageView({ title: errorText(blockKind), storeName: fresh.store?.displayName, queueName: fresh.queue.name, look: sessionLook });
           return;
         }
         renderJoinView(fresh, kind, kept);
@@ -369,26 +361,10 @@ async function loadLookupFlow() {
   }
   sessionLook = lookFor(lookup.store?.specialty, urlCode);
   const q = lookup.queue;
-  if (q.status === 'closed') {
+  const blockKind = lookupBlockKind(lookup);
+  if (blockKind) {
     renderMessageView({
-      title: t(locale, 'guest.errorClosed'), storeName: lookup.store?.displayName,
-      queueName: q.name, look: sessionLook,
-    });
-    return;
-  }
-  if (q.status === 'paused') {
-    renderMessageView({
-      title: t(locale, 'guest.errorPaused'), storeName: lookup.store?.displayName,
-      queueName: q.name, look: sessionLook,
-    });
-    return;
-  }
-  const matched = lookup.matchedSubQueue;
-  if (matched && matched.effectiveAvailability && matched.effectiveAvailability !== 'open') {
-    const kind = matched.effectiveAvailability === 'occupied' ? 'sub-occupied'
-      : matched.effectiveAvailability === 'full' ? 'sub-full' : 'sub-hidden';
-    renderMessageView({
-      title: errorText(kind), storeName: lookup.store?.displayName,
+      title: errorText(blockKind), storeName: lookup.store?.displayName,
       queueName: q.name, look: sessionLook,
     });
     return;
@@ -968,6 +944,14 @@ async function streamLoop() {
         await refreshState();
         await sleep(backoff);
         backoff = Math.min(backoff * 2, 30000);
+        continue;
+      }
+      if (res.status === 429 || res.status === 503) {
+        const refused = streamRefusedDelayMs(res.headers?.get('Retry-After'), backoff);
+        backoff = refused.nextBackoffMs;
+        me.streamOpen = false;
+        schedulePoll(me);
+        await sleep(refused.delayMs);
         continue;
       }
       if (!res.ok || !res.body) throw new Error('stream unavailable');

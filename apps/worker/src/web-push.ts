@@ -372,9 +372,21 @@ export async function loadWebPushSubscription(
   return row ? { ticketId: row.ticket_id, endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth } : null;
 }
 
+/** Prepared delete for one Ticket's subscription, or for every Ticket of one Main Queue. */
+export function deleteWebPushSubscriptionsStmt(
+  db: D1Database,
+  scope: { ticketId: string } | { queueId: string },
+): D1PreparedStatement {
+  return 'ticketId' in scope
+    ? db.prepare('DELETE FROM web_push_subscriptions WHERE ticket_id = ?').bind(scope.ticketId)
+    : db
+        .prepare('DELETE FROM web_push_subscriptions WHERE ticket_id IN (SELECT id FROM tickets WHERE queue_id = ?)')
+        .bind(scope.queueId);
+}
+
 export async function deleteWebPushSubscription(db: D1Database, ticketId: string): Promise<void> {
   if (!(await hasWebPushSubscriptionsTable(db))) return;
-  await db.prepare('DELETE FROM web_push_subscriptions WHERE ticket_id = ?').bind(ticketId).run();
+  await deleteWebPushSubscriptionsStmt(db, { ticketId }).run();
 }
 
 /** Send to the ticket's subscription if any; deletes it on 404/410. Never throws. */

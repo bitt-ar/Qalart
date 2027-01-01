@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_TEAM_MEMBER_PERMISSIONS,
   TEAM_PERMISSIONS,
+  WALK_IN_DEVICE_PREFIX,
+  isWalkInDeviceId,
   validateGuestJoinInput,
   validateWalkInTicketInput,
 } from '../src/index.js';
@@ -24,6 +26,14 @@ describe('walk-in validation (#57)', () => {
     expect(
       validateGuestJoinInput({ code: 'ABC123', guestDeviceId: 'dev_abc12345', other: 1 }).ok,
     ).toBe(false);
+  });
+
+  it('walk-in device prefix helper matches only walk-in device ids', () => {
+    expect(WALK_IN_DEVICE_PREFIX).toBe('walkin_');
+    expect(isWalkInDeviceId(`walkin_${UUID.replace(/-/g, '')}`)).toBe(true);
+    expect(isWalkInDeviceId('web-abc123')).toBe(false);
+    expect(isWalkInDeviceId(null)).toBe(false);
+    expect(isWalkInDeviceId(undefined)).toBe(false);
   });
 
   it('public join refuses a walkin_ device id', () => {
