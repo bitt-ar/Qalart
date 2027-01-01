@@ -307,11 +307,16 @@ export function createOracleServer(
     req: IncomingMessage,
     allowGuestWebOrigin = false,
   ): Record<string, string> {
-    return corsHeaders(req, {
+    const headers = corsHeaders(req, {
       methods: 'GET, OPTIONS',
       headers: 'Authorization, Cache-Control, Last-Event-ID',
       allowGuestWebOrigin,
     });
+    // A browser page cannot read Retry-After of a refused stream unless it is exposed.
+    if (headers['Access-Control-Allow-Origin']) {
+      headers['Access-Control-Expose-Headers'] = 'Retry-After';
+    }
+    return headers;
   }
 
   const keys = {

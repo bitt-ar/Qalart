@@ -1028,6 +1028,7 @@ describe('Oracle Edge (qalart-api) HTTP/SSE seam', () => {
     });
     expect(refused.status).toBe(503);
     expect(refused.headers['retry-after']).toBe('5');
+    expect(refused.headers['access-control-expose-headers']).toBe('Retry-After');
     expect(refused.headers['access-control-allow-origin']).toBe(webOrigin);
     refused.close();
 
