@@ -141,6 +141,22 @@ export function productDetailSheetData<T extends MenuProductDetailItem>(
   };
 }
 
+/** The Guest menu shows category tabs only when the shop has several shelves or enough items to bury one. */
+export function menuShowsCategoryTabs(categoryCount: number, itemCount: number): boolean {
+  return categoryCount > 1 || itemCount > 6;
+}
+
+/** Items of one shelf, or every item for the "all" shelf; shared by the Guest menu and the add-guest page. */
+export function filterMenuItemsByCategory<T extends { categoryId: string }>(
+  items: readonly T[],
+  activeCategoryId: string,
+  showCategoryTabs: boolean,
+): T[] {
+  return activeCategoryId === 'all' || !showCategoryTabs
+    ? [...items]
+    : items.filter((item) => item.categoryId === activeCategoryId);
+}
+
 export function cartSignature(entries: Array<{ itemId: string; variantId?: string | null; qty: number }>): string {
   return entries
     .filter((e) => e.qty > 0)
