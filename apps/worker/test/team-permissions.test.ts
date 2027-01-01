@@ -90,8 +90,8 @@ function runMigrationSql(sql: string): string[] {
     .filter((s) => s.length > 0);
 }
 
-const DEFAULT_PERMS = { editOrders: true, removeGuests: true, manageQueue: false, manageSubQueues: false };
-const ALL_PERMS = { editOrders: true, removeGuests: true, manageQueue: true, manageSubQueues: true };
+const DEFAULT_PERMS = { editOrders: true, removeGuests: true, manageQueue: false, manageSubQueues: false, addGuests: false };
+const ALL_PERMS = { editOrders: true, removeGuests: true, manageQueue: true, manageSubQueues: true, addGuests: true };
 
 describe('Team member permissions, guest-device masking & invitation limits', () => {
   let mf: Miniflare;
@@ -121,6 +121,7 @@ describe('Team member permissions, guest-device masking & invitation limits', ()
     '0013_queue_bans_metadata.sql',
     '0014_queue_bans_subqueue.sql',
     '0015_team_member_permissions.sql',
+    '0016_walk_in_and_web_push.sql',
   ].map((file) => readFileSync(resolve(import.meta.dirname, `../migrations/${file}`), 'utf8'));
 
   async function req(path: string, init: RequestInit = {}, token?: string): Promise<Response> {

@@ -52,6 +52,7 @@ import {
   type UpdateTeamInput,
   type UpdateTeamMemberByOwnerInput,
   type UpdateTeamMemberInput,
+  type WalkInTicketInput,
 } from './domain.js';
 
 export const INPUT_LIMITS = {
@@ -271,7 +272,16 @@ const ALLOWED_GUEST_JOIN_KEYS = new Set<string>([
   'locale',
   'subQueueId',
   'orderItems',
+  'client',
 ]);
+const ALLOWED_WALK_IN_KEYS = new Set<string>([
+  'clientRequestId',
+  'guestName',
+  'subQueueId',
+  'orderItems',
+  'locale',
+]);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ALLOWED_SUB_QUEUE_CREATE_KEYS = new Set<string>([
   'name',
   'capacity',
@@ -482,7 +492,8 @@ export function validateGuestJoinInput(raw: unknown): ValidationResult<GuestJoin
   if (
     guestDeviceId.length < 4 ||
     guestDeviceId.length > INPUT_LIMITS.guestDeviceId ||
-    !DEVICE_ID_RE.test(guestDeviceId)
+    !DEVICE_ID_RE.test(guestDeviceId) ||
+    guestDeviceId.startsWith('walkin_')
   ) {
     return { ok: false, error: 'guestDeviceId is invalid.' };
   }
@@ -537,6 +548,61 @@ export function validateGuestJoinInput(raw: unknown): ValidationResult<GuestJoin
     value.orderItems = orderValidation.value;
   }
 
+  if ('client' in record && record.client !== undefined) {
+    if (record.client !== 'web') {
+      return { ok: false, error: 'client must be "web".' };
+    }
+    value.client = 'web';
+  }
+
+  return { ok: true, value };
+}
+
+export function validateWalkInTicketInput(raw: unknown): ValidationResult<WalkInTicketInput> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const record = raw as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!ALLOWED_WALK_IN_KEYS.has(key)) {
+      return { ok: false, error: `Field "${key}" is not allowed.` };
+    }
+  }
+  if (typeof record.clientRequestId !== 'string' || !UUID_RE.test(record.clientRequestId.trim())) {
+    return { ok: false, error: 'clientRequestId must be a UUID.' };
+  }
+  const value: WalkInTicketInput = { clientRequestId: record.clientRequestId.trim() };
+
+  if ('guestName' in record && record.guestName !== undefined && record.guestName !== null) {
+    if (typeof record.guestName !== 'string') {
+      return { ok: false, error: 'guestName must be a string.' };
+    }
+    const cleaned = sanitizeText(record.guestName, INPUT_LIMITS.guestName);
+    if (cleaned.length > 0) value.guestName = cleaned;
+  }
+  if ('locale' in record && record.locale !== undefined && record.locale !== null) {
+    if (!isOneOf<LocaleCode>(SUPPORTED_LOCALES, record.locale)) {
+      return { ok: false, error: 'Unsupported locale.' };
+    }
+    value.locale = record.locale;
+  }
+  if ('subQueueId' in record && record.subQueueId !== undefined && record.subQueueId !== null) {
+    if (typeof record.subQueueId !== 'string') {
+      return { ok: false, error: 'subQueueId must be a string.' };
+    }
+    const subQueueId = record.subQueueId.trim();
+    if (!ENTITY_ID_RE.test(subQueueId)) {
+      return { ok: false, error: 'subQueueId is invalid.' };
+    }
+    value.subQueueId = subQueueId;
+  }
+  if ('orderItems' in record && record.orderItems !== undefined && record.orderItems !== null) {
+    const orderValidation = validateOrderItemsInput(record.orderItems, { allowEmpty: true });
+    if (!orderValidation.ok) {
+      return orderValidation;
+    }
+    value.orderItems = orderValidation.value;
+  }
   return { ok: true, value };
 }
 

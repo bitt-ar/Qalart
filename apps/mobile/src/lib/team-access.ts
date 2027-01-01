@@ -14,7 +14,7 @@ export interface QueueAccess {
 
 const OWNER_ACCESS: QueueAccess = {
   isOwner: true,
-  can: { editOrders: true, removeGuests: true, manageQueue: true, manageSubQueues: true },
+  can: { editOrders: true, removeGuests: true, manageQueue: true, manageSubQueues: true, addGuests: true },
 };
 
 /**

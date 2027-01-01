@@ -371,6 +371,7 @@ export interface Ticket {
   enRouteAtMs: number | null;
   completedAtMs: number | null;
   cancelledAtMs: number | null;
+  walkIn?: boolean;
 }
 
 /** Privacy-safe Ticket projection returned to Guests (no internal device/FCM fields). */
@@ -404,6 +405,24 @@ export interface GuestJoinInput {
   locale?: LocaleCode;
   subQueueId?: string;
   orderItems?: OrderItemInput[];
+  client?: 'web';
+}
+
+export interface WalkInTicketInput {
+  clientRequestId: string;
+  guestName?: string;
+  subQueueId?: string;
+  orderItems?: OrderItemInput[];
+  locale?: LocaleCode;
+}
+
+export interface WebPushSubscriptionInput {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}
+
+export interface WebPushKeyResponse {
+  publicKey: string | null;
 }
 
 export interface GuestTicketStateResponse {
@@ -1087,7 +1106,7 @@ export const TEAM_LIMITS = {
 export const TEAM_ROLES = ['owner', 'member'] as const;
 export type TeamRole = (typeof TEAM_ROLES)[number];
 
-export const TEAM_PERMISSIONS = ['editOrders', 'removeGuests', 'manageQueue', 'manageSubQueues'] as const;
+export const TEAM_PERMISSIONS = ['editOrders', 'removeGuests', 'manageQueue', 'manageSubQueues', 'addGuests'] as const;
 export type TeamPermission = (typeof TEAM_PERMISSIONS)[number];
 export type TeamMemberPermissions = Record<TeamPermission, boolean>;
 export const DEFAULT_TEAM_MEMBER_PERMISSIONS: TeamMemberPermissions = {
@@ -1095,6 +1114,7 @@ export const DEFAULT_TEAM_MEMBER_PERMISSIONS: TeamMemberPermissions = {
   removeGuests: true,
   manageQueue: false,
   manageSubQueues: false,
+  addGuests: false,
 };
 export const TEAM_PERMISSION_DENIED_CODE = 'TEAM_PERMISSION_DENIED';
 

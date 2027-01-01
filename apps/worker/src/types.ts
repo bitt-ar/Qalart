@@ -6,6 +6,8 @@ export interface WorkerEnv {
   HMAC_SECRET?: string;
   HMAC_SECRET_PREV?: string;
   FCM_SERVICE_ACCOUNT_JSON?: string;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
 }
 
 export interface OperatorDeviceRow {
@@ -216,6 +218,7 @@ export interface TeamRow {
   can_remove_guests?: number;
   can_manage_queue?: number;
   can_manage_sub_queues?: number;
+  can_add_guests?: number;
 }
 
 export interface TeamMemberRow {
@@ -230,6 +233,7 @@ export interface TeamMemberRow {
   can_remove_guests?: number;
   can_manage_queue?: number;
   can_manage_sub_queues?: number;
+  can_add_guests?: number;
 }
 
 export interface TeamInvitationRow {

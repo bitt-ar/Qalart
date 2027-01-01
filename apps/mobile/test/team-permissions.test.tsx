@@ -35,6 +35,7 @@ const DEFAULT_PERMS: TeamMemberPermissions = {
   removeGuests: true,
   manageQueue: false,
   manageSubQueues: false,
+  addGuests: false,
 };
 
 function makeQueue(overrides: Partial<MainQueue> = {}): MainQueue {
@@ -318,7 +319,7 @@ describe('team permissions in AppShell', () => {
 
   it('member without removeGuests: ticket sheet keeps call, complete and move back, with no remove, ban or blocked list', async () => {
     renderShell({
-      permissions: { editOrders: true, removeGuests: false, manageQueue: true, manageSubQueues: true },
+      permissions: { editOrders: true, removeGuests: false, manageQueue: true, manageSubQueues: true, addGuests: false },
     });
 
     const sheet = await openTicketOptions();
