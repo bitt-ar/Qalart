@@ -357,18 +357,21 @@ test('push helpers convert the VAPID key and subscription shape', () => {
   assert.deepEqual([...bytes], [0xff, 0xfe]);
   const sub = { endpoint: 'https://push.example/x', keys: { p256dh: 'P', auth: 'A' }, expirationTime: null, options: {} };
   assert.deepEqual(subscriptionToInput(sub), { endpoint: 'https://push.example/x', keys: { p256dh: 'P', auth: 'A' } });
+  // The browser's own object: keys only through toJSON().
+  const real = { endpoint: 'https://push.example/y', getKey() {}, toJSON: () => ({ endpoint: 'https://push.example/y', keys: { p256dh: 'P2', auth: 'A2' } }) };
+  assert.deepEqual(subscriptionToInput(real), { endpoint: 'https://push.example/y', keys: { p256dh: 'P2', auth: 'A2' } });
   assert.equal(subscriptionToInput({ endpoint: 'x' }), null);
 });
 
 test('pushDecision picks direct, iOS sheet, or hidden', () => {
-  const base = { hasKey: true, permission: 'default', isIosSafari: false, standalone: false, supported: true };
+  const base = { hasKey: true, permission: 'default', isIos: false, standalone: false, supported: true };
   assert.equal(pushDecision(base), 'direct');
-  assert.equal(pushDecision({ ...base, isIosSafari: true }), 'ios-sheet');
-  assert.equal(pushDecision({ ...base, isIosSafari: true, standalone: true }), 'direct');
+  assert.equal(pushDecision({ ...base, isIos: true }), 'ios-sheet');
+  assert.equal(pushDecision({ ...base, isIos: true, standalone: true }), 'direct');
   assert.equal(pushDecision({ ...base, permission: 'denied' }), 'denied');
   assert.equal(pushDecision({ ...base, hasKey: false }), 'hidden');
   assert.equal(pushDecision({ ...base, supported: false }), 'hidden');
-  assert.equal(pushDecision({ ...base, isIosSafari: true, supported: true, standalone: false, permission: 'granted' }), 'direct');
+  assert.equal(pushDecision({ ...base, isIos: true, supported: true, standalone: false, permission: 'granted' }), 'direct');
 });
 
 /* ---------- look.mjs ---------- */

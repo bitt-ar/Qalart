@@ -309,6 +309,8 @@ def run_flow(browser, base, loc, width, height):
                 ERRORS.append(f'{tag}: ios sheet did not put the ticket in the address: {saved_hash}')
             page.locator('.sheet .bt.p').click()
             page.wait_for_timeout(200)
+            if page.evaluate('() => location.hash') != saved_hash:
+                ERRORS.append(f'{tag}: closing the steps removed the ticket from the address before "Add to Home Screen"')
             page.goto(base + '/j/RB7K42' + saved_hash, wait_until='load')
             page.reload(wait_until='load')  # a Home Screen launch is a fresh load, not a same-page hash change
             if not visible(page, '.pst .hrd', tag + ' hash reload'):
@@ -316,6 +318,13 @@ def run_flow(browser, base, loc, width, height):
             h2 = page.evaluate('() => location.hash')
             if h2:
                 ERRORS.append(f'{tag}: hash not removed after handoff: {h2}')
+            # the icon is opened again later: a newer ticket in its storage must win over the old address
+            page.goto(base + '/support', wait_until='load')  # away from the live page, which writes its own ticket
+            page.evaluate("() => { const k = 'qalart.web.ticket.v1'; const o = JSON.parse(localStorage.getItem(k)); o.ticketId = 'tk_newer'; localStorage.setItem(k, JSON.stringify(o)); }")
+            page.goto(base + '/j/RB7K42' + saved_hash, wait_until='load')
+            page.wait_for_timeout(500)
+            if not any('tk_newer/state' in u for m, u in scen.log):
+                ERRORS.append(f'{tag}: the old address of the icon replaced a newer ticket')
 
     # reload keeps the same ticket
     page.reload(wait_until='load')
@@ -410,11 +419,12 @@ def run_unauthorized(browser, base, loc):
     ctx.close()
 
 FAKE_SW = """(() => {
-  const sub = {endpoint: 'https://push.example/abc', keys: {p256dh: 'P', auth: 'A'}};
+  // Like the browser's own object: no `keys` property, only toJSON().
+  const sub = {endpoint: 'https://push.example/abc', toJSON: () => ({endpoint: 'https://push.example/abc', keys: {p256dh: 'P', auth: 'A'}})};
   const reg = {pushManager: {getSubscription: async () => sub}};
   try { Object.defineProperty(window, 'Notification', {value: {permission: 'granted', requestPermission: async () => 'granted'}, configurable: true}); } catch {}
   if (!('PushManager' in window)) window.PushManager = class PushManager {};
-  try { Object.defineProperty(navigator, 'serviceWorker', {value: {getRegistration: async () => reg, register: async () => reg}, configurable: true}); } catch {}
+  try { Object.defineProperty(navigator, 'serviceWorker', {value: {getRegistration: async () => reg, register: async () => reg, ready: Promise.resolve(reg)}, configurable: true}); } catch {}
 })()"""
 
 def run_push_resubscribe(browser, base, loc):
@@ -751,4 +761,5 @@ def main():
     print(f'JOIN BROWSER PASS screenshots in {OUT}')
     return 0
 
-sys.exit(main())
+if __name__ == '__main__':
+    sys.exit(main())

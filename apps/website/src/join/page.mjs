@@ -20,6 +20,7 @@ import { ASSETS } from './assets.mjs';
 const STREAM_BASE = 'https://qalart-22edwadwq134r.quantomatter.uk';
 const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.qalart';
 const TICKET_KEY = 'qalart.web.ticket.v1';
+const ADOPTED_KEY = 'qalart.web.adopted.v1';
 const DEVICE_KEY = 'qalart.web.deviceId.v1';
 
 const ICONS = {
@@ -172,6 +173,9 @@ function pushViewHistory(kind) {
 function readTicket() {
   try { return parseTicket(localStorage.getItem(TICKET_KEY)); } catch { return null; }
 }
+function readAdoptedTicketId() {
+  try { return localStorage.getItem(ADOPTED_KEY); } catch { return null; }
+}
 function writeTicket() {
   try { if (stored) localStorage.setItem(TICKET_KEY, serializeTicket(stored)); else localStorage.removeItem(TICKET_KEY); } catch {}
 }
@@ -190,10 +194,10 @@ function deviceId() {
 function isStandalone() {
   return navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 }
-function isIosSafari() {
+/** iPhone and iPad (an iPad says "Macintosh"), any browser: all of them can add to the Home Screen. */
+function isIos() {
   const ua = navigator.userAgent;
-  const ios = /iP(hone|ad|od)/.test(ua) || (ua.includes('Macintosh') && navigator.maxTouchPoints > 1);
-  return ios && /Safari/.test(ua) && !/CriOS|FxiOS|OPiOS|EdgiOS/.test(ua);
+  return /iP(hone|ad|od)/.test(ua) || (ua.includes('Macintosh') && navigator.maxTouchPoints > 1);
 }
 function isAndroidBrowser() {
   return /Android/.test(navigator.userAgent) && !isStandalone();
@@ -217,7 +221,13 @@ function closeSheet() {
   document.querySelector('.ov')?.remove();
 }
 function stripHash() {
+  if (!location.hash) return;
   try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+}
+/** iPhone/iPad: the Home Screen copy has its own empty storage and gets the Ticket only from the address. */
+function keepTicketInAddress() {
+  if (!stored?.ticketId || !stored.ticketToken) return;
+  try { history.replaceState(null, '', location.pathname + location.search + serializeHashTicket(stored)); } catch {}
 }
 function openSheet(build, onClose) {
   closeSheet();
@@ -1026,9 +1036,9 @@ async function initPushUI(state) {
   pushState.decision = pushDecision({
     hasKey: Boolean(pushState.key),
     permission: typeof Notification !== 'undefined' ? Notification.permission : 'default',
-    isIosSafari: isIosSafari(),
+    isIos: isIos(),
     standalone: isStandalone(),
-    supported: supported || (isIosSafari() && Boolean(pushState.key)),
+    supported: supported || (isIos() && Boolean(pushState.key)),
   });
   if (pushState.subscribed) pushState.decision = 'direct';
   applyPushUI();
@@ -1047,9 +1057,7 @@ function applyPushUI(ticket = currentState?.ticket) {
   const label = t(locale, 'notifyLocked');
   const b = btn('bt p', label, 'bell', async () => {
     if (pushState.decision === 'ios-sheet') {
-      if (stored) {
-        try { history.replaceState(null, '', location.pathname + location.search + serializeHashTicket(stored)); } catch {}
-      }
+      keepTicketInAddress();
       openIosSheet();
       return;
     }
@@ -1076,7 +1084,9 @@ async function subscribePush(btnEl) {
       }
       return;
     }
-    const reg = await navigator.serviceWorker.register('/join-sw.js');
+    await navigator.serviceWorker.register('/join-sw.js');
+    // subscribe() is refused until the worker is active, which register() does not wait for.
+    const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: urlBase64ToUint8Array(pushState.key),
@@ -1110,11 +1120,10 @@ function openIosSheet() {
       return r;
     };
     rows.append(mkRow('share', t(locale, 'ios1')), mkRow('plus', t(locale, 'ios2')), mkRow('bell', t(locale, 'ios3')));
-    sheet.append(h, rows, btn('bt p', t(locale, 'gotIt'), null, () => {
-      closeSheet();
-      stripHash();
-    }));
-  }, () => stripHash());
+    // The ticket stays in the address after this sheet closes: the guest taps "Add to Home Screen"
+    // afterwards, and the icon opens the address as it is at that moment.
+    sheet.append(h, rows, btn('bt p', t(locale, 'gotIt'), null, () => closeSheet()));
+  });
 }
 
 function openLeaveConfirm() {
@@ -1221,6 +1230,7 @@ function renderTurnView(state) {
 /* ---------- ended ---------- */
 function renderEndedView(state, reason) {
   stopLive();
+  stripHash();
   sound.stop();
   const queue = state?.queue;
   const store = state?.store;
@@ -1392,6 +1402,7 @@ async function refreshState() {
 /** 401: the stored Ticket is gone (or finished). Forget it, keep the typed name, and show
  *  the join screen; joining there with the same device id returns the same active Ticket. */
 function forgetTicketToJoin() {
+  stripHash();
   const keep = stored ? { guestName: stored.guestName, soundOn: stored.soundOn } : {};
   stored = keep.guestName || keep.soundOn !== undefined ? keep : null;
   try { localStorage.removeItem(TICKET_KEY); } catch {}
@@ -1503,7 +1514,11 @@ document.addEventListener('visibilitychange', () => {
 /* ---------- boot ---------- */
 function boot() {
   const hashTicket = parseHashTicket(location.hash);
-  if (hashTicket) {
+  // The Home Screen icon opens the same address every time: its Ticket is taken over once only,
+  // or an old number would come back over a newer one.
+  if (hashTicket && readAdoptedTicketId() === hashTicket.ticketId) {
+    stripHash();
+  } else if (hashTicket) {
     stored = {
       ticketId: hashTicket.ticketId,
       ticketToken: hashTicket.ticketToken,
@@ -1515,7 +1530,8 @@ function boot() {
     };
     if (!stored.queueCode && urlCode) stored.queueCode = urlCode;
     writeTicket();
-    try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+    try { localStorage.setItem(ADOPTED_KEY, hashTicket.ticketId); } catch {}
+    stripHash();
   }
   root.replaceChildren(el('div', 'loading', 'Qalart'));
   if (stored?.ticketId && urlCode && stored.queueCode === urlCode) {
