@@ -4,6 +4,7 @@ import {
   LIBRARY_ENTRIES,
   decorLook,
   getLibraryEntriesByBusiness,
+  lookForDisplay,
   lookForTicket,
   looksForBands,
   type LibraryColorKey,
@@ -130,5 +131,27 @@ describe('random looks of tickets', () => {
     const look = decorLook('settings', 'retail_general');
     expect(look.business).toBe('retail');
     expect(decorLook('settings', 'retail_general')).toEqual(look);
+  });
+
+  it('the display look ignores ordered products, stays the same for the ticket, and has no picture in standard mode', () => {
+    const ticket = {
+      id: 'tk_1',
+      queueId: 'q_1',
+      ticketSeq: 1,
+      createdAtMs: 1_700_000_000_000,
+      orderItems: [
+        { itemId: 'i1', name: 'Matcha Latte', imagePath: 'https://cdn.example/ordered.png' },
+      ],
+    };
+    const look = lookForDisplay(ticket, 'cafe_bakery');
+    expect(look.kind).toBe('library');
+    expect(look.business).toBe('cafe');
+    expect(look.cutout).toMatch(/^\/assets\/library\//);
+    expect(look.cutout).not.toBe('https://cdn.example/ordered.png');
+    expect(lookForDisplay(ticket, 'cafe_bakery')).toEqual(look);
+    expect(lookForDisplay({ ...ticket, orderItems: undefined }, 'cafe_bakery')).toEqual(look);
+    const standard = lookForDisplay(ticket, 'cafe_bakery', { standard: true });
+    expect(standard.kind).toBe('abstract');
+    expect(standard.cutout).toBeNull();
   });
 });

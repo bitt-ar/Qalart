@@ -24,6 +24,7 @@ import {
   sortTvWaitingList,
   type QalartTvBoardBridge,
 } from '@/lib/tv-board';
+import { lookForDisplay } from '@/v3/look';
 
 const sseHandlers: {
   onEvent?: (ev: QueueDeltaEvent) => void;
@@ -1091,5 +1092,74 @@ describe('Ticket #26: QalartPrinter & QalartTvBoard', () => {
       const servedButton = within(daySummary).getByText('Served').closest('button');
       expect(servedButton?.querySelector('b')?.textContent).toBe('1');
     });
+  });
+
+  it('shows a trade picture instead of the ordered product on the TV board and pushes the same cutout to the screen', async () => {
+    const user = userEvent.setup();
+    const ordered: Ticket = {
+      ...makeTickets()[0]!,
+      orderItems: [
+        {
+          itemId: 'item_1',
+          variantId: null,
+          variantLabel: null,
+          name: 'Matcha Latte',
+          foodArt: 'matcha_cup',
+          imagePath: 'https://cdn.example/ordered-product.png',
+          qty: 1,
+          unitPriceMinor: 450,
+          lineTotalMinor: 450,
+        },
+      ],
+    };
+    const state: QueueStateResponse = {
+      queue: makeQueue({ teamId: null }),
+      tickets: [ordered],
+      subQueues: [],
+      waitingCount: 0,
+      servingCount: 1,
+    };
+    const tvBoard = makeMockTvBoardBridge();
+
+    render(
+      <AppShell
+        role="operator"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled
+        store={makeStore()}
+        storeStatus="synced"
+        queueRepository={makeQueueRepo(state)}
+        catalogRepository={makeCatalogRepo()}
+        tvBoardBridge={tvBoard}
+        onChangeLocale={() => undefined}
+        onChangeTheme={() => undefined}
+        onToggleNotifications={() => undefined}
+        onUpdateStore={async () => undefined}
+        onSwitchRole={() => undefined}
+        onReplayOnboarding={() => undefined}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('operator-hero-card')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: /menu/i }));
+    await user.click(screen.getByTestId('drawer-tv-board-item'));
+    await user.click(screen.getByTestId('tv-broadcast-toggle'));
+
+    const expected = lookForDisplay(ordered, 'cafe_bakery', { standard: false });
+    expect(expected.cutout).toMatch(/^\/assets\/library\//);
+    expect(expected.cutout).not.toContain('cdn.example');
+
+    await waitFor(() => {
+      const calls = vi.mocked(tvBoard.pushState).mock.calls;
+      const payload = calls[calls.length - 1]?.[0];
+      expect(payload?.nowServingCutout).toBe(expected.cutout);
+      expect(payload?.nowServingFramed).toBe(false);
+      expect(payload?.nowServingFallbackCutout).toBeNull();
+    });
+
+    const cut = screen.getByTestId('tv-board-screen').querySelector('.tvs img.cut');
+    expect(cut?.getAttribute('src')).toBe(expected.cutout);
+    expect(cut?.className).not.toContain('v3-own-crop');
   });
 });

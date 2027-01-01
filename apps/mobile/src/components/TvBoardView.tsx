@@ -2,7 +2,6 @@
 
 import {
   t,
-  type CatalogItem,
   type LocaleCode,
   type MainQueue,
   type SubQueue,
@@ -29,7 +28,6 @@ export interface TvBoardViewProps {
   storeName: string;
   specialty?: string;
   standardMode?: boolean;
-  catalogItems?: readonly CatalogItem[];
   queue: MainQueue | null;
   tickets: Ticket[];
   subQueues?: SubQueue[];
@@ -57,7 +55,6 @@ export function TvBoardView({
   storeName,
   specialty = 'cafe_bakery',
   standardMode = false,
-  catalogItems = [],
   queue,
   tickets,
   subQueues = [],
@@ -117,7 +114,6 @@ export function TvBoardView({
       storeName={storeName}
       specialty={specialty}
       standardMode={standardMode}
-      catalogItems={catalogItems}
       queue={queue}
       serving={serving}
       waitingOnly={waitingOnly}

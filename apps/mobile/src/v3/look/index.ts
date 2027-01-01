@@ -1085,6 +1085,15 @@ export function lookForTicket(
   return entryToResolved(entry ?? LIBRARY_ENTRIES[0]!, 'fallback');
 }
 
+/** The shared screen's look: always a picture of the shop's trade, never the guest's ordered product. */
+export function lookForDisplay(
+  ticket: LookTicketInput | null | undefined,
+  specialty: string | null | undefined,
+  options?: { standard?: boolean },
+): ResolvedLook {
+  return lookForTicket({ ...ticket, orderItems: undefined }, [], specialty, options);
+}
+
 /** A random picture of the shop's trade for a page that has no product of its own (`place` names it). */
 export function decorLook(place: string, specialty: string | null | undefined): ResolvedLook {
   return lookForTicket({ id: `${sessionSeed()}:${place}` }, [], specialty);

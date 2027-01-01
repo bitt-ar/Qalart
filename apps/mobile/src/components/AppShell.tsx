@@ -135,9 +135,8 @@ import {
   type OperatorTabId,
 } from '@/v3/screens/shell';
 import { V3GuestHubView } from '@/v3/screens/guest/V3GuestHubView';
-import { lookForTicket } from '@/v3/look';
+import { lookForDisplay, lookForTicket } from '@/v3/look';
 import { turnLookForNative } from '@/v3/turn-look';
-import { resolveTicketCutouts, resolveTicketLook } from '@/v3/screens/operator/helpers';
 import { guestsInQueue } from '@/v3/screens/queues/labels';
 import { getSpecialtyMeta } from '@/lib/specialty';
 import { SettingsView } from './SettingsView';
@@ -1957,23 +1956,17 @@ export function AppShell({
       );
       const serving = pickNowServingTicket(activeTickets, q.nowServingSeq);
       const waitingOnly = sortTvWaitingList(activeTickets, serving?.id);
-      const isStandard = store?.queueMode === 'standard';
+      const isStandard =
+        store?.queueMode === 'standard' &&
+        !activeTickets.some(
+          (tk) => (tk.orderItems?.length ?? 0) > 0 || Boolean(tk.pendingChange),
+        );
       const servingLook = serving
-        ? resolveTicketLook(serving, operatorCatalog.items, store?.specialty, isStandard, q.nowServingSeq)
+        ? lookForDisplay(serving, store?.specialty, { standard: isStandard })
         : null;
-      const servingCut = serving
-        ? resolveTicketCutouts(serving, operatorCatalog.items, store?.specialty, isStandard)[0]
-        : undefined;
-      const fallbackLook = resolveTicketLook(
-        waitingOnly[0] ?? null,
-        operatorCatalog.items,
-        store?.specialty,
-        isStandard,
-        q.nowServingSeq,
-      );
-      const fallbackCut = waitingOnly[0]
-        ? resolveTicketCutouts(waitingOnly[0], operatorCatalog.items, store?.specialty, isStandard)[0]
-        : undefined;
+      const fallbackLook = lookForDisplay(waitingOnly[0] ?? null, store?.specialty, {
+        standard: isStandard,
+      });
       return {
         storeName: store?.displayName ?? 'Qalart',
         queueName: q.name,
@@ -1991,18 +1984,17 @@ export function AppShell({
           : null,
         nowServingColorKey: servingLook?.colorKey ?? null,
         nowServingTexture: servingLook?.texture ?? null,
-        nowServingCutout: isStandard ? null : (servingCut?.src ?? servingLook?.cutout ?? null),
-        nowServingFramed: !isStandard && servingCut?.framed === true,
-        nowServingFallbackCutout: isStandard ? null : (servingCut?.fallbackSrc ?? null),
+        nowServingCutout: isStandard ? null : (servingLook?.cutout ?? null),
+        nowServingFramed: false,
+        nowServingFallbackCutout: null,
         fallbackColorKey: fallbackLook.colorKey,
         fallbackTexture: fallbackLook.texture,
-        fallbackCutout: isStandard ? null : (fallbackCut?.src ?? fallbackLook.cutout),
-        fallbackFramed: !isStandard && fallbackCut?.framed === true,
-        fallbackFallbackCutout: isStandard ? null : (fallbackCut?.fallbackSrc ?? null),
+        fallbackCutout: isStandard ? null : fallbackLook.cutout,
+        fallbackFramed: false,
+        fallbackFallbackCutout: null,
         calledByIdentity: serving?.calledByIdentity ?? null,
         waitingList: waitingOnly.map((tk) => {
-          const tkLook = resolveTicketLook(tk, operatorCatalog.items, store?.specialty, isStandard, tk.ticketSeq);
-          const tkCut = resolveTicketCutouts(tk, operatorCatalog.items, store?.specialty, isStandard)[0];
+          const tkLook = lookForDisplay(tk, store?.specialty, { standard: isStandard });
           return {
             ticketCode: tk.code,
             guestName: tk.guestName,
@@ -2010,15 +2002,15 @@ export function AppShell({
             status: tk.status,
             colorKey: tkLook.colorKey,
             texture: tkLook.texture,
-            cutout: isStandard ? null : (tkCut?.src ?? tkLook.cutout),
-            framed: !isStandard && tkCut?.framed === true,
-            fallbackCutout: isStandard ? null : (tkCut?.fallbackSrc ?? null),
+            cutout: isStandard ? null : tkLook.cutout,
+            framed: false,
+            fallbackCutout: null,
           };
         }),
         version: q.version,
       };
     },
-    [locale, operatorCatalog.items, store?.displayName, store?.queueMode, store?.specialty, tvVoiceEnabled],
+    [locale, store?.displayName, store?.queueMode, store?.specialty, tvVoiceEnabled],
   );
 
   const handleToggleTvVoice = useCallback(() => {
@@ -3148,7 +3140,6 @@ export function AppShell({
               storeName={store?.displayName ?? t(locale, 'app.name')}
               specialty={store?.specialty}
               standardMode={standardMode}
-              catalogItems={operatorCatalog.items}
               queue={activeQueue}
               tickets={queueState?.tickets ?? []}
               subQueues={queueState?.subQueues ?? []}

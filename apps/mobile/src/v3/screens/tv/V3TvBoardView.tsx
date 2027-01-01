@@ -2,18 +2,13 @@
 
 import {
   t,
-  type CatalogItem,
   type LocaleCode,
   type MainQueue,
   type SubQueue,
   type Ticket,
 } from '@qalart/shared';
 import { RealQrCode } from '@/components/RealQrCode';
-import {
-  formatStageDigits,
-  resolveTicketCutouts,
-  resolveTicketLook,
-} from '@/v3/screens/operator/helpers';
+import { formatStageDigits } from '@/v3/screens/operator/helpers';
 import { useV3SlidePage } from '@/v3/screens/store/useV3SlidePage';
 import { buildV3FixedRootStyle, useV3RootClass } from '@/v3/screens/store/v3Root';
 import {
@@ -27,7 +22,7 @@ import {
   Row,
   TextToast,
 } from '@/v3/ui';
-import { lookForTicket } from '@/v3/look';
+import { lookForDisplay } from '@/v3/look';
 
 export interface V3TvBoardSessionInfo {
   broadcasting: boolean;
@@ -48,7 +43,6 @@ export interface V3TvBoardViewProps {
   queue: MainQueue | null;
   serving: Ticket | null;
   waitingOnly: Ticket[];
-  catalogItems?: readonly CatalogItem[];
   subQueues?: SubQueue[];
   isOffline?: boolean;
   session: V3TvBoardSessionInfo;
@@ -86,7 +80,6 @@ export function V3TvBoardView({
   queue,
   serving,
   waitingOnly,
-  catalogItems = [],
   isOffline = false,
   session,
   voiceEnabled = true,
@@ -117,11 +110,8 @@ export function V3TvBoardView({
     : null;
 
   const front = serving ?? waitingOnly[0] ?? null;
-  const frontLook = resolveTicketLook(front, catalogItems, specialty, standardMode, queue?.nowServingSeq ?? 0);
-  const frontCut = front
-    ? resolveTicketCutouts(front, catalogItems, specialty, standardMode)[0]
-    : undefined;
-  const emptyLook = lookForTicket({ ticketSeq: 0 }, catalogItems, specialty, { standard: standardMode });
+  const frontLook = lookForDisplay(front, specialty, { standard: standardMode });
+  const emptyLook = lookForDisplay({ ticketSeq: 0 }, specialty, { standard: standardMode });
   const frontDigits = front
     ? formatStageDigits(front.code || front.ticketSeq)
     : queue && queue.nowServingSeq > 0
@@ -211,13 +201,8 @@ export function V3TvBoardView({
                   : storeName}
               </span>
             </div>
-            {!standardMode && frontCut ? (
-              <Cut
-                src={frontCut.src}
-                alt=""
-                framed={frontCut.framed}
-                fallbackSrc={frontCut.fallbackSrc}
-              />
+            {!standardMode && frontLook.cutout ? (
+              <Cut src={frontLook.cutout} alt="" framed={false} />
             ) : null}
             <div className="tvb">
               <small>{t(locale, 'tv.upNext')}</small>
