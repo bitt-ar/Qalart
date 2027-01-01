@@ -178,7 +178,8 @@ def attach(page, base, tag):
     def on_pageerror(e):
         ERRORS.append(f'{tag}: pageerror {str(e)[:180]}')
     def on_failed(req):
-        if req.url.startswith(base) and '/api/' not in req.url:
+        # A picture still loading when the page moves on is aborted by the browser, not missing.
+        if req.url.startswith(base) and '/api/' not in req.url and 'ERR_ABORTED' not in str(req.failure):
             ERRORS.append(f'{tag}: failed local request {req.url[:140]} ({req.failure})')
     page.on('console', on_console)
     page.on('pageerror', on_pageerror)
