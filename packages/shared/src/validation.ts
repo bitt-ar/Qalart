@@ -14,6 +14,7 @@ import {
   SUPPORTED_CURRENCIES,
   SUPPORTED_LOCALES,
   TEAM_LIMITS,
+  TEAM_PERMISSIONS,
   THEME_MODES,
   type BurdenKind,
   type CatalogBulkActionInput,
@@ -42,12 +43,14 @@ import {
   type StoreUpdateInput,
   type SubQueueAvailability,
   type SwitchSubQueueInput,
+  type TeamMemberPermissions,
   type ThemeMode,
   type UpdateCatalogCategoryInput,
   type UpdateCatalogItemInput,
   type UpdateQueueInput,
   type UpdateSubQueueInput,
   type UpdateTeamInput,
+  type UpdateTeamMemberByOwnerInput,
   type UpdateTeamMemberInput,
 } from './domain.js';
 
@@ -1716,23 +1719,9 @@ export function validateTeamInviteInput(
   return { ok: true, value: { email } };
 }
 
-export function validateUpdateTeamMemberInput(
-  raw: unknown,
+function validateTeamMemberProfileFields(
+  record: Record<string, unknown>,
 ): ValidationResult<UpdateTeamMemberInput> {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { ok: false, error: 'Request body must be a JSON object.' };
-  }
-  const record = raw as Record<string, unknown>;
-  const keys = Object.keys(record);
-  if (keys.length === 0) {
-    return { ok: false, error: 'At least one field must be provided.' };
-  }
-  for (const key of keys) {
-    if (!ALLOWED_TEAM_MEMBER_UPDATE_KEYS.has(key)) {
-      return { ok: false, error: `Field "${key}" is not editable.` };
-    }
-  }
-
   const value: UpdateTeamMemberInput = {};
   if ('displayName' in record) {
     if (typeof record.displayName !== 'string') {
@@ -1770,6 +1759,83 @@ export function validateUpdateTeamMemberInput(
     value.callerIdentity = cleaned;
   }
 
+  return { ok: true, value };
+}
+
+function asRecord(raw: unknown): Record<string, unknown> | null {
+  return raw && typeof raw === 'object' && !Array.isArray(raw)
+    ? (raw as Record<string, unknown>)
+    : null;
+}
+
+export function validateUpdateTeamMemberInput(
+  raw: unknown,
+): ValidationResult<UpdateTeamMemberInput> {
+  const record = asRecord(raw);
+  if (!record) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const keys = Object.keys(record);
+  if (keys.length === 0) {
+    return { ok: false, error: 'At least one field must be provided.' };
+  }
+  for (const key of keys) {
+    if (!ALLOWED_TEAM_MEMBER_UPDATE_KEYS.has(key)) {
+      return { ok: false, error: `Field "${key}" is not editable.` };
+    }
+  }
+  return validateTeamMemberProfileFields(record);
+}
+
+const ALLOWED_TEAM_MEMBER_BY_OWNER_KEYS = new Set<string>([
+  ...ALLOWED_TEAM_MEMBER_UPDATE_KEYS,
+  'permissions',
+]);
+
+export function validateUpdateTeamMemberByOwnerInput(
+  raw: unknown,
+): ValidationResult<UpdateTeamMemberByOwnerInput> {
+  const record = asRecord(raw);
+  if (!record) {
+    return { ok: false, error: 'Request body must be a JSON object.' };
+  }
+  const keys = Object.keys(record);
+  if (keys.length === 0) {
+    return { ok: false, error: 'At least one field must be provided.' };
+  }
+  for (const key of keys) {
+    if (!ALLOWED_TEAM_MEMBER_BY_OWNER_KEYS.has(key)) {
+      return { ok: false, error: `Field "${key}" is not editable.` };
+    }
+  }
+
+  const profile = validateTeamMemberProfileFields(record);
+  if (!profile.ok) return profile;
+
+  const value: UpdateTeamMemberByOwnerInput = { ...profile.value };
+  if ('permissions' in record) {
+    const permissions = record.permissions;
+    if (!permissions || typeof permissions !== 'object' || Array.isArray(permissions)) {
+      return { ok: false, error: 'permissions must be a JSON object.' };
+    }
+    const permRecord = permissions as Record<string, unknown>;
+    const permKeys = Object.keys(permRecord);
+    if (permKeys.length === 0) {
+      return { ok: false, error: 'permissions must not be empty.' };
+    }
+    const parsed: Partial<TeamMemberPermissions> = {};
+    for (const key of permKeys) {
+      if (!(TEAM_PERMISSIONS as readonly string[]).includes(key)) {
+        return { ok: false, error: `Field "${key}" is not a known permission.` };
+      }
+      const permValue = permRecord[key];
+      if (typeof permValue !== 'boolean') {
+        return { ok: false, error: `permissions.${key} must be a boolean.` };
+      }
+      parsed[key as keyof TeamMemberPermissions] = permValue;
+    }
+    value.permissions = parsed;
+  }
   return { ok: true, value };
 }
 

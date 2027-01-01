@@ -212,6 +212,10 @@ export interface TeamRow {
   role?: string;
   member_count?: number;
   owner_name?: string | null;
+  can_edit_orders?: number;
+  can_remove_guests?: number;
+  can_manage_queue?: number;
+  can_manage_sub_queues?: number;
 }
 
 export interface TeamMemberRow {
@@ -222,6 +226,10 @@ export interface TeamMemberRow {
   caller_identity: string;
   role: string;
   joined_at: number;
+  can_edit_orders?: number;
+  can_remove_guests?: number;
+  can_manage_queue?: number;
+  can_manage_sub_queues?: number;
 }
 
 export interface TeamInvitationRow {

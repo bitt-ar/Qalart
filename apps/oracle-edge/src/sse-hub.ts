@@ -1,6 +1,8 @@
 import type { ServerResponse } from 'node:http';
 import { STREAM_TOKEN_TTL_MS, type QueueDeltaEvent } from '@qalart/shared';
 
+export const DEFAULT_MAX_OPERATOR_STREAM_MS = 30 * 60 * 1000;
+
 export interface SseHubOptions {
   maxGuest: number;
   maxOperator: number;
@@ -10,6 +12,7 @@ export interface SseHubOptions {
   retryAfterSeconds: number;
   revocationTtlMs?: number;
   maxRevocationEntries?: number;
+  maxOperatorStreamMs?: number;
   nowMs?: () => number;
 }
 
@@ -24,6 +27,8 @@ interface StreamClient {
   clientIp: string;
   res: ServerResponse;
   closed: boolean;
+  connectedAtMs: number;
+  streamDeadlineMs: number;
 }
 
 export type RegisterStreamResult =
@@ -55,6 +60,7 @@ export class SseHub {
   private readonly revokedMembers = new Map<string, number>();
   private readonly revocationTtlMs: number;
   private readonly maxRevocationEntries: number;
+  private readonly maxOperatorStreamMs: number;
   private readonly nowMs: () => number;
   private guestCount = 0;
   private operatorCount = 0;
@@ -66,6 +72,7 @@ export class SseHub {
     this.options = options;
     this.revocationTtlMs = options.revocationTtlMs ?? STREAM_TOKEN_TTL_MS;
     this.maxRevocationEntries = options.maxRevocationEntries ?? DEFAULT_MAX_REVOCATION_ENTRIES;
+    this.maxOperatorStreamMs = options.maxOperatorStreamMs ?? DEFAULT_MAX_OPERATOR_STREAM_MS;
     this.nowMs = options.nowMs ?? (() => Date.now());
     this.startHeartbeat();
   }
@@ -135,10 +142,24 @@ export class SseHub {
     this.heartbeatTimer.unref?.();
   }
 
+  private streamDeadlineFor(role: StreamClient['role']): number {
+    if (role === 'guest') return Number.POSITIVE_INFINITY;
+    const base = this.maxOperatorStreamMs;
+    return this.nowMs() + base + Math.random() * base * 0.1;
+  }
+
   private sendHeartbeat(): void {
-    this.pruneExpiredRevocations(this.nowMs());
+    const now = this.nowMs();
+    this.pruneExpiredRevocations(now);
     if (this.clientsById.size === 0) return;
     for (const client of [...this.clientsById.values()]) {
+      if (
+        (client.role === 'operator' || client.role === 'user') &&
+        now >= client.streamDeadlineMs
+      ) {
+        this.evictClient(client, false);
+        continue;
+      }
       this.writeFrame(client, KEEPALIVE_FRAME);
     }
   }
@@ -298,6 +319,8 @@ export class SseHub {
       clientIp: params.clientIp,
       res: params.res,
       closed: false,
+      connectedAtMs: this.nowMs(),
+      streamDeadlineMs: this.streamDeadlineFor('guest'),
     };
 
     this.clientsById.set(client.id, client);
@@ -349,6 +372,8 @@ export class SseHub {
       clientIp: params.clientIp,
       res: params.res,
       closed: false,
+      connectedAtMs: this.nowMs(),
+      streamDeadlineMs: this.streamDeadlineFor('operator'),
     };
 
     this.clientsById.set(client.id, client);
@@ -421,6 +446,8 @@ export class SseHub {
       clientIp: params.clientIp,
       res: params.res,
       closed: false,
+      connectedAtMs: this.nowMs(),
+      streamDeadlineMs: this.streamDeadlineFor('user'),
     };
 
     this.clientsById.set(client.id, client);

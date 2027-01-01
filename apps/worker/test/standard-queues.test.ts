@@ -75,6 +75,28 @@ function opClaims(sub = 'op-owner-1') {
   };
 }
 
+async function expectedMaskedGuestDeviceId(queueId: string, rawId: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(HMAC_PRIMARY),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const signature = await crypto.subtle.sign(
+    'HMAC',
+    key,
+    encoder.encode(`guest-device:${queueId}:${rawId}`),
+  );
+  const hex = Array.from(new Uint8Array(signature), (b) => b.toString(16).padStart(2, '0')).join('');
+  return `gd_${hex.slice(0, 32)}`;
+}
+
+function expectedDeviceTag(maskedId: string): string {
+  const alnum = maskedId.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  return `••••${alnum.slice(-4)}`;
+}
+
 function runMigrationSql(sql: string): string[] {
   return sql
     .split(/\r?\n/)
@@ -109,6 +131,7 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
     '0012_immutable_order_cost_and_price_history.sql',
     '0013_queue_bans_metadata.sql',
     '0014_queue_bans_subqueue.sql',
+    '0015_team_member_permissions.sql',
   ].map((file) => readFileSync(resolve(import.meta.dirname, `../migrations/${file}`), 'utf8'));
 
   beforeAll(async () => {
@@ -1134,10 +1157,13 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
     });
     expect(ban1Res.status).toBe(200);
     const ban1 = (await ban1Res.json()) as TicketMutationResponse;
+    const maskedA4f2 = await expectedMaskedGuestDeviceId(created.id, 'dev_ban_a4f2');
+    const maskedB999 = await expectedMaskedGuestDeviceId(created.id, 'dev_ban_b999');
+    expect(ban1.ticket.guestDeviceId).toBe(maskedA4f2);
     expect(ban1.bannedDevice).toMatchObject({
       queueId: created.id,
-      guestDeviceId: 'dev_ban_a4f2',
-      deviceTag: '••••A4F2',
+      guestDeviceId: maskedA4f2,
+      deviceTag: expectedDeviceTag(maskedA4f2),
       guestName: 'سارة أحمد',
       ticketCode: '#001',
       reason: 'طلبات وهمية متكررة',
@@ -1183,9 +1209,9 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
     expect(listed.bans).toHaveLength(2);
     expect(listed.truncated).toBe(false);
     expect(listed.nextCursor).toBeNull();
-    expect(listed.bans[0]?.guestDeviceId).toBe('dev_ban_b999');
-    expect(listed.bans[0]?.deviceTag).toBe('••••B999');
-    expect(listed.bans[1]?.guestDeviceId).toBe('dev_ban_a4f2');
+    expect(listed.bans[0]?.guestDeviceId).toBe(maskedB999);
+    expect(listed.bans[0]?.deviceTag).toBe(expectedDeviceTag(maskedB999));
+    expect(listed.bans[1]?.guestDeviceId).toBe(maskedA4f2);
     expect(listed.bans[1]?.guestName).toBe('سارة أحمد');
 
     // L2: cursor parameter filters older rows and rejects invalid cursors.
@@ -1206,15 +1232,15 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
     // Banned device cannot rejoin.
     expect((await joinGuest(created.code, 'dev_ban_a4f2', 'سارة')).status).toBe(403);
 
-    // Unban g1 (URL-encoded path segment) and verify queue version increments & guest can rejoin.
-    const unbanRes = await call(`/api/queues/${created.id}/bans/${encodeURIComponent('dev_ban_a4f2')}`, {
+    // Unban g1 via its masked id and verify queue version increments & guest can rejoin.
+    const unbanRes = await call(`/api/queues/${created.id}/bans/${encodeURIComponent(maskedA4f2)}`, {
       method: 'DELETE',
       ...authJson(opToken),
     });
     expect(unbanRes.status).toBe(200);
     const unbanned = (await unbanRes.json()) as UnbanDeviceResponse;
     expect(unbanned.unbanned).toBe(true);
-    expect(unbanned.guestDeviceId).toBe('dev_ban_a4f2');
+    expect(unbanned.guestDeviceId).toBe(maskedA4f2);
     expect(unbanned.queue.version).toBeGreaterThan(reban.queue.version);
 
     // L1: Unbanning again (or an unknown valid device ID) is idempotent, returns unbanned: false,
@@ -1288,9 +1314,10 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
     });
     expect(banRes.status).toBe(200);
     const banned = (await banRes.json()) as TicketMutationResponse;
+    const maskedSqBan = await expectedMaskedGuestDeviceId(created.id, 'dev_sq_ban_01');
     expect(banned.bannedDevice).toMatchObject({
       queueId: created.id,
-      guestDeviceId: 'dev_sq_ban_01',
+      guestDeviceId: maskedSqBan,
       subQueueId: sqA.id,
       subQueueName: 'VIP Counter',
       reason: 'repeated no-show',
@@ -1306,7 +1333,7 @@ describe('Standard Queue Mode Worker HTTP + D1 seam (Ticket #17)', () => {
     expect(listed.truncated).toBe(false);
     expect(listed.nextCursor).toBeNull();
     expect(listed.bans[0]).toMatchObject({
-      guestDeviceId: 'dev_sq_ban_01',
+      guestDeviceId: maskedSqBan,
       subQueueId: sqA.id,
       subQueueName: 'VIP Counter',
     });

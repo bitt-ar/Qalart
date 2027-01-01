@@ -1,12 +1,13 @@
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
-import { request as httpRequest } from 'node:http';
+import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { signToken } from '@qalart/shared';
 import { loadConfig } from '../src/config.js';
-import { streamMultipartImageToTemp } from '../src/images.js';
+import { Readable } from 'node:stream';
+import { ImagePipeline, streamMultipartImageToTemp } from '../src/images.js';
 import { createOracleServer, type OracleEdgeServer } from '../src/server.js';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -30,6 +31,14 @@ async function makePngBuffer(width: number, height: number): Promise<Buffer> {
   })
     .png()
     .toBuffer();
+}
+
+function fakeUploadRequest(): IncomingMessage {
+  const req = Readable.from([]) as unknown as IncomingMessage;
+  (req as { headers: Record<string, string> }).headers = {
+    'content-type': 'multipart/form-data; boundary=----fake-boundary',
+  };
+  return req;
 }
 
 function makeMultipart(fileBuffer: Buffer, filename = 'photo.png', contentType = 'image/png'): FormData {
@@ -356,5 +365,48 @@ describe('Oracle edge WebP image pipeline (/v1/images)', () => {
     expect(legacyRes.status).toBe(200);
     expect(legacyRes.headers.get('content-type')).toBe('image/jpeg');
     expect(legacyRes.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+  });
+
+  it('returns 409 before reading the body when the operator folder reaches the file cap', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'qalart-img-cap-'));
+    try {
+      const pipeline = new ImagePipeline({ uploadDir: dir, maxFilesPerOperator: 2 });
+      await mkdir(join(dir, 'op_cap'), { recursive: true });
+      await writeFile(join(dir, 'op_cap', 'a.webp'), Buffer.from('a'));
+      await writeFile(join(dir, 'op_cap', 'b.webp'), Buffer.from('b'));
+      const res = await pipeline.handleUpload(fakeUploadRequest(), 'op_cap');
+      expect(res).toMatchObject({ ok: false, status: 409, error: 'Image storage limit reached.' });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('returns 429 after the hourly upload cap and recovers once the window passes', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'qalart-img-hourly-'));
+    try {
+      let now = 1_000_000_000;
+      const pipeline = new ImagePipeline({
+        uploadDir: dir,
+        maxUploadsPerHourPerOperator: 2,
+        nowMs: () => now,
+      });
+      const first = await pipeline.handleUpload(fakeUploadRequest(), 'op_hour');
+      expect(first.ok).toBe(false);
+      if (!first.ok) expect(first.status).toBe(400);
+      const second = await pipeline.handleUpload(fakeUploadRequest(), 'op_hour');
+      expect(second.ok).toBe(false);
+      if (!second.ok) expect(second.status).toBe(400);
+
+      const limited = await pipeline.handleUpload(fakeUploadRequest(), 'op_hour');
+      expect(limited).toMatchObject({ ok: false, status: 429 });
+      if (!limited.ok) expect(limited.retryAfterSeconds).toBeGreaterThan(0);
+
+      now += 60 * 60 * 1000 + 1;
+      const recovered = await pipeline.handleUpload(fakeUploadRequest(), 'op_hour');
+      expect(recovered.ok).toBe(false);
+      if (!recovered.ok) expect(recovered.status).toBe(400);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

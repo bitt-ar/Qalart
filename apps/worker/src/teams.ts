@@ -7,6 +7,7 @@ import {
   validateCreateTeamInput,
   validateTeamInviteInput,
   validateUpdateTeamInput,
+  validateUpdateTeamMemberByOwnerInput,
   validateUpdateTeamMemberInput,
   type LocaleCode,
   type MainQueue,
@@ -16,6 +17,8 @@ import {
   type TeamInvitation,
   type TeamInvitationStatus,
   type TeamMember,
+  type TeamMemberPermissions,
+  type TeamPermission,
   type TeamRole,
   type TeamsListResponse,
   type UserStreamTokenPayload,
@@ -26,9 +29,11 @@ import { scheduleDispatch } from './dispatch.js';
 import { scheduleFcmNotification } from './fcm.js';
 import { errorResponse, isJsonContentType, jsonResponse } from './http.js';
 import {
+  TEAM_PERMISSION_COLUMNS,
   hasSubQueuesTable,
   loadSubQueuesWithCounts,
   rowToQueue,
+  teamMemberPermissionsFromRow,
   type QueueHandlerContext,
 } from './queues.js';
 import type {
@@ -78,6 +83,7 @@ function rowToTeamMember(row: TeamMemberRow): TeamMember {
     displayName: row.display_name,
     callerIdentity: row.caller_identity,
     role: row.role as TeamRole,
+    permissions: teamMemberPermissionsFromRow(row),
     joinedAtMs: row.joined_at,
   };
 }
@@ -107,6 +113,7 @@ function rowToTeam(
   role: TeamRole,
   memberCount: number,
   activeQueue: MainQueue | null,
+  permissions?: TeamMemberPermissions,
 ): Team {
   const out: Team = {
     id: row.id,
@@ -120,6 +127,7 @@ function rowToTeam(
     createdAtMs: row.created_at,
     updatedAtMs: row.updated_at,
   };
+  if (permissions) out.permissions = permissions;
   if (row.owner_name) out.ownerName = row.owner_name;
   return out;
 }
@@ -175,7 +183,14 @@ async function buildTeamDetail(
     hasSubQueuesTable(db),
   ]);
 
-  const members = (membersRes.results ?? []).map(rowToTeamMember);
+  const isCallerOwner = memberRow.role === 'owner';
+  const members = (membersRes.results ?? []).map((row) => {
+    const member = rowToTeamMember(row);
+    if (!isCallerOwner && row.member_uid !== memberRow.member_uid) {
+      member.email = '';
+    }
+    return member;
+  });
   let invitations: TeamInvitation[] = [];
   if (memberRow.role === 'owner') {
     const invRes = await db
@@ -200,6 +215,7 @@ async function buildTeamDetail(
       memberRow.role as TeamRole,
       members.length,
       activeQueue,
+      teamMemberPermissionsFromRow(memberRow),
     ),
     members,
     invitations,
@@ -341,6 +357,10 @@ export async function handleListTeams(
   const teamsRes = await env.DB.prepare(
     `SELECT t.*,
        tm.role AS role,
+       tm.can_edit_orders AS can_edit_orders,
+       tm.can_remove_guests AS can_remove_guests,
+       tm.can_manage_queue AS can_manage_queue,
+       tm.can_manage_sub_queues AS can_manage_sub_queues,
        (SELECT COUNT(*) FROM team_members tm_c WHERE tm_c.team_id = t.id) AS member_count,
        (SELECT COALESCE(NULLIF(tm_o.display_name, ''), NULLIF(tm_o.caller_identity, ''), 'Owner')
         FROM team_members tm_o WHERE tm_o.team_id = t.id AND tm_o.role = 'owner' LIMIT 1) AS owner_name
@@ -360,6 +380,13 @@ export async function handleListTeams(
         (row.role === 'owner' ? 'owner' : 'member') as TeamRole,
         Number(row.member_count ?? 1),
         activeQueue,
+        teamMemberPermissionsFromRow({
+          role: row.role === 'owner' ? 'owner' : 'member',
+          can_edit_orders: row.can_edit_orders,
+          can_remove_guests: row.can_remove_guests,
+          can_manage_queue: row.can_manage_queue,
+          can_manage_sub_queues: row.can_manage_sub_queues,
+        }),
       );
     }),
   );
@@ -500,6 +527,7 @@ export async function handleUpdateTeam(
   env: WorkerEnv,
   user: VerifiedFirebaseUser,
   teamId: string,
+  hooks?: QueueHandlerContext,
 ): Promise<Response> {
   const exists = await env.DB.prepare('SELECT 1 AS ok FROM teams WHERE id = ? LIMIT 1')
     .bind(teamId)
@@ -542,6 +570,12 @@ export async function handleUpdateTeam(
   )
     .bind(...params)
     .run();
+
+  emitTeamUserEvent(hooks, {
+    type: 'team_updated',
+    teamId,
+    targetUids: await listTeamMemberUids(env.DB, teamId),
+  });
 
   const detail = await buildTeamDetail(env.DB, teamId, member);
   if (!detail) return errorResponse(500, 'Failed to load updated team.', request, env);
@@ -601,6 +635,24 @@ export async function handleCreateTeamInvitation(
   }
 
   const nowMs = Date.now();
+  const sinceMs = nowMs - 24 * 60 * 60 * 1000;
+  const rateCounts = await env.DB.prepare(
+    `SELECT
+       (SELECT COUNT(*) FROM team_invitations WHERE team_id = ? AND lower(invitee_email) = ? AND created_at >= ?) AS per_recipient,
+       (SELECT COUNT(*) FROM team_invitations WHERE inviter_uid = ? AND created_at >= ?) AS per_inviter`,
+  )
+    .bind(teamId, inviteeEmail, sinceMs, user.uid, sinceMs)
+    .first<{ per_recipient: number; per_inviter: number }>();
+  if (Number(rateCounts?.per_recipient ?? 0) >= 3 || Number(rateCounts?.per_inviter ?? 0) >= 40) {
+    return errorResponse(
+      429,
+      'Too many invitations. Please try again later.',
+      request,
+      env,
+      { 'Retry-After': '3600' },
+      'INVITATION_RATE_LIMITED',
+    );
+  }
   const invId = `tinv_${crypto.randomUUID().replace(/-/g, '')}`;
 
   try {
@@ -916,6 +968,7 @@ export async function handleUpdateMyTeamMember(
   env: WorkerEnv,
   user: VerifiedFirebaseUser,
   teamId: string,
+  hooks?: QueueHandlerContext,
 ): Promise<Response> {
   const exists = await env.DB.prepare('SELECT 1 AS ok FROM teams WHERE id = ? LIMIT 1')
     .bind(teamId)
@@ -961,6 +1014,12 @@ export async function handleUpdateMyTeamMember(
     .bind(teamId, user.uid)
     .first<TeamMemberRow>();
   if (!updated) return errorResponse(403, 'You are not a member of this team.', request, env);
+  emitTeamUserEvent(hooks, {
+    type: 'team_member_updated',
+    teamId,
+    targetUids: await listTeamMemberUids(env.DB, teamId),
+    payload: { memberUid: user.uid },
+  });
   return jsonResponse(rowToTeamMember(updated), 200, request, env);
 }
 
@@ -974,6 +1033,7 @@ export async function handleUpdateTeamMember(
   user: VerifiedFirebaseUser,
   teamId: string,
   targetMemberUid: string,
+  hooks?: QueueHandlerContext,
 ): Promise<Response> {
   const exists = await env.DB.prepare('SELECT 1 AS ok FROM teams WHERE id = ? LIMIT 1')
     .bind(teamId)
@@ -998,10 +1058,13 @@ export async function handleUpdateTeamMember(
 
   const body = await readTeamJsonBody(request, env);
   if (!body.ok) return body.response;
-  const validated = validateUpdateTeamMemberInput(body.value);
+  const validated = validateUpdateTeamMemberByOwnerInput(body.value);
   if (!validated.ok) return errorResponse(400, validated.error, request, env);
 
   const patch = validated.value;
+  if (patch.permissions !== undefined && target.role === 'owner') {
+    return errorResponse(409, 'The team owner always has every permission.', request, env);
+  }
   const sets: string[] = [];
   const params: Array<string | number> = [];
   if (patch.displayName !== undefined) {
@@ -1011,6 +1074,13 @@ export async function handleUpdateTeamMember(
   if (patch.callerIdentity !== undefined) {
     sets.push('caller_identity = ?');
     params.push(patch.callerIdentity);
+  }
+  if (patch.permissions !== undefined) {
+    for (const permission of Object.keys(patch.permissions) as TeamPermission[]) {
+      const column = TEAM_PERMISSION_COLUMNS[permission];
+      sets.push(`${column} = ?`);
+      params.push(patch.permissions[permission] ? 1 : 0);
+    }
   }
   params.push(teamId, targetMemberUid);
 
@@ -1026,6 +1096,12 @@ export async function handleUpdateTeamMember(
     .bind(teamId, targetMemberUid)
     .first<TeamMemberRow>();
   if (!updated) return errorResponse(404, 'Team member not found.', request, env);
+  emitTeamUserEvent(hooks, {
+    type: 'team_member_updated',
+    teamId,
+    targetUids: await listTeamMemberUids(env.DB, teamId),
+    payload: { memberUid: targetMemberUid },
+  });
   return jsonResponse(rowToTeamMember(updated), 200, request, env);
 }
 

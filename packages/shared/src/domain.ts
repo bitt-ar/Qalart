@@ -1087,6 +1087,17 @@ export const TEAM_LIMITS = {
 export const TEAM_ROLES = ['owner', 'member'] as const;
 export type TeamRole = (typeof TEAM_ROLES)[number];
 
+export const TEAM_PERMISSIONS = ['editOrders', 'removeGuests', 'manageQueue', 'manageSubQueues'] as const;
+export type TeamPermission = (typeof TEAM_PERMISSIONS)[number];
+export type TeamMemberPermissions = Record<TeamPermission, boolean>;
+export const DEFAULT_TEAM_MEMBER_PERMISSIONS: TeamMemberPermissions = {
+  editOrders: true,
+  removeGuests: true,
+  manageQueue: false,
+  manageSubQueues: false,
+};
+export const TEAM_PERMISSION_DENIED_CODE = 'TEAM_PERMISSION_DENIED';
+
 export const TEAM_INVITATION_STATUSES = [
   'pending',
   'accepted',
@@ -1114,6 +1125,7 @@ export interface TeamMember {
   displayName: string;
   callerIdentity: string;
   role: TeamRole;
+  permissions?: TeamMemberPermissions;
   joinedAtMs: number;
 }
 
@@ -1141,6 +1153,7 @@ export interface Team {
   description: string;
   logoKey: string;
   role: TeamRole;
+  permissions?: TeamMemberPermissions;
   ownerName?: string;
   memberCount: number;
   activeQueue: MainQueue | null;
@@ -1182,6 +1195,10 @@ export interface CreateTeamInvitationInput {
 export interface UpdateTeamMemberInput {
   displayName?: string;
   callerIdentity?: string;
+}
+
+export interface UpdateTeamMemberByOwnerInput extends UpdateTeamMemberInput {
+  permissions?: Partial<TeamMemberPermissions>;
 }
 
 export interface AuthSession {

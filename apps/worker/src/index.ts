@@ -818,7 +818,7 @@ export function createWorkerHandler(
           if (method !== 'PATCH') return errorResponse(405, 'Method not allowed.', request, env);
           const teamId = safeDecodeSegment(teamMeMatch[1]);
           if (!teamId) return errorResponse(400, 'Invalid team identifier.', request, env);
-          return handleUpdateMyTeamMember(request, env, authResult.user, teamId);
+          return handleUpdateMyTeamMember(request, env, authResult.user, teamId, dispatchHooks);
         }
 
         const teamMemberMatch =
@@ -830,7 +830,14 @@ export function createWorkerHandler(
             return errorResponse(400, 'Invalid team or member identifier.', request, env);
           }
           if (method === 'PATCH') {
-            return handleUpdateTeamMember(request, env, authResult.user, teamId, memberUid);
+            return handleUpdateTeamMember(
+              request,
+              env,
+              authResult.user,
+              teamId,
+              memberUid,
+              dispatchHooks,
+            );
           }
           if (method === 'DELETE') {
             return handleKickTeamMember(
@@ -850,7 +857,9 @@ export function createWorkerHandler(
           const teamId = safeDecodeSegment(teamMatch[1]);
           if (!teamId) return errorResponse(400, 'Invalid team identifier.', request, env);
           if (method === 'GET') return handleGetTeamDetail(request, env, authResult.user, teamId);
-          if (method === 'PATCH') return handleUpdateTeam(request, env, authResult.user, teamId);
+          if (method === 'PATCH') {
+            return handleUpdateTeam(request, env, authResult.user, teamId, dispatchHooks);
+          }
           return errorResponse(405, 'Method not allowed.', request, env);
         }
 

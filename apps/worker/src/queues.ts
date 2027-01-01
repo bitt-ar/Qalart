@@ -1,10 +1,12 @@
 import {
+  DEFAULT_TEAM_MEMBER_PERMISSIONS,
   DEVICE_ID_RE,
   INPUT_LIMITS,
   QUEUE_CODE_ALPHABET,
   QUEUE_CODE_LENGTH,
   STREAM_TOKEN_TTL_MS,
   SUPPORTED_LOCALES,
+  TEAM_PERMISSION_DENIED_CODE,
   TICKET_TOKEN_TTL_MS,
   UNDO_SUB_QUEUE_TOKEN_TTL_MS,
   constantTimeEqual,
@@ -44,6 +46,8 @@ import {
   type StreamTokenResponse,
   type SubQueue,
   type SubQueueAvailability,
+  type TeamMemberPermissions,
+  type TeamPermission,
   type Ticket,
   type TicketMutationResponse,
   type TicketStatus,
@@ -54,6 +58,7 @@ import {
 import type { VerifiedFirebaseUser } from './auth.js';
 import { scheduleDispatch, type QueueDeltaDispatcher } from './dispatch.js';
 import { scheduleFcmNotification, type FcmDispatcher } from './fcm.js';
+import { createGuestDeviceMasker, maskGuestDeviceId } from './guest-device.js';
 import { errorResponse, isJsonContentType, jsonResponse } from './http.js';
 import {
   hasCatalogItemsTable,
@@ -84,6 +89,60 @@ const MAX_BODY_BYTES = 16 * 1024;
 export const MAX_ACTIVE_TICKETS_PER_QUEUE = 1000;
 const TERMINAL_HISTORY_LIMIT = 50;
 const textEncoder = new TextEncoder();
+
+export const TEAM_PERMISSION_COLUMNS: Record<TeamPermission, string> = {
+  editOrders: 'can_edit_orders',
+  removeGuests: 'can_remove_guests',
+  manageQueue: 'can_manage_queue',
+  manageSubQueues: 'can_manage_sub_queues',
+};
+
+export function teamMemberPermissionsFromRow(
+  row: Pick<
+    TeamMemberRow,
+    'role' | 'can_edit_orders' | 'can_remove_guests' | 'can_manage_queue' | 'can_manage_sub_queues'
+  >,
+): TeamMemberPermissions {
+  if (row.role === 'owner') {
+    return { editOrders: true, removeGuests: true, manageQueue: true, manageSubQueues: true };
+  }
+  const permissions = { ...DEFAULT_TEAM_MEMBER_PERMISSIONS };
+  for (const permission of Object.keys(TEAM_PERMISSION_COLUMNS) as TeamPermission[]) {
+    const column = TEAM_PERMISSION_COLUMNS[permission] as
+      | 'can_edit_orders'
+      | 'can_remove_guests'
+      | 'can_manage_queue'
+      | 'can_manage_sub_queues';
+    const raw = row[column];
+    if (typeof raw === 'number') permissions[permission] = raw === 1;
+  }
+  return permissions;
+}
+
+export function memberHasPermission(member: TeamMemberRow, permission: TeamPermission): boolean {
+  return teamMemberPermissionsFromRow(member)[permission];
+}
+
+/** SQL guard bound to the caller uid; column names come only from TEAM_PERMISSION_COLUMNS. */
+export function teamGuardSql(
+  alias: string,
+  options: { permission?: TeamPermission; ownerOnly?: boolean } = {},
+): string {
+  let sql = `EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = ${alias}.team_id AND tm.member_uid = ?`;
+  if (options.ownerOnly) {
+    sql += ` AND tm.role = 'owner'`;
+  } else if (options.permission) {
+    sql += ` AND (tm.role = 'owner' OR tm.${TEAM_PERMISSION_COLUMNS[options.permission]} = 1)`;
+  }
+  return `${sql})`;
+}
+
+function teamGuardClause(
+  alias: string,
+  options: { permission?: TeamPermission; ownerOnly?: boolean } = {},
+): string {
+  return ` AND ${teamGuardSql(alias, options)}`;
+}
 
 export function rowToQueue(row: QueueRow): MainQueue {
   const queue: MainQueue = {
@@ -287,7 +346,7 @@ async function mintUndoSubQueueToken(
   return signToken(payload, env.HMAC_SECRET);
 }
 
-export function rowToTicket(row: TicketRow): Ticket {
+export function rowToTicket(row: TicketRow, maskedGuestDeviceId: string): Ticket {
   return {
     id: row.id,
     queueId: row.queue_id,
@@ -296,7 +355,7 @@ export function rowToTicket(row: TicketRow): Ticket {
     eventSeq: row.event_seq,
     code: row.code,
     status: row.status as TicketStatus,
-    guestDeviceId: row.guest_device_id,
+    guestDeviceId: maskedGuestDeviceId,
     guestName: row.guest_name,
     locale: row.locale as LocaleCode,
     alarmMode: row.alarm_mode === 1,
@@ -311,6 +370,20 @@ export function rowToTicket(row: TicketRow): Ticket {
     completedAtMs: row.completed_at,
     cancelledAtMs: row.cancelled_at,
   };
+}
+
+export async function rowToOperatorTicket(env: WorkerEnv, row: TicketRow): Promise<Ticket> {
+  return rowToTicket(row, await maskGuestDeviceId(env, row.queue_id, row.guest_device_id));
+}
+
+export async function rowsToOperatorTickets(
+  env: WorkerEnv,
+  rows: readonly TicketRow[],
+): Promise<Ticket[]> {
+  const mask = await createGuestDeviceMasker(env.HMAC_SECRET);
+  return Promise.all(
+    rows.map(async (row) => rowToTicket(row, await mask(row.queue_id, row.guest_device_id))),
+  );
 }
 
 function rowToPublicTicket(row: TicketRow): PublicTicket {
@@ -526,7 +599,7 @@ export async function loadOwnedQueue(
 
 type AuthorizedQueueResult =
   | { ok: true; queue: QueueRow; member: TeamMemberRow | null }
-  | { ok: false; status: 403 | 404; error: string };
+  | { ok: false; status: 403 | 404; error: string; code?: string };
 
 /**
  * Loads a queue and enforces authorization on EVERY call:
@@ -538,7 +611,7 @@ export async function loadAuthorizedQueue(
   db: D1Database,
   queueId: string,
   userId: string,
-  options: { requireOwner?: boolean } = {},
+  options: { requireOwner?: boolean; permission?: TeamPermission } = {},
 ): Promise<AuthorizedQueueResult> {
   const queue = await db
     .prepare('SELECT * FROM queues WHERE id = ? LIMIT 1')
@@ -568,6 +641,14 @@ export async function loadAuthorizedQueue(
       ok: false,
       status: 403,
       error: 'Only the team owner can perform this action.',
+    };
+  }
+  if (options.permission && !memberHasPermission(member, options.permission)) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'You do not have permission for this action.',
+      code: TEAM_PERMISSION_DENIED_CODE,
     };
   }
   return { ok: true, queue, member };
@@ -799,7 +880,7 @@ export async function handleGetQueueState(
 ): Promise<Response> {
   const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid);
   if (!auth.ok) {
-    return errorResponse(auth.status, auth.error, request, env);
+    return errorResponse(auth.status, auth.error, request, env, undefined, auth.code);
   }
   const queue = auth.queue;
 
@@ -822,8 +903,14 @@ export async function handleGetQueueState(
     ).bind(queueId, TERMINAL_HISTORY_LIMIT),
   ]);
 
-  const activeTickets = ((activeRes?.results ?? []) as TicketRow[]).map(rowToTicket);
-  const terminalTickets = ((recentTerminalRes?.results ?? []) as TicketRow[]).map(rowToTicket);
+  const activeTickets = await rowsToOperatorTickets(
+    env,
+    (activeRes?.results ?? []) as TicketRow[],
+  );
+  const terminalTickets = await rowsToOperatorTickets(
+    env,
+    (recentTerminalRes?.results ?? []) as TicketRow[],
+  );
   const tickets = [...activeTickets, ...terminalTickets];
   const waitingCount = activeTickets.filter((t) => t.status === 'waiting').length;
   const servingCount = activeTickets.filter(
@@ -853,7 +940,7 @@ export async function handleMintStreamToken(
   }
   const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid);
   if (!auth.ok) {
-    return errorResponse(auth.status, auth.error, request, env);
+    return errorResponse(auth.status, auth.error, request, env, undefined, auth.code);
   }
   const queue = auth.queue;
   const nowMs = Date.now();
@@ -883,9 +970,9 @@ export async function handleUpdateQueue(
   queueId: string,
   hooks?: QueueHandlerContext,
 ): Promise<Response> {
-  const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid, { requireOwner: true });
+  const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid);
   if (!auth.ok) {
-    return errorResponse(auth.status, auth.error, request, env);
+    return errorResponse(auth.status, auth.error, request, env, undefined, auth.code);
   }
   const existing = auth.queue;
 
@@ -902,6 +989,26 @@ export async function handleUpdateQueue(
   }
 
   const patch = validated.value;
+  const isTeamQueue = Boolean(existing.team_id);
+  const isOwnerMember = auth.member?.role === 'owner';
+  if (isTeamQueue && patch.status === 'closed' && !isOwnerMember) {
+    return errorResponse(
+      403,
+      'You do not have permission for this action.',
+      request,
+      env,
+      undefined,
+      TEAM_PERMISSION_DENIED_CODE,
+    );
+  }
+  if (isTeamQueue && patch.status !== 'closed' && !isOwnerMember) {
+    const permAuth = await loadAuthorizedQueue(env.DB, queueId, user.uid, {
+      permission: 'manageQueue',
+    });
+    if (!permAuth.ok) {
+      return errorResponse(permAuth.status, permAuth.error, request, env, undefined, permAuth.code);
+    }
+  }
   const sets: string[] = ['version = version + 1'];
   const params: Array<string | number | null> = [];
 
@@ -924,33 +1031,60 @@ export async function handleUpdateQueue(
     }
   }
 
-  params.push(queueId, user.uid);
+  const queueGuardOptions =
+    patch.status === 'closed'
+      ? { ownerOnly: true }
+      : { permission: 'manageQueue' as TeamPermission };
+  const queueGuard = isTeamQueue ? ` AND ${teamGuardSql('queues', queueGuardOptions)}` : '';
+  params.push(queueId, existing.operator_id, ...(isTeamQueue ? [user.uid] : []));
 
   const statements: D1PreparedStatement[] = [];
   if (patch.status === 'closed') {
     const nowMs = Date.now();
+    const closedGuard = isTeamQueue ? teamGuardClause('q', { ownerOnly: true }) : '';
     statements.push(
       env.DB.prepare(
         `UPDATE tickets
          SET status = 'cancelled', event_seq = event_seq + 1, cancelled_at = ?
          WHERE queue_id = ?
            AND status IN ('waiting', 'called', 'en_route')
-           AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed')`,
-      ).bind(nowMs, queueId),
+           AND EXISTS (SELECT 1 FROM queues q WHERE q.id = tickets.queue_id AND q.status != 'closed'${closedGuard})`,
+      ).bind(nowMs, queueId, ...(isTeamQueue ? [user.uid] : [])),
     );
   }
   statements.push(
     env.DB.prepare(
-      `UPDATE queues SET ${sets.join(', ')} WHERE id = ? AND operator_id = ? AND status != 'closed'`,
+      `UPDATE queues SET ${sets.join(', ')} WHERE id = ? AND operator_id = ? AND status != 'closed'${queueGuard}`,
     ).bind(...params),
   );
 
   const batchResults = await env.DB.batch(statements);
   if ((batchResults[statements.length - 1]?.meta?.changes ?? 0) === 0) {
+    if (isTeamQueue) {
+      const recheck = await loadAuthorizedQueue(
+        env.DB,
+        queueId,
+        user.uid,
+        patch.status === 'closed' ? {} : { permission: 'manageQueue' },
+      );
+      if (!recheck.ok) {
+        return errorResponse(recheck.status, recheck.error, request, env, undefined, recheck.code);
+      }
+      if (patch.status === 'closed' && auth.member?.role !== 'owner') {
+        return errorResponse(
+          403,
+          'You do not have permission for this action.',
+          request,
+          env,
+          undefined,
+          TEAM_PERMISSION_DENIED_CODE,
+        );
+      }
+    }
     return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
   }
 
-  const updated = await loadOwnedQueue(env.DB, queueId, user.uid);
+  const updated = await loadOwnedQueue(env.DB, queueId, existing.operator_id);
   if (!updated) {
     return errorResponse(500, 'Failed to read updated queue.', request, env);
   }
@@ -973,7 +1107,7 @@ export async function handleRotateInvite(
 ): Promise<Response> {
   const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid, { requireOwner: true });
   if (!auth.ok) {
-    return errorResponse(auth.status, auth.error, request, env);
+    return errorResponse(auth.status, auth.error, request, env, undefined, auth.code);
   }
 
   const nextInviteToken = generateInviteToken();
@@ -1085,11 +1219,12 @@ export async function loadAuthorizedQueueAndTicket(
   queueId: string,
   ticketId: string,
   userId: string,
+  options: { permission?: TeamPermission } = {},
 ): Promise<
   | { ok: true; queue: QueueRow; ticket: TicketRow; member: TeamMemberRow | null }
-  | { ok: false; status: 403 | 404; error: string }
+  | { ok: false; status: 403 | 404; error: string; code?: string }
 > {
-  const auth = await loadAuthorizedQueue(db, queueId, userId);
+  const auth = await loadAuthorizedQueue(db, queueId, userId, options);
   if (!auth.ok) return auth;
   const ticket = await db
     .prepare('SELECT * FROM tickets WHERE id = ? AND queue_id = ? LIMIT 1')
@@ -1111,7 +1246,7 @@ export async function handleCallTicket(
 ): Promise<Response> {
   const found = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
   if (!found.ok) {
-    return errorResponse(found.status, found.error, request, env);
+    return errorResponse(found.status, found.error, request, env, undefined, found.code);
   }
   if (found.ticket.status === 'completed' || found.ticket.status === 'cancelled') {
     return errorResponse(409, 'Cannot call a closed ticket.', request, env);
@@ -1136,9 +1271,7 @@ export async function handleCallTicket(
   }
   const nowMs = Date.now();
 
-  const teamGuard = found.queue.team_id
-    ? ' AND EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = q.team_id AND tm.member_uid = ?)'
-    : '';
+  const teamGuard = found.queue.team_id ? teamGuardClause('q') : '';
   const ticketBind: Array<string | number | null> = [
     nowMs,
     callerIdentity,
@@ -1171,7 +1304,7 @@ export async function handleCallTicket(
     return errorResponse(500, 'Failed to read updated ticket.', request, env);
   }
   const response: TicketMutationResponse = {
-    ticket: rowToTicket(refreshed.ticket),
+    ticket: await rowToOperatorTicket(env, refreshed.ticket),
     queue: rowToQueue(refreshed.queue),
   };
   if (hooks) {
@@ -1209,7 +1342,7 @@ export async function handleCompleteTicket(
 ): Promise<Response> {
   const found = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
   if (!found.ok) {
-    return errorResponse(found.status, found.error, request, env);
+    return errorResponse(found.status, found.error, request, env, undefined, found.code);
   }
   if (found.ticket.status === 'completed' || found.ticket.status === 'cancelled') {
     return errorResponse(409, 'Ticket is already closed.', request, env);
@@ -1218,9 +1351,7 @@ export async function handleCompleteTicket(
   const nowMs = Date.now();
   const subQueuesSupported = await hasSubQueuesTable(env.DB);
   const catalogSupported = await hasCatalogItemsTable(env.DB);
-  const teamGuard = found.queue.team_id
-    ? ' AND EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = q.team_id AND tm.member_uid = ?)'
-    : '';
+  const teamGuard = found.queue.team_id ? teamGuardClause('q') : '';
   const teamGuardBind: Array<string> = found.queue.team_id ? [user.uid] : [];
 
   // Aggregate tracked-item qty decrements per itemId before running the atomic batch().
@@ -1305,7 +1436,7 @@ export async function handleCompleteTicket(
     if (found.queue.team_id) {
       const recheck = await loadAuthorizedQueue(env.DB, queueId, user.uid);
       if (!recheck.ok) {
-        return errorResponse(recheck.status, recheck.error, request, env);
+        return errorResponse(recheck.status, recheck.error, request, env, undefined, recheck.code);
       }
     }
     return errorResponse(409, 'Ticket is no longer active.', request, env);
@@ -1316,7 +1447,7 @@ export async function handleCompleteTicket(
     return errorResponse(500, 'Failed to read completed ticket.', request, env);
   }
   const response: TicketMutationResponse = {
-    ticket: rowToTicket(refreshed.ticket),
+    ticket: await rowToOperatorTicket(env, refreshed.ticket),
     queue: rowToQueue(refreshed.queue),
   };
   if (subQueuesSupported && refreshed.ticket.sub_queue_id) {
@@ -1345,15 +1476,13 @@ export async function handleMoveTicketToBack(
 ): Promise<Response> {
   const found = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
   if (!found.ok) {
-    return errorResponse(found.status, found.error, request, env);
+    return errorResponse(found.status, found.error, request, env, undefined, found.code);
   }
   if (found.ticket.status === 'completed' || found.ticket.status === 'cancelled') {
     return errorResponse(409, 'Cannot move a closed ticket to back.', request, env);
   }
 
-  const teamGuard = found.queue.team_id
-    ? ' AND EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = q.team_id AND tm.member_uid = ?)'
-    : '';
+  const teamGuard = found.queue.team_id ? teamGuardClause('q') : '';
   const ticketBind: Array<string | number> = [
     queueId,
     ticketId,
@@ -1391,7 +1520,7 @@ export async function handleMoveTicketToBack(
     return errorResponse(500, 'Failed to read updated ticket.', request, env);
   }
   const response: TicketMutationResponse = {
-    ticket: rowToTicket(refreshed.ticket),
+    ticket: await rowToOperatorTicket(env, refreshed.ticket),
     queue: rowToQueue(refreshed.queue),
   };
   if (hooks) {
@@ -1412,11 +1541,11 @@ export function formatDeviceTag(deviceId: string): string {
   return `••••${suffix}`;
 }
 
-function rowToQueueBan(row: QueueBanRow): QueueBanRecord {
+function rowToQueueBan(row: QueueBanRow, maskedGuestDeviceId: string): QueueBanRecord {
   return {
     queueId: row.queue_id,
-    guestDeviceId: row.guest_device_id,
-    deviceTag: formatDeviceTag(row.guest_device_id),
+    guestDeviceId: maskedGuestDeviceId,
+    deviceTag: formatDeviceTag(maskedGuestDeviceId),
     guestName: row.guest_name ?? '',
     ticketCode: row.ticket_code ?? '',
     reason: row.reason ?? '',
@@ -1435,9 +1564,11 @@ export async function handleCancelTicket(
   ticketId: string,
   hooks?: QueueHandlerContext,
 ): Promise<Response> {
-  const found = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
+  const found = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid, {
+    permission: 'removeGuests',
+  });
   if (!found.ok) {
-    return errorResponse(found.status, found.error, request, env);
+    return errorResponse(found.status, found.error, request, env, undefined, found.code);
   }
   if (found.ticket.status === 'completed' || found.ticket.status === 'cancelled') {
     return errorResponse(409, 'Ticket is no longer active.', request, env);
@@ -1446,9 +1577,9 @@ export async function handleCancelTicket(
   const nowMs = Date.now();
   const isTeamQueue = Boolean(found.queue.team_id);
   const accessCheckSql = isTeamQueue
-    ? '(q.operator_id = ? OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = q.team_id AND tm.member_uid = ?))'
+    ? teamGuardSql('q', { permission: 'removeGuests' })
     : 'q.operator_id = ?';
-  const accessBind = isTeamQueue ? [user.uid, user.uid] : [user.uid];
+  const accessBind = [user.uid];
 
   const batchResults = await env.DB.batch([
     env.DB.prepare(
@@ -1474,7 +1605,7 @@ export async function handleCancelTicket(
     return errorResponse(500, 'Failed to read updated ticket.', request, env);
   }
   const response: TicketMutationResponse = {
-    ticket: rowToTicket(refreshed.ticket),
+    ticket: await rowToOperatorTicket(env, refreshed.ticket),
     queue: rowToQueue(refreshed.queue),
   };
   if (hooks) {
@@ -1497,9 +1628,11 @@ export async function handleBanTicketDevice(
   ticketId: string,
   hooks?: QueueHandlerContext,
 ): Promise<Response> {
-  const found = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
+  const found = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid, {
+    permission: 'removeGuests',
+  });
   if (!found.ok) {
-    return errorResponse(found.status, found.error, request, env);
+    return errorResponse(found.status, found.error, request, env, undefined, found.code);
   }
 
   const payload = await readOptionalJsonObject(request);
@@ -1522,12 +1655,12 @@ export async function handleBanTicketDevice(
   const nowMs = Date.now();
   const isTeamQueue = Boolean(found.queue.team_id);
   const accessCheckSql = isTeamQueue
-    ? '(q.operator_id = ? OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = q.team_id AND tm.member_uid = ?))'
+    ? teamGuardSql('q', { permission: 'removeGuests' })
     : 'q.operator_id = ?';
   const queueAccessCheckSql = isTeamQueue
-    ? '(operator_id = ? OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = queues.team_id AND tm.member_uid = ?))'
+    ? teamGuardSql('queues', { permission: 'removeGuests' })
     : 'operator_id = ?';
-  const accessBind = isTeamQueue ? [user.uid, user.uid] : [user.uid];
+  const accessBind = [user.uid];
 
   const batchResults = await env.DB.batch([
     env.DB.prepare(
@@ -1575,12 +1708,20 @@ export async function handleBanTicketDevice(
     (batchResults[1]?.meta?.changes ?? 0) === 0 &&
     (batchResults[2]?.meta?.changes ?? 0) === 0
   ) {
+    if (isTeamQueue) {
+      const recheck = await loadAuthorizedQueue(env.DB, queueId, user.uid, {
+        permission: 'removeGuests',
+      });
+      if (!recheck.ok) {
+        return errorResponse(recheck.status, recheck.error, request, env, undefined, recheck.code);
+      }
+    }
     return errorResponse(403, 'You are not a member of this team.', request, env);
   }
 
   const refreshed = await loadAuthorizedQueueAndTicket(env.DB, queueId, ticketId, user.uid);
   if (!refreshed.ok) {
-    return errorResponse(refreshed.status, refreshed.error, request, env);
+    return errorResponse(refreshed.status, refreshed.error, request, env, undefined, refreshed.code);
   }
   const banRow = await env.DB.prepare(
     `SELECT queue_id, guest_device_id, sub_queue_id, sub_queue_name, guest_name, ticket_code, reason, banned_by_uid, created_at
@@ -1590,12 +1731,13 @@ export async function handleBanTicketDevice(
   )
     .bind(queueId, found.ticket.guest_device_id)
     .first<QueueBanRow>();
+  const maskedDeviceId = await maskGuestDeviceId(env, queueId, found.ticket.guest_device_id);
   const bannedDevice: QueueBanRecord = banRow
-    ? rowToQueueBan(banRow)
+    ? rowToQueueBan(banRow, maskedDeviceId)
     : {
         queueId,
-        guestDeviceId: found.ticket.guest_device_id,
-        deviceTag: formatDeviceTag(found.ticket.guest_device_id),
+        guestDeviceId: maskedDeviceId,
+        deviceTag: formatDeviceTag(maskedDeviceId),
         guestName,
         ticketCode,
         reason,
@@ -1605,7 +1747,7 @@ export async function handleBanTicketDevice(
         subQueueName,
       };
   const response: TicketMutationResponse = {
-    ticket: rowToTicket(refreshed.ticket),
+    ticket: await rowToOperatorTicket(env, refreshed.ticket),
     queue: rowToQueue(refreshed.queue),
     bannedDevice,
   };
@@ -1627,9 +1769,11 @@ export async function handleListQueueBans(
   user: VerifiedFirebaseUser,
   queueId: string,
 ): Promise<Response> {
-  const authorized = await loadAuthorizedQueue(env.DB, queueId, user.uid);
+  const authorized = await loadAuthorizedQueue(env.DB, queueId, user.uid, {
+    permission: 'removeGuests',
+  });
   if (!authorized.ok) {
-    return errorResponse(authorized.status, authorized.error, request, env);
+    return errorResponse(authorized.status, authorized.error, request, env, undefined, authorized.code);
   }
   const url = new URL(request.url);
   const rawCursor = url.searchParams.get('cursor');
@@ -1667,7 +1811,11 @@ export async function handleListQueueBans(
           .all<QueueBanRow>();
   const rows = res.results ?? [];
   const truncated = rows.length > 500;
-  const page = (truncated ? rows.slice(0, 500) : rows).map(rowToQueueBan);
+  const mask = await createGuestDeviceMasker(env.HMAC_SECRET);
+  const pageRows = truncated ? rows.slice(0, 500) : rows;
+  const page = await Promise.all(
+    pageRows.map(async (row) => rowToQueueBan(row, await mask(row.queue_id, row.guest_device_id))),
+  );
   const response: QueueBansResponse = {
     bans: page,
     truncated,
@@ -1694,26 +1842,54 @@ export async function handleUnbanQueueDevice(
     return errorResponse(400, 'Invalid device identifier.', request, env);
   }
 
-  const authorized = await loadAuthorizedQueue(env.DB, queueId, user.uid);
+  const authorized = await loadAuthorizedQueue(env.DB, queueId, user.uid, {
+    permission: 'removeGuests',
+  });
   if (!authorized.ok) {
-    return errorResponse(authorized.status, authorized.error, request, env);
+    return errorResponse(authorized.status, authorized.error, request, env, undefined, authorized.code);
   }
 
   const isTeamQueue = Boolean(authorized.queue.team_id);
   const accessCheckSql = isTeamQueue
-    ? '(q.operator_id = ? OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = q.team_id AND tm.member_uid = ?))'
+    ? teamGuardSql('q', { permission: 'removeGuests' })
     : 'q.operator_id = ?';
   const queueAccessCheckSql = isTeamQueue
-    ? '(operator_id = ? OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = queues.team_id AND tm.member_uid = ?))'
+    ? teamGuardSql('queues', { permission: 'removeGuests' })
     : 'operator_id = ?';
-  const accessBind = isTeamQueue ? [user.uid, user.uid] : [user.uid];
+  const accessBind = [user.uid];
+
+  // Resolve a masked id back to its raw ban row; fall back to raw comparison for old apps.
+  let targetGuestDeviceId = guestDeviceId;
+  const banRowsRes = await env.DB.prepare(
+    'SELECT guest_device_id FROM queue_bans WHERE queue_id = ?',
+  )
+    .bind(queueId)
+    .all<{ guest_device_id: string }>();
+  const banRows = banRowsRes.results ?? [];
+  if (banRows.length > 0) {
+    const maskPrimary = await createGuestDeviceMasker(env.HMAC_SECRET);
+    const maskPrev = env.HMAC_SECRET_PREV
+      ? await createGuestDeviceMasker(env.HMAC_SECRET_PREV)
+      : null;
+    for (const banRow of banRows) {
+      const maskedPrimary = await maskPrimary(queueId, banRow.guest_device_id);
+      const maskedPrev = maskPrev ? await maskPrev(queueId, banRow.guest_device_id) : null;
+      if (
+        (maskedPrimary !== 'gd_unavailable' && maskedPrimary === guestDeviceId) ||
+        (maskedPrev !== null && maskedPrev !== 'gd_unavailable' && maskedPrev === guestDeviceId)
+      ) {
+        targetGuestDeviceId = banRow.guest_device_id;
+        break;
+      }
+    }
+  }
 
   const batchResults = await env.DB.batch([
     env.DB.prepare(
       `DELETE FROM queue_bans
        WHERE queue_id = ? AND guest_device_id = ?
          AND EXISTS (SELECT 1 FROM queues q WHERE q.id = queue_bans.queue_id AND ${accessCheckSql})`,
-    ).bind(queueId, guestDeviceId, ...accessBind),
+    ).bind(queueId, targetGuestDeviceId, ...accessBind),
     env.DB.prepare(
       `UPDATE queues
        SET version = version + 1
@@ -1727,7 +1903,7 @@ export async function handleUnbanQueueDevice(
 
   const refreshed = await loadAuthorizedQueue(env.DB, queueId, user.uid);
   if (!refreshed.ok) {
-    return errorResponse(refreshed.status, refreshed.error, request, env);
+    return errorResponse(refreshed.status, refreshed.error, request, env, undefined, refreshed.code);
   }
   const response: UnbanDeviceResponse = {
     unbanned,
@@ -2531,8 +2707,10 @@ export async function handleCreateSubQueue(
   queueId: string,
   hooks?: QueueHandlerContext,
 ): Promise<Response> {
-  const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid, { requireOwner: true });
-  if (!auth.ok) return errorResponse(auth.status, auth.error, request, env);
+  const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid, {
+    permission: 'manageSubQueues',
+  });
+  if (!auth.ok) return errorResponse(auth.status, auth.error, request, env, undefined, auth.code);
   const queue = auth.queue;
   if (queue.status === 'closed') {
     return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
@@ -2553,6 +2731,9 @@ export async function handleCreateSubQueue(
     const code = generateQueueCode();
     if (await isCodeTaken(env.DB, code, true)) continue;
     try {
+      const subGuard = queue.team_id
+        ? ` AND ${teamGuardSql('q', { permission: 'manageSubQueues' })}`
+        : '';
       const results = await env.DB.batch([
         env.DB.prepare(
           `INSERT INTO sub_queues (
@@ -2561,19 +2742,39 @@ export async function handleCreateSubQueue(
            )
            SELECT ?, q.id, q.operator_id, ?, ?, ?, ?, ?, NULL, ?, ?
            FROM queues q
-           WHERE q.id = ? AND q.operator_id = ? AND q.status != 'closed'`,
-        ).bind(id, validated.value.name, code, capacity, manualRelease, availability, nowMs, nowMs, queueId, user.uid),
+           WHERE q.id = ? AND q.operator_id = ? AND q.status != 'closed'${subGuard}`,
+        ).bind(
+          id,
+          validated.value.name,
+          code,
+          capacity,
+          manualRelease,
+          availability,
+          nowMs,
+          nowMs,
+          queueId,
+          queue.operator_id,
+          ...(queue.team_id ? [user.uid] : []),
+        ),
         env.DB.prepare(
           `UPDATE queues SET version = version + 1 WHERE id = ? AND operator_id = ? AND changes() > 0`,
-        ).bind(queueId, user.uid),
+        ).bind(queueId, queue.operator_id),
       ]);
       if ((results[0]?.meta?.changes ?? 0) === 0) {
+        if (queue.team_id) {
+          const recheck = await loadAuthorizedQueue(env.DB, queueId, user.uid, {
+            permission: 'manageSubQueues',
+          });
+          if (!recheck.ok) {
+            return errorResponse(recheck.status, recheck.error, request, env, undefined, recheck.code);
+          }
+        }
         return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
       }
       const created = await loadSubQueueWithCounts(env.DB, id, queueId);
       if (!created) return errorResponse(500, 'Failed to load created sub-queue.', request, env);
       if (hooks) {
-        const updatedQueue = await loadOwnedQueue(env.DB, queueId, user.uid);
+        const updatedQueue = await loadOwnedQueue(env.DB, queueId, queue.operator_id);
         scheduleDispatch(hooks.ctx, hooks.dispatch, {
           type: 'queue_updated',
           queueId,
@@ -2598,8 +2799,10 @@ export async function handleUpdateSubQueue(
   subQueueId: string,
   hooks?: QueueHandlerContext,
 ): Promise<Response> {
-  const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid, { requireOwner: true });
-  if (!auth.ok) return errorResponse(auth.status, auth.error, request, env);
+  const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid, {
+    permission: 'manageSubQueues',
+  });
+  if (!auth.ok) return errorResponse(auth.status, auth.error, request, env, undefined, auth.code);
   const queue = auth.queue;
   if (queue.status === 'closed') {
     return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
@@ -2619,25 +2822,34 @@ export async function handleUpdateSubQueue(
   if (patch.capacity !== undefined) { sets.push('capacity = ?'); params.push(patch.capacity); }
   if (patch.manualRelease !== undefined) { sets.push('manual_release = ?'); params.push(patch.manualRelease ? 1 : 0); }
   if (patch.availability !== undefined) { sets.push('availability = ?'); params.push(patch.availability); }
-  params.push(subQueueId, queueId, user.uid);
+  params.push(subQueueId, queueId, queue.operator_id, ...(queue.team_id ? [user.uid] : []));
+  const subGuard = queue.team_id ? teamGuardClause('q', { permission: 'manageSubQueues' }) : '';
 
   const results = await env.DB.batch([
     env.DB.prepare(
       `UPDATE sub_queues SET ${sets.join(', ')}
        WHERE id = ? AND queue_id = ? AND operator_id = ? AND deleted_at IS NULL
-         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = sub_queues.queue_id AND q.status != 'closed')`,
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = sub_queues.queue_id AND q.status != 'closed'${subGuard})`,
     ).bind(...params),
     env.DB.prepare(
       `UPDATE queues SET version = version + 1 WHERE id = ? AND operator_id = ? AND changes() > 0`,
-    ).bind(queueId, user.uid),
+    ).bind(queueId, queue.operator_id),
   ]);
   if ((results[0]?.meta?.changes ?? 0) === 0) {
+    if (queue.team_id) {
+      const recheck = await loadAuthorizedQueue(env.DB, queueId, user.uid, {
+        permission: 'manageSubQueues',
+      });
+      if (!recheck.ok) {
+        return errorResponse(recheck.status, recheck.error, request, env, undefined, recheck.code);
+      }
+    }
     return errorResponse(409, 'Sub-Queue cannot be modified.', request, env);
   }
   const updated = await loadSubQueueWithCounts(env.DB, subQueueId, queueId);
   if (!updated) return errorResponse(500, 'Failed to read updated sub-queue.', request, env);
   if (hooks) {
-    const updatedQueue = await loadOwnedQueue(env.DB, queueId, user.uid);
+    const updatedQueue = await loadOwnedQueue(env.DB, queueId, queue.operator_id);
     scheduleDispatch(hooks.ctx, hooks.dispatch, {
       type: 'queue_updated',
       queueId,
@@ -2658,8 +2870,10 @@ export async function handleDeleteSubQueue(
   if (!env.HMAC_SECRET || env.HMAC_SECRET.length < 16) {
     return errorResponse(500, 'Server token signing is not configured.', request, env);
   }
-  const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid, { requireOwner: true });
-  if (!auth.ok) return errorResponse(auth.status, auth.error, request, env);
+  const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid, {
+    permission: 'manageSubQueues',
+  });
+  if (!auth.ok) return errorResponse(auth.status, auth.error, request, env, undefined, auth.code);
   const queue = auth.queue;
   if (queue.status === 'closed') {
     return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
@@ -2669,20 +2883,29 @@ export async function handleDeleteSubQueue(
 
   const nowMs = Date.now();
   const undoToken = await mintUndoSubQueueToken(env, queueId, subQueueId, user.uid, nowMs);
+  const subGuard = queue.team_id ? teamGuardClause('q', { permission: 'manageSubQueues' }) : '';
   const results = await env.DB.batch([
     env.DB.prepare(
       `UPDATE sub_queues SET deleted_at = ?, updated_at = ?
        WHERE id = ? AND queue_id = ? AND operator_id = ? AND deleted_at IS NULL
-         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = sub_queues.queue_id AND q.status != 'closed')`,
-    ).bind(nowMs, nowMs, subQueueId, queueId, user.uid),
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = sub_queues.queue_id AND q.status != 'closed'${subGuard})`,
+    ).bind(nowMs, nowMs, subQueueId, queueId, queue.operator_id, ...(queue.team_id ? [user.uid] : [])),
     env.DB.prepare(
       `UPDATE queues SET version = version + 1 WHERE id = ? AND operator_id = ? AND changes() > 0`,
-    ).bind(queueId, user.uid),
+    ).bind(queueId, queue.operator_id),
   ]);
   if ((results[0]?.meta?.changes ?? 0) === 0) {
+    if (queue.team_id) {
+      const recheck = await loadAuthorizedQueue(env.DB, queueId, user.uid, {
+        permission: 'manageSubQueues',
+      });
+      if (!recheck.ok) {
+        return errorResponse(recheck.status, recheck.error, request, env, undefined, recheck.code);
+      }
+    }
     return errorResponse(409, 'Sub-Queue could not be deleted.', request, env);
   }
-  const updatedQueue = await loadOwnedQueue(env.DB, queueId, user.uid);
+  const updatedQueue = await loadOwnedQueue(env.DB, queueId, queue.operator_id);
   const payload: DeleteSubQueueResponse = {
     subQueueId,
     undoToken,
@@ -2710,8 +2933,10 @@ export async function handleRestoreSubQueue(
   if (!env.HMAC_SECRET || env.HMAC_SECRET.length < 16) {
     return errorResponse(500, 'Server token signing is not configured.', request, env);
   }
-  const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid, { requireOwner: true });
-  if (!auth.ok) return errorResponse(auth.status, auth.error, request, env);
+  const auth = await loadAuthorizedQueue(env.DB, queueId, user.uid, {
+    permission: 'manageSubQueues',
+  });
+  if (!auth.ok) return errorResponse(auth.status, auth.error, request, env, undefined, auth.code);
   const queue = auth.queue;
   if (queue.status === 'closed') {
     return errorResponse(409, 'Closed queues are archived and read-only.', request, env);
@@ -2744,23 +2969,32 @@ export async function handleRestoreSubQueue(
   if (!existing) return errorResponse(404, 'Sub-Queue not found.', request, env);
 
   const nowMs = Date.now();
+  const subGuard = queue.team_id ? teamGuardClause('q', { permission: 'manageSubQueues' }) : '';
   const results = await env.DB.batch([
     env.DB.prepare(
       `UPDATE sub_queues SET deleted_at = NULL, updated_at = ?
        WHERE id = ? AND queue_id = ? AND operator_id = ? AND deleted_at IS NOT NULL
-         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = sub_queues.queue_id AND q.status != 'closed')`,
-    ).bind(nowMs, subQueueId, queueId, user.uid),
+         AND EXISTS (SELECT 1 FROM queues q WHERE q.id = sub_queues.queue_id AND q.status != 'closed'${subGuard})`,
+    ).bind(nowMs, subQueueId, queueId, queue.operator_id, ...(queue.team_id ? [user.uid] : [])),
     env.DB.prepare(
       `UPDATE queues SET version = version + 1 WHERE id = ? AND operator_id = ? AND changes() > 0`,
-    ).bind(queueId, user.uid),
+    ).bind(queueId, queue.operator_id),
   ]);
   if ((results[0]?.meta?.changes ?? 0) === 0) {
+    if (queue.team_id) {
+      const recheck = await loadAuthorizedQueue(env.DB, queueId, user.uid, {
+        permission: 'manageSubQueues',
+      });
+      if (!recheck.ok) {
+        return errorResponse(recheck.status, recheck.error, request, env, undefined, recheck.code);
+      }
+    }
     return errorResponse(409, 'Sub-Queue is not deleted or cannot be restored.', request, env);
   }
   const restored = await loadSubQueueWithCounts(env.DB, subQueueId, queueId);
   if (!restored) return errorResponse(500, 'Failed to read restored sub-queue.', request, env);
   if (hooks) {
-    const updatedQueue = await loadOwnedQueue(env.DB, queueId, user.uid);
+    const updatedQueue = await loadOwnedQueue(env.DB, queueId, queue.operator_id);
     scheduleDispatch(hooks.ctx, hooks.dispatch, {
       type: 'queue_updated',
       queueId,

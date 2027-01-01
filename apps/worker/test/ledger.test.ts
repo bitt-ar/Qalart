@@ -103,6 +103,7 @@ describe('Operational Burdens, Stock Purchases, Presets, Hub & Export (Ticket #2
     '0012_immutable_order_cost_and_price_history.sql',
     '0013_queue_bans_metadata.sql',
     '0014_queue_bans_subqueue.sql',
+    '0015_team_member_permissions.sql',
   ].map((file) =>
     readFileSync(resolve(import.meta.dirname, `../migrations/${file}`), 'utf8'),
   );

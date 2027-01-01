@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { mkdir, readFile, unlink } from 'node:fs/promises';
+import { mkdir, readdir, readFile, unlink } from 'node:fs/promises';
 import type { IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
@@ -18,6 +18,9 @@ export const DEFAULT_IMAGE_MAX_CONCURRENT_UPLOADS = 4;
 export const DEFAULT_IMAGE_UPLOAD_TIMEOUT_MS = 30_000;
 export const DEFAULT_IMAGE_TRANSFORM_TIMEOUT_MS = 15_000;
 export const IMAGE_BUSY_RETRY_AFTER_SECONDS = 2;
+export const DEFAULT_MAX_FILES_PER_OPERATOR = 600;
+export const DEFAULT_MAX_UPLOADS_PER_HOUR_PER_OPERATOR = 120;
+export const UPLOAD_RATE_WINDOW_MS = 60 * 60 * 1000;
 export const MAX_IMAGE_DIMENSION = 1200;
 export const WEBP_QUALITY = 78;
 
@@ -331,6 +334,10 @@ export class ImagePipeline {
   readonly maxConcurrentUploads: number;
   readonly uploadTimeoutMs: number;
   readonly transformTimeoutMs: number;
+  readonly maxFilesPerOperator: number;
+  readonly maxUploadsPerHourPerOperator: number;
+  private readonly nowMs: () => number;
+  private readonly uploadsByOperator = new Map<string, number[]>();
   private readonly semaphore = new AsyncSemaphore(1);
   private readonly onBeforeTransform?: () => Promise<void> | void;
   readonly metrics: ImagePipelineMetrics = {
@@ -349,6 +356,9 @@ export class ImagePipeline {
     maxConcurrentUploads?: number;
     uploadTimeoutMs?: number;
     transformTimeoutMs?: number;
+    maxFilesPerOperator?: number;
+    maxUploadsPerHourPerOperator?: number;
+    nowMs?: () => number;
     onBeforeTransform?: () => Promise<void> | void;
   }) {
     this.uploadDir = resolve(options.uploadDir);
@@ -360,7 +370,23 @@ export class ImagePipeline {
     this.uploadTimeoutMs = options.uploadTimeoutMs ?? DEFAULT_IMAGE_UPLOAD_TIMEOUT_MS;
     this.transformTimeoutMs =
       options.transformTimeoutMs ?? DEFAULT_IMAGE_TRANSFORM_TIMEOUT_MS;
+    this.maxFilesPerOperator = options.maxFilesPerOperator ?? DEFAULT_MAX_FILES_PER_OPERATOR;
+    this.maxUploadsPerHourPerOperator =
+      options.maxUploadsPerHourPerOperator ?? DEFAULT_MAX_UPLOADS_PER_HOUR_PER_OPERATOR;
+    this.nowMs = options.nowMs ?? (() => Date.now());
     this.onBeforeTransform = options.onBeforeTransform;
+  }
+
+  private pruneUploadLog(now: number): void {
+    const cutoff = now - UPLOAD_RATE_WINDOW_MS;
+    for (const [operatorId, timestamps] of this.uploadsByOperator) {
+      const fresh = timestamps.filter((ts) => ts > cutoff);
+      if (fresh.length === 0) {
+        this.uploadsByOperator.delete(operatorId);
+      } else if (fresh.length !== timestamps.length) {
+        this.uploadsByOperator.set(operatorId, fresh);
+      }
+    }
   }
 
   /**
@@ -375,7 +401,7 @@ export class ImagePipeline {
     | { ok: true; id: string; path: string; width: number; height: number }
     | {
         ok: false;
-        status: 400 | 408 | 413 | 415 | 500 | 503 | 504;
+        status: 400 | 408 | 409 | 413 | 415 | 429 | 500 | 503 | 504;
         error: string;
         retryAfterSeconds?: number;
       }
@@ -383,6 +409,34 @@ export class ImagePipeline {
     if (!isSafeImageSegment(operatorId)) {
       return { ok: false, status: 400, error: 'Invalid operator identifier.' };
     }
+
+    try {
+      const entries = await readdir(resolve(this.uploadDir, operatorId), { withFileTypes: true });
+      const fileCount = entries.filter((entry) => entry.isFile()).length;
+      if (fileCount >= this.maxFilesPerOperator) {
+        return { ok: false, status: 409, error: 'Image storage limit reached.' };
+      }
+    } catch {
+      // Missing operator folder counts as zero files.
+    }
+
+    const now = this.nowMs();
+    if (this.uploadsByOperator.size > 4096) {
+      this.pruneUploadLog(now);
+    }
+    const cutoff = now - UPLOAD_RATE_WINDOW_MS;
+    const recent = (this.uploadsByOperator.get(operatorId) ?? []).filter((ts) => ts > cutoff);
+    if (recent.length >= this.maxUploadsPerHourPerOperator) {
+      const oldest = recent[0] ?? now;
+      return {
+        ok: false,
+        status: 429,
+        error: 'Too many image uploads. Please try again later.',
+        retryAfterSeconds: Math.max(1, Math.ceil((oldest + UPLOAD_RATE_WINDOW_MS - now) / 1000)),
+      };
+    }
+    recent.push(now);
+    this.uploadsByOperator.set(operatorId, recent);
 
     if (this.metrics.activeUploads >= this.maxConcurrentUploads) {
       return {
