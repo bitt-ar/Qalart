@@ -323,3 +323,27 @@ test('look picks a trade picture and a readable texture', () => {
   const abs = pickLook({ specialty: null, abstract: true, rand: () => 0 });
   assert.equal(typeof abs.colorKey, 'string');
 });
+
+test('stop() during the unlock does not cancel it, and a ring meanwhile plays afterwards', async () => {
+  let release;
+  const calls = [];
+  class FakeAudio {
+    addEventListener() {}
+    load() {}
+    pause() { calls.push('pause'); }
+    play() {
+      calls.push(`play ${String(this.src).startsWith('data:') ? 'silent' : 'chime'}`);
+      return calls.length === 1 ? new Promise((r) => { release = r; }) : Promise.resolve();
+    }
+  }
+  const sound = createSound({ url: '/chime.mp3', AudioImpl: FakeAudio });
+  assert.equal(sound.isReady(), false);
+  const done = sound.unlock();
+  assert.equal(sound.isReady(), true);
+  assert.equal(sound.isUnlocked(), false);
+  sound.stop();
+  assert.equal(sound.ring('1:1'), true);
+  release();
+  await done;
+  assert.deepEqual(calls, ['play silent', 'play chime']);
+});

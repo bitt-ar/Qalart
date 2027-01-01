@@ -4,7 +4,8 @@
 // loaded into the same element and later rings play on it, three times in a row.
 
 export const SILENT_WAV =
-  'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+  // 0.1 s of 8-bit silence. An empty data chunk is refused by some players, so it has real samples.
+  'data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACA' + 'gICA'.repeat(266) + 'gA==';
 
 export function createSound({ url, AudioImpl }) {
   let element = null;
@@ -38,15 +39,16 @@ export function createSound({ url, AudioImpl }) {
     playCurrent();
   }
 
-  const ringNow = (key) => {
+  const ringNow = () => {
     repeatsLeft = 3;
     element.currentTime = 0;
     playCurrent();
-    void key;
   };
 
   return {
     isUnlocked: () => unlocked,
+    // Also true while the tap's unlock is still running: a ring then waits for it.
+    isReady: () => unlocked || Boolean(unlockPromise),
 
     // Call from a tap handler. Everything up to play() is synchronous, as iOS requires.
     unlock() {
@@ -66,9 +68,8 @@ export function createSound({ url, AudioImpl }) {
           audio.load?.();
           unlocked = true;
           if (pendingKey) {
-            const key = pendingKey;
             pendingKey = null;
-            ringNow(key);
+            ringNow();
           }
           return true;
         },
@@ -90,13 +91,14 @@ export function createSound({ url, AudioImpl }) {
         return true;
       }
       lastKey = key;
-      ringNow(key);
+      ringNow();
       return true;
     },
 
     stop() {
       repeatsLeft = 0;
       pendingKey = null;
+      if (!unlocked) return; // pausing now would cancel the unlock that is under way
       try {
         element?.pause();
         if (element) element.currentTime = 0;

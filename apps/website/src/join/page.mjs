@@ -512,9 +512,10 @@ function updateWaitingText(state) {
     : (state.subQueue?.name ?? '');
   refs.pill.textContent = enRoute ? t(locale, 'guest.statusEnRoute') : t(locale, 'guest.stepWaiting');
   refs.pill.classList.toggle('act', enRoute);
-  refs.cta.hidden = enRoute;
-  refs.keepBanner.hidden = enRoute || pushState.subscribed;
-  refs.pushOnBanner.hidden = enRoute || !pushState.subscribed;
+  if (refs.enRoute !== enRoute) {
+    refs.enRoute = enRoute;
+    applyPushUI(ticket);
+  }
   const idx = stepIndexFor(ticket.status);
   refs.stpb.querySelectorAll('span').forEach((s, i) => s.classList.toggle('on', i <= idx));
   const nowServing = nowServingDisplay(queue, displayTicketCode(ticket.code));
@@ -544,6 +545,7 @@ async function initPushUI(state) {
   if (pushState.ticketId === ticketId) { applyPushUI(); return; }
   pushState.ticketId = ticketId;
   pushState.subscribed = false;
+  pushState.decision = 'hidden';
   if (!pushState.key) {
     try {
       const keyRes = await api.webPushKey();
@@ -582,15 +584,16 @@ async function initPushUI(state) {
   applyPushUI();
 }
 
-function applyPushUI() {
+function applyPushUI(ticket = currentState?.ticket) {
   if (!refs) return;
   refs.cta.replaceChildren();
-  const on = pushState.subscribed;
-  const enRoute = currentState?.ticket?.status === 'en_route';
+  const known = pushState.ticketId === (ticket?.id ?? null);
+  const on = known && pushState.subscribed;
+  const enRoute = ticket?.status === 'en_route';
   refs.cta.hidden = enRoute;
   refs.keepBanner.hidden = enRoute || on;
   refs.pushOnBanner.hidden = enRoute || !on;
-  if (on || enRoute || pushState.decision === 'hidden') return;
+  if (!known || on || enRoute || pushState.decision === 'hidden') return;
   const label = t(locale, 'notifyLocked');
   const b = btn('bt p', label, 'bell', async () => {
     if (pushState.decision === 'ios-sheet') {
@@ -845,7 +848,7 @@ function applyState(state) {
     const ring = shouldRing({
       prev: prevTicket, next: ticket,
       soundOn: stored?.soundOn ?? true,
-      unlocked: sound.isUnlocked(),
+      unlocked: sound.isReady(),
       answeredKey: stored?.answeredCallKey ?? null,
     });
     const wasTurn = prevTicket?.status === 'called';
@@ -911,13 +914,18 @@ function queueRefresh(me = live) {
 }
 
 async function refreshState() {
-  if (!stored?.ticketId) return;
+  const askedId = stored?.ticketId;
+  if (!askedId) return;
   try {
-    const resp = await api.getState(stored.ticketId, stored.ticketToken);
+    const resp = await api.getState(askedId, stored.ticketToken);
     if (live) live.failures = 0;
+    // An answer that was overtaken: another Ticket by now, or an older state than the one shown.
+    if (stored?.ticketId !== askedId) return;
+    if (currentState?.ticket?.id === askedId && resp.ticket.eventSeq < currentState.ticket.eventSeq) return;
     clearWaitingError();
     applyState(resp);
   } catch (e) {
+    if (stored?.ticketId !== askedId) return;
     const kind = e instanceof ApiError ? classifyApiError(e.status, e.message) : 'network';
     if (live) live.failures += 1;
     if (kind === 'unauthorized') {
@@ -1082,11 +1090,9 @@ function boot() {
 
 // After a reload there was no "Take a number" tap: the first touch anywhere unlocks the
 // one audio element, so a later call can ring even then.
-let pageUnlockDone = false;
+// A touch that only scrolls is refused by the browser, so it is tried until it worked.
 const unlockOnce = () => {
-  if (pageUnlockDone) return;
-  pageUnlockDone = true;
-  sound.unlock();
+  if (!sound.isReady()) sound.unlock();
 };
 document.addEventListener('touchend', unlockOnce, { passive: true });
 document.addEventListener('click', unlockOnce);

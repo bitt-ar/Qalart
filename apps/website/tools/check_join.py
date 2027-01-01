@@ -101,9 +101,9 @@ def bodies(loc, status):
         'waiting': state(ticket('waiting')),
         'called': state(ticket('called', eventSeq=4, calledAtMs=now, calledByIdentity=x['caller']), ahead=0),
         'called2': state(ticket('called', eventSeq=7, calledAtMs=now + 60000, calledByIdentity=x['caller2']), ahead=0),
-        'enroute': state(ticket('en_route', eventSeq=5, calledAtMs=now, enRouteAtMs=now, calledByIdentity=x['caller']), ahead=0),
-        'completed': state(ticket('completed', eventSeq=6, calledAtMs=now, completedAtMs=now), ahead=0),
-        'cancelled': state(ticket('cancelled', eventSeq=6, cancelledAtMs=now), ahead=0),
+        'enroute': state(ticket('en_route', eventSeq=8, calledAtMs=now, enRouteAtMs=now, calledByIdentity=x['caller']), ahead=0),
+        'completed': state(ticket('completed', eventSeq=10, calledAtMs=now, completedAtMs=now), ahead=0),
+        'cancelled': state(ticket('cancelled', eventSeq=10, cancelledAtMs=now), ahead=0),
         'now': now,
     }
 
@@ -286,11 +286,12 @@ def run_flow(browser, base, loc, width, height):
         if not enroute_cta_hidden:
             ERRORS.append(f'{tag}: en route must hide the notify button')
         shot(page, f'{loc}-{width}-enroute.png')
-        # back to waiting: the notify button comes back
+        # back to waiting: the notify button comes back (the server counts every change up)
         scen.set_state('waiting')
+        scen.state[1]['ticket']['eventSeq'] = 9
         page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
         page.wait_for_timeout(700)
-        cta_back = page.evaluate("() => document.querySelector('.cta')?.hidden === false")
+        cta_back = page.evaluate("() => document.querySelector('.cta')?.hidden === false && document.querySelectorAll('.cta button').length === 1")
         if not cta_back:
             ERRORS.append(f'{tag}: notify button did not come back on waiting')
 
