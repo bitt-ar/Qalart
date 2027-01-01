@@ -378,6 +378,7 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     const scanJoinCode = vi
       .fn()
       .mockResolvedValueOnce({ cancelled: false, fallbackToManual: true, unavailable: true })
+      .mockResolvedValueOnce({ cancelled: true, fallbackToManual: false })
       .mockResolvedValueOnce({
         cancelled: false,
         fallbackToManual: false,
@@ -403,22 +404,19 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Join queue' }));
     const joinDialog = await screen.findByRole('dialog', { name: 'Join a Queue' });
 
-    // Web/manual fallback surfaces the scanner overlay above the sheet; manual fallback focuses the code input.
+    // The native scanner is its own surface; the join sheet stays on screen and says why nothing opened.
     fireEvent.click(within(joinDialog).getByRole('button', { name: 'Scan QR' }));
-    const overlay = await screen.findByTestId('guest-scanner-overlay');
-    expect(overlay).toHaveAttribute('data-phase', 'unavailable');
-    expect(overlay.closest('.v3-scan-overlay')?.parentElement).toBe(document.body);
     expect(
-      within(overlay).getByText(/Camera scanning runs inside the Qalart Android app/i),
+      await within(joinDialog).findByText(/Camera scanning runs inside the Qalart Android app/i),
     ).toBeInTheDocument();
+    expect(screen.queryByTestId('guest-scanner-overlay')).toBeNull();
     expect(joinQueueAsGuest).not.toHaveBeenCalled();
 
-    fireEvent.click(within(overlay).getByRole('button', { name: 'Enter code instead' }));
-    await waitFor(() => expect(screen.queryByTestId('guest-scanner-overlay')).toBeNull());
-    expect(document.activeElement).toBe(document.getElementById('guestQueueCode'));
-    expect(
-      within(joinDialog).getByText(/Camera scanning runs inside the Qalart Android app/i),
-    ).toBeInTheDocument();
+    // Cancelling leaves the person on the join sheet where they were.
+    fireEvent.click(within(joinDialog).getByRole('button', { name: 'Scan QR' }));
+    await waitFor(() => expect(joinDialog).toBeInTheDocument());
+    expect(screen.queryByTestId('guest-scanner-overlay')).toBeNull();
+    expect(within(joinDialog).getByRole('button', { name: 'Scan QR' })).toBeEnabled();
 
     // Native valid scan joins with inviteToken & renders salon artwork on ticket pass.
     fireEvent.click(within(joinDialog).getByRole('button', { name: 'Scan QR' }));
@@ -433,6 +431,29 @@ describe('QR scanner, deep-link guard & Store Identity (Ticket #21)', () => {
     const pass = await screen.findByTestId('guest-ticket-card');
     expect(pass).toHaveAttribute('data-specialty', 'barber_salon');
     expect(screen.queryByTestId('guest-scanner-overlay')).toBeNull();
+  });
+
+  it('shows the invalid QR notice in the join sheet without an overlay for the native scanner', async () => {
+    const joinQueueAsGuest = vi.fn();
+    render(
+      <QalartApp
+        skipPreferencesLoad
+        initialOnboardingDone
+        initialRole="guest"
+        queueRepository={makeQueueRepo({ joinQueueAsGuest })}
+        qrScannerBridge={makeScannerBridge({
+          scanJoinCode: vi
+            .fn()
+            .mockResolvedValue({ cancelled: true, fallbackToManual: false, invalid: true }),
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Join queue' }));
+    const joinDialog = await screen.findByRole('dialog', { name: 'Join a Queue' });
+    fireEvent.click(within(joinDialog).getByRole('button', { name: 'Scan QR' }));
+    expect(await within(joinDialog).findByText('Not a Qalart queue QR')).toBeInTheDocument();
+    expect(screen.queryByTestId('guest-scanner-overlay')).toBeNull();
+    expect(joinQueueAsGuest).not.toHaveBeenCalled();
   });
 
   it('says why the camera did not open when its permission is refused', async () => {

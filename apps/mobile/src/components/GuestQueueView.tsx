@@ -679,7 +679,14 @@ export function GuestQueueView({
     if (!('code' in result)) {
       if ('pending' in result) return;
       if ('invalid' in result && result.invalid) {
-        setScannerPhase('invalid');
+        if (qrScannerBridge.captureFrame) {
+          setScannerPhase('invalid');
+          return;
+        }
+        setScannerPhase(null);
+        setScannerTorch(false);
+        setScanNotice(t(locale, 'scanner.invalidQr'));
+        setJoinSheetOpen(true);
         return;
       }
       if (result.cancelled) {
@@ -698,7 +705,13 @@ export function GuestQueueView({
       }
       if ('unavailable' in result && result.unavailable) {
         setScanNotice(t(locale, 'scanner.unavailable'));
-        setScannerPhase('unavailable');
+        if (qrScannerBridge.captureFrame) {
+          setScannerPhase('unavailable');
+          return;
+        }
+        setScannerPhase(null);
+        setScannerTorch(false);
+        setJoinSheetOpen(true);
         return;
       }
       setScannerPhase(null);
@@ -760,7 +773,8 @@ export function GuestQueueView({
     setScanNotice(null);
     setCameraDenied(false);
     setScannerTorch(false);
-    setScannerPhase('prompt');
+    // Only the demo camera draws its own overlay; the native scanner is its own surface.
+    if (qrScannerBridge.captureFrame) setScannerPhase('prompt');
     setIsScanning(true);
     let result: QrScanResult | null = null;
     try {
