@@ -10,7 +10,14 @@ import {
   type TicketOrderItem,
 } from '@qalart/shared';
 import { useMemo, useState } from 'react';
-import { cartSignature, effectivePrice, productDetailSheetData, useMenuCart } from '@/lib/menu-cart';
+import {
+  cartSignature,
+  effectivePrice,
+  filterMenuItemsByCategory,
+  menuShowsCategoryTabs,
+  productDetailSheetData,
+  useMenuCart,
+} from '@/lib/menu-cart';
 import { lookForItem } from '@/v3/look';
 import {
   GuestMenuScreenView,
@@ -86,7 +93,7 @@ export function GuestMenuView({
     [initialOrderItems],
   );
 
-  const showCategoryTabs = categories.length > 1 || items.length > 6;
+  const showCategoryTabs = menuShowsCategoryTabs(categories.length, items.length);
 
   const tabCategories = useMemo(
     () =>
@@ -97,10 +104,7 @@ export function GuestMenuView({
   );
 
   const visibleItems = useMemo(
-    () =>
-      activeCatId === 'all' || !showCategoryTabs
-        ? items
-        : items.filter((item) => item.categoryId === activeCatId),
+    () => filterMenuItemsByCategory(items, activeCatId, showCategoryTabs),
     [activeCatId, items, showCategoryTabs],
   );
 

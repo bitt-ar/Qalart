@@ -32,6 +32,9 @@ export interface GuestMenuCardItem {
   onAdd: () => void;
   /** A long press. */
   onOpenDetail: () => void;
+  /** Optional minus on the card (add-guest page); the Guest menu leaves it unset. */
+  onRemove?: () => void;
+  removeAriaLabel?: string;
 }
 
 export interface GuestMenuVariantOption {
@@ -179,30 +182,7 @@ export function GuestMenuScreenView({
               </p>
             ) : (
               items.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`it k-${item.colorKey}${item.disabled ? ' off' : ''}${item.qty > 0 ? ' has' : ''}`}
-                  data-flip={item.id}
-                  data-testid={`menu-item-${item.id}`}
-                  aria-label={item.addAriaLabel}
-                  disabled={item.disabled}
-                  {...bind(item.onAdd, item.onOpenDetail)}
-                >
-                  <ItemPhoto imagePath={item.uploadedImagePath} framed={item.framed === true}>
-                    {item.cutoutUrl ? <Cut src={item.cutoutUrl} alt="" /> : null}
-                  </ItemPhoto>
-                  <strong>{item.name}</strong>
-                  <span className="itp">
-                    <CountUp value={item.priceMajor} currency={currencyText} />
-                  </span>
-                  {item.badge ? <span className="avb p">{item.badge}</span> : null}
-                  {item.qty > 0 ? (
-                    <b key={item.qty} className="num itc">
-                      {item.qty}
-                    </b>
-                  ) : null}
-                </button>
+                <GuestMenuCard key={item.id} item={item} bind={bind} currencyText={currencyText} />
               ))
             )}
           </div>
@@ -250,6 +230,70 @@ export function GuestMenuScreenView({
         <GuestProductSheet locale={locale} detail={detailSheet} currencyText={currencyText} />
       ) : null}
     </div>
+  );
+}
+
+/**
+ * One product card of the menu grid. The add-guest page reuses it and passes
+ * `onRemove` for its visible minus; the Guest menu never does.
+ */
+export function GuestMenuCard({
+  item,
+  bind,
+  currencyText,
+}: {
+  item: GuestMenuCardItem;
+  bind: ReturnType<typeof useTapHold>;
+  currencyText: string;
+}) {
+  return (
+    <button
+      type="button"
+      className={`it k-${item.colorKey}${item.disabled ? ' off' : ''}${item.qty > 0 ? ' has' : ''}`}
+      data-flip={item.id}
+      data-testid={`menu-item-${item.id}`}
+      aria-label={item.addAriaLabel}
+      disabled={item.disabled}
+      {...bind(item.onAdd, item.onOpenDetail)}
+    >
+      <ItemPhoto imagePath={item.uploadedImagePath} framed={item.framed === true}>
+        {item.cutoutUrl ? <Cut src={item.cutoutUrl} alt="" /> : null}
+      </ItemPhoto>
+      <strong>{item.name}</strong>
+      <span className="itp">
+        <CountUp value={item.priceMajor} currency={currencyText} />
+        {item.onRemove && item.qty > 0 ? (
+          <span
+            role="button"
+            tabIndex={0}
+            className="itm"
+            aria-label={item.removeAriaLabel}
+            data-testid={`menu-item-remove-${item.id}`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              item.onRemove?.();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.stopPropagation();
+                item.onRemove?.();
+              }
+            }}
+          >
+            <Icon name="minus" />
+          </span>
+        ) : null}
+      </span>
+      {item.badge ? <span className="avb p">{item.badge}</span> : null}
+      {item.qty > 0 ? (
+        <b key={item.qty} className="num itc">
+          {item.qty}
+        </b>
+      ) : null}
+    </button>
   );
 }
 

@@ -232,7 +232,7 @@ export function isServingTicketLate(ticket: Ticket, nowMs = Date.now()): boolean
 
 export function resolveTicketLook(
   ticket: Ticket | null | undefined,
-  catalogItems: readonly CatalogItem[],
+  catalogItems: readonly Pick<CatalogItem, 'id' | 'name' | 'imagePath' | 'foodArt'>[],
   specialty: string | null | undefined,
   standard: boolean,
   fallbackSeq = 0,
