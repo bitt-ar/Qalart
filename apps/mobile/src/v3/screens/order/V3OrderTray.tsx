@@ -143,6 +143,7 @@ export interface V3OrderTrayProps {
   onCancelLeave?: () => void;
   onConfirmLeave?: () => void;
   busy?: boolean;
+  readOnly?: boolean;
   embedded?: boolean;
   hapticsEnabled?: boolean;
   onActiveCatChange: (catId: string) => void;
@@ -175,6 +176,7 @@ export function V3OrderTray({
   onCancelLeave,
   onConfirmLeave,
   busy = false,
+  readOnly = false,
   embedded = false,
   hapticsEnabled = true,
   onActiveCatChange,
@@ -311,7 +313,7 @@ export function V3OrderTray({
       )}
 
       <div className="scroll pb">
-        {ticket.pendingChange && (
+        {ticket.pendingChange && !readOnly && (
           <ChangeRequestDiffCard
             locale={locale}
             currency={currency}
@@ -347,6 +349,34 @@ export function V3OrderTray({
                 .filter((l, i) => i !== idx && l.itemId === line.itemId)
                 .reduce((sum, l) => sum + l.qty, 0);
               const maxForLine = meta?.trackStock ? Math.max(0, maxStock - otherQty) : 99;
+
+              if (readOnly) {
+                return (
+                  <div key={lineKey(line.itemId, line.variantId)} className="v3-tray-swr">
+                    <div className="tln">
+                      {lineLook.cutout ? (
+                        <Cut
+                          src={lineLook.cutout}
+                          alt=""
+                          framed={lineFramed}
+                          fallbackSrc={lineFallback}
+                        />
+                      ) : null}
+                      <span>
+                        <b>{itemDisplayName(line)}</b>
+                        <small>
+                          <bdi className="mny">
+                            <span className={`num${priceScaleClass(unitParts.num)}`}>{unitParts.num}</span>{' '}
+                            <small>{unitParts.cur}</small>
+                          </bdi>{' '}
+                          {t(locale, 'order.each')}
+                        </small>
+                      </span>
+                      <b className="num">{line.qty}×</b>
+                    </div>
+                  </div>
+                );
+              }
 
               return (
                 <div key={lineKey(line.itemId, line.variantId)} className="v3-tray-swr">
@@ -392,8 +422,8 @@ export function V3OrderTray({
           )}
         </div>
 
-        <Section title={t(locale, 'order.menuSectionTitle')} />
-        {showCategoryTabs && (
+        {!readOnly && <Section title={t(locale, 'order.menuSectionTitle')} />}
+        {!readOnly && showCategoryTabs && (
           <div id="ticketMenuTabs">
             <Chips
               items={tabItems}
@@ -404,6 +434,7 @@ export function V3OrderTray({
           </div>
         )}
 
+        {!readOnly && (
         <div className="mgr" id="quickMenuList">
           {visibleCatalog.length === 0 ? (
             <p className="nob">{t(locale, 'order.noMenuItems')}</p>
@@ -487,10 +518,11 @@ export function V3OrderTray({
             })
           )}
         </div>
+        )}
       </div>
 
       <div className="foot">
-        {saveFailed ? (
+        {saveFailed && !readOnly ? (
           <p className="errt" role="alert" data-testid="order-save-error">
             {t(locale, 'queue.errorGeneric')}
           </p>
@@ -502,37 +534,43 @@ export function V3OrderTray({
             <small>{totalParts.cur}</small>
           </bdi>
         </div>
-        <div className="cta">
-          <Button
-            variant="p"
-            data-testid="pos-save-order-btn"
-            disabled={busy || !dirty}
-            onClick={onSave}
-          >
-            {t(locale, 'order.saveOrder')}
-          </Button>
-          <button
-            type="button"
-            className="rg"
-            aria-label={t(locale, 'order.clearTray')}
-            disabled={busy || draft.length === 0}
-            onClick={onClearDraft}
-          >
-            <Icon name="trash" />
-          </button>
-          {onPrintReceipt && (
-            <button
-              type="button"
-              className="rg"
-              data-testid="tray-print-receipt-btn"
-              aria-label={t(locale, 'printer.printReceipt')}
-              disabled={busy}
-              onClick={() => onPrintReceipt(ticket)}
-            >
-              <Icon name="print" />
-            </button>
-          )}
-        </div>
+        {(!readOnly || onPrintReceipt) && (
+          <div className="cta">
+            {!readOnly && (
+              <>
+              <Button
+                variant="p"
+                data-testid="pos-save-order-btn"
+                disabled={busy || !dirty}
+                onClick={onSave}
+              >
+                {t(locale, 'order.saveOrder')}
+              </Button>
+              <button
+                type="button"
+                className="rg"
+                aria-label={t(locale, 'order.clearTray')}
+                disabled={busy || draft.length === 0}
+                onClick={onClearDraft}
+              >
+                <Icon name="trash" />
+              </button>
+              </>
+            )}
+            {onPrintReceipt && (
+              <button
+                type="button"
+                className="rg"
+                data-testid="tray-print-receipt-btn"
+                aria-label={t(locale, 'printer.printReceipt')}
+                disabled={busy}
+                onClick={() => onPrintReceipt(ticket)}
+              >
+                <Icon name="print" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <Sheet

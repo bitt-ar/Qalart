@@ -45,11 +45,11 @@ export function SubQueueOptionsSheet(props: {
   busy: boolean;
   onClose: () => void;
   onQr: () => void;
-  onRename: () => void;
-  onToggleOccupied: () => void;
-  onSettings: () => void;
+  onRename?: () => void;
+  onToggleOccupied?: () => void;
+  onSettings?: () => void;
   onBlockedDevices?: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
 }) {
   return <V3SubQueueOptionsSheet {...props} />;
 }

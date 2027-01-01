@@ -121,11 +121,11 @@ export function V3QueueOptionsSheet({
   onClose: () => void;
   onQr: () => void;
   onTv: () => void;
-  onTogglePause: () => void;
-  onSettings: () => void;
+  onTogglePause?: () => void;
+  onSettings?: () => void;
   onBlockedDevices?: () => void;
   onAllQueues: () => void;
-  onCloseQueue: () => void;
+  onCloseQueue?: () => void;
 }) {
   const waitNum = waitingCount ?? guestsInQueue(queue);
 
@@ -157,21 +157,25 @@ export function V3QueueOptionsSheet({
           title={t(locale, 'queue.tvDisplay')}
           onClick={onTv}
         />
-        <Row
-          icon={queue.status === 'paused' ? 'play' : 'pause'}
-          title={
-            queue.status === 'paused'
-              ? t(locale, 'queue.resume')
-              : t(locale, 'queue.pause')
-          }
-          onClick={onTogglePause}
-          showChevron={false}
-        />
-        <Row
-          icon="gear"
-          title={t(locale, 'common.settings')}
-          onClick={onSettings}
-        />
+        {onTogglePause && (
+          <Row
+            icon={queue.status === 'paused' ? 'play' : 'pause'}
+            title={
+              queue.status === 'paused'
+                ? t(locale, 'queue.resume')
+                : t(locale, 'queue.pause')
+            }
+            onClick={onTogglePause}
+            showChevron={false}
+          />
+        )}
+        {onSettings && (
+          <Row
+            icon="gear"
+            title={t(locale, 'common.settings')}
+            onClick={onSettings}
+          />
+        )}
         {onBlockedDevices && (
           <button
             type="button"
@@ -198,13 +202,15 @@ export function V3QueueOptionsSheet({
             onClick={onAllQueues}
           />
         )}
-        <Row
-          icon="x"
-          title={t(locale, 'queue.closeQueue')}
-          danger
-          onClick={onCloseQueue}
-          showChevron={false}
-        />
+        {onCloseQueue && (
+          <Row
+            icon="x"
+            title={t(locale, 'queue.closeQueue')}
+            danger
+            onClick={onCloseQueue}
+            showChevron={false}
+          />
+        )}
       </div>
     </Sheet>
   );
@@ -222,7 +228,7 @@ export function V3QueueQrSheet({
   queue: MainQueue;
   busy: boolean;
   onClose: () => void;
-  onRotateInvite: () => void;
+  onRotateInvite?: () => void;
   onOpenCounterSign?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
@@ -261,26 +267,30 @@ export function V3QueueQrSheet({
           {t(locale, 'printer.copyCode')}
         </div>
       )}
-      <div className="b2" style={{ marginTop: 12 }}>
-        {onOpenCounterSign && (
-          <Button
-            variant="s"
-            icon="print"
-            data-testid="open-counter-sign-btn"
-            onClick={onOpenCounterSign}
-          >
-            {t(locale, 'printer.printStand')}
-          </Button>
-        )}
-        <Button
-          variant="s"
-          icon="end"
-          disabled={busy}
-          onClick={onRotateInvite}
-        >
-          {t(locale, 'queue.rotateInvite')}
-        </Button>
-      </div>
+      {(onOpenCounterSign || onRotateInvite) && (
+        <div className="b2" style={{ marginTop: 12 }}>
+          {onOpenCounterSign && (
+            <Button
+              variant="s"
+              icon="print"
+              data-testid="open-counter-sign-btn"
+              onClick={onOpenCounterSign}
+            >
+              {t(locale, 'printer.printStand')}
+            </Button>
+          )}
+          {onRotateInvite && (
+            <Button
+              variant="s"
+              icon="end"
+              disabled={busy}
+              onClick={onRotateInvite}
+            >
+              {t(locale, 'queue.rotateInvite')}
+            </Button>
+          )}
+        </div>
+      )}
     </Sheet>
   );
 }
@@ -384,7 +394,7 @@ export function V3QueueSettingsSheet({
   busy: boolean;
   onClose: () => void;
   onSave: (patch: { name: string; capacity: number | null }) => Promise<void>;
-  onRotateInvite: () => void;
+  onRotateInvite?: () => void;
 }) {
   const [name, setName] = useState(queue.name);
   const [capText, setCapText] = useState(
@@ -433,9 +443,11 @@ export function V3QueueSettingsSheet({
         </Button>
       </form>
       <div className="b2" style={{ marginTop: 10 }}>
-        <Button variant="s" icon="qr" disabled={busy} onClick={onRotateInvite}>
-          {t(locale, 'queue.rotateInvite')}
-        </Button>
+        {onRotateInvite && (
+          <Button variant="s" icon="qr" disabled={busy} onClick={onRotateInvite}>
+            {t(locale, 'queue.rotateInvite')}
+          </Button>
+        )}
         <Button variant="s" onClick={onClose}>
           {t(locale, 'common.cancel')}
         </Button>

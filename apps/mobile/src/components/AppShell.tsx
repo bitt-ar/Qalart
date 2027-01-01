@@ -35,6 +35,7 @@ import { DEFAULT_ALERT_SOUND_ID, type AlertSoundId } from '@/lib/alert-sounds';
 import { capacitorAuthBridge, deleteOrSignOutUser } from '@/lib/auth';
 import { getApiBaseUrl } from '@/lib/config';
 import { D1Adapter, D1AdapterError } from '@/lib/d1-adapter';
+import { isPermissionDenied, isTeamEviction, queueAccess } from '@/lib/team-access';
 import {
   dispatchBackHandler,
 } from '@/lib/motion';
@@ -486,6 +487,7 @@ export function AppShell({
     new Map(initialTeamDetail ? [[initialTeamDetail.team.id, initialTeamDetail]] : []),
   );
   const teamsLastFetchedAtRef = useRef<number>(0);
+  const teamsAutoFetchRef = useRef(false);
   const [cachedGuestTicketStates, setCachedGuestTicketStates] =
     useState<GuestTicketStateResponse[]>(() => (guestTicketSeed ? [guestTicketSeed] : []));
   const [globalTurnAlertState, setGlobalTurnAlertState] =
@@ -1006,6 +1008,20 @@ export function AppShell({
     queues[0] ??
     null;
 
+  const activeQueueAccess = queueAccess(activeQueue, teamsData.teams, teamDetail?.team);
+  const queueSheetAccess = queueSheet
+    ? queueAccess(queueSheet.queue, teamsData.teams, teamDetail?.team)
+    : activeQueueAccess;
+  const subQueueSheetQueueId = subQueueSheet && 'queueId' in subQueueSheet ? subQueueSheet.queueId : null;
+  const subQueueSheetAccess = subQueueSheetQueueId
+    ? queueAccess(
+        queues.find((q) => q.id === subQueueSheetQueueId) ??
+          (teamDetail?.activeQueue?.id === subQueueSheetQueueId ? teamDetail.activeQueue : null),
+        teamsData.teams,
+        teamDetail?.team,
+      )
+    : activeQueueAccess;
+
   // Read through a ref: opening a team must not reconnect the live stream of the queue.
   const teamDetailIdRef = useRef<string | null>(null);
   teamDetailIdRef.current = teamDetail?.team.id ?? null;
@@ -1029,7 +1045,7 @@ export function AppShell({
             : prev,
         );
       } catch (err) {
-        if (err instanceof D1AdapterError && err.status === 403) {
+        if (isTeamEviction(err)) {
           const teamId =
             queuesRef.current.find((q) => q.id === queueId)?.teamId ??
             teamDetailIdRef.current;
@@ -1080,7 +1096,7 @@ export function AppShell({
             : prev,
         );
       } catch (err) {
-        if (err instanceof D1AdapterError && err.status === 403) {
+        if (isTeamEviction(err)) {
           const teamId =
             queuesRef.current.find((q) => q.id === queueId)?.teamId ??
             teamDetail?.team.id ??
@@ -1130,6 +1146,29 @@ export function AppShell({
     }
   }, [locale, teamRepository, teamsLoaded]);
 
+  // One place for action failures: a permission refusal gets its own words and a fresh
+  // teams list, so the controls correct themselves instead of offering the action again.
+  const queueActionError = useCallback(
+    (err: unknown) => {
+      if (isPermissionDenied(err)) {
+        void loadTeams(true);
+        return t(locale, 'teams.noPermission');
+      }
+      return t(locale, 'queue.errorGeneric');
+    },
+    [loadTeams, locale],
+  );
+
+  // The cached teams can be old: a team queue needs its permissions before the first
+  // control is offered. Silent here — the home screen shows no teams spinner or error.
+  useEffect(() => {
+    if (teamsAutoFetchRef.current) return;
+    if (!activeQueue?.teamId) return;
+    if (teamsLastFetchedAtRef.current !== 0) return;
+    teamsAutoFetchRef.current = true;
+    void loadTeams();
+  }, [activeQueue?.teamId, loadTeams]);
+
   const openTeamDetail = useCallback(
     async (teamId: string) => {
       if (!teamRepository) return;
@@ -1158,7 +1197,7 @@ export function AppShell({
           });
         }
       } catch (err) {
-        if (err instanceof D1AdapterError && err.status === 403) {
+        if (isTeamEviction(err)) {
           evictTeamRef.current(teamId, true);
           return;
         }
@@ -1207,6 +1246,7 @@ export function AppShell({
       queueStateCacheRef.current.clear();
       teamDetailCacheRef.current.clear();
       teamsLastFetchedAtRef.current = 0;
+      teamsAutoFetchRef.current = false;
       return;
     }
     let cancelled = false;
@@ -1564,7 +1604,7 @@ export function AppShell({
       setSubFilterId('all');
       setQueueOpen(true);
     } catch (err) {
-      if (targetTeamId && err instanceof D1AdapterError && err.status === 403) {
+      if (targetTeamId && isTeamEviction(err)) {
         setCreateQueueTarget(null);
         setSheet(null);
         evictTeamRef.current(targetTeamId, true);
@@ -1627,8 +1667,8 @@ export function AppShell({
       });
       applyQueueUpdate(updated);
       setQueueSheet(null);
-    } catch {
-      setQueueError(t(locale, 'queue.errorGeneric'));
+    } catch (err) {
+      setQueueError(queueActionError(err));
     } finally {
       setQueueBusy(false);
     }
@@ -1644,8 +1684,8 @@ export function AppShell({
       const updated = await queueRepository.updateQueue(target.id, patch);
       applyQueueUpdate(updated);
       setQueueSheet(null);
-    } catch {
-      setQueueError(t(locale, 'queue.errorGeneric'));
+    } catch (err) {
+      setQueueError(queueActionError(err));
     } finally {
       setQueueBusy(false);
     }
@@ -1658,8 +1698,8 @@ export function AppShell({
       const updated = await queueRepository.rotateInviteToken(target.id);
       applyQueueUpdate(updated);
       setQueueSheet({ kind: 'qr', queue: updated, rotatedNotice: true });
-    } catch {
-      setQueueError(t(locale, 'queue.errorGeneric'));
+    } catch (err) {
+      setQueueError(queueActionError(err));
     } finally {
       setQueueBusy(false);
     }
@@ -1672,8 +1712,8 @@ export function AppShell({
       const updated = await queueRepository.updateQueue(target.id, { status: 'closed' });
       applyQueueUpdate(updated);
       setQueueSheet(null);
-    } catch {
-      setQueueError(t(locale, 'queue.errorGeneric'));
+    } catch (err) {
+      setQueueError(queueActionError(err));
     } finally {
       setQueueBusy(false);
     }
@@ -1686,8 +1726,8 @@ export function AppShell({
       await queueRepository.createSubQueue(queueId, input);
       setSubQueueSheet(null);
       await refreshQueueState(queueId);
-    } catch {
-      setQueueError(t(locale, 'queue.errorGeneric'));
+    } catch (err) {
+      setQueueError(queueActionError(err));
     } finally {
       setQueueBusy(false);
     }
@@ -1704,8 +1744,8 @@ export function AppShell({
       await queueRepository.updateSubQueue(queueId, subQueueId, patch);
       setSubQueueSheet(null);
       await refreshQueueState(queueId);
-    } catch {
-      setQueueError(t(locale, 'queue.errorGeneric'));
+    } catch (err) {
+      setQueueError(queueActionError(err));
     } finally {
       setQueueBusy(false);
     }
@@ -1825,14 +1865,15 @@ export function AppShell({
         setRemoveNoticeToast(null);
         setBanNoticeToast(t(locale, 'queue.unbannedToast'));
         await refreshQueueState(queueId);
-      } catch {
-        setBlockedError(t(locale, 'queue.errorGeneric'));
-        setQueueError(t(locale, 'queue.errorGeneric'));
+      } catch (err) {
+        const message = queueActionError(err);
+        setBlockedError(message);
+        setQueueError(message);
       } finally {
         setUnbanningDeviceId(null);
       }
     },
-    [locale, queueRepository, refreshQueueState],
+    [locale, queueRepository, refreshQueueState, queueActionError],
   );
 
   const handleDeleteSubQueue = async (queueId: string, subQueue: SubQueue) => {
@@ -1848,8 +1889,8 @@ export function AppShell({
         undoToken: deleted.undoToken,
       });
       await refreshQueueState(queueId);
-    } catch {
-      setQueueError(t(locale, 'queue.errorGeneric'));
+    } catch (err) {
+      setQueueError(queueActionError(err));
     } finally {
       setQueueBusy(false);
     }
@@ -1864,8 +1905,8 @@ export function AppShell({
       await queueRepository.restoreSubQueue(queueId, subQueueId, undoToken);
       setUndoToast(null);
       await refreshQueueState(queueId);
-    } catch {
-      setQueueError(t(locale, 'queue.errorGeneric'));
+    } catch (err) {
+      setQueueError(queueActionError(err));
     } finally {
       setQueueBusy(false);
     }
@@ -2186,7 +2227,7 @@ export function AppShell({
       after?.(res);
       return res;
     } catch (err) {
-      setQueueError(t(locale, 'queue.errorGeneric'));
+      setQueueError(queueActionError(err));
       if (rethrow) throw err;
       return undefined;
     } finally {
@@ -2606,7 +2647,7 @@ export function AppShell({
             },
           },
           // A sub-queue needs a queue to sit in; without one this would only open "new queue" again.
-          ...(activeQueue && !showQueuesHome
+          ...(activeQueue && !showQueuesHome && activeQueueAccess.can.manageSubQueues
             ? [
                 {
                   id: 'subq',
@@ -2943,11 +2984,15 @@ export function AppShell({
                     teams: prev.teams.map((tm) => (tm.id === teamId ? updated.team : tm)),
                   }));
                 } catch (err) {
-                  if (err instanceof D1AdapterError && err.status === 403) {
+                  if (isTeamEviction(err)) {
                     evictTeamRef.current(teamId, true);
                     return;
                   }
-                  setTeamsError(t(locale, 'teams.errorGeneric'));
+                  setTeamsError(
+                    isPermissionDenied(err)
+                      ? queueActionError(err)
+                      : t(locale, 'teams.errorGeneric'),
+                  );
                 } finally {
                   setTeamsBusy(false);
                 }
@@ -2962,14 +3007,16 @@ export function AppShell({
                     prev ? { ...prev, invitations: [inv, ...prev.invitations] } : prev,
                   );
                 } catch (err) {
-                  if (err instanceof D1AdapterError && err.status === 403) {
+                  if (isTeamEviction(err)) {
                     evictTeamRef.current(teamId, true);
                     return;
                   }
                   setTeamsError(
-                    err instanceof D1AdapterError && err.message
-                      ? err.message
-                      : t(locale, 'teams.errorGeneric'),
+                    isPermissionDenied(err)
+                      ? queueActionError(err)
+                      : err instanceof D1AdapterError && err.message
+                        ? err.message
+                        : t(locale, 'teams.errorGeneric'),
                   );
                 } finally {
                   setTeamsBusy(false);
@@ -2990,11 +3037,15 @@ export function AppShell({
                       : prev,
                   );
                 } catch (err) {
-                  if (err instanceof D1AdapterError && err.status === 403) {
+                  if (isTeamEviction(err)) {
                     evictTeamRef.current(teamId, true);
                     return;
                   }
-                  setTeamsError(t(locale, 'teams.errorGeneric'));
+                  setTeamsError(
+                    isPermissionDenied(err)
+                      ? queueActionError(err)
+                      : t(locale, 'teams.errorGeneric'),
+                  );
                 } finally {
                   setTeamsBusy(false);
                 }
@@ -3016,11 +3067,16 @@ export function AppShell({
                       : prev,
                   );
                 } catch (err) {
-                  if (err instanceof D1AdapterError && err.status === 403) {
+                  if (isTeamEviction(err)) {
                     evictTeamRef.current(teamId, true);
                     return;
                   }
-                  setTeamsError(t(locale, 'teams.errorGeneric'));
+                  setTeamsError(
+                    isPermissionDenied(err)
+                      ? queueActionError(err)
+                      : t(locale, 'teams.errorGeneric'),
+                  );
+                  throw err;
                 } finally {
                   setTeamsBusy(false);
                 }
@@ -3042,11 +3098,16 @@ export function AppShell({
                       : prev,
                   );
                 } catch (err) {
-                  if (err instanceof D1AdapterError && err.status === 403) {
+                  if (isTeamEviction(err)) {
                     evictTeamRef.current(teamId, true);
                     return;
                   }
-                  setTeamsError(t(locale, 'teams.errorGeneric'));
+                  setTeamsError(
+                    isPermissionDenied(err)
+                      ? queueActionError(err)
+                      : t(locale, 'teams.errorGeneric'),
+                  );
+                  throw err;
                 } finally {
                   setTeamsBusy(false);
                 }
@@ -3067,11 +3128,15 @@ export function AppShell({
                       : prev,
                   );
                 } catch (err) {
-                  if (err instanceof D1AdapterError && err.status === 403) {
+                  if (isTeamEviction(err)) {
                     evictTeamRef.current(teamId, true);
                     return;
                   }
-                  setTeamsError(t(locale, 'teams.errorGeneric'));
+                  setTeamsError(
+                    isPermissionDenied(err)
+                      ? queueActionError(err)
+                      : t(locale, 'teams.errorGeneric'),
+                  );
                 } finally {
                   setTeamsBusy(false);
                 }
@@ -3084,11 +3149,15 @@ export function AppShell({
                   await teamRepository.leaveTeam(teamId);
                   evictTeamRef.current(teamId, true);
                 } catch (err) {
-                  if (err instanceof D1AdapterError && err.status === 403) {
+                  if (isTeamEviction(err)) {
                     evictTeamRef.current(teamId, true);
                     return;
                   }
-                  setTeamsError(t(locale, 'teams.errorGeneric'));
+                  setTeamsError(
+                    isPermissionDenied(err)
+                      ? queueActionError(err)
+                      : t(locale, 'teams.errorGeneric'),
+                  );
                 } finally {
                   setTeamsBusy(false);
                 }
@@ -3204,6 +3273,7 @@ export function AppShell({
               categories={operatorCatalog.categories}
               catalogItems={operatorCatalog.items}
               busy={queueBusy}
+              readOnly={!activeQueueAccess.can.editOrders}
               onSaveOrder={async (ticketId, items: OrderItemInput[]) => {
                 if (typeof queueRepository.updateTicketOrder !== 'function') return;
                 await runTicketMutation(
@@ -3392,7 +3462,9 @@ export function AppShell({
                   onSelectTicket={(tk) => setSelectedOrderTicketId(tk.id)}
                   onCallTicket={handleOperatorTicketCall}
                   onCompleteTicket={handleOperatorTicketComplete}
-                  onRemoveTicket={handleOperatorTicketRemove}
+                  onRemoveTicket={
+                    activeQueueAccess.can.removeGuests ? handleOperatorTicketRemove : undefined
+                  }
                   onOpenTicketOptions={(tk) => setTicketOptionsTicket(tk)}
                 />
               ) : showHomeSearch ? (
@@ -3416,7 +3488,9 @@ export function AppShell({
                     return loadOperatorQueues();
                   }}
                   onCallTicket={handleOperatorTicketCall}
-                  onRemoveTicket={handleOperatorTicketRemove}
+                  onRemoveTicket={
+                    activeQueueAccess.can.removeGuests ? handleOperatorTicketRemove : undefined
+                  }
                   onOpenTicket={(tk) => {
                     if (standardMode) {
                       setTicketOptionsTicket(tk);
@@ -3451,7 +3525,11 @@ export function AppShell({
                   onSubFilterChange={setSubFilterId}
                   onOpenSubQueue={(subQueue) => {
                     if (activeQueue) {
-                      setSubQueueSheet({ kind: 'options', queueId: activeQueue.id, subQueue });
+                      setSubQueueSheet(
+                        activeQueueAccess.can.manageSubQueues
+                          ? { kind: 'options', queueId: activeQueue.id, subQueue }
+                          : { kind: 'qr', subQueue },
+                      );
                     }
                   }}
                   onOpenDrawer={() => setDrawerOpen(true)}
@@ -3463,9 +3541,13 @@ export function AppShell({
                     }
                   }}
                   onOpenQueueMenu={(q) => setQueueSheet({ kind: 'options', queue: q })}
-                  onResumeQueue={(q) => {
-                    if (q.status === 'paused') void handleTogglePause(q);
-                  }}
+                  onResumeQueue={
+                    activeQueueAccess.can.manageQueue
+                      ? (q) => {
+                          if (q.status === 'paused') void handleTogglePause(q);
+                        }
+                      : undefined
+                  }
                   onOpenReports={() => navigateOperatorTab('account')}
                   onOpenStore={() => navigateOperatorTab('store')}
                   onRefresh={() => {
@@ -3476,7 +3558,9 @@ export function AppShell({
                   onRingTicket={handleOperatorTicketCall}
                   onCompleteTicket={handleOperatorTicketComplete}
                   onMoveBackTicket={handleOperatorTicketMoveBack}
-                  onRemoveTicket={handleOperatorTicketRemove}
+                  onRemoveTicket={
+                    activeQueueAccess.can.removeGuests ? handleOperatorTicketRemove : undefined
+                  }
                   onOpenTicket={(tk) => {
                     if (standardMode) {
                       setTicketOptionsTicket(tk);
@@ -3524,13 +3608,21 @@ export function AppShell({
                   }}
                   onOpenSubQueue={(subQueue) => {
                     if (activeQueue) {
-                      setSubQueueSheet({ kind: 'options', queueId: activeQueue.id, subQueue });
+                      setSubQueueSheet(
+                        activeQueueAccess.can.manageSubQueues
+                          ? { kind: 'options', queueId: activeQueue.id, subQueue }
+                          : { kind: 'qr', subQueue },
+                      );
                     }
                   }}
                   onOpenQueueMenu={(q) => setQueueSheet({ kind: 'options', queue: q })}
-                  onResumeQueue={(q) => {
-                    if (q.status === 'paused') void handleTogglePause(q);
-                  }}
+                  onResumeQueue={
+                    activeQueueAccess.can.manageQueue
+                      ? (q) => {
+                          if (q.status === 'paused') void handleTogglePause(q);
+                        }
+                      : undefined
+                  }
                   onRefresh={() => {
                     if (activeQueue) return refreshQueueState(activeQueue.id);
                     return loadOperatorQueues();
@@ -3580,6 +3672,7 @@ export function AppShell({
                   categories={operatorCatalog.categories}
                   catalogItems={operatorCatalog.items}
                   busy={queueBusy}
+                  readOnly={!activeQueueAccess.can.editOrders}
                   onSaveOrder={async (ticketId, items: OrderItemInput[]) => {
                     if (
                       !activeQueue ||
@@ -3812,18 +3905,27 @@ export function AppShell({
             onPrintReceipt={(tk) => void handlePrintTicketReceipt(tk)}
             onMoveBack={(tk) => void handleOperatorTicketMoveBack(tk)}
             onRemove={
+              activeQueueAccess.can.removeGuests &&
               typeof queueRepository.cancelTicket === 'function'
                 ? (tk) => void handleOperatorTicketRemove(tk)
                 : undefined
             }
-            onBan={(tk) => {
-              if (!activeQueue) return;
-              setQueueSheet({ kind: 'confirm_ban', queue: activeQueue, ticket: tk });
-            }}
-            onOpenBlockedDevices={(tk) => {
-              if (!activeQueue) return;
-              void openBlockedDevicesScreen(activeQueue, tk.subQueueId ?? null);
-            }}
+            onBan={
+              activeQueueAccess.can.removeGuests
+                ? (tk) => {
+                    if (!activeQueue) return;
+                    setQueueSheet({ kind: 'confirm_ban', queue: activeQueue, ticket: tk });
+                  }
+                : undefined
+            }
+            onOpenBlockedDevices={
+              activeQueueAccess.can.removeGuests
+                ? (tk) => {
+                    if (!activeQueue) return;
+                    void openBlockedDevicesScreen(activeQueue, tk.subQueueId ?? null);
+                  }
+                : undefined
+            }
           />
         </div>
 
@@ -3908,15 +4010,29 @@ export function AppShell({
             setActiveQueueId(queueSheet.queue.id);
             setQueueSheet({ kind: 'tv', queue: queueSheet.queue });
           }}
-          onTogglePause={() => void handleTogglePause(queueSheet.queue)}
-          onSettings={() => setQueueSheet({ kind: 'settings', queue: queueSheet.queue })}
-          onBlockedDevices={() => void openBlockedDevicesScreen(queueSheet.queue)}
+          onTogglePause={
+            queueSheetAccess.can.manageQueue
+              ? () => void handleTogglePause(queueSheet.queue)
+              : undefined
+          }
+          onSettings={
+            queueSheetAccess.can.manageQueue
+              ? () => setQueueSheet({ kind: 'settings', queue: queueSheet.queue })
+              : undefined
+          }
+          onBlockedDevices={
+            queueSheetAccess.can.removeGuests
+              ? () => void openBlockedDevicesScreen(queueSheet.queue)
+              : undefined
+          }
           onAllQueues={() => {
             setQueueSheet(null);
             backToQueues();
           }}
-          onCloseQueue={() =>
-            setQueueSheet({ kind: 'confirm_close', queue: queueSheet.queue })
+          onCloseQueue={
+            queueSheetAccess.isOwner
+              ? () => setQueueSheet({ kind: 'confirm_close', queue: queueSheet.queue })
+              : undefined
           }
         />
       )}
@@ -3928,7 +4044,11 @@ export function AppShell({
           busy={queueBusy}
           rotatedNotice={queueSheet.rotatedNotice}
           onClose={() => setQueueSheet(null)}
-          onRotateInvite={() => void handleRotateInvite(queueSheet.queue)}
+          onRotateInvite={
+            queueSheetAccess.isOwner
+              ? () => void handleRotateInvite(queueSheet.queue)
+              : undefined
+          }
           onOpenCounterSign={() => {
             setActiveQueueId(queueSheet.queue.id);
             setQueueSheet(null);
@@ -3965,7 +4085,11 @@ export function AppShell({
           busy={queueBusy}
           onClose={() => setQueueSheet(null)}
           onSave={(patch) => handleSaveQueueSettings(queueSheet.queue, patch)}
-          onRotateInvite={() => void handleRotateInvite(queueSheet.queue)}
+          onRotateInvite={
+            queueSheetAccess.isOwner
+              ? () => void handleRotateInvite(queueSheet.queue)
+              : undefined
+          }
         />
       )}
 
@@ -4034,27 +4158,36 @@ export function AppShell({
           busy={queueBusy}
           onClose={() => setSubQueueSheet(null)}
           onQr={() => setSubQueueSheet({ kind: 'qr', subQueue: subQueueSheet.subQueue })}
-          onRename={() =>
-            setSubQueueSheet({
-              kind: 'rename',
-              queueId: subQueueSheet.queueId,
-              subQueue: subQueueSheet.subQueue,
-            })
+          onRename={
+            subQueueSheetAccess.can.manageSubQueues
+              ? () =>
+                  setSubQueueSheet({
+                    kind: 'rename',
+                    queueId: subQueueSheet.queueId,
+                    subQueue: subQueueSheet.subQueue,
+                  })
+              : undefined
           }
-          onToggleOccupied={() =>
-            void handleUpdateSubQueue(subQueueSheet.queueId, subQueueSheet.subQueue.id, {
-              availability:
-                subQueueSheet.subQueue.availability === 'occupied' ? 'open' : 'occupied',
-            })
+          onToggleOccupied={
+            subQueueSheetAccess.can.manageSubQueues
+              ? () =>
+                  void handleUpdateSubQueue(subQueueSheet.queueId, subQueueSheet.subQueue.id, {
+                    availability:
+                      subQueueSheet.subQueue.availability === 'occupied' ? 'open' : 'occupied',
+                  })
+              : undefined
           }
-          onSettings={() =>
-            setSubQueueSheet({
-              kind: 'settings',
-              queueId: subQueueSheet.queueId,
-              subQueue: subQueueSheet.subQueue,
-            })
+          onSettings={
+            subQueueSheetAccess.can.manageSubQueues
+              ? () =>
+                  setSubQueueSheet({
+                    kind: 'settings',
+                    queueId: subQueueSheet.queueId,
+                    subQueue: subQueueSheet.subQueue,
+                  })
+              : undefined
           }
-          onBlockedDevices={() => {
+          onBlockedDevices={subQueueSheetAccess.can.removeGuests ? () => {
             const targetQueue =
               queues.find((q) => q.id === subQueueSheet.queueId) ??
               (activeQueue?.id === subQueueSheet.queueId ? activeQueue : null) ??
@@ -4064,9 +4197,11 @@ export function AppShell({
             if (targetQueue) {
               void openBlockedDevicesScreen(targetQueue, subQueueSheet.subQueue.id);
             }
-          }}
-          onDelete={() =>
-            void handleDeleteSubQueue(subQueueSheet.queueId, subQueueSheet.subQueue)
+          } : undefined}
+          onDelete={
+            subQueueSheetAccess.can.manageSubQueues
+              ? () => void handleDeleteSubQueue(subQueueSheet.queueId, subQueueSheet.subQueue)
+              : undefined
           }
         />
       )}

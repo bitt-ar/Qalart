@@ -135,11 +135,11 @@ export function V3SubQueueOptionsSheet({
   busy: boolean;
   onClose: () => void;
   onQr: () => void;
-  onRename: () => void;
-  onToggleOccupied: () => void;
-  onSettings: () => void;
+  onRename?: () => void;
+  onToggleOccupied?: () => void;
+  onSettings?: () => void;
   onBlockedDevices?: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
 }) {
   const isOccupied = subQueue.availability === 'occupied';
   const eff = subQueue.effectiveAvailability;
@@ -164,24 +164,30 @@ export function V3SubQueueOptionsSheet({
           end={<bdi className="num">{subQueue.code}</bdi>}
           onClick={() => { if (!busy) onQr(); }}
         />
-        <Row
-          icon="edit"
-          title={t(locale, 'subq.rename')}
-          onClick={() => { if (!busy) onRename(); }}
-        />
-        <Row
-          icon={isOccupied ? 'check' : 'users'}
-          title={
-            isOccupied ? t(locale, 'subq.markAvailable') : t(locale, 'subq.markOccupied')
-          }
-          onClick={() => { if (!busy) onToggleOccupied(); }}
-          showChevron={false}
-        />
-        <Row
-          icon="gear"
-          title={t(locale, 'subq.settings')}
-          onClick={() => { if (!busy) onSettings(); }}
-        />
+        {onRename && (
+          <Row
+            icon="edit"
+            title={t(locale, 'subq.rename')}
+            onClick={() => { if (!busy) onRename(); }}
+          />
+        )}
+        {onToggleOccupied && (
+          <Row
+            icon={isOccupied ? 'check' : 'users'}
+            title={
+              isOccupied ? t(locale, 'subq.markAvailable') : t(locale, 'subq.markOccupied')
+            }
+            onClick={() => { if (!busy) onToggleOccupied(); }}
+            showChevron={false}
+          />
+        )}
+        {onSettings && (
+          <Row
+            icon="gear"
+            title={t(locale, 'subq.settings')}
+            onClick={() => { if (!busy) onSettings(); }}
+          />
+        )}
         {onBlockedDevices && (
           <button
             type="button"
@@ -199,13 +205,15 @@ export function V3SubQueueOptionsSheet({
             <Icon name="fw" />
           </button>
         )}
-        <Row
-          icon="trash"
-          title={t(locale, 'subq.delete')}
-          danger
-          onClick={() => { if (!busy) onDelete(); }}
-          showChevron={false}
-        />
+        {onDelete && (
+          <Row
+            icon="trash"
+            title={t(locale, 'subq.delete')}
+            danger
+            onClick={() => { if (!busy) onDelete(); }}
+            showChevron={false}
+          />
+        )}
       </div>
     </Sheet>
   );

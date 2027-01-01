@@ -9,6 +9,7 @@ import {
   type TeamDetailResponse,
   type TeamMember,
   type UpdateTeamInput,
+  type UpdateTeamMemberByOwnerInput,
   type UpdateTeamMemberInput,
 } from '@qalart/shared';
 import { useState, type FormEvent } from 'react';
@@ -30,7 +31,7 @@ export interface TeamDetailViewProps {
   onUpdateMemberProfile: (
     teamId: string,
     memberUid: string,
-    patch: UpdateTeamMemberInput,
+    patch: UpdateTeamMemberByOwnerInput,
   ) => Promise<void>;
   onKickMember: (teamId: string, memberUid: string) => Promise<void>;
   onLeaveTeam: (teamId: string) => Promise<void>;
@@ -135,7 +136,10 @@ export function TeamDetailView({
       onSaveMember={async (patch) => {
         if (!detail || !editingMember) return;
         if (editingMember.isSelf) {
-          await onUpdateMyProfile(detail.team.id, patch);
+          await onUpdateMyProfile(detail.team.id, {
+            displayName: patch.displayName,
+            callerIdentity: patch.callerIdentity,
+          });
         } else {
           await onUpdateMemberProfile(detail.team.id, editingMember.member.memberUid, patch);
         }

@@ -1,5 +1,5 @@
 /* Minimal scoped rules for Teams and Team Detail.
- * Prototype geometry (.tmc, .pvs, .pav, .invc, .ics, .tmq, .tsb, .tmn, .inl, .dgr)
+ * Prototype geometry (.tmc, .pvs, .pav, .invc, .ics, .tmn, .inl, .dgr)
  * lives in src/v3/v3.css. */
 
 .v3.v3-teams-host .tmc {
@@ -20,20 +20,100 @@
   --pb: var(--b);
 }
 
-.v3.v3-teams-host .tmq {
-  text-align: start;
+.v3.v3-teams-host .v3-tmk {
+  background: var(--b);
+  color: var(--k);
+  border-radius: 26px;
+  padding: 16px;
 }
 
-.v3.v3-teams-host .tsb button {
+.v3.v3-teams-host .v3-tmk-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
   text-align: start;
+  color: inherit;
+  background: none;
+  padding: 0;
 }
 
-.v3.v3-teams-host .tsb button .av {
-  margin-top: 4px;
+.v3.v3-teams-host .v3-tmk-tx {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  min-width: 0;
 }
 
-.v3.v3-teams-host .tsb button.ad {
-  text-align: start;
+.v3.v3-teams-host .v3-tmk-tx strong {
+  font-size: 23px;
+  line-height: 1.3;
+  font-weight: 900;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.v3.v3-teams-host .v3-tmk-tx small {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.v3.v3-teams-host .v3-tmk .dg {
+  font-size: 54px;
+  line-height: 50px;
+  letter-spacing: -2px;
+  /* The texture is clipped to the box, and the negative spacing would cut the last digit. */
+  padding-right: 4px;
+}
+
+.v3.v3-teams-host .v3-tmk .dg[data-len='3'] {
+  font-size: 92px;
+  line-height: 80px;
+}
+
+.v3.v3-teams-host .v3-tmk .dg[data-len='4'] {
+  font-size: 70px;
+  line-height: 62px;
+}
+
+.v3.v3-teams-host .v3-tmk-ac {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.v3.v3-teams-host .v3-tmk-ac button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 48px;
+  min-width: 0;
+  padding: 0 12px;
+  border-radius: 24px;
+  font-weight: 800;
+  font-size: 15px;
+  white-space: nowrap;
+  color: var(--k);
+  background: rgba(0, 0, 0, 0.08);
+  background: color-mix(in srgb, var(--k) 10%, transparent);
+}
+
+.v3.v3-teams-host .v3-tmk-ac button .i {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.v3.v3-teams-host .rws .rt small.av {
+  display: inline-block;
 }
 
 .v3.v3-teams-host .tmn p {
@@ -42,11 +122,25 @@
 }
 
 .v3.v3-teams-host .inl {
+  margin-top: 12px;
   margin-bottom: 8px;
+}
+
+.v3.v3-teams-host .inl .fd {
+  min-width: 0;
 }
 
 .v3.v3-teams-host .inl .fd input {
   width: 100%;
+  height: 48px;
+}
+
+.v3.v3-teams-host .inl .bt {
+  height: 48px;
+}
+
+.v3.v3-teams-host .inl .bt span {
+  white-space: nowrap;
 }
 
 .v3.v3-teams-host .v3-tm-desc {
@@ -92,6 +186,13 @@
 
 .v3.v3-teams-host .v3-tm-member-note {
   margin-bottom: 10px;
+}
+
+.v3.v3-teams-host .v3-member-sheet .sht {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .v3.v3-teams-host .sheet > form > .bt + .bt {

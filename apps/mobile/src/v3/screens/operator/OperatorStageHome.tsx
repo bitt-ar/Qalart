@@ -88,7 +88,7 @@ export interface OperatorStageHomeProps {
   onSubFilterChange: (subId: string) => void;
   onOpenSubQueue: (subQueue: SubQueue) => void;
   onOpenQueueMenu: (queue: MainQueue) => void;
-  onResumeQueue: (queue: MainQueue) => void;
+  onResumeQueue?: (queue: MainQueue) => void;
   onRefresh: () => void | Promise<unknown>;
   onCallTicket: (ticket: Ticket) => void | Promise<unknown>;
   onRingTicket: (ticket: Ticket) => void | Promise<unknown>;
@@ -108,8 +108,17 @@ export function PausedBanner({
 }: {
   locale: LocaleCode;
   busy: boolean;
-  onResume: () => void;
+  /** Missing for a team member without the right to resume: the notice stays, without an action. */
+  onResume?: () => void;
 }) {
+  if (!onResume) {
+    return (
+      <div className="bnr er psb" data-testid="paused-banner" role="status">
+        <Icon name="pause" />
+        <span>{t(locale, 'queue.statusPaused')}</span>
+      </div>
+    );
+  }
   return (
     <button
       type="button"
@@ -130,7 +139,7 @@ export function renderStageBanners(options: {
   offline: boolean;
   errorMessage: string | null;
   onRefresh: () => void;
-  paused?: { busy: boolean; onResume: () => void } | null;
+  paused?: { busy: boolean; onResume?: () => void } | null;
 }): ReactNode {
   if (!options.offline && !options.errorMessage && !options.paused) return null;
   return (
@@ -578,16 +587,18 @@ export function OperatorStageHome({
               <p>
                 {t(locale, 'operator.waitingLabel')} <b className="num">{waitingCount}</b>
               </p>
-              <div className="cta">
-                <Button
-                  variant="p"
-                  icon="play"
-                  disabled={busy}
-                  onClick={() => onResumeQueue(activeQueue)}
-                >
-                  {t(locale, 'queue.resume')}
-                </Button>
-              </div>
+              {onResumeQueue && (
+                <div className="cta">
+                  <Button
+                    variant="p"
+                    icon="play"
+                    disabled={busy}
+                    onClick={() => onResumeQueue(activeQueue)}
+                  >
+                    {t(locale, 'queue.resume')}
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
         </PullRefresh>
@@ -873,7 +884,7 @@ export function OperatorStageHome({
     onRefresh: () => void onRefresh(),
     paused:
       activeQueue.status === 'paused'
-        ? { busy, onResume: () => onResumeQueue(activeQueue) }
+        ? { busy, onResume: onResumeQueue ? () => onResumeQueue(activeQueue) : undefined }
         : null,
   });
 

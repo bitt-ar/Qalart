@@ -36,7 +36,7 @@ export interface V3TicketOptionsSheetProps {
   onPrintReceipt?: (ticket: Ticket) => void;
   onMoveBack: (ticket: Ticket) => void;
   onRemove?: (ticket: Ticket) => void;
-  onBan: (ticket: Ticket) => void;
+  onBan?: (ticket: Ticket) => void;
   onOpenBlockedDevices?: (ticket: Ticket) => void;
 }
 
@@ -217,16 +217,18 @@ export function V3TicketOptionsSheet({
               }}
             />
           ) : null}
-          <Row
-            icon="ban"
-            danger
-            title={t(locale, 'queue.banBtn')}
-            onClick={() => {
-              if (busy) return;
-              onClose();
-              onBan(ticket);
-            }}
-          />
+          {onBan ? (
+            <Row
+              icon="ban"
+              danger
+              title={t(locale, 'queue.banBtn')}
+              onClick={() => {
+                if (busy) return;
+                onClose();
+                onBan(ticket);
+              }}
+            />
+          ) : null}
           {onOpenBlockedDevices ? (
             <Row
               icon="users"

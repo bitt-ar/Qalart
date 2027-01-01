@@ -50,11 +50,11 @@ export function QueueOptionsSheet({
   onClose: () => void;
   onQr: () => void;
   onTv: () => void;
-  onTogglePause: () => void;
-  onSettings: () => void;
+  onTogglePause?: () => void;
+  onSettings?: () => void;
   onBlockedDevices?: () => void;
   onAllQueues: () => void;
-  onCloseQueue: () => void;
+  onCloseQueue?: () => void;
 }) {
   return (
     <V3QueueOptionsSheet
@@ -89,7 +89,7 @@ export function QueueQrSheet({
   busy: boolean;
   rotatedNotice: boolean;
   onClose: () => void;
-  onRotateInvite: () => void;
+  onRotateInvite?: () => void;
   onOpenCounterSign?: () => void;
 }) {
   return (
@@ -114,7 +114,7 @@ export function QueueSettingsSheet(props: {
   busy: boolean;
   onClose: () => void;
   onSave: (patch: { name: string; capacity: number | null }) => Promise<void>;
-  onRotateInvite: () => void;
+  onRotateInvite?: () => void;
 }) {
   return <V3QueueSettingsSheet {...props} />;
 }

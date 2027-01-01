@@ -19,8 +19,26 @@ function colorAt(x: number, y: number): Rgba | null {
   for (const el of document.elementsFromPoint(x, y)) {
     const css = getComputedStyle(el);
     // A product surface paints its colour as a gradient; the plain colour is in --b.
-    const raw = el.classList.contains('stg') ? css.getPropertyValue('--b').trim() : css.backgroundColor;
-    const c = parseColor(raw) ?? parseHex(raw);
+    const isSurface = el.classList.contains('stg') || el.classList.contains('v3-stg-layer');
+    const raw = isSurface ? css.getPropertyValue('--b').trim() : css.backgroundColor;
+    let c = parseColor(raw) ?? parseHex(raw);
+    if (isSurface) {
+      // The lower part of the surface is painted by its ::after floor, a darker colour.
+      const after = getComputedStyle(el, '::after');
+      const floorTop = Number.parseFloat(after.top);
+      const floor = parseColor(after.backgroundColor) ?? parseHex(after.backgroundColor);
+      if (
+        after.content !== 'none' &&
+        after.content !== 'normal' &&
+        after.content !== '' &&
+        floor &&
+        floor[3] > 0 &&
+        Number.isFinite(floorTop) &&
+        y >= el.getBoundingClientRect().top + floorTop + 48
+      ) {
+        c = floor;
+      }
+    }
     if (!c || c[3] === 0) continue;
     const share = (1 - seen[3]) * c[3] * Number(css.opacity || 1);
     for (let i = 0; i < 3; i += 1) seen[i]! += c[i]! * share;

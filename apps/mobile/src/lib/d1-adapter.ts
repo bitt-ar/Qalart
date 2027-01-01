@@ -61,6 +61,7 @@ import type {
   UploadedImageResponse,
   UpdateSubQueueInput,
   UpdateTeamInput,
+  UpdateTeamMemberByOwnerInput,
   UpdateTeamMemberInput,
   UserStreamTokenResponse,
 } from '@qalart/shared';
@@ -779,7 +780,7 @@ export class D1Adapter
   async updateMemberProfile(
     teamId: string,
     memberUid: string,
-    patch: UpdateTeamMemberInput,
+    patch: UpdateTeamMemberByOwnerInput,
   ): Promise<TeamMember> {
     return this.request<TeamMember>(
       `/api/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(memberUid)}`,

@@ -57,7 +57,7 @@ export interface OperatorListHomeProps {
   onOpenSearch: () => void;
   onOpenQr: () => void;
   onOpenQueueMenu: (queue: MainQueue) => void;
-  onResumeQueue: (queue: MainQueue) => void;
+  onResumeQueue?: (queue: MainQueue) => void;
   onOpenReports: () => void;
   onOpenStore: () => void;
   onRefresh: () => void | Promise<unknown>;
@@ -65,7 +65,7 @@ export interface OperatorListHomeProps {
   onRingTicket: (ticket: Ticket) => void | Promise<unknown>;
   onCompleteTicket: (ticket: Ticket) => void | Promise<unknown>;
   onMoveBackTicket: (ticket: Ticket) => void | Promise<unknown>;
-  onRemoveTicket: (ticket: Ticket) => void | Promise<unknown>;
+  onRemoveTicket?: (ticket: Ticket) => void | Promise<unknown>;
   onOpenTicket: (ticket: Ticket) => void;
   onOpenTicketOptions: (ticket: Ticket) => void;
 }
@@ -136,8 +136,17 @@ function PausedBanner({
 }: {
   locale: LocaleCode;
   busy: boolean;
-  onResume: () => void;
+  /** Missing for a team member without the right to resume: the notice stays, without an action. */
+  onResume?: () => void;
 }) {
+  if (!onResume) {
+    return (
+      <div className="lh-banner lh-banner-er" data-testid="paused-banner" role="status">
+        <Icon name="pause" />
+        <span>{t(locale, 'queue.statusPaused')}</span>
+      </div>
+    );
+  }
   return (
     <button
       type="button"
@@ -335,17 +344,19 @@ export function OperatorListHome({
               </span>
             </span>
           </div>
-          <div className="lh-cta">
-            <button
-              type="button"
-              className="lh-cta-btn"
-              disabled={busy}
-              onClick={() => onResumeQueue(activeQueue)}
-            >
-              <Icon name="play" />
-              <span>{t(locale, 'queue.resume')}</span>
-            </button>
-          </div>
+          {onResumeQueue && (
+            <div className="lh-cta">
+              <button
+                type="button"
+                className="lh-cta-btn"
+                disabled={busy}
+                onClick={() => onResumeQueue(activeQueue)}
+              >
+                <Icon name="play" />
+                <span>{t(locale, 'queue.resume')}</span>
+              </button>
+            </div>
+          )}
         </section>
       );
     }
@@ -547,7 +558,7 @@ export function OperatorListHome({
               <PausedBanner
                 locale={locale}
                 busy={busy}
-                onResume={() => onResumeQueue(activeQueue)}
+                onResume={onResumeQueue ? () => onResumeQueue(activeQueue) : undefined}
               />
             ) : null}
 
@@ -610,7 +621,7 @@ export function OperatorListHome({
                         disabled={busy}
                         hapticsEnabled={hapticsEnabled}
                         onCall={() => void onCallTicket(tk)}
-                        onRemove={() => onRemoveTicket(tk)}
+                        onRemove={onRemoveTicket ? () => onRemoveTicket(tk) : undefined}
                         onTap={() => (standardMode ? onOpenTicketOptions(tk) : onOpenTicket(tk))}
                         onHold={() => onOpenTicketOptions(tk)}
                       >

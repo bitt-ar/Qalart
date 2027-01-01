@@ -60,6 +60,8 @@ public class MainActivity extends BridgeActivity {
         getWindow().getDecorView().setBackgroundColor(SPLASH_BG_COLOR);
         if (getBridge() != null && getBridge().getWebView() != null) {
             final WebView webView = getBridge().getWebView();
+            // Layout is drawn to fixed proportions, so ignore the system font scale.
+            webView.getSettings().setTextZoom(100);
             webView.setBackgroundColor(SPLASH_BG_COLOR);
             scheduleSurfaceResetAfterFirstPaint(webView);
             getBridge().addWebViewListener(new WebViewListener() {
@@ -233,8 +235,11 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        if (surfaceColorReset && getBridge() != null && getBridge().getWebView() != null) {
-            syncSurfaceBackground(getBridge().getWebView(), true);
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().getSettings().setTextZoom(100);
+            if (surfaceColorReset) {
+                syncSurfaceBackground(getBridge().getWebView(), true);
+            }
         }
     }
 

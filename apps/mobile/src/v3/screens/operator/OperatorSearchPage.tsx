@@ -37,7 +37,7 @@ export interface OperatorSearchPageProps {
   onSearchChange: (next: string) => void;
   onRefresh: () => void | Promise<unknown>;
   onCallTicket: (ticket: Ticket) => void | Promise<unknown>;
-  onRemoveTicket: (ticket: Ticket) => void | Promise<unknown>;
+  onRemoveTicket?: (ticket: Ticket) => void | Promise<unknown>;
   onOpenTicket: (ticket: Ticket) => void;
   onOpenTicketOptions: (ticket: Ticket) => void;
 }
@@ -181,7 +181,7 @@ export function OperatorSearchPage({
                         disabled={busy}
                         hapticsEnabled={hapticsEnabled}
                         onCall={() => void onCallTicket(tk)}
-                        onRemove={() => onRemoveTicket(tk)}
+                        onRemove={onRemoveTicket ? () => onRemoveTicket(tk) : undefined}
                         onTap={() => (standardMode ? onOpenTicketOptions(tk) : onOpenTicket(tk))}
                         onHold={() => onOpenTicketOptions(tk)}
                       >

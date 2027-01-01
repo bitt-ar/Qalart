@@ -430,7 +430,7 @@ describe('Teams, Caller Identity & instant leave/kick eviction UI (Ticket #24)',
     );
 
     expect(screen.getByTestId('team-detail-screen')).toBeInTheDocument();
-    expect(screen.getByTestId('team-queue-card')).toHaveClass('tmq');
+    expect(screen.getByTestId('team-queue-card')).toHaveClass('v3-tmk-main');
     expect(screen.getByTestId('team-subq-WIN001')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /regenerate code/i })).toBeNull();
     expect(screen.queryByText(/regenerate code/i)).toBeNull();
@@ -440,7 +440,7 @@ describe('Teams, Caller Identity & instant leave/kick eviction UI (Ticket #24)',
     const callerInput = screen.getByLabelText('Caller Identity');
     await user.clear(callerInput);
     await user.type(callerInput, 'Bar Desk');
-    await user.click(screen.getByRole('button', { name: 'Save Profile' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(onUpdateMyProfile).toHaveBeenCalledWith('team_1', {
       displayName: 'Sami',
       callerIdentity: 'Bar Desk',

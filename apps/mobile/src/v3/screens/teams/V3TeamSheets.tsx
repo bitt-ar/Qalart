@@ -2,17 +2,22 @@
 
 import {
   TEAM_LIMITS,
+  TEAM_PERMISSIONS,
   t,
   type LocaleCode,
   type Team,
   type TeamInvitation,
   type TeamMember,
+  type TeamMemberPermissions,
+  type TeamPermission,
   type UpdateTeamInput,
-  type UpdateTeamMemberInput,
+  type UpdateTeamMemberByOwnerInput,
 } from '@qalart/shared';
 import { useState, type FormEvent } from 'react';
+import { isPermissionDenied } from '@/lib/team-access';
 import { Sheet } from '@/v3/motion';
-import { Button, Field, Icon, type IconName } from '@/v3/ui';
+import { V3SwitchRow } from '@/v3/screens/settings';
+import { Button, Field, Icon, Section, type IconName } from '@/v3/ui';
 
 export const V3_TEAM_ICONS: ReadonlyArray<{
   id: string;
@@ -160,9 +165,20 @@ export interface V3MemberProfileSheetProps {
   canKick: boolean;
   busy?: boolean;
   onClose: () => void;
-  onSave: (patch: UpdateTeamMemberInput) => Promise<void>;
+  onSave: (patch: UpdateTeamMemberByOwnerInput) => Promise<void>;
   onRequestKick: () => void;
 }
+
+const PERMISSION_ROWS: Array<{
+  key: TeamPermission;
+  icon: IconName;
+  label: Parameters<typeof t>[1];
+}> = [
+  { key: 'editOrders', icon: 'bag', label: 'teams.perm.editOrders' },
+  { key: 'removeGuests', icon: 'ban', label: 'teams.perm.removeGuests' },
+  { key: 'manageQueue', icon: 'pause', label: 'teams.perm.manageQueue' },
+  { key: 'manageSubQueues', icon: 'door', label: 'teams.perm.manageSubQueues' },
+];
 
 /**
  * Prototype `SH.mem` (edit member display name & caller identity, optional kick).
@@ -177,15 +193,44 @@ export function V3MemberProfileSheet({
   onSave,
   onRequestKick,
 }: V3MemberProfileSheetProps) {
+  // Initialised once from the member as opened: a live update arriving while the
+  // owner is typing must not overwrite the values in the fields.
   const [displayName, setDisplayName] = useState(member.displayName);
   const [callerIdentity, setCallerIdentity] = useState(member.callerIdentity);
+  const [permissions, setPermissions] = useState<TeamMemberPermissions | undefined>(
+    member.permissions,
+  );
+  const [saveErr, setSaveErr] = useState<string | null>(null);
+
+  const memberTitle = member.displayName || member.email || t(locale, 'teams.roleMember');
+  // Only an owner editing a non-owner member may offer permissions, and only when the
+  // server actually sent them (an older server would refuse the field).
+  const showPermissions =
+    canKick && member.role !== 'owner' && member.permissions !== undefined;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    await onSave({
+    const patch: UpdateTeamMemberByOwnerInput = {
       displayName: displayName.trim().slice(0, TEAM_LIMITS.maxDisplayName),
       callerIdentity: callerIdentity.trim().slice(0, TEAM_LIMITS.maxCallerIdentity),
-    });
+    };
+    if (showPermissions && permissions && member.permissions) {
+      const changed: Partial<TeamMemberPermissions> = {};
+      for (const key of TEAM_PERMISSIONS) {
+        if (permissions[key] !== member.permissions[key]) changed[key] = permissions[key];
+      }
+      if (Object.keys(changed).length > 0) patch.permissions = changed;
+    }
+    setSaveErr(null);
+    try {
+      await onSave(patch);
+    } catch (err) {
+      setSaveErr(
+        isPermissionDenied(err)
+          ? t(locale, 'teams.noPermission')
+          : t(locale, 'teams.errorGeneric'),
+      );
+    }
   };
 
   return (
@@ -193,7 +238,8 @@ export function V3MemberProfileSheet({
       open={open}
       onClose={onClose}
       ariaLabel={t(locale, 'teams.editMemberTitle')}
-      title={t(locale, 'teams.editMemberTitle')}
+      title={memberTitle}
+      className="v3-member-sheet"
     >
       <form onSubmit={(e) => void handleSubmit(e)}>
         <Field
@@ -212,8 +258,34 @@ export function V3MemberProfileSheet({
           value={callerIdentity}
           onValueChange={setCallerIdentity}
         />
+        {showPermissions && permissions && (
+          <>
+            <Section title={t(locale, 'teams.permissionsTitle')} />
+            <div className="rws">
+              {PERMISSION_ROWS.map((row) => (
+                <V3SwitchRow
+                  key={row.key}
+                  testId={`perm-${row.key}`}
+                  icon={row.icon}
+                  label={t(locale, row.label)}
+                  ariaLabel={t(locale, row.label)}
+                  checked={permissions[row.key]}
+                  onChange={(checked) =>
+                    setPermissions((prev) => (prev ? { ...prev, [row.key]: checked } : prev))
+                  }
+                />
+              ))}
+            </div>
+          </>
+        )}
+        {saveErr && (
+          <p className="errt" role="alert">
+            <Icon name="warn" />
+            {saveErr}
+          </p>
+        )}
         <Button type="submit" variant="p" disabled={busy}>
-          {t(locale, 'teams.saveProfile')}
+          {t(locale, 'common.save')}
         </Button>
         {canKick && (
           <Button

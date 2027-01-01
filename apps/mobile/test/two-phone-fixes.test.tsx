@@ -86,6 +86,50 @@ describe('findings of the two-phone test', () => {
     dim.remove();
   });
 
+  it('reads the ::after floor colour at the bottom of a surface and --b at the top', async () => {
+    const stage = document.createElement('div');
+    stage.className = 'stg';
+    stage.style.setProperty('--b', '#45132C');
+    document.body.append(stage);
+    document.elementsFromPoint = () => [stage];
+
+    let afterContent = '""';
+    const realGetComputedStyle = window.getComputedStyle.bind(window);
+    const spy = vi
+      .spyOn(window, 'getComputedStyle')
+      .mockImplementation(((el: Element, pseudo?: string | null) => {
+        if (pseudo === '::after') {
+          return {
+            content: afterContent,
+            backgroundColor: 'rgb(10, 20, 30)',
+            top: '100px',
+          } as CSSStyleDeclaration;
+        }
+        return realGetComputedStyle(el);
+      }) as typeof window.getComputedStyle);
+    const b = bridge();
+    function Host() {
+      useSystemBarContrast(b, false, false);
+      return null;
+    }
+    const { unmount } = render(<Host />);
+    try {
+      // Top sample (y = 12) is above the floor plus its 48px drip edge; the bottom sample is below it.
+      expect(b.setStatusBarStyle).toHaveBeenLastCalledWith(true, true, '#45132c', '#0a141e');
+
+      afterContent = 'none';
+      await act(async () => {
+        stage.className = 'stg x';
+        await vi.advanceTimersByTimeAsync(500);
+      });
+      expect(b.setStatusBarStyle).toHaveBeenLastCalledWith(true, true, '#45132c', '#45132c');
+    } finally {
+      spy.mockRestore();
+      unmount();
+      stage.remove();
+    }
+  });
+
   it('paints sampled bar colours and calls the bridge only when colour or dark changes', async () => {
     const page = document.createElement('div');
     page.style.backgroundColor = 'rgb(255, 249, 239)';

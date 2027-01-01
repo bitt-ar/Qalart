@@ -61,6 +61,7 @@ export interface V3OrderPageProps {
   subQueueName?: string | null;
   catalogItems: CatalogItem[];
   busy?: boolean;
+  readOnly?: boolean;
   printingKitchen?: boolean;
   toastText?: string | null;
   onToastDismiss?: () => void;
@@ -83,6 +84,7 @@ export function V3OrderPage({
   subQueueName,
   catalogItems,
   busy = false,
+  readOnly = false,
   printingKitchen = false,
   toastText = null,
   onToastDismiss,
@@ -276,9 +278,11 @@ export function V3OrderPage({
               imageSrc={look.cutout ?? undefined}
               imageFramed={look.framed === true}
               action={
-                <Button variant="p" icon="plus" onClick={onOpenTray}>
-                  {t(locale, 'order.menuSectionTitle')}
-                </Button>
+                readOnly ? undefined : (
+                  <Button variant="p" icon="plus" onClick={onOpenTray}>
+                    {t(locale, 'order.menuSectionTitle')}
+                  </Button>
+                )
               }
             />
           )}
@@ -297,26 +301,30 @@ export function V3OrderPage({
                   </del>
                   <CountUp value={pending.totalMinor / 100} currency={curLabel} />
                 </div>
-                <Button
-                  variant="s"
-                  icon="x"
-                  aria-label={t(locale, 'order.declineChange')}
-                  data-testid={`decline-change-${ticket.code}`}
-                  disabled={busy}
-                  onClick={() => onDeclineChange(ticket)}
-                >
-                  {t(locale, 'teams.reject')}
-                </Button>
-                <Button
-                  variant="p"
-                  icon="check"
-                  aria-label={t(locale, 'order.approveChange')}
-                  data-testid={`approve-change-${ticket.code}`}
-                  disabled={busy}
-                  onClick={() => onApproveChange(ticket)}
-                >
-                  {t(locale, 'teams.accept')}
-                </Button>
+                {!readOnly && (
+                  <>
+                    <Button
+                      variant="s"
+                      icon="x"
+                      aria-label={t(locale, 'order.declineChange')}
+                      data-testid={`decline-change-${ticket.code}`}
+                      disabled={busy}
+                      onClick={() => onDeclineChange(ticket)}
+                    >
+                      {t(locale, 'teams.reject')}
+                    </Button>
+                    <Button
+                      variant="p"
+                      icon="check"
+                      aria-label={t(locale, 'order.approveChange')}
+                      data-testid={`approve-change-${ticket.code}`}
+                      disabled={busy}
+                      onClick={() => onApproveChange(ticket)}
+                    >
+                      {t(locale, 'teams.accept')}
+                    </Button>
+                  </>
+                )}
               </>
             ) : (
               <>
@@ -324,9 +332,11 @@ export function V3OrderPage({
                   <span>{t(locale, 'order.totalLabel')}</span>
                   <CountUp value={ticket.orderTotalMinor / 100} currency={curLabel} />
                 </div>
-                <Button variant="s" icon="edit" onClick={onOpenTray}>
-                  {t(locale, 'v3.editOrd')}
-                </Button>
+                {!readOnly && (
+                  <Button variant="s" icon="edit" onClick={onOpenTray}>
+                    {t(locale, 'v3.editOrd')}
+                  </Button>
+                )}
                 <Button
                   variant="p"
                   icon="print"
@@ -351,14 +361,16 @@ export function V3OrderPage({
         title={t(locale, 'queue.menuTitle')}
       >
         <div className="rws">
-          <Row
-            icon="edit"
-            title={t(locale, 'v3.editOrd')}
-            onClick={() => {
-              setMoreOpen(false);
-              onOpenTray();
-            }}
-          />
+          {!readOnly && (
+            <Row
+              icon="edit"
+              title={t(locale, 'v3.editOrd')}
+              onClick={() => {
+                setMoreOpen(false);
+                onOpenTray();
+              }}
+            />
+          )}
           <Row
             icon="print"
             title={t(locale, 'v3.kprint')}

@@ -63,6 +63,7 @@ import type {
   UploadedImageResponse,
   UpdateSubQueueInput,
   UpdateTeamInput,
+  UpdateTeamMemberByOwnerInput,
   UpdateTeamMemberInput,
 } from './domain.js';
 
@@ -239,7 +240,7 @@ export interface TeamRepository {
   updateMemberProfile(
     teamId: string,
     memberUid: string,
-    patch: UpdateTeamMemberInput,
+    patch: UpdateTeamMemberByOwnerInput,
   ): Promise<TeamMember>;
   removeMember(teamId: string, memberUid: string): Promise<void>;
   leaveTeam(teamId: string): Promise<void>;

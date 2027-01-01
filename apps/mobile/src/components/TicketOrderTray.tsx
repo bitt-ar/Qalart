@@ -49,6 +49,7 @@ export interface TicketOrderTrayProps {
   categories: CatalogCategory[];
   catalogItems: CatalogItem[];
   busy?: boolean;
+  readOnly?: boolean;
   embedded?: boolean;
   onSaveOrder: (ticketId: string, items: OrderItemInput[]) => Promise<void>;
   onApproveChange: (ticket: Ticket) => void;
@@ -85,6 +86,7 @@ export function TicketOrderTray({
   categories,
   catalogItems,
   busy = false,
+  readOnly = false,
   embedded = false,
   onSaveOrder,
   onApproveChange,
@@ -296,7 +298,8 @@ export function TicketOrderTray({
     [locale, printerBridge, printerIp, printerPort, printingKitchen, queueName, showToast, storeName, subQueueName],
   );
 
-  const showsOrder = !embedded && Boolean(ticket) && viewMode === 'order';
+  // Read-only always shows the order page on mobile; the embedded pane keeps its static tray.
+  const showsOrder = !embedded && Boolean(ticket) && (readOnly || viewMode === 'order');
   const backToOrder = !embedded && Boolean(ticket) && viewMode === 'tray' && initialMode !== 'tray';
   const leaveTray = () => {
     if (backToOrder) setViewMode('order');
@@ -309,8 +312,7 @@ export function TicketOrderTray({
   useBackHandler(backToOrder || (!embedded && !showsOrder && dirty), requestLeaveTray);
 
   if (showsOrder && ticket) {
-    return (
-      <ScreenStage stageKey="order" direction="back">
+    const orderPage = (
       <V3OrderPage
         locale={locale}
         currency={currency}
@@ -319,6 +321,7 @@ export function TicketOrderTray({
         subQueueName={subQueueName}
         catalogItems={catalogItems}
         busy={busy}
+        readOnly={readOnly}
         printingKitchen={printingKitchen}
         toastText={toastText}
         onToastDismiss={() => setToastText(null)}
@@ -329,6 +332,10 @@ export function TicketOrderTray({
         onPrintKitchenTicket={(tk) => void handlePrintKitchen(tk)}
         onPrintReceipt={onPrintReceipt}
       />
+    );
+    return (
+      <ScreenStage stageKey="order" direction="back">
+        {orderPage}
       </ScreenStage>
     );
   }
@@ -355,6 +362,7 @@ export function TicketOrderTray({
         leaveTray();
       }}
       busy={busy}
+      readOnly={readOnly}
       embedded={embedded}
       hapticsEnabled={hapticsEnabled}
       onActiveCatChange={setActiveCatId}

@@ -9,10 +9,13 @@ import {
   type TeamDetailResponse,
   type TeamMember,
   type UpdateTeamInput,
-  type UpdateTeamMemberInput,
+  type UpdateTeamMemberByOwnerInput,
 } from '@qalart/shared';
-import { useEffect, useRef, type FormEvent } from 'react';
+import type { FormEvent, ReactNode } from 'react';
+import { queueAccess } from '@/lib/team-access';
 import { Sheet } from '@/v3/motion';
+import { triggerHaptic } from '@/v3/motion/haptics';
+import { useTapHold } from '@/v3/motion/tapHold';
 import { getLibraryEntriesByBusiness } from '@/v3/look';
 import { availabilityLabel, queueStatusLabel } from '@/v3/screens/queues/labels';
 import { V3BackSwipeHost } from '@/v3/screens/settings';
@@ -21,7 +24,6 @@ import { V3MemberProfileSheet, V3TeamFormSheet } from './V3TeamSheets';
 import './teams.css';
 
 const AVATAR_COLORS = ['d', 'b', 'e', 'f', 'g', 'a'] as const;
-const LONG_PRESS_MS = 480;
 
 function formatSinceDate(ms: number): string {
   try {
@@ -57,7 +59,7 @@ export interface V3TeamDetailScreenProps {
   onCancelInvitation: (teamId: string, invitationId: string) => Promise<void>;
   onOpenMember: (member: TeamMember, isSelf: boolean) => void;
   onCloseMember: () => void;
-  onSaveMember: (patch: UpdateTeamMemberInput) => Promise<void>;
+  onSaveMember: (patch: UpdateTeamMemberByOwnerInput) => Promise<void>;
   onRequestKick: (member: TeamMember) => void;
   onCancelKick: () => void;
   onConfirmKick: (teamId: string, memberUid: string) => Promise<void>;
@@ -116,17 +118,7 @@ export function V3TeamDetailScreen({
   onOpenSubQueueOptions,
   onOpenSubQueueQr,
 }: V3TeamDetailScreenProps) {
-  const qPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const qLongPressedRef = useRef(false);
-  const sqPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const sqLongPressedRef = useRef(false);
-
-  useEffect(() => {
-    return () => {
-      if (qPressTimerRef.current !== null) clearTimeout(qPressTimerRef.current);
-      if (sqPressTimerRef.current !== null) clearTimeout(sqPressTimerRef.current);
-    };
-  }, []);
+  const bindTapHold = useTapHold();
 
   if (!detail) {
     return (
@@ -173,38 +165,7 @@ export function V3TeamDetailScreen({
 
   const { team, members, invitations, activeQueue, subQueues } = detail;
   const isOwner = team.role === 'owner';
-
-  const startQueuePress = (queue: MainQueue) => {
-    qLongPressedRef.current = false;
-    if (qPressTimerRef.current !== null) clearTimeout(qPressTimerRef.current);
-    qPressTimerRef.current = setTimeout(() => {
-      qLongPressedRef.current = true;
-      onOpenTeamQueueOptions(queue);
-    }, LONG_PRESS_MS);
-  };
-
-  const endQueuePress = () => {
-    if (qPressTimerRef.current !== null) {
-      clearTimeout(qPressTimerRef.current);
-      qPressTimerRef.current = null;
-    }
-  };
-
-  const startSubPress = (queueId: string, sq: SubQueue) => {
-    sqLongPressedRef.current = false;
-    if (sqPressTimerRef.current !== null) clearTimeout(sqPressTimerRef.current);
-    sqPressTimerRef.current = setTimeout(() => {
-      sqLongPressedRef.current = true;
-      onOpenSubQueueOptions(queueId, sq);
-    }, LONG_PRESS_MS);
-  };
-
-  const endSubPress = () => {
-    if (sqPressTimerRef.current !== null) {
-      clearTimeout(sqPressTimerRef.current);
-      sqPressTimerRef.current = null;
-    }
-  };
+  const canManageSubQueues = queueAccess(activeQueue, [], team).can.manageSubQueues;
 
   const servingNum = String(activeQueue?.nowServingSeq || activeQueue?.nextTicketSeq || 1).padStart(
     3,
@@ -250,90 +211,102 @@ export function V3TeamDetailScreen({
 
               {activeQueue ? (
                 <>
-                  <button
-                    type="button"
-                    className={`tmq k-${queueLook?.colorKey ?? 'a'}`}
-                    data-testid="team-queue-card"
-                    onPointerDown={() => startQueuePress(activeQueue)}
-                    onPointerUp={endQueuePress}
-                    onPointerCancel={endQueuePress}
-                    onPointerLeave={endQueuePress}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      endQueuePress();
-                      onOpenTeamQueueOptions(activeQueue);
-                    }}
-                    onClick={() => {
-                      if (qLongPressedRef.current) {
-                        qLongPressedRef.current = false;
-                        return;
-                      }
-                      onOpenTeamQueue(activeQueue);
-                    }}
-                  >
-                    <span>
-                      <small>
-                        {t(locale, 'teams.sectionQueue')} · {queueStatusLabel(locale, activeQueue)}
-                      </small>
-                      <strong>{activeQueue.name}</strong>
-                      <em>
-                        {activeQueue.waitingCount ?? 0} {t(locale, 'operator.waitingLabel')}
-                      </em>
-                    </span>
-                    <b
-                      className="num dg"
-                      style={
-                        queueLook?.texture
-                          ? { backgroundImage: `url(${queueLook.texture})` }
-                          : undefined
-                      }
+                  <div className={`v3-tmk k-${queueLook?.colorKey ?? 'a'}`}>
+                    <button
+                      type="button"
+                      className="v3-tmk-main"
+                      data-testid="team-queue-card"
+                      {...bindTapHold(
+                        () => onOpenTeamQueue(activeQueue),
+                        () => onOpenTeamQueueOptions(activeQueue),
+                      )}
                     >
-                      {servingNum}
-                    </b>
-                  </button>
-
-                  <div className="tsb">
-                    {subQueues.map((sq) => (
-                      <button
-                        key={sq.id}
-                        type="button"
-                        data-testid={`team-subq-${sq.code}`}
-                        onPointerDown={() => startSubPress(activeQueue.id, sq)}
-                        onPointerUp={endSubPress}
-                        onPointerCancel={endSubPress}
-                        onPointerLeave={endSubPress}
-                        onContextMenu={(e) => {
-                          e.preventDefault();
-                          endSubPress();
-                          onOpenSubQueueOptions(activeQueue.id, sq);
-                        }}
-                        onClick={() => {
-                          if (sqLongPressedRef.current) {
-                            sqLongPressedRef.current = false;
-                            return;
-                          }
-                          onOpenSubQueueQr(sq);
-                        }}
+                      <span className="v3-tmk-tx">
+                        <em className="av">{queueStatusLabel(locale, activeQueue)}</em>
+                        <strong>{activeQueue.name}</strong>
+                        <small>
+                          <b className="num">{activeQueue.waitingCount ?? 0}</b>{' '}
+                          {t(locale, 'operator.waitingLabel')}
+                        </small>
+                      </span>
+                      <b
+                        className="num dg"
+                        data-len={servingNum.length}
+                        style={
+                          queueLook?.texture
+                            ? { backgroundImage: `url(${queueLook.texture})` }
+                            : undefined
+                        }
                       >
-                        <b>{sq.name}</b>
-                        <em className={`av ${sq.effectiveAvailability}`}>
-                          {availabilityLabel(locale, sq.effectiveAvailability)}
-                        </em>
-                        <Icon name="qr" />
-                      </button>
-                    ))}
+                        {servingNum}
+                      </b>
+                    </button>
                     {isOwner && (
-                      <button
-                        type="button"
-                        className="ad"
-                        disabled={busy}
-                        onClick={() => onAddSubQueue(activeQueue.id)}
-                      >
-                        <Icon name="plus" />
-                        <b>{t(locale, 'subq.addBtn')}</b>
-                      </button>
+                      <div className="v3-tmk-ac">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => onOpenTeamQueueQr(activeQueue)}
+                        >
+                          <Icon name="qr" />
+                          {t(locale, 'queue.qrCode')}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => onCloseTeamQueue(activeQueue)}
+                        >
+                          <Icon name="x" />
+                          {t(locale, 'teams.closeQueueBtn')}
+                        </button>
+                      </div>
                     )}
                   </div>
+
+                  {(canManageSubQueues || subQueues.length > 0) && (
+                    <>
+                      <Section
+                        title={t(locale, 'subq.sectionTitle')}
+                        end={
+                          canManageSubQueues ? (
+                            <IconButton
+                              icon="plus"
+                              ariaLabel={t(locale, 'subq.addBtn')}
+                              disabled={busy}
+                              onClick={() => onAddSubQueue(activeQueue.id)}
+                            />
+                          ) : undefined
+                        }
+                      />
+                      {subQueues.length > 0 && (
+                        <div className="rws">
+                          {subQueues.map((sq) => (
+                            <button
+                              key={sq.id}
+                              type="button"
+                              className="rw"
+                              data-testid={`team-subq-${sq.code}`}
+                              {...bindTapHold(
+                                () => onOpenSubQueueQr(sq),
+                                () =>
+                                  canManageSubQueues
+                                    ? onOpenSubQueueOptions(activeQueue.id, sq)
+                                    : onOpenSubQueueQr(sq),
+                              )}
+                            >
+                              <span className="rt">
+                                <b>{sq.name}</b>
+                                <small className={`av ${sq.effectiveAvailability}`}>
+                                  {availabilityLabel(locale, sq.effectiveAvailability)}
+                                </small>
+                              </span>
+                              <Icon name="qr" />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
                 </>
               ) : (
                 <div className="tmn">
@@ -376,6 +349,15 @@ export function V3TeamDetailScreen({
                   const labelName = m.displayName || m.email || t(locale, 'teams.roleMember');
                   const avatarLetter = [...labelName][0] ?? 'T';
                   const sinceLabel = formatSinceDate(m.joinedAtMs);
+                  const secondLine: ReactNode[] = [];
+                  if (m.callerIdentity) secondLine.push(m.callerIdentity);
+                  if (sinceLabel) {
+                    secondLine.push(
+                      <>
+                        {t(locale, 'teams.since')} <span className="num">{sinceLabel}</span>
+                      </>,
+                    );
+                  }
                   const rowBody = (
                     <>
                       <span className={`pav k-${AVATAR_COLORS[idx % AVATAR_COLORS.length]}`}>
@@ -396,15 +378,16 @@ export function V3TeamDetailScreen({
                             </>
                           ) : null}
                         </b>
-                        <small>
-                          {m.callerIdentity || t(locale, 'teams.noCallerIdentity')}
-                          {sinceLabel ? (
-                            <>
-                              {' · '}
-                              {t(locale, 'teams.since')} <span className="num">{sinceLabel}</span>
-                            </>
-                          ) : null}
-                        </small>
+                        {secondLine.length > 0 ? (
+                          <small>
+                            {secondLine.map((part, i) => (
+                              <span key={i}>
+                                {i > 0 ? ' · ' : null}
+                                {part}
+                              </span>
+                            ))}
+                          </small>
+                        ) : null}
                       </span>
                       {editable ? <Icon name="fw" /> : null}
                     </>
@@ -416,7 +399,13 @@ export function V3TeamDetailScreen({
                       type="button"
                       className="rw"
                       data-testid={`caller-chip-${m.memberUid}`}
-                      onClick={() => onOpenMember(m, self)}
+                      {...bindTapHold(
+                        () => onOpenMember(m, self),
+                        () => {
+                          triggerHaptic('tick');
+                          onOpenMember(m, self);
+                        },
+                      )}
                     >
                       {rowBody}
                     </button>
@@ -456,7 +445,6 @@ export function V3TeamDetailScreen({
 
               {isOwner ? (
                 <>
-                  <Section title={t(locale, 'teams.inviteTitle')} />
                   <form className="inl" noValidate onSubmit={onInviteSubmit}>
                     <Field
                       id="teamInviteEmail"
@@ -487,28 +475,6 @@ export function V3TeamDetailScreen({
                       <Icon name="warn" />
                       {inviteErr}
                     </p>
-                  )}
-                  {activeQueue && (
-                    <>
-                      <button
-                        type="button"
-                        className="lk"
-                        disabled={busy}
-                        onClick={() => onOpenTeamQueueQr(activeQueue)}
-                      >
-                        <Icon name="qr" />
-                        {t(locale, 'queue.qrCode')}
-                      </button>{' '}
-                      <button
-                        type="button"
-                        className="lk dgr"
-                        disabled={busy}
-                        onClick={() => onCloseTeamQueue(activeQueue)}
-                      >
-                        <Icon name="x" />
-                        {t(locale, 'teams.closeQueueBtn')}
-                      </button>
-                    </>
                   )}
                 </>
               ) : (
