@@ -361,6 +361,7 @@ export async function handleListTeams(
        tm.can_remove_guests AS can_remove_guests,
        tm.can_manage_queue AS can_manage_queue,
        tm.can_manage_sub_queues AS can_manage_sub_queues,
+       tm.can_add_guests AS can_add_guests,
        (SELECT COUNT(*) FROM team_members tm_c WHERE tm_c.team_id = t.id) AS member_count,
        (SELECT COALESCE(NULLIF(tm_o.display_name, ''), NULLIF(tm_o.caller_identity, ''), 'Owner')
         FROM team_members tm_o WHERE tm_o.team_id = t.id AND tm_o.role = 'owner' LIMIT 1) AS owner_name
@@ -380,13 +381,7 @@ export async function handleListTeams(
         (row.role === 'owner' ? 'owner' : 'member') as TeamRole,
         Number(row.member_count ?? 1),
         activeQueue,
-        teamMemberPermissionsFromRow({
-          role: row.role === 'owner' ? 'owner' : 'member',
-          can_edit_orders: row.can_edit_orders,
-          can_remove_guests: row.can_remove_guests,
-          can_manage_queue: row.can_manage_queue,
-          can_manage_sub_queues: row.can_manage_sub_queues,
-        }),
+        teamMemberPermissionsFromRow({ ...row, role: row.role === 'owner' ? 'owner' : 'member' }),
       );
     }),
   );

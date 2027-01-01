@@ -11,6 +11,7 @@ import {
   type QueueDeltaEvent,
   type TeamDetailResponse,
   type TeamInvitation,
+  type TeamsListResponse,
   type TicketMutationResponse,
 } from '@qalart/shared';
 import { createWorkerHandler, type JwksDocument } from '../src/index.js';
@@ -556,5 +557,101 @@ describe('Walk-In Tickets, addGuests permission and Web Push (#57)', () => {
       saw429 = res.status === 429;
     }
     expect(saw429).toBe(true);
+  });
+
+  it('GET /api/teams carries addGuests for the granted member and for the owner', async () => {
+    const { team } = await setupTeamQueue();
+    expect((await setAddGuests(team.team.id, true)).status).toBe(200);
+
+    const staffRes = await req('/api/teams', { method: 'GET' }, staffToken);
+    expect(staffRes.status).toBe(200);
+    const staffBody = (await staffRes.json()) as TeamsListResponse;
+    expect(staffBody.teams.find((t) => t.id === team.team.id)?.permissions?.addGuests).toBe(true);
+
+    const ownerRes = await req('/api/teams', { method: 'GET' }, ownerToken);
+    expect(ownerRes.status).toBe(200);
+    const ownerBody = (await ownerRes.json()) as TeamsListResponse;
+    expect(ownerBody.teams.find((t) => t.id === team.team.id)?.permissions?.addGuests).toBe(true);
+  });
+
+  it('a walk-in retry with the same clientRequestId returns the same ticket also at the limit', async () => {
+    const queue = await createSoloQueue();
+    const clientRequestId = crypto.randomUUID();
+    const first = await walkIn(queue.id, ownerToken, { clientRequestId });
+    expect(first.status).toBe(201);
+    const firstId = ((await first.json()) as TicketMutationResponse).ticket.id;
+    for (let i = 0; i < 29; i += 1) {
+      expect((await walkIn(queue.id, ownerToken)).status).toBe(201);
+    }
+    expect((await walkIn(queue.id, ownerToken)).status).toBe(429);
+    const retry = await walkIn(queue.id, ownerToken, { clientRequestId });
+    expect(retry.status).toBe(200);
+    expect(((await retry.json()) as TicketMutationResponse).ticket.id).toBe(firstId);
+  });
+
+  it('parallel walk-ins never pass the 30 per minute limit', async () => {
+    const queue = await createSoloQueue();
+    const results = await Promise.all(Array.from({ length: 40 }, () => walkIn(queue.id, ownerToken)));
+    const statuses = results.map((r) => r.status);
+    expect(statuses.filter((s) => s === 201)).toHaveLength(30);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(10);
+  });
+
+  it('permission revoked between the check and the insert answers the coded 403, not capacity', async () => {
+    const { team, queue } = await setupTeamQueue();
+    expect((await setAddGuests(team.team.id, true)).status).toBe(200);
+    // The sequence update in the guarded batch revokes the grant (as if the owner
+    // removed it meanwhile); the insert that follows must not answer "capacity".
+    if (!/^[A-Za-z0-9_]+$/.test(team.team.id)) throw new Error('unexpected team id shape');
+    await db
+      .prepare(
+        `CREATE TRIGGER revoke_add_guests_on_seq
+         AFTER UPDATE OF next_ticket_seq ON queues
+         BEGIN
+           UPDATE team_members SET can_add_guests = 0
+           WHERE team_id = '${team.team.id}' AND member_uid = 'uid-staff';
+         END`,
+      )
+      .run();
+    try {
+      const res = await walkIn(queue.id, staffToken);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: TEAM_PERMISSION_DENIED_CODE });
+    } finally {
+      await db.prepare('DROP TRIGGER IF EXISTS revoke_add_guests_on_seq').run();
+    }
+  });
+
+  it('a web-push PUT whose ticket ends while the body is read stores nothing and answers 409', async () => {
+    const queue = await createSoloQueue();
+    const joined = (await (await joinGuest(queue.code, 'dev_push_race')).json()) as GuestTicketStateResponse;
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        controller = c;
+      },
+    });
+    const putPromise = req(
+      `/api/tickets/${joined.ticket.id}/web-push`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: stream,
+        duplex: 'half',
+      } as unknown as RequestInit,
+      joined.ticketToken,
+    );
+    // Let the handler pass its active-ticket check and block reading the body.
+    await new Promise((r) => setTimeout(r, 250));
+    expect(
+      (await req(`/api/queues/${queue.id}/tickets/${joined.ticket.id}/complete`, { method: 'POST', ...jsonBody({}) }, ownerToken)).status,
+    ).toBe(200);
+    controller.enqueue(
+      encoder.encode(JSON.stringify({ endpoint: PUSH_ENDPOINT, keys: { p256dh: uaPublicB64, auth: toBase64Url(AUTH_SECRET) } })),
+    );
+    controller.close();
+    const res = await putPromise;
+    expect(res.status).toBe(409);
+    expect(await subscriptionRow(joined.ticket.id)).toBeNull();
   });
 });

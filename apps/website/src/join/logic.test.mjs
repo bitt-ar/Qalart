@@ -15,6 +15,9 @@ import {
   parseTicket,
   serializeHashTicket,
   parseHashTicket,
+  streamRefusedDelayMs,
+  lookupBlockKind,
+  joinSubQueueChoice,
 } from './state.mjs';
 import { pickLocale, dirOf, aheadText, waitingText } from './strings.mjs';
 import { createApi, ApiError } from './api.mjs';
@@ -86,6 +89,53 @@ test('pollDelayMs starts at 20s and grows with a cap', () => {
   assert.equal(pollDelayMs(2), 80000);
   assert.equal(pollDelayMs(3), 120000);
   assert.equal(pollDelayMs(9), 120000);
+});
+
+test('streamRefusedDelayMs honours Retry-After (max 60s) and grows, never back to 1s', () => {
+  assert.deepEqual(streamRefusedDelayMs('5', 1000), { delayMs: 5000, nextBackoffMs: 5000 });
+  assert.deepEqual(streamRefusedDelayMs('120', 1000), { delayMs: 60000, nextBackoffMs: 60000 });
+  assert.deepEqual(streamRefusedDelayMs('2', 8000), { delayMs: 8000, nextBackoffMs: 16000 });
+  assert.deepEqual(streamRefusedDelayMs(null, 1000), { delayMs: 1000, nextBackoffMs: 2000 });
+  assert.deepEqual(streamRefusedDelayMs('junk', 30000), { delayMs: 30000, nextBackoffMs: 60000 });
+  assert.deepEqual(streamRefusedDelayMs('0', 1000), { delayMs: 1000, nextBackoffMs: 2000 });
+});
+
+test('lookupBlockKind maps queue and matched sub-queue states to message kinds', () => {
+  assert.equal(lookupBlockKind({ queue: { status: 'closed' } }), 'closed');
+  assert.equal(lookupBlockKind({ queue: { status: 'paused' } }), 'paused');
+  assert.equal(lookupBlockKind({ queue: { status: 'open' }, matchedSubQueue: { effectiveAvailability: 'occupied' } }), 'sub-occupied');
+  assert.equal(lookupBlockKind({ queue: { status: 'open' }, matchedSubQueue: { effectiveAvailability: 'full' } }), 'sub-full');
+  assert.equal(lookupBlockKind({ queue: { status: 'open' }, matchedSubQueue: { effectiveAvailability: 'hidden' } }), 'sub-hidden');
+  assert.equal(lookupBlockKind({ queue: { status: 'open' }, matchedSubQueue: { effectiveAvailability: 'open' } }), null);
+  assert.equal(lookupBlockKind({ queue: { status: 'open' }, matchedSubQueue: null }), null);
+  assert.equal(lookupBlockKind(null), null);
+});
+
+test('joinSubQueueChoice shows only the matched sub-queue, unswitchable', () => {
+  const matched = { id: 'sq1', name: 'Table 1' };
+  const other = { id: 'sq2', name: 'Table 2' };
+  const withMatch = joinSubQueueChoice(
+    { matchedSubQueue: matched, availableSubQueues: [matched, other], subQueuePickerEnabled: true },
+  );
+  assert.deepEqual(withMatch, { chips: [matched], selectedId: 'sq1', switchable: false });
+  const matchNoPicker = joinSubQueueChoice(
+    { matchedSubQueue: matched, availableSubQueues: [matched, other], subQueuePickerEnabled: false },
+  );
+  assert.deepEqual(matchNoPicker, { chips: [matched], selectedId: 'sq1', switchable: false });
+
+  const picker = joinSubQueueChoice(
+    { matchedSubQueue: null, availableSubQueues: [matched, other], subQueuePickerEnabled: true },
+    'sq2',
+  );
+  assert.deepEqual(picker, { chips: [matched, other], selectedId: 'sq2', switchable: true });
+
+  const noPicker = joinSubQueueChoice(
+    { matchedSubQueue: null, availableSubQueues: [matched, other], subQueuePickerEnabled: false },
+  );
+  assert.deepEqual(noPicker, { chips: [], selectedId: 'sq1', switchable: false });
+
+  const empty = joinSubQueueChoice({ matchedSubQueue: null, availableSubQueues: [], subQueuePickerEnabled: true });
+  assert.deepEqual(empty, { chips: [], selectedId: null, switchable: false });
 });
 
 test('display helpers format western digits', () => {
