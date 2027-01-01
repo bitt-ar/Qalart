@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import esbuild from 'esbuild';
 import { SITE, PAGES, META, COPY, BOARD, FEATURES, GUESTS, BUSINESSES, FAQ, LEGAL_AR } from './src/content.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -772,12 +773,49 @@ writePage('404.html', notFoundPage());
     'assets/sounds/qalart_sound_01_brass_bell.mp3',
   );
 
+  // Product pictures: bundle the app's own lookForItem (+ the shared image-path guard) with
+  // esbuild — ESM, minified, tree-shaken — as one generated join module, lazily imported by
+  // the page only when a menu opens. `@/lib/images` and `@qalart/shared` resolve to the app.
+  const mobileSrc = path.join(mobilePublic, '..', 'src');
+  const sharedEntry = path.resolve(__dirname, '..', '..', 'packages', 'shared', 'src', 'index.ts');
+  const lookEntry = path.join(mobileSrc, 'v3', 'look', 'index.ts');
+  const resolveFile = (base) => {
+    for (const cand of [base, base + '.ts', base + '.tsx', base + '.js', base + '.mjs', path.join(base, 'index.ts')]) {
+      if (fs.existsSync(cand) && fs.statSync(cand).isFile()) return cand;
+    }
+    return base;
+  };
+  const lookBundle = await esbuild.build({
+    stdin: {
+      contents: `export { lookForItem } from ${JSON.stringify(path.resolve(lookEntry).replace(/\\/g, '/'))};\nexport { isValidImagePath } from ${JSON.stringify(sharedEntry.replace(/\\/g, '/'))};\n`,
+      resolveDir: mobileSrc,
+      loader: 'ts',
+    },
+    bundle: true,
+    format: 'esm',
+    minify: true,
+    target: 'es2020',
+    platform: 'browser',
+    write: false,
+    define: { 'process.env.NEXT_PUBLIC_API_BASE_URL': '""', 'process.env.NODE_ENV': '"production"' },
+    plugins: [{
+      name: 'qalart-join-alias',
+      setup(b) {
+        b.onResolve({ filter: /^@\// }, (a) => ({ path: resolveFile(path.join(mobileSrc, a.path.slice(2))) }));
+        b.onResolve({ filter: /^@qalart\/shared$/ }, () => ({ path: sharedEntry }));
+      },
+    }],
+    logLevel: 'warning',
+  });
+  const menuLookSource = lookBundle.outputFiles[0].text;
+
   // ES modules: hash each file, then point the relative imports at the hashed names.
   const moduleNames = fs.readdirSync(joinSrc)
     .filter((n) => n.endsWith('.mjs') && !n.includes('.test.'))
     .sort();
   const generated = {
     'assets.mjs': `export const ASSETS = ${JSON.stringify({ sound: soundUrl, cut: cutUrls })};\n`,
+    'menu-look.mjs': menuLookSource.endsWith('\n') ? menuLookSource : menuLookSource + '\n',
   };
   const sources = {};
   for (const name of moduleNames) sources[name] = fs.readFileSync(path.join(joinSrc, name), 'utf8');
@@ -793,10 +831,15 @@ writePage('404.html', notFoundPage());
   const joinJsDir = path.join(distDir, 'assets', 'js', 'join');
   fs.mkdirSync(joinJsDir, { recursive: true });
   for (const [name, text] of Object.entries(sources)) {
-    const rewritten = text.replace(/from\s+'\.\/([A-Za-z0-9_-]+\.mjs)'/g, (m, dep) => {
-      if (!hashedNames[dep]) throw new Error('Join module imports unknown module: ' + dep);
-      return `from './${hashedNames[dep]}'`;
-    });
+    const rewritten = text
+      .replace(/from\s+'\.\/([A-Za-z0-9_-]+\.mjs)'/g, (m, dep) => {
+        if (!hashedNames[dep]) throw new Error('Join module imports unknown module: ' + dep);
+        return `from './${hashedNames[dep]}'`;
+      })
+      .replace(/import\(\s*'\.\/([A-Za-z0-9_-]+\.mjs)'\s*\)/g, (m, dep) => {
+        if (!hashedNames[dep]) throw new Error('Join module imports unknown module: ' + dep);
+        return `import('./${hashedNames[dep]}')`;
+      });
     fs.writeFileSync(path.join(joinJsDir, hashedNames[name]), rewritten);
   }
   const joinJsUrl = '/assets/js/join/' + hashedNames['page.mjs'];

@@ -367,10 +367,13 @@ for (const f of jsFiles) {
   const js = fs.readFileSync(f, 'utf8');
   const isJoin = f.includes(`${path.sep}join${path.sep}`);
   // The join page legitimately names the stream host (connect-src) and Google Play (a link href).
+  // The bundled app look module also carries the app config's localhost CSP source strings; never fetched.
   const stripped = isJoin
     ? js.split('https://qalart-22edwadwq134r.quantomatter.uk').join('')
         .split('https://play.google.com/store/apps/details?id=com.qalart').join('')
         .split('http://www.w3.org/2000/svg').join('')
+        .split('http://10.0.2.2:*').join('')
+        .split('http://localhost:*').join('')
     : js;
   if (/https?:\/\//.test(stripped)) fail('JS contains external URL');
   if (!/\.[0-9a-f]{8}\.(js|mjs)$/.test(path.basename(f))) fail('JS filename is not hashed');
@@ -612,7 +615,7 @@ if (fs.existsSync(path.join(distDir, 'site.webmanifest'))) {
     const names = fs.readdirSync(joinJsDir);
     const hashes = new Set(names.map((n) => (n.match(/\.([0-9a-f]{8})\.mjs$/) || [])[1]));
     if (hashes.size !== 1 || [...hashes][0] === undefined) fail(`join JS modules must share ONE hash, found ${[...hashes].join(', ')}`);
-    for (const need of ['page', 'api', 'state', 'strings', 'push', 'sound', 'look', 'assets']) {
+    for (const need of ['page', 'api', 'state', 'strings', 'push', 'sound', 'look', 'assets', 'menu-look']) {
       if (!names.some((n) => n.startsWith(need + '.'))) fail(`join JS missing module ${need}`);
     }
     for (const n of names) {
@@ -620,6 +623,18 @@ if (fs.existsSync(path.join(distDir, 'site.webmanifest'))) {
       for (const m of text.matchAll(/from\s+'\.\/([^']+)'/g)) {
         if (!names.includes(m[1])) fail(`join JS ${n}: import target missing ${m[1]}`);
       }
+      for (const m of text.matchAll(/import\(\s*'\.\/([^']+)'\s*\)/g)) {
+        if (!names.includes(m[1])) fail(`join JS ${n}: dynamic import target missing ${m[1]}`);
+      }
+    }
+    const menuLookMod = names.find((n) => n.startsWith('menu-look.'));
+    if (menuLookMod) {
+      const bundle = fs.readFileSync(path.join(joinJsDir, menuLookMod), 'utf8');
+      if (bundle.length > 256 * 1024) fail(`join menu-look bundle too large: ${bundle.length}`);
+      if (!bundle.includes('/assets/library')) fail('join menu-look bundle: lookForItem library paths missing');
+      const pageMod = names.find((n) => n.startsWith('page.'));
+      const pageText = pageMod ? fs.readFileSync(path.join(joinJsDir, pageMod), 'utf8') : '';
+      if (!pageText.includes(`import('./${menuLookMod}')`)) fail('join page: menu-look must be lazily imported by its hashed name');
     }
     const assetsMod = names.find((n) => n.startsWith('assets.'));
     if (assetsMod) {
@@ -644,6 +659,7 @@ if (fs.existsSync(path.join(distDir, 'site.webmanifest'))) {
   const cspSets = workerSrc.match(/headers\.set\("content-security-policy"/g) || [];
   if (cspSets.length !== 1) fail(`worker.mjs: expected exactly one CSP set, found ${cspSets.length}`);
   for (const need of [
+    "img-src 'self' data: https://qalart-22edwadwq134r.quantomatter.uk",
     "connect-src 'self' https://qalart-22edwadwq134r.quantomatter.uk",
     "worker-src 'self'", "manifest-src 'self'", "media-src 'self' data:", 'new URL("/join", url.origin)',
     'headers.delete("x-real-ip")', 'headers.set("x-real-ip", cfIp)',

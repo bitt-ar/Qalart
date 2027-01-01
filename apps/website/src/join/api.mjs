@@ -45,8 +45,18 @@ export function createApi(fetchImpl) {
       });
     },
 
-    join({ code, deviceId, guestName, locale, subQueueId }) {
+    catalog(code) {
+      const c = String(code).trim().toUpperCase();
+      return request(`/api/public/queues/${encodeURIComponent(c)}/catalog`, {
+        headers: authHeaders(null),
+      });
+    },
+
+    join({ code, deviceId, guestName, locale, subQueueId, orderItems }) {
       const name = typeof guestName === 'string' ? guestName.trim() : '';
+      const lines = (Array.isArray(orderItems) ? orderItems : [])
+        .filter((l) => l && l.qty > 0)
+        .map((l) => ({ itemId: l.itemId, ...(l.variantId ? { variantId: l.variantId } : {}), qty: l.qty }));
       const body = {
         code: String(code).trim().toUpperCase(),
         guestDeviceId: deviceId,
@@ -54,6 +64,7 @@ export function createApi(fetchImpl) {
         ...(locale ? { locale } : {}),
         ...(name ? { guestName: name } : {}),
         ...(subQueueId ? { subQueueId } : {}),
+        ...(lines.length ? { orderItems: lines } : {}),
       };
       return request('/api/public/queues/join', {
         method: 'POST',

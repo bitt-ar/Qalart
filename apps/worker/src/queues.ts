@@ -2184,7 +2184,7 @@ async function insertTicketForQueue(
 
   // Enforce Product Menu Mode entry rule + authoritative server-side pricing from D1.
   const requestedItems = orderItems ?? [];
-  if (args.kind === 'guest') {
+  if (args.kind === 'guest' || args.kind === 'web-guest') {
     const storePolicy = await loadPublicStoreByQueueId(env.DB, queue.id);
     if (
       storePolicy &&

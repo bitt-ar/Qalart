@@ -18,6 +18,22 @@ import {
   streamRefusedDelayMs,
   lookupBlockKind,
   joinSubQueueChoice,
+  trayAdjust,
+  trayQtyForItem,
+  traySummary,
+  trayOrderItems,
+  pruneTray,
+  effectivePriceMinor,
+  minPriceMinor,
+  isItemOutOfStock,
+  showCategoryTabs,
+  tabCategories,
+  visibleMenuItems,
+  isProductMenu,
+  menuDockMode,
+  formatMoneyMinor,
+  passOrderSummary,
+  libraryIdFromCutout,
 } from './state.mjs';
 import { pickLocale, dirOf, aheadText, waitingText } from './strings.mjs';
 import { createApi, ApiError } from './api.mjs';
@@ -371,6 +387,149 @@ test('look picks a trade picture and a readable texture', () => {
   }
   const abs = pickLook({ specialty: null, abstract: true, rand: () => 0 });
   assert.equal(typeof abs.colorKey, 'string');
+});
+
+/* ---------- menu tray + flow (state.mjs, mirrors menu-cart.ts) ---------- */
+
+const MENU_ITEM = (over = {}) => ({
+  id: 'it1', name: 'Latte', price: 4.35, trackStock: false, stock: null,
+  variants: [
+    { id: 'v_sm', label: 'Small', price: 4.35 },
+    { id: 'v_lg', label: 'Large', price: 6.25 },
+    { id: 'v_zero', label: 'Regular', price: 0 },
+  ],
+  ...over,
+});
+
+test('tray clamps tracked stock across choices and removes lines at zero', () => {
+  const item = MENU_ITEM({ trackStock: true, stock: 3 });
+  let cart = {};
+  cart = trayAdjust(cart, item, 'v_sm', 2);
+  cart = trayAdjust(cart, item, 'v_lg', 2); // only 1 left in stock across choices
+  assert.equal(trayQtyForItem(cart, 'it1'), 3);
+  assert.equal(cart['it1::v_sm'].qty, 2);
+  assert.equal(cart['it1::v_lg'].qty, 1);
+  cart = trayAdjust(cart, item, 'v_sm', -2);
+  assert.equal(cart['it1::v_sm'], undefined);
+  cart = trayAdjust(cart, item, 'v_lg', -5);
+  assert.deepEqual(trayOrderItems(cart), []);
+});
+
+test('tray caps a line at 99 and prices in integer minor units (variant price 0 falls back to item price)', () => {
+  const item = MENU_ITEM();
+  assert.equal(effectivePriceMinor(item, item.variants[1]), 625);
+  assert.equal(effectivePriceMinor(item, item.variants[2]), 435);
+  assert.equal(effectivePriceMinor(item, null), 435);
+  assert.equal(minPriceMinor(item), 435);
+  let cart = trayAdjust({}, item, 'v_lg', 150);
+  assert.equal(cart['it1::v_lg'].qty, 99);
+  cart = trayAdjust(cart, item, 'v_zero', 2);
+  const s = traySummary(cart, [item]);
+  assert.equal(s.count, 101);
+  assert.equal(s.totalMinor, 99 * 625 + 2 * 435);
+  assert.deepEqual(trayOrderItems(cart), [
+    { itemId: 'it1', variantId: 'v_lg', qty: 99 },
+    { itemId: 'it1', variantId: 'v_zero', qty: 2 },
+  ]);
+});
+
+test('pruneTray drops only what is no longer possible after a fresh catalog', () => {
+  const gone = MENU_ITEM({ id: 'it_gone', trackStock: true, stock: 0 });
+  const low = MENU_ITEM({ id: 'it_low', trackStock: true, stock: 2 });
+  const fine = MENU_ITEM({ id: 'it_fine' });
+  let cart = {};
+  cart = trayAdjust(cart, { ...gone, stock: 5 }, 'v_sm', 2);
+  cart = trayAdjust(cart, { ...low, stock: 9 }, 'v_sm', 2);
+  cart = trayAdjust(cart, { ...low, stock: 9 }, 'v_lg', 2);
+  cart = trayAdjust(cart, fine, 'v_bad', 1);
+  cart = trayAdjust(cart, fine, null, 3);
+  const pruned = pruneTray(cart, [gone, low, fine]);
+  assert.equal(pruned['it_gone::v_sm'], undefined); // sold out meanwhile
+  assert.equal(pruned['it_low::v_sm'].qty, 2);
+  assert.equal(pruned['it_low::v_lg'], undefined); // stock spent by the first choice
+  assert.equal(pruned['it_fine::v_bad'], undefined); // variant no longer exists
+  assert.equal(pruned['it_fine::'].qty, 3); // untouched line kept
+});
+
+test('category tabs follow showCategoryTabs and All is first', () => {
+  const items6 = Array.from({ length: 6 }, (_, i) => ({ id: `i${i}`, categoryId: 'c1' }));
+  const items7 = [...items6, { id: 'i6', categoryId: 'c1' }];
+  assert.equal(showCategoryTabs([{ id: 'c1' }], items6), false);
+  assert.equal(showCategoryTabs([{ id: 'c1' }], items7), true);
+  assert.equal(showCategoryTabs([{ id: 'c1' }, { id: 'c2' }], items6), true);
+  assert.deepEqual(tabCategories([{ id: 'c1', name: 'Hot' }], items6, 'All'), [{ id: 'all', label: 'All' }]);
+  assert.deepEqual(tabCategories([{ id: 'c1', name: 'Hot' }], items7, 'All'), [
+    { id: 'all', label: 'All' },
+    { id: 'c1', label: 'Hot' },
+  ]);
+  const mixed = [...items6, { id: 'i6', categoryId: 'c2' }];
+  assert.deepEqual(visibleMenuItems(mixed, 'c2', true).map((i) => i.id), ['i6']);
+  assert.equal(visibleMenuItems(mixed, 'c2', false).length, 7);
+  assert.equal(isItemOutOfStock(MENU_ITEM({ trackStock: true, stock: 0 })), true);
+  assert.equal(isItemOutOfStock(MENU_ITEM({ trackStock: true, stock: 2 })), false);
+  assert.equal(isItemOutOfStock(MENU_ITEM({ trackStock: false, stock: 0 })), false);
+});
+
+test('flow choice: product menu mode opens the menu; required order gates the dock', () => {
+  assert.equal(isProductMenu({ store: { queueMode: 'product_menu' } }), true);
+  assert.equal(isProductMenu({ store: { queueMode: 'standard' } }), false);
+  assert.equal(isProductMenu(null), false);
+  assert.equal(menuDockMode({ count: 0, allowJoinWithoutOrdering: false }), 'confirmDisabled');
+  assert.equal(menuDockMode({ count: 0, allowJoinWithoutOrdering: true }), 'joinWithoutOrdering');
+  assert.equal(menuDockMode({ count: 0, allowJoinWithoutOrdering: undefined }), 'joinWithoutOrdering'); // app rule: !== false
+  assert.equal(menuDockMode({ count: 2, allowJoinWithoutOrdering: false }), 'confirm');
+});
+
+test('money formats like the app counter; pass order lines come from the ticket state', () => {
+  assert.equal(formatMoneyMinor(500, 'SAR', 'en'), '5 SAR');
+  assert.equal(formatMoneyMinor(550, 'SAR', 'en'), '5.50 SAR');
+  assert.equal(formatMoneyMinor(123456, 'USD', 'en'), '1,234.56 USD');
+  assert.ok(formatMoneyMinor(500, 'SAR', 'ar').startsWith('5 '));
+  const ticket = {
+    orderTotalMinor: 1900,
+    orderItems: [
+      { itemId: 'a', variantId: 'v_lg', variantLabel: 'Large', name: 'Latte', qty: 2, unitPriceMinor: 625, lineTotalMinor: 1250 },
+      { itemId: 'b', variantId: null, variantLabel: null, name: 'Croissant', qty: 1, unitPriceMinor: 650, lineTotalMinor: 650 },
+    ],
+  };
+  assert.deepEqual(passOrderSummary(ticket), {
+    lines: [
+      { qty: 2, name: 'Latte', variantLabel: 'Large', lineTotalMinor: 1250 },
+      { qty: 1, name: 'Croissant', variantLabel: null, lineTotalMinor: 650 },
+    ],
+    totalMinor: 1900,
+  });
+  assert.deepEqual(passOrderSummary({ orderItems: [] }), { lines: [], totalMinor: 0 });
+  assert.deepEqual(passOrderSummary(null), { lines: [], totalMinor: 0 });
+  assert.equal(passOrderSummary({ orderItems: ticket.orderItems }).totalMinor, 1900);
+});
+
+test('library cutout path maps to the copied picture id', () => {
+  assert.equal(libraryIdFromCutout('/assets/library/c_cafe3.webp'), 'cafe3');
+  assert.equal(libraryIdFromCutout('/v1/images/op1/img1'), null);
+  assert.equal(libraryIdFromCutout(null), null);
+});
+
+test('api catalog and orderItems in the join body', async () => {
+  const { fn, calls } = fakeFetch(async () => jsonRes(200, { ok: true }));
+  const api = createApi(fn);
+  await api.catalog('rb7k42');
+  assert.equal(calls[0].url, '/api/public/queues/RB7K42/catalog');
+  await api.join({
+    code: 'RB7K42', deviceId: 'web-1', locale: 'en',
+    orderItems: [
+      { itemId: 'a', variantId: 'v1', qty: 2 },
+      { itemId: 'b', variantId: null, qty: 1 },
+      { itemId: 'c', variantId: null, qty: 0 },
+    ],
+  });
+  const body = JSON.parse(calls[1].init.body);
+  assert.deepEqual(body.orderItems, [
+    { itemId: 'a', variantId: 'v1', qty: 2 },
+    { itemId: 'b', qty: 1 },
+  ]);
+  await api.join({ code: 'RB7K42', deviceId: 'web-1', locale: 'en', orderItems: [] });
+  assert.equal(JSON.parse(calls[2].init.body).orderItems, undefined);
 });
 
 test('stop() during the unlock does not cancel it, and a ring meanwhile plays afterwards', async () => {

@@ -1,4 +1,4 @@
-import os, sys, json, re, copy, threading
+import os, sys, json, re, copy, threading, base64
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from playwright.sync_api import sync_playwright
 
@@ -60,9 +60,11 @@ class Handler(BaseHTTPRequestHandler):
 
 TEXTS = {
     'en': dict(store='Corner Coffee', queue='Morning line', name='Layan Ahmed', subs=['Seating', 'Car'], caller='Counter 2', caller2='Counter 9',
-               take='Take a number', ahead='3 people ahead of you', ahead5='5 people ahead of you', pushon='Notifications on', code='RB7K42'),
+               take='Take a number', ahead='3 people ahead of you', ahead5='5 people ahead of you', pushon='Notifications on', code='RB7K42',
+               menuJoin='Join Queue', confirmJoin='Confirm & Join', joinWithout='Join queue without ordering', allCat='All', done='Done', noItems='No items here'),
     'ar': dict(store='قهوة الركن', queue='طابور الصباح', name='ليان أحمد', subs=['الجلسات', 'السيارة'], caller='الشباك 2', caller2='الشباك 9',
-               take='خذ رقمًا', ahead='3 أشخاص أمامك', ahead5='5 أشخاص أمامك', pushon='الإشعارات مفعّلة', code='RB7K42'),
+               take='خذ رقمًا', ahead='3 أشخاص أمامك', ahead5='5 أشخاص أمامك', pushon='الإشعارات مفعّلة', code='RB7K42',
+               menuJoin='انضمام للطابور', confirmJoin='تأكيد وانضمام', joinWithout='الانضمام للطابور بدون طلب', allCat='الكل', done='تم', noItems='لا توجد أصناف هنا'),
     'de': dict(store='Eck Café', queue='Morgenschlange', name='Layan Ahmed', subs=['Sitzen', 'Auto'], caller='Schalter 2', caller2='Schalter 9',
                take='Nummer ziehen', ahead='3 Personen vor dir', ahead5='5 Personen vor dir', pushon='Benachrichtigungen aktiviert', code='RB7K42'),
     'fr': dict(store='Café du Coin', queue='File du matin', name='Layan Ahmed', subs=['Assis', 'Voiture'], caller='Comptoir 2', caller2='Comptoir 9',
@@ -107,6 +109,26 @@ def bodies(loc, status):
         'now': now,
     }
 
+def catalog_body(loc):
+    cats = [{'id': f'c{i+1}', 'name': f'Category {i+1}' if loc == 'en' else f'قسم {i+1}', 'sortOrder': i, 'itemCount': 8} for i in range(8)]
+    items = []
+    for i in range(60):
+        n = i + 1
+        items.append({'id': f'it{n}', 'categoryId': f'c{(i % 8) + 1}', 'name': f'Product {n}', 'description': '',
+                      'price': 2.5, 'trackStock': False, 'stock': None, 'isAvailable': True, 'variants': [],
+                      'imagePath': None, 'foodArt': None, 'sortOrder': n})
+    items[0].update(name='Latte', price=4.5, variants=[
+        {'id': 'v_sm', 'label': 'Small', 'price': 4.5}, {'id': 'v_lg', 'label': 'Large', 'price': 6.25},
+        {'id': 'v_rg', 'label': 'Regular', 'price': 0}])
+    items[1].update(name='Croissant', price=2.5)
+    items[2].update(name='Sold Out Bun', trackStock=True, stock=0)
+    items[3].update(name='A very long product name that keeps going and going to test wrapping on small screens',
+                    price=12.0, imagePath='/v1/images/op1/img1')
+    items[4].update(name='Mystery Box', price=7.0, imagePath='https://evil.example/x.jpg')
+    return {'operatorId': 'op1', 'categories': cats, 'items': items}
+
+WEBP_1PX = base64.b64decode('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA')
+
 class Scenario:
     def __init__(self, loc):
         self.loc = loc
@@ -118,6 +140,8 @@ class Scenario:
         self.cancel = (200, copy.deepcopy(self.b['cancelled']))
         self.key = 'B' + 'A' * 86
         self.abort_lookup = False
+        self.catalog = (200, catalog_body(loc))
+        self.join_bodies = []
         self.log = []
         self.tokens = []
     def set_state(self, name):
@@ -136,8 +160,33 @@ def install(page, scen, base):
                 if scen.abort_lookup:
                     route.abort('connectionrefused'); return
                 fulfill(route, scen.lookup[0], scen.lookup[1]); return
+            if tail.endswith('/catalog'):
+                fulfill(route, scen.catalog[0], scen.catalog[1]); return
             if tail.endswith('/public/queues/join'):
-                st, bd = scen.join if scen.join else (201, copy.deepcopy(scen.b['waiting']))
+                try:
+                    jb = req.post_data_json or {}
+                except Exception:
+                    jb = {}
+                scen.join_bodies.append(jb)
+                if scen.join:
+                    st, bd = scen.join
+                else:
+                    st, bd = 201, copy.deepcopy(scen.b['waiting'])
+                    oi = jb.get('orderItems') or []
+                    if oi:
+                        cat = {it['id']: it for it in scen.catalog[1].get('items', [])}
+                        lines, total = [], 0
+                        for l in oi:
+                            it = cat.get(l['itemId'], {})
+                            v = next((y for y in it.get('variants', []) if y['id'] == l.get('variantId')), None)
+                            unit = v['price'] if v and v['price'] > 0 else it.get('price', 0)
+                            minor = int(round(unit * 100))
+                            lines.append({'itemId': l['itemId'], 'variantId': l.get('variantId'), 'variantLabel': v['label'] if v else None,
+                                          'name': it.get('name', ''), 'foodArt': None, 'imagePath': None, 'qty': l['qty'],
+                                          'unitPriceMinor': minor, 'lineTotalMinor': minor * l['qty']})
+                            total += minor * l['qty']
+                        bd['ticket']['orderItems'] = lines
+                        bd['ticket']['orderTotalMinor'] = total
                 fulfill(route, st, bd); return
             if tail.endswith('/public/web-push-key'):
                 fulfill(route, 200, {'publicKey': scen.key}); return
@@ -167,8 +216,13 @@ def install(page, scen, base):
             return
         frame = 'data: {"type":"ticket_called","queueId":"q1","ticketId":"tk_test1","version":11,"eventSeq":4}\n\n'
         route.fulfill(status=200, content_type='text/event-stream', headers=cors, body=frame)
+    def img_handler(route):
+        lib = next((os.path.join(DIST, 'assets/library', n) for n in sorted(os.listdir(os.path.join(DIST, 'assets/library'))) if n.startswith('c_')), None)
+        body = open(lib, 'rb').read() if lib else WEBP_1PX
+        route.fulfill(status=200, content_type='image/webp', body=body)
     page.route('**/api/**', handler)
     page.route('**/v2/stream/**', stream_handler)
+    page.route('**/v1/images/**', img_handler)
 
 def attach(page, base, tag):
     def on_console(msg):
@@ -413,6 +467,184 @@ def run_error(browser, base, loc, name, setup, expect_texts):
     overflow(page, tag)
     ctx.close()
 
+def menu_page(browser, base, scen, loc, w, h, tag):
+    ctx = browser.new_context(viewport={'width': w, 'height': h}, locale=LOCALE_TAGS[loc],
+                              user_agent=PHONE_UA, has_touch=True, is_mobile=True)
+    page = ctx.new_page()
+    attach(page, base, tag)
+    install(page, scen, base)
+    page.goto(base + '/j/RB7K42', wait_until='load')
+    return ctx, page
+
+def open_menu(page, loc, tag):
+    x = TEXTS[loc]
+    if not visible(page, '#guest-name', tag + ' join'):
+        return False
+    label = page.locator('.jf .bt.p').inner_text().strip()
+    if label != x['menuJoin']:
+        ERRORS.append(f'{tag}: join button is "{label}", want "{x["menuJoin"]}"')
+    page.locator('#guest-name').fill(x['name'])
+    page.locator('.jf .bt.p').click()
+    return visible(page, '.mn-grid', tag + ' menu')
+
+def run_menu_flow(browser, base, loc, w, h):
+    x = TEXTS[loc]
+    tag = f'menu-{loc}-{w}x{h}'
+    scen = Scenario(loc)
+    scen.lookup[1]['store']['queueMode'] = 'product_menu'
+    scen.lookup[1]['store']['allowJoinWithoutOrdering'] = True
+    ctx, page = menu_page(browser, base, scen, loc, w, h, tag)
+    if not open_menu(page, loc, tag):
+        ctx.close(); return
+    cards = page.locator('.mn-it-main[data-item-id]').count()
+    if cards != 60:
+        ERRORS.append(f'{tag}: want 60 product cards, got {cards}')
+    chips = page.locator('.mn-chip').count()
+    if chips != 9:
+        ERRORS.append(f'{tag}: want 9 category chips (All + 8), got {chips}')
+    if not page.locator('[data-item-id="it3"]').is_disabled():
+        ERRORS.append(f'{tag}: sold-out product is tappable')
+    dock_label = page.locator('.mn-dock .bt').inner_text().strip()
+    if dock_label != x['joinWithout']:
+        ERRORS.append(f'{tag}: empty-tray dock is "{dock_label}", want join-without-ordering')
+    up_src = page.locator('[data-item-id="it4"] img').get_attribute('src') or ''
+    if not up_src.startswith('https://qalart-22edwadwq134r.quantomatter.uk/v1/images/'):
+        ERRORS.append(f'{tag}: uploaded photo src is {up_src[:80]!r}')
+    page.wait_for_timeout(300)
+    shot(page, f'menu-top-{loc}-{w}.png')
+    overflow(page, tag + ' top')
+    # no-choice product: tap twice (Croissant 2 x 2.50)
+    page.locator('[data-item-id="it2"]').click()
+    page.locator('[data-item-id="it2"]').click()
+    if page.locator('.mn-it:has(> .mn-it-main[data-item-id="it2"]) .mn-minus').is_visible() is False:
+        ERRORS.append(f'{tag}: no-choice product shows no visible minus on its card')
+    # choice product: sheet, Large x2 + Small x1, browser back closes the sheet to the menu
+    page.locator('[data-item-id="it1"]').click()
+    if not visible(page, '.mn-sheet', tag + ' sheet'):
+        ctx.close(); return
+    shot(page, f'menu-sheet-{loc}-{w}.png')
+    page.locator('.mn-sheet .rw').nth(1).locator('.stp button').nth(1).click()
+    page.locator('.mn-sheet .rw').nth(1).locator('.stp button').nth(1).click()
+    page.locator('.mn-sheet .rw').nth(0).locator('.stp button').nth(1).click()
+    page.go_back()
+    try:
+        page.wait_for_selector('.mn-sheet', state='detached', timeout=6000)
+    except Exception:
+        ERRORS.append(f'{tag}: browser back did not close the choice sheet')
+        ctx.close(); return
+    if not page.locator('.mn-grid').is_visible():
+        ERRORS.append(f'{tag}: browser back from the sheet left the menu')
+    # reopen and close with Done
+    page.locator('[data-item-id="it1"]').click()
+    page.locator('.mn-sheet .bt.p').click()
+    try:
+        page.wait_for_selector('.mn-sheet', state='detached', timeout=6000)
+    except Exception:
+        ERRORS.append(f'{tag}: Done did not close the choice sheet')
+    total_text = page.locator('.mn-total').inner_text()
+    if '22' not in total_text:
+        ERRORS.append(f'{tag}: dock total is "{total_text}", want 22')
+    # scroll to the end: chips stay visible, last row clears the dock, no sideways scroll
+    page.evaluate("() => { const s = document.querySelector('.mn-scroll'); s.scrollTop = s.scrollHeight; }")
+    page.wait_for_timeout(300)
+    geo = page.evaluate("""() => {
+        const c = document.querySelector('.mn-chips').getBoundingClientRect();
+        const d = document.querySelector('.mn-dock').getBoundingClientRect();
+        const items = [...document.querySelectorAll('.mn-it')];
+        const l = items[items.length - 1].getBoundingClientRect();
+        const s = document.querySelector('.mn-scroll');
+        return {chipsBottom: c.bottom, chipsTop: c.top, dockTop: d.top, dockBottom: d.bottom, lastBottom: l.bottom,
+                sw: document.documentElement.scrollWidth, iw: innerWidth, ih: innerHeight, scrollerSw: s.scrollWidth, scrollerCw: s.clientWidth};
+    }""")
+    if geo['chipsBottom'] > geo['dockTop'] or geo['chipsTop'] > 200:
+        ERRORS.append(f'{tag}: category chips not stuck at the top after scrolling {geo}')
+    if geo['lastBottom'] > geo['dockTop'] + 1:
+        ERRORS.append(f'{tag}: last row hidden by the dock {geo}')
+    if geo['dockBottom'] > geo['ih'] + 1 or geo['dockTop'] < 0:
+        ERRORS.append(f'{tag}: dock not fixed inside the viewport {geo}')
+    if geo['sw'] > geo['iw']:
+        ERRORS.append(f'{tag}: horizontal page overflow {geo}')
+    shot(page, f'menu-scrolled-{loc}-{w}.png')
+    # back arrow -> join screen, name kept; reopening the menu keeps the tray
+    page.locator('.mn-back').click()
+    if not visible(page, '#guest-name', tag + ' back to join'):
+        ctx.close(); return
+    if page.locator('#guest-name').input_value() != x['name']:
+        ERRORS.append(f'{tag}: name lost after back from the menu')
+    page.locator('.jf .bt.p').click()
+    if visible(page, '.mn-grid', tag + ' menu again'):
+        badge = page.locator('[data-item-id="it2"] .mn-count').inner_text().strip()
+        if badge != '2':
+            ERRORS.append(f'{tag}: tray lost after back (Croissant badge "{badge}")')
+    # failed join: message on the menu page, tray kept, catalog reloaded
+    scen.join = (409, {'error': 'This queue is currently paused.'})
+    page.locator('.mn-dock .bt.p').click()
+    try:
+        page.wait_for_selector('.errt:not([hidden])', timeout=8000)
+    except Exception:
+        ERRORS.append(f'{tag}: failed join showed no message on the menu page')
+    badge = page.locator('[data-item-id="it2"] .mn-count').inner_text().strip()
+    if badge != '2':
+        ERRORS.append(f'{tag}: tray lost after failed join (badge "{badge}")')
+    # success: posted orderItems correct, pass shows the order
+    scen.join = None
+    page.locator('.mn-dock .bt.p').click()
+    if not visible(page, '.pst', tag + ' pass'):
+        ERRORS.append(f'{tag}: join after failure did not reach the pass: {body_text(page)[:200]!r}')
+        ctx.close(); return
+    page.wait_for_timeout(400)
+    posted = (scen.join_bodies[-1].get('orderItems') or []) if scen.join_bodies else []
+    want = sorted([('it1', 'v_lg', 2), ('it1', 'v_sm', 1), ('it2', None, 2)])
+    got = sorted((l.get('itemId'), l.get('variantId'), l.get('qty')) for l in posted)
+    if got != want:
+        ERRORS.append(f'{tag}: posted orderItems {got}, want {want}')
+    t = body_text(page)
+    for need in ['Latte (Large)', 'Latte (Small)', 'Croissant', '22']:
+        if need not in t:
+            ERRORS.append(f'{tag}: pass order missing "{need}" (page: {t[:200]!r})')
+    shot(page, f'menu-pass-{loc}-{w}.png')
+    overflow(page, tag + ' pass')
+    ctx.close()
+
+def run_menu_required(browser, base, loc):
+    x = TEXTS[loc]
+    tag = f'menu-required-{loc}'
+    scen = Scenario(loc)
+    scen.lookup[1]['store']['queueMode'] = 'product_menu'
+    scen.lookup[1]['store']['allowJoinWithoutOrdering'] = False
+    ctx, page = menu_page(browser, base, scen, loc, 390, 844, tag)
+    if not open_menu(page, loc, tag):
+        ctx.close(); return
+    dock = page.locator('.mn-dock .bt.p')
+    if not dock.is_disabled():
+        ERRORS.append(f'{tag}: main button enabled with an empty tray while ordering is required')
+    if dock.inner_text().strip() != x['confirmJoin']:
+        ERRORS.append(f'{tag}: disabled main button label is "{dock.inner_text().strip()}"')
+    page.locator('[data-item-id="it2"]').click()
+    if page.locator('.mn-dock .bt.p').is_disabled():
+        ERRORS.append(f'{tag}: main button still disabled after choosing a product')
+    ctx.close()
+
+def run_menu_empty(browser, base, loc):
+    x = TEXTS[loc]
+    tag = f'menu-empty-{loc}'
+    scen = Scenario(loc)
+    scen.lookup[1]['store']['queueMode'] = 'product_menu'
+    scen.lookup[1]['store']['allowJoinWithoutOrdering'] = True
+    scen.catalog = (404, {'error': 'Not found.'})
+    ctx, page = menu_page(browser, base, scen, loc, 390, 844, tag)
+    if not open_menu(page, loc, tag):
+        ctx.close(); return
+    t = body_text(page)
+    if x['noItems'] not in t:
+        ERRORS.append(f'{tag}: catalog 404 did not show the empty menu (page: {t[:160]!r})')
+    page.locator('.mn-dock .bt').click()
+    if not visible(page, '.pst', tag + ' pass'):
+        ERRORS.append(f'{tag}: join-without-ordering from the empty menu failed')
+    elif scen.join_bodies and 'orderItems' in scen.join_bodies[-1]:
+        ERRORS.append(f'{tag}: empty join posted orderItems')
+    ctx.close()
+
 def main():
     server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -431,6 +663,12 @@ def main():
             run_notfound_button(browser, base, loc)
             run_unauthorized(browser, base, loc)
             run_push_resubscribe(browser, base, loc)
+        # product menu mode: full flow at phone and wide sizes, required order, empty catalog
+        for loc in ['en', 'ar']:
+            for w, h in [(360, 640), (390, 844), (1280, 800)]:
+                run_menu_flow(browser, base, loc, w, h)
+            run_menu_required(browser, base, loc)
+            run_menu_empty(browser, base, loc)
         # error states at 360
         en = TEXTS['en']; ar = TEXTS['ar']
         E = {

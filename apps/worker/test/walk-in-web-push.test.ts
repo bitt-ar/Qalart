@@ -425,11 +425,16 @@ describe('Walk-In Tickets, addGuests permission and Web Push (#57)', () => {
     expect(bans?.cnt).toBe(0);
   });
 
-  it('web client and walk-in skip only the order-required rule; the app join keeps it', async () => {
+  it('web client keeps the order-required rule (walk-in stays free); an existing web ticket reopens without an order', async () => {
     const queue = await createSoloQueue();
+    const first = (await (await joinGuest(queue.code, 'dev_web_reopen_1', { client: 'web' })).json()) as GuestTicketStateResponse;
     expect((await req('/api/store/me', { method: 'PATCH', ...jsonBody({ queueMode: 'product_menu', allowJoinWithoutOrdering: false }) }, ownerToken)).status).toBe(200);
+    // The ticket this device already holds reopens even with no order, as in the app.
+    const reopened = await joinGuest(queue.code, 'dev_web_reopen_1', { client: 'web' });
+    expect(reopened.status).toBe(200);
+    expect(((await reopened.json()) as GuestTicketStateResponse).ticket.id).toBe(first.ticket.id);
     expect((await joinGuest(queue.code, 'dev_app_no_order_1')).status).toBe(400);
-    expect((await joinGuest(queue.code, 'dev_web_no_order_1', { client: 'web' })).status).toBe(201);
+    expect((await joinGuest(queue.code, 'dev_web_no_order_1', { client: 'web' })).status).toBe(400);
     expect((await walkIn(queue.id, ownerToken)).status).toBe(201);
     expect((await joinGuest(queue.code, 'dev_app_no_order_2', { client: 'app' })).status).toBe(400);
   });
