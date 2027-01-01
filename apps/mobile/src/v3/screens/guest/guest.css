@@ -78,7 +78,7 @@
 
 .v3 .gho > .scroll {
   top: calc(var(--sa-top) + 66px);
-  padding: 0 0 110px;
+  padding: 0 0 122px;
 }
 
 .v3 .gho .hd .hr {
@@ -420,7 +420,7 @@
 .v3.v3-guest-fixed > .vw { z-index: 10; max-width: 480px; margin-inline: auto; }
 
 /* The last order row runs on under the tab bar so it can be read in full. */
-.v3 .v3-guest-col > .pst > .scroll > .obd:last-child { padding-bottom: 110px; }
+.v3 .v3-guest-col > .pst > .scroll > .obd:last-child { padding-bottom: 122px; }
 
 /* Long ticket numbers (1000 and up) stay inside the turn screen. */
 .v3 .trn { --u: 1px; --dw: min(var(--u), 100vw / 390); }

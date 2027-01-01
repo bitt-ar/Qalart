@@ -4,7 +4,7 @@ import type { LocaleCode, CurrencyCode } from '@qalart/shared';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Sheet, type SurfaceKey } from '@/v3/motion';
 import { Button, Cut, Icon, IconButton, Row, Toggle } from '@/v3/ui';
-import { formatMoneyParts } from '../operator/helpers';
+import { formatMoneyParts, stageDigitScaleClass } from '../operator/helpers';
 import { useV3RootProps } from '../entry/v3Scope';
 import { GuestSheetPortal } from './GuestSheetPortal';
 import './guest.css';
@@ -309,7 +309,7 @@ export function GuestPassDetailView({
             <section className="hro">
               <button type="button" className="hrt" tabIndex={-1}>
                 <b
-                  className="num hrd"
+                  className={`num hrd ${stageDigitScaleClass(displayCode)}`}
                   style={{ backgroundImage: textureUrl ? `url(${textureUrl})` : undefined }}
                 >
                   {displayCode}

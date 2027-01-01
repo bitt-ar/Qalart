@@ -460,10 +460,24 @@ export function PlusMenu({
           if (!open) {
             slidingRef.current = true;
             openedAtRef.current = pressClock();
+            const startX = e.clientX;
+            const startY = e.clientY;
+            const rect = e.currentTarget.getBoundingClientRect();
+            const cleanup = () => {
+              window.removeEventListener('pointermove', onMove);
+              window.removeEventListener('pointerup', onUp);
+              window.removeEventListener('pointercancel', onCancel);
+            };
             onOpenChange(true);
             const onMove = (mv: PointerEvent) => {
               if (!slidingRef.current) return;
-              const hit = hitTest(mv.clientX, mv.clientY);
+              if (Math.hypot(mv.clientX - startX, mv.clientY - startY) <= 24) return;
+              const overButton =
+                mv.clientX >= rect.left &&
+                mv.clientX <= rect.right &&
+                mv.clientY >= rect.top &&
+                mv.clientY <= rect.bottom;
+              const hit = overButton ? null : hitTest(mv.clientX, mv.clientY);
               if (hit !== hoverIdxRef.current) {
                 hoverIdxRef.current = hit;
                 setHoverIdx(hit);
@@ -471,9 +485,7 @@ export function PlusMenu({
               }
             };
             const onUp = () => {
-              window.removeEventListener('pointermove', onMove);
-              window.removeEventListener('pointerup', onUp);
-              window.removeEventListener('pointercancel', onUp);
+              cleanup();
               slidingRef.current = false;
               const chosen = hoverIdxRef.current;
               hoverIdxRef.current = null;
@@ -484,9 +496,15 @@ export function PlusMenu({
                 actions[chosen]!.onSelect();
               }
             };
+            const onCancel = () => {
+              cleanup();
+              slidingRef.current = false;
+              hoverIdxRef.current = null;
+              setHoverIdx(null);
+            };
             window.addEventListener('pointermove', onMove, { passive: true });
             window.addEventListener('pointerup', onUp, { passive: true });
-            window.addEventListener('pointercancel', onUp, { passive: true });
+            window.addEventListener('pointercancel', onCancel, { passive: true });
           }
         }}
         onContextMenu={(e) => {

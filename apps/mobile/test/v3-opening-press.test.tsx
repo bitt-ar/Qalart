@@ -59,4 +59,74 @@ describe('a layer that opens under a finger that is still down', () => {
     fireEvent.click(item, { detail: 1 });
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
+
+  function renderPlusMenu() {
+    const onSelect = vi.fn();
+    const onOpenChange = vi.fn();
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <PlusMenu
+          open={open}
+          onOpenChange={(next) => {
+            onOpenChange(next);
+            setOpen(next);
+          }}
+          actions={[{ id: 'a', label: 'new queue', icon: 'store', colorKey: 'a', onSelect }]}
+          buttonAriaLabel="add"
+          menuAriaLabel="menu"
+          closeAriaLabel="close"
+        />
+      );
+    }
+    render(<Harness />);
+    return { onSelect, onOpenChange };
+  }
+
+  function pointer(target: Window | Element, type: string, x: number, y: number) {
+    fireEvent(target, new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+  }
+
+  function openPlusMenu() {
+    const plus = screen.getByLabelText('add');
+    plus.getBoundingClientRect = () =>
+      ({ left: 300, top: 760, right: 360, bottom: 820, width: 60, height: 60, x: 300, y: 760, toJSON: () => ({}) }) as DOMRect;
+    pointer(plus, 'pointerdown', 330, 790);
+    const item = screen.getByText('new queue').closest('button')!;
+    item.getBoundingClientRect = () =>
+      ({ left: 20, top: 740, right: 360, bottom: 810, width: 340, height: 70, x: 20, y: 740, toJSON: () => ({}) }) as DOMRect;
+    return { plus, item };
+  }
+
+  it('only opens the menu on a tap with 5px of finger jitter', () => {
+    const { onSelect, onOpenChange } = renderPlusMenu();
+    const { item } = openPlusMenu();
+    pointer(window, 'pointermove', 335, 793);
+    expect(item).not.toHaveClass('is-hot');
+    pointer(window, 'pointerup', 335, 793);
+    expect(onOpenChange).toHaveBeenCalledWith(true);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+  });
+
+  it('selects nothing when the pointer is cancelled over an action', () => {
+    const { onSelect, onOpenChange } = renderPlusMenu();
+    const { item } = openPlusMenu();
+    pointer(window, 'pointermove', 150, 770);
+    expect(item).toHaveClass('is-hot');
+    pointer(window, 'pointercancel', 150, 770);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(item).not.toHaveClass('is-hot');
+  });
+
+  it('selects the action under the finger when released after a slide', () => {
+    const { onSelect, onOpenChange } = renderPlusMenu();
+    const { item } = openPlusMenu();
+    pointer(window, 'pointermove', 150, 770);
+    expect(item).toHaveClass('is-hot');
+    pointer(window, 'pointerup', 150, 770);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+  });
 });
