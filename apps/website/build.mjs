@@ -782,10 +782,13 @@ writePage('404.html', notFoundPage());
   const sources = {};
   for (const name of moduleNames) sources[name] = fs.readFileSync(path.join(joinSrc, name), 'utf8');
   Object.assign(sources, generated);
+  // ONE hash for all join modules (hash of all sources in sorted order): a module's content
+  // holds the hashed names of its imports, so per-file hashes would go stale in cached browsers.
+  const joinedSources = Object.keys(sources).sort().map((n) => sources[n]).join('');
+  const joinHash = hash8(joinedSources);
   const hashedNames = {};
-  for (const [name, text] of Object.entries(sources)) {
-    const baseName = name.replace(/\.mjs$/, '');
-    hashedNames[name] = `${baseName}.${hash8(text)}.mjs`;
+  for (const name of Object.keys(sources)) {
+    hashedNames[name] = `${name.replace(/\.mjs$/, '')}.${joinHash}.mjs`;
   }
   const joinJsDir = path.join(distDir, 'assets', 'js', 'join');
   fs.mkdirSync(joinJsDir, { recursive: true });

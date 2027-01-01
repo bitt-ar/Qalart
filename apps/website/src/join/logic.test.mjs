@@ -56,6 +56,7 @@ test('classifyApiError maps status and server message to kinds', () => {
   assert.equal(classifyApiError(404, 'Queue not found.'), 'notfound');
   assert.equal(classifyApiError(429, 'Too many requests.'), 'ratelimit');
   assert.equal(classifyApiError(401, 'Invalid or expired ticket token.'), 'unauthorized');
+  assert.equal(classifyApiError(403, 'Ticket token does not match this ticket.'), 'unauthorized');
   assert.equal(classifyApiError(500, 'boom'), 'generic');
   assert.equal(classifyApiError(0, ''), 'network');
 });
@@ -143,7 +144,10 @@ test('ahead and waiting texts use correct plurals per language', () => {
   assert.equal(aheadText('ar', 0), 'لا أحد أمامك');
   assert.equal(aheadText('tr', 1), '1 kişi önünüzde');
   assert.equal(waitingText('en', 3), '3 waiting now');
-  assert.equal(waitingText('ar', 3), '3 أشخاص ينتظرون الآن');
+  assert.equal(waitingText('ar', 3), '3 ينتظرون الآن'); // the approved picture's plain form
+  assert.equal(waitingText('ar', 1), 'شخص واحد ينتظر الآن');
+  assert.equal(waitingText('ar', 2), 'شخصان ينتظران الآن');
+  assert.equal(waitingText('ar', 11), '11 شخصًا ينتظر الآن');
   assert.equal(waitingText('fr', 2), '2 en attente');
 });
 
@@ -201,22 +205,82 @@ test('api surfaces status and server message as ApiError, network failure as sta
 
 /* ---------- sound.mjs ---------- */
 
-test('sound unlocks on tap and rings once per key', async () => {
-  const plays = [];
-  class FakeAudio {
-    constructor(src) { this.src = src; }
-    play() { plays.push(this.src); return Promise.resolve(); }
-    pause() {}
+class FakeAudio {
+  static instances = [];
+  static failPlay = false;
+  constructor() {
+    this.src = '';
+    this.handlers = {};
+    this.plays = [];
+    this.currentTime = 0;
+    FakeAudio.instances.push(this);
   }
+  play() {
+    this.plays.push(this.src);
+    return FakeAudio.failPlay ? Promise.reject(new Error('NotAllowed')) : Promise.resolve();
+  }
+  load() { this.loads = (this.loads ?? 0) + 1; }
+  pause() { this.paused = true; }
+  addEventListener(name, fn) { (this.handlers[name] ??= []).push(fn); }
+  emitEnded() { for (const f of this.handlers.ended ?? []) f(); }
+}
+
+test('sound unlocks on tap and rings once per key on one element, three plays', async () => {
+  FakeAudio.instances = [];
+  FakeAudio.failPlay = false;
   const sound = createSound({ url: '/chime.mp3', AudioImpl: FakeAudio });
-  assert.equal(sound.ring('k1'), false); // locked: no tap yet
-  await sound.unlock();
+  assert.equal(sound.ring('k0'), false); // never unlocked: no tap yet
+  const unlocking = sound.unlock(); // inside a tap: silent probe starts synchronously
+  assert.equal(sound.ring('k1'), true); // queued while the unlock is pending
+  await unlocking;
   assert.equal(sound.isUnlocked(), true);
-  assert.equal(sound.ring('k1'), true);
+  assert.equal(FakeAudio.instances.length, 1); // ONE element for the page life (iOS)
+  const elx = FakeAudio.instances[0];
+  assert.match(elx.plays[0], /^data:audio\/wav/); // silent probe first
+  assert.equal(elx.plays.at(-1), '/chime.mp3'); // then the chime was loaded and rung for k1
+  assert.equal(sound.ring('k1'), false); // same key does not ring again
+  const before = elx.plays.length;
+  elx.emitEnded();
+  elx.emitEnded();
+  assert.equal(elx.plays.length, before + 2); // three chime plays in a row
+  elx.emitEnded();
+  assert.equal(elx.plays.length, before + 2); // no fourth play
+  sound.stop();
+  elx.emitEnded();
+  assert.equal(elx.plays.length, before + 2); // stop() ends the repetition
+  assert.equal(sound.ring('k2'), true); // a later call rings again on the same element
+  assert.equal(FakeAudio.instances.length, 1);
+});
+
+test('sound stays locked when the tap play is refused', async () => {
+  FakeAudio.instances = [];
+  FakeAudio.failPlay = true;
+  const sound = createSound({ url: '/chime.mp3', AudioImpl: FakeAudio });
+  assert.equal(await sound.unlock(), false);
+  assert.equal(sound.isUnlocked(), false);
   assert.equal(sound.ring('k1'), false);
-  assert.equal(sound.ring('k2'), true);
-  assert.ok(plays.length >= 3);
-  assert.ok(plays.every((p) => p === '/chime.mp3'));
+  FakeAudio.failPlay = false;
+});
+
+/* ---------- silence watcher (state.mjs) ---------- */
+
+test('silence watcher fires once after 60s without bytes and poke resets it', async () => {
+  const { createSilenceWatcher, STREAM_SILENCE_MS } = await import('./state.mjs');
+  assert.equal(STREAM_SILENCE_MS, 60000);
+  const timers = [];
+  const fakeSet = (fn, ms) => { const t = { fn, ms, cleared: false }; timers.push(t); return t; };
+  const fakeClear = (t) => { t.cleared = true; };
+  let fired = 0;
+  const w = createSilenceWatcher({ onSilence: () => { fired += 1; }, setTimeoutImpl: fakeSet, clearTimeoutImpl: fakeClear });
+  w.poke();
+  assert.equal(timers.at(-1).ms, 60000);
+  w.poke(); // bytes arrived: previous timer cleared, new one armed
+  assert.equal(timers[0].cleared, true);
+  timers.at(-1).fn();
+  assert.equal(fired, 1);
+  w.poke();
+  w.clear();
+  assert.equal(timers.at(-1).cleared, true);
 });
 
 /* ---------- push.mjs ---------- */

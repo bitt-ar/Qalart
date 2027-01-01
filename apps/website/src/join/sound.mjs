@@ -1,58 +1,108 @@
-// Turn chime: browsers only allow sound after a user gesture, so unlock() runs on the
-// "Take a number" tap; ring() then plays the app's chime once per call key.
+// Turn chime. iOS allows sound per audio *element*: only the element that played inside a
+// tap may play later, so the page keeps ONE element for its whole life. unlock() runs inside
+// a tap: it plays a short silent WAV on that element; once that resolves, the chime file is
+// loaded into the same element and later rings play on it, three times in a row.
+
+export const SILENT_WAV =
+  'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 
 export function createSound({ url, AudioImpl }) {
-  const make = () => {
-    const Impl = AudioImpl ?? globalThis.Audio;
-    return new Impl(url);
-  };
+  let element = null;
   let unlocked = false;
+  let unlockPromise = null;
   let lastKey = null;
-  let current = null;
+  let pendingKey = null;
+  let repeatsLeft = 0;
 
-  const playNew = () => {
-    const audio = make();
-    audio.preload = 'auto';
-    current = audio;
-    const p = audio.play();
+  const ensureElement = () => {
+    if (!element) {
+      const Impl = AudioImpl ?? globalThis.Audio;
+      element = new Impl();
+      element.addEventListener?.('ended', onEnded);
+    }
+    return element;
+  };
+
+  const playCurrent = () => {
+    const p = element.play();
     if (p && typeof p.catch === 'function') p.catch(() => {});
-    return audio;
+  };
+
+  function onEnded() {
+    if (repeatsLeft <= 1) {
+      repeatsLeft = 0;
+      return;
+    }
+    repeatsLeft -= 1;
+    element.currentTime = 0;
+    playCurrent();
+  }
+
+  const ringNow = (key) => {
+    repeatsLeft = 3;
+    element.currentTime = 0;
+    playCurrent();
+    void key;
   };
 
   return {
     isUnlocked: () => unlocked,
 
-    // Called from a tap handler. Playing and pausing a silent probe satisfies autoplay rules.
-    async unlock() {
-      if (unlocked) return true;
+    // Call from a tap handler. Everything up to play() is synchronous, as iOS requires.
+    unlock() {
+      if (unlocked) return Promise.resolve(true);
+      if (unlockPromise) return unlockPromise;
+      const audio = ensureElement();
+      audio.src = SILENT_WAV;
+      let playResult;
       try {
-        const probe = playNew();
-        probe.pause();
-        unlocked = true;
-        return true;
+        playResult = audio.play();
       } catch {
-        return false;
+        return Promise.resolve(false);
       }
+      unlockPromise = Promise.resolve(playResult).then(
+        () => {
+          audio.src = url;
+          audio.load?.();
+          unlocked = true;
+          if (pendingKey) {
+            const key = pendingKey;
+            pendingKey = null;
+            ringNow(key);
+          }
+          return true;
+        },
+        () => {
+          unlockPromise = null;
+          pendingKey = null;
+          return false;
+        },
+      );
+      return unlockPromise;
     },
 
     ring(key) {
-      if (!unlocked || !key || key === lastKey) return false;
-      lastKey = key;
-      try {
-        playNew();
-      } catch {
-        // No audio output available; the turn screen still shows.
+      if (!key || key === lastKey) return false;
+      if (!unlocked) {
+        if (!unlockPromise) return false; // no tap yet: a reload shows the turn without sound
+        lastKey = key;
+        pendingKey = key;
+        return true;
       }
+      lastKey = key;
+      ringNow(key);
       return true;
     },
 
     stop() {
+      repeatsLeft = 0;
+      pendingKey = null;
       try {
-        current?.pause();
+        element?.pause();
+        if (element) element.currentTime = 0;
       } catch {
         // ignore
       }
-      current = null;
     },
   };
 }

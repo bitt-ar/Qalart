@@ -59,11 +59,16 @@ class Handler(BaseHTTPRequestHandler):
         self._send_file(os.path.join(DIST, rel), GCSP)
 
 TEXTS = {
-    'en': dict(store='Corner Coffee', queue='Morning line', name='Layan Ahmed', subs=['Seating', 'Car'], caller='Counter 2',
-               take='Take a number', ahead='3 people ahead of you', code='RB7K42'),
-    'ar': dict(store='قهوة الركن', queue='طابور الصباح', name='ليان أحمد', subs=['الجلسات', 'السيارة'], caller='الشباك 2',
-               take='خذ رقمًا', ahead='3 أشخاص أمامك', code='RB7K42'),
+    'en': dict(store='Corner Coffee', queue='Morning line', name='Layan Ahmed', subs=['Seating', 'Car'], caller='Counter 2', caller2='Counter 9',
+               take='Take a number', ahead='3 people ahead of you', ahead5='5 people ahead of you', pushon='Notifications on', code='RB7K42'),
+    'ar': dict(store='قهوة الركن', queue='طابور الصباح', name='ليان أحمد', subs=['الجلسات', 'السيارة'], caller='الشباك 2', caller2='الشباك 9',
+               take='خذ رقمًا', ahead='3 أشخاص أمامك', ahead5='5 أشخاص أمامك', pushon='الإشعارات مفعّلة', code='RB7K42'),
+    'de': dict(store='Eck Café', queue='Morgenschlange', name='Layan Ahmed', subs=['Sitzen', 'Auto'], caller='Schalter 2', caller2='Schalter 9',
+               take='Nummer ziehen', ahead='3 Personen vor dir', ahead5='5 Personen vor dir', pushon='Benachrichtigungen aktiviert', code='RB7K42'),
+    'fr': dict(store='Café du Coin', queue='File du matin', name='Layan Ahmed', subs=['Assis', 'Voiture'], caller='Comptoir 2', caller2='Comptoir 9',
+               take='Prendre un numéro', ahead='3 personnes devant vous', ahead5='5 personnes devant vous', pushon='Notifications activées', code='RB7K42'),
 }
+LOCALE_TAGS = {'en': 'en-US', 'ar': 'ar-EG', 'de': 'de-DE', 'fr': 'fr-FR'}
 
 def bodies(loc, status):
     x = TEXTS[loc]
@@ -95,6 +100,7 @@ def bodies(loc, status):
         'lookup': lookup,
         'waiting': state(ticket('waiting')),
         'called': state(ticket('called', eventSeq=4, calledAtMs=now, calledByIdentity=x['caller']), ahead=0),
+        'called2': state(ticket('called', eventSeq=7, calledAtMs=now + 60000, calledByIdentity=x['caller2']), ahead=0),
         'enroute': state(ticket('en_route', eventSeq=5, calledAtMs=now, enRouteAtMs=now, calledByIdentity=x['caller']), ahead=0),
         'completed': state(ticket('completed', eventSeq=6, calledAtMs=now, completedAtMs=now), ahead=0),
         'cancelled': state(ticket('cancelled', eventSeq=6, cancelledAtMs=now), ahead=0),
@@ -201,7 +207,7 @@ def run_flow(browser, base, loc, width, height):
     tag = f'{loc}@{width}'
     x = TEXTS[loc]
     scen = Scenario(loc)
-    ctx = browser.new_context(viewport={'width': width, 'height': height}, locale='ar-EG' if loc == 'ar' else 'en-US',
+    ctx = browser.new_context(viewport={'width': width, 'height': height}, locale=LOCALE_TAGS[loc],
                               user_agent=PHONE_UA, has_touch=True, is_mobile=True)
     page = ctx.new_page()
     attach(page, base, tag)
@@ -221,6 +227,21 @@ def run_flow(browser, base, loc, width, height):
             ERRORS.append(f'{tag}: waiting missing "{need}"')
     shot(page, f'{loc}-{width}-waiting.png')
     overflow(page, tag + ' waiting')
+
+    # sound switch must not resurrect the first render's count
+    ahead5 = copy.deepcopy(scen.b['waiting'])
+    ahead5['aheadCount'] = 5
+    scen.state = (200, ahead5)
+    page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_timeout(600)
+    page.locator('.swrow').click()
+    page.wait_for_timeout(300)
+    if x['ahead5'] not in body_text(page):
+        ERRORS.append(f'{tag}: sound switch brought back an old count (missing "{x["ahead5"]}")')
+    page.locator('.swrow').click()  # back on
+    scen.set_state('waiting')
+    page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_timeout(500)
 
     # iPhone steps sheet (393 only): hash handoff, then a fresh load from the hash
     saved_hash = None
@@ -251,10 +272,27 @@ def run_flow(browser, base, loc, width, height):
     if visible(page, '.trn', tag + ' turn', timeout=20000):
         shot(page, f'{loc}-{width}-turn.png')
         overflow(page, tag + ' turn')
+        # recall while the turn screen is open: the new caller must show
+        scen.set_state('called2')
+        page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
+        try:
+            page.wait_for_function("(txt) => document.querySelector('.tx h2')?.textContent === txt", arg=x['caller2'], timeout=8000)
+        except Exception:
+            ERRORS.append(f'{tag}: recall did not update the caller on the turn screen')
         page.locator('.tx .bt.p').click()
         if not visible(page, '.pst', tag + ' en-route'):
             ctx.close(); return
+        enroute_cta_hidden = page.evaluate("() => document.querySelector('.cta')?.hidden === true")
+        if not enroute_cta_hidden:
+            ERRORS.append(f'{tag}: en route must hide the notify button')
         shot(page, f'{loc}-{width}-enroute.png')
+        # back to waiting: the notify button comes back
+        scen.set_state('waiting')
+        page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
+        page.wait_for_timeout(700)
+        cta_back = page.evaluate("() => document.querySelector('.cta')?.hidden === false")
+        if not cta_back:
+            ERRORS.append(f'{tag}: notify button did not come back on waiting')
 
     # ended
     scen.set_state('completed')
@@ -265,6 +303,93 @@ def run_flow(browser, base, loc, width, height):
         page.locator('.msgbox .bt.p').click()  # take a new number
         if not visible(page, '#guest-name', tag + ' new number'):
             ctx.close(); return
+    ctx.close()
+
+def join_once(browser, base, loc, tag, width=360, height=740, init_script=None):
+    scen = Scenario(loc)
+    ctx = browser.new_context(viewport={'width': width, 'height': height}, locale=LOCALE_TAGS[loc],
+                              user_agent=PHONE_UA, has_touch=True, is_mobile=True)
+    if init_script:
+        ctx.add_init_script(init_script)
+    page = ctx.new_page()
+    attach(page, base, tag)
+    install(page, scen, base)
+    page.goto(base + '/j/RB7K42', wait_until='load')
+    if not visible(page, '#guest-name', tag):
+        ctx.close(); return ctx, page, scen, False
+    page.locator('.jf .bt.p').click()
+    if not visible(page, '.pst .hrd', tag + ' joined'):
+        ctx.close(); return ctx, page, scen, False
+    return ctx, page, scen, True
+
+def run_notfound_button(browser, base, loc):
+    tag = f'notfound-button-{loc}'
+    ctx, page, scen, ok = join_once(browser, base, loc, tag)
+    if not ok:
+        return
+    scen.state = (404, {'error': 'Ticket not found.'})
+    page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
+    if visible(page, '.endwrap', tag):
+        if not page.locator('.msgbox .bt.p').is_visible():
+            ERRORS.append(f'{tag}: notfound ended screen has no new-number button')
+        else:
+            page.locator('.msgbox .bt.p').click()
+            if not visible(page, '#guest-name', tag + ' back to join'):
+                pass
+    ctx.close()
+
+def run_unauthorized(browser, base, loc):
+    tag = f'unauthorized-{loc}'
+    ctx, page, scen, ok = join_once(browser, base, loc, tag)
+    if not ok:
+        return
+    joins_before = sum(1 for m, u in scen.log if m == 'POST' and 'queues/join' in u)
+    scen.state = (401, {'error': 'Invalid or expired ticket token.'})
+    page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
+    if visible(page, '#guest-name', tag + ' join screen'):
+        joins_after = sum(1 for m, u in scen.log if m == 'POST' and 'queues/join' in u)
+        if joins_after != joins_before:
+            ERRORS.append(f'{tag}: 401 sent a silent new join ({joins_before} -> {joins_after})')
+        shot(page, f'{tag}.png')
+    ctx.close()
+
+FAKE_SW = """(() => {
+  const sub = {endpoint: 'https://push.example/abc', keys: {p256dh: 'P', auth: 'A'}};
+  const reg = {pushManager: {getSubscription: async () => sub}};
+  try { Object.defineProperty(window, 'Notification', {value: {permission: 'granted', requestPermission: async () => 'granted'}, configurable: true}); } catch {}
+  if (!('PushManager' in window)) window.PushManager = class PushManager {};
+  try { Object.defineProperty(navigator, 'serviceWorker', {value: {getRegistration: async () => reg, register: async () => reg}, configurable: true}); } catch {}
+})()"""
+
+def run_push_resubscribe(browser, base, loc):
+    tag = f'push-resubscribe-{loc}'
+    x = TEXTS[loc]
+    ctx, page, scen, ok = join_once(browser, base, loc, tag, init_script=FAKE_SW)
+    if not ok:
+        return
+    page.wait_for_timeout(800)
+    puts1 = sum(1 for m, u in scen.log if m == 'PUT' and 'web-push' in u)
+    if puts1 < 1:
+        ERRORS.append(f'{tag}: existing subscription was not sent for the first ticket')
+    if x['pushon'] not in body_text(page):
+        ERRORS.append(f'{tag}: push-on notice not shown for the first ticket')
+    # finish this ticket, take a new number: the same browser subscription must be sent again
+    scen.set_state('completed')
+    page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
+    if not visible(page, '.msgbox .bt.p', tag + ' ended'):
+        ctx.close(); return
+    scen.b['waiting']['ticket']['id'] = 'tk_test2'
+    scen.state = (200, copy.deepcopy(scen.b['waiting']))
+    page.locator('.msgbox .bt.p').click()
+    if visible(page, '#guest-name', tag + ' join again'):
+        page.locator('.jf .bt.p').click()
+        if not visible(page, '.pst .hrd', tag + ' second ticket'):
+            ERRORS.append(f'{tag}: second join page text: {body_text(page)[:220]!r} log={scen.log[-6:]}')
+        else:
+            page.wait_for_timeout(800)
+            puts2 = sum(1 for m, u in scen.log if m == 'PUT' and 'web-push' in u)
+            if puts2 < 2:
+                ERRORS.append(f'{tag}: subscription not sent again for the second ticket (PUTs={puts2})')
     ctx.close()
 
 def run_error(browser, base, loc, name, setup, expect_texts):
@@ -297,9 +422,13 @@ def main():
         print('BROWSER LAUNCH FAIL', e)
         return 1
     try:
-        for loc in ['en', 'ar']:
+        for loc in ['en', 'ar', 'de', 'fr']:
             for w, h in [(320, 640), (360, 740), (393, 852)]:
                 run_flow(browser, base, loc, w, h)
+        for loc in ['en', 'ar']:
+            run_notfound_button(browser, base, loc)
+            run_unauthorized(browser, base, loc)
+            run_push_resubscribe(browser, base, loc)
         # error states at 360
         en = TEXTS['en']; ar = TEXTS['ar']
         E = {
@@ -328,12 +457,15 @@ def main():
                     page = ctx.new_page(); attach(page, base, tag); install(page, scen, base)
                     page.goto(base + '/j/RB7K42', wait_until='load')
                     if visible(page, '#guest-name', tag):
+                        page.locator('#guest-name').fill(TEXTS[loc]['name'])
                         page.locator('.jf .bt.p').click()
                         page.wait_for_timeout(900)
                         t = body_text(page)
                         for need in expect[loc]:
                             if need not in t:
                                 ERRORS.append(f'{tag}: missing "{need}"')
+                        if page.locator('#guest-name').input_value() != TEXTS[loc]['name']:
+                            ERRORS.append(f'{tag}: typed name lost after failed join')
                         shot(page, f'{tag}.png')
                     ctx.close()
                 else:

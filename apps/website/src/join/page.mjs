@@ -4,7 +4,7 @@ import { t, pickLocale, dirOf, aheadText, waitingText } from './strings.mjs';
 import {
   parseJoinCodePath, makeDeviceId, classifyApiError, callKeyFor, shouldRing,
   pollDelayMs, displayTicketCode, nowServingDisplay, stepIndexFor, waitingNow,
-  parseTicket, serializeHashTicket, parseHashTicket,
+  parseTicket, serializeHashTicket, parseHashTicket, createSilenceWatcher,
 } from './state.mjs';
 import { createApi, ApiError } from './api.mjs';
 import { createSound } from './sound.mjs';
@@ -27,6 +27,7 @@ const ICONS = {
   clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
   vol: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  warn: '<path d="M12 4 21 19.5H3z"/><path d="M12 10v4.5M12 17v.1"/>',
 };
 
 const locale = pickLocale(navigator.languages ?? [navigator.language]);
@@ -44,7 +45,7 @@ let prevTicket = null;
 let sessionLook = null;
 let wakeSentinel = null;
 let live = null;
-let pushState = { key: null, decision: 'hidden', subscribed: false, checked: false };
+let pushState = { key: null, decision: 'hidden', subscribed: false, ticketId: null };
 
 function icon(name) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -169,7 +170,10 @@ function playLink() {
 function closeSheet() {
   document.querySelector('.ov')?.remove();
 }
-function openSheet(build) {
+function stripHash() {
+  try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+}
+function openSheet(build, onClose) {
   closeSheet();
   const ov = el('div', 'ov');
   const sheet = el('div', 'sheet');
@@ -178,7 +182,12 @@ function openSheet(build) {
   sheet.append(el('div', 'grab'));
   build(sheet);
   ov.append(sheet);
-  ov.addEventListener('click', (e) => { if (e.target === ov) closeSheet(); });
+  ov.addEventListener('click', (e) => {
+    if (e.target === ov) {
+      closeSheet();
+      onClose?.();
+    }
+  });
   root.append(ov);
   return sheet;
 }
@@ -203,7 +212,7 @@ function renderLookupTop(lookup) {
   return wrap;
 }
 
-function renderJoinView(lookup, errorKind) {
+function renderJoinView(lookup, errorKind, preserve) {
   stopLive();
   const store = lookup?.store;
   root.replaceChildren();
@@ -213,7 +222,7 @@ function renderJoinView(lookup, errorKind) {
   if (errorKind) {
     const b = el('div', 'bnr er');
     b.setAttribute('role', 'alert');
-    b.append(icon('bell'), el('span', null, errorText(errorKind)));
+    b.append(icon('warn'), el('span', null, errorText(errorKind)));
     form.append(b);
   }
   const field = el('label', 'fd');
@@ -225,14 +234,16 @@ function renderJoinView(lookup, errorKind) {
   input.autocomplete = 'name';
   input.maxLength = 60;
   input.placeholder = t(locale, 'guest.namePlaceholder');
-  input.value = stored?.guestName ?? '';
+  input.value = preserve?.name ?? stored?.guestName ?? '';
   field.append(input);
   form.append(field);
 
   const matched = lookup.matchedSubQueue ?? null;
   const pickerOn = Boolean(lookup.subQueuePickerEnabled);
   const available = Array.isArray(lookup.availableSubQueues) ? lookup.availableSubQueues : [];
-  let selectedSubId = matched?.id ?? available[0]?.id ?? null;
+  let selectedSubId = (preserve?.subId && available.some((s) => s.id === preserve.subId))
+    ? preserve.subId
+    : (matched?.id ?? available[0]?.id ?? null);
   const chipSubs = pickerOn || matched ? available : [];
   if (chipSubs.length > 0) {
     const chips = el('div', 'chs');
@@ -253,32 +264,56 @@ function renderJoinView(lookup, errorKind) {
     selectedSubId = matched.id;
   }
 
+  async function afterJoinError(kind, kept) {
+    if (['sub-occupied', 'sub-full', 'sub-hidden', 'paused', 'closed'].includes(kind)) {
+      try {
+        const fresh = await api.lookup(urlCode);
+        sessionLook = lookFor(fresh.store?.specialty, urlCode);
+        if (fresh.queue.status === 'closed') {
+          renderMessageView({ title: t(locale, 'guest.errorClosed'), storeName: fresh.store?.displayName, queueName: fresh.queue.name, look: sessionLook });
+          return;
+        }
+        if (fresh.queue.status === 'paused') {
+          renderMessageView({ title: t(locale, 'guest.errorPaused'), storeName: fresh.store?.displayName, queueName: fresh.queue.name, look: sessionLook });
+          return;
+        }
+        renderJoinView(fresh, kind, kept);
+        return;
+      } catch {
+        // fall through with the lookup we already have
+      }
+    }
+    renderJoinView(lookup, kind, kept);
+  }
+
   const takeBtn = btn('bt p', t(locale, 'take'), 'ticket', async () => {
     sound.unlock();
     takeBtn.disabled = true;
     takeBtn.querySelector('span').textContent = t(locale, 'guest.joining');
+    const name = input.value.trim();
+    let resp;
     try {
-      const name = input.value.trim();
-      const resp = await api.join({
+      resp = await api.join({
         code: urlCode, deviceId: deviceId(), guestName: name, locale,
         subQueueId: selectedSubId ?? undefined,
       });
-      stored = {
-        ticketId: resp.ticket.id,
-        ticketToken: resp.ticketToken,
-        queueCode: urlCode,
-        deviceId: deviceId(),
-        guestName: name,
-        soundOn: true,
-      };
-      writeTicket();
-      sound.unlock();
-      applyState(resp);
-      startLive();
     } catch (e) {
       const kind = e instanceof ApiError ? classifyApiError(e.status, e.message) : 'network';
-      renderJoinView(lookup, kind);
+      await afterJoinError(kind, { name: input.value, subId: selectedSubId });
+      return;
     }
+    stored = {
+      ticketId: resp.ticket.id,
+      ticketToken: resp.ticketToken,
+      queueCode: urlCode,
+      deviceId: deviceId(),
+      guestName: name,
+      soundOn: true,
+    };
+    writeTicket();
+    sound.unlock();
+    applyState(resp);
+    startLive();
   });
   form.append(takeBtn);
   if (isAndroidBrowser()) form.append(playLink());
@@ -302,7 +337,7 @@ function renderMessageView({ title, body, storeName, queueName, look, retry, kin
   const form = el('div', 'jf');
   const b = el('div', 'bnr er');
   b.setAttribute('role', 'alert');
-  b.append(icon('bell'), el('span', null, title));
+  b.append(icon('warn'), el('span', null, title));
   form.append(b);
   if (body) form.append(el('p', 'sub', body));
   if (retry) {
@@ -315,7 +350,7 @@ function renderMessageView({ title, body, storeName, queueName, look, retry, kin
 
 async function loadLookupFlow() {
   if (!urlCode) {
-    renderMessageView({ title: t(locale, 'guest.errorInvalidCode') });
+    renderMessageView({ title: t(locale, 'guest.errorInvalidCode'), look: lookFor(null, 'web') });
     return;
   }
   let lookup;
@@ -327,6 +362,7 @@ async function loadLookupFlow() {
     renderMessageView({
       title: errorText(kind),
       retry: retriable ? () => loadLookupFlow() : null,
+      look: lookFor(null, urlCode ?? 'web'),
       kind,
     });
     return;
@@ -377,7 +413,7 @@ function renderWaitingView(state) {
   const errBanner = el('div', 'bnr er');
   errBanner.hidden = true;
   errBanner.setAttribute('role', 'alert');
-  errBanner.append(icon('bell'), el('span', null, ''));
+  errBanner.append(icon('warn'), el('span', null, ''));
 
   const hro = el('section', 'hro');
   const displayCode = displayTicketCode(ticket.code);
@@ -441,8 +477,9 @@ function renderWaitingView(state) {
     const next = !(stored?.soundOn ?? true);
     if (stored) stored.soundOn = next;
     if (next) sound.unlock();
+    else sound.stop();
     writeTicket();
-    updateWaitingText(state);
+    updateWaitingText(currentState ?? state);
   });
 
   const leaveBtn = btn('bt d', t(locale, 'guest.leaveQueue'), null, () => openLeaveConfirm());
@@ -473,8 +510,11 @@ function updateWaitingText(state) {
   refs.em.textContent = enRoute
     ? (ticket.calledByIdentity ? `${t(locale, 'guest.calledByLabel')} ${ticket.calledByIdentity}` : '')
     : (state.subQueue?.name ?? '');
-  refs.pill.textContent = enRoute ? t(locale, 'guest.statusEnRoute') : t(locale, 'guest.statusWaiting');
+  refs.pill.textContent = enRoute ? t(locale, 'guest.statusEnRoute') : t(locale, 'guest.stepWaiting');
   refs.pill.classList.toggle('act', enRoute);
+  refs.cta.hidden = enRoute;
+  refs.keepBanner.hidden = enRoute || pushState.subscribed;
+  refs.pushOnBanner.hidden = enRoute || !pushState.subscribed;
   const idx = stepIndexFor(ticket.status);
   refs.stpb.querySelectorAll('span').forEach((s, i) => s.classList.toggle('on', i <= idx));
   const nowServing = nowServingDisplay(queue, displayTicketCode(ticket.code));
@@ -500,23 +540,37 @@ function clearWaitingError() {
 
 /* ---------- push ---------- */
 async function initPushUI(state) {
-  if (pushState.checked) { applyPushUI(); return; }
-  pushState.checked = true;
-  try {
-    const keyRes = await api.webPushKey();
-    pushState.key = keyRes?.publicKey ?? null;
-  } catch {
-    pushState.key = null;
+  const ticketId = state?.ticket?.id ?? null;
+  if (pushState.ticketId === ticketId) { applyPushUI(); return; }
+  pushState.ticketId = ticketId;
+  pushState.subscribed = false;
+  if (!pushState.key) {
+    try {
+      const keyRes = await api.webPushKey();
+      pushState.key = keyRes?.publicKey ?? null;
+    } catch {
+      pushState.key = null;
+    }
   }
   const supported = 'PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator;
-  let subscribed = false;
+  let existing = null;
   if (supported && pushState.key) {
     try {
       const reg = await navigator.serviceWorker.getRegistration();
-      subscribed = Boolean(await reg?.pushManager.getSubscription());
-    } catch { subscribed = false; }
+      existing = (await reg?.pushManager.getSubscription()) ?? null;
+    } catch { existing = null; }
   }
-  pushState.subscribed = subscribed;
+  // A subscription left from an earlier Ticket does nothing for this one until it is sent:
+  // "on" is shown only after the server accepted it for the current Ticket.
+  const toSend = existing ? subscriptionToInput(existing) : null;
+  if (toSend && typeof Notification !== 'undefined' && Notification.permission === 'granted' && stored?.ticketId === ticketId) {
+    try {
+      await api.putWebPush(stored.ticketId, stored.ticketToken, toSend);
+      pushState.subscribed = true;
+    } catch {
+      pushState.subscribed = false;
+    }
+  }
   pushState.decision = pushDecision({
     hasKey: Boolean(pushState.key),
     permission: typeof Notification !== 'undefined' ? Notification.permission : 'default',
@@ -524,7 +578,7 @@ async function initPushUI(state) {
     standalone: isStandalone(),
     supported: supported || (isIosSafari() && Boolean(pushState.key)),
   });
-  if (subscribed) pushState.decision = 'direct';
+  if (pushState.subscribed) pushState.decision = 'direct';
   applyPushUI();
 }
 
@@ -532,9 +586,11 @@ function applyPushUI() {
   if (!refs) return;
   refs.cta.replaceChildren();
   const on = pushState.subscribed;
-  refs.keepBanner.hidden = on;
-  refs.pushOnBanner.hidden = !on;
-  if (on || pushState.decision === 'hidden') return;
+  const enRoute = currentState?.ticket?.status === 'en_route';
+  refs.cta.hidden = enRoute;
+  refs.keepBanner.hidden = enRoute || on;
+  refs.pushOnBanner.hidden = enRoute || !on;
+  if (on || enRoute || pushState.decision === 'hidden') return;
   const label = t(locale, 'notifyLocked');
   const b = btn('bt p', label, 'bell', async () => {
     if (pushState.decision === 'ios-sheet') {
@@ -589,7 +645,7 @@ async function subscribePush(btnEl) {
 
 function openIosSheet() {
   openSheet((sheet) => {
-    const h = el('h2', null, t(locale, 'notifyLocked'));
+    const h = el('h2', null, t(locale, 'iosTitle'));
     h.id = 'ios-title';
     sheet.setAttribute('aria-labelledby', 'ios-title');
     const rows = el('div', 'rws2');
@@ -601,11 +657,11 @@ function openIosSheet() {
       return r;
     };
     rows.append(mkRow('share', t(locale, 'ios1')), mkRow('plus', t(locale, 'ios2')), mkRow('bell', t(locale, 'ios3')));
-    sheet.append(h, rows, btn('bt p', t(locale, 'common.ok'), null, () => {
+    sheet.append(h, rows, btn('bt p', t(locale, 'gotIt'), null, () => {
       closeSheet();
-      try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+      stripHash();
     }));
-  });
+  }, () => stripHash());
 }
 
 function openLeaveConfirm() {
@@ -642,6 +698,17 @@ function openLeaveConfirm() {
 }
 
 /* ---------- turn ---------- */
+let turnRefs = null;
+
+function updateTurnText(state) {
+  if (!turnRefs) return;
+  const ticket = state.ticket;
+  const caller = ticket.calledByIdentity?.trim() ?? '';
+  turnRefs.caller.textContent = caller;
+  turnRefs.caller.hidden = !caller;
+  turnRefs.subtitle.textContent = `${state.queue.name} · ${state.store?.displayName ?? ''}`.replace(/ ·\s*$/, '');
+}
+
 function renderTurnView(state) {
   const ticket = state.ticket;
   const queue = state.queue;
@@ -660,8 +727,11 @@ function renderTurnView(state) {
   const displayCode = displayTicketCode(ticket.code);
   const gh = el('b', `num gh ${digitScaleClass(displayCode)} ${texClass(look)}`, displayCode);
   const tx = el('div', 'tx');
-  if (ticket.calledByIdentity?.trim()) tx.append(el('h2', null, ticket.calledByIdentity.trim()));
-  tx.append(el('p', null, `${queue.name} · ${store?.displayName ?? ''}`.replace(/ ·\s*$/, '')));
+  const callerEl = el('h2', null, ticket.calledByIdentity?.trim() ?? '');
+  callerEl.hidden = !ticket.calledByIdentity?.trim();
+  const subtitleEl = el('p', null, `${queue.name} · ${store?.displayName ?? ''}`.replace(/ ·\s*$/, ''));
+  tx.append(callerEl, subtitleEl);
+  turnRefs = { caller: callerEl, subtitle: subtitleEl };
   const shw = el('p', 'shw');
   shw.append(document.createTextNode(`${t(locale, 'turn.showCode')} `));
   shw.append(el('b', 'num', displayCode));
@@ -671,6 +741,7 @@ function renderTurnView(state) {
   err.setAttribute('role', 'alert');
   const wayBtn = btn('bt p', t(locale, 'turn.onMyWay'), null, async () => {
     sound.unlock();
+    sound.stop();
     wayBtn.disabled = true;
     wayBtn.querySelector('span').textContent = t(locale, 'turn.sending');
     try {
@@ -734,7 +805,7 @@ function renderEndedView(state, reason) {
   hro.append(hri);
   wrap.append(hro);
   const box = el('div', 'msgbox');
-  const canRetry = !['banned', 'notfound'].includes(reason) && (!state || state.queue?.status !== 'closed');
+  const canRetry = reason !== 'banned' && (!state || state.queue?.status !== 'closed');
   if (canRetry) {
     box.append(btn('bt p', t(locale, 'newNumber'), 'ticket', () => {
       stored = null;
@@ -758,6 +829,7 @@ function applyState(state) {
     stored.ticketToken = state.ticketToken;
     writeTicket();
   }
+  if (ticket.status !== 'called') sound.stop();
   if (state.queue?.status === 'closed' && !['completed', 'cancelled'].includes(ticket.status)) {
     prevTicket = ticket;
     renderEndedView(state, 'closed');
@@ -783,6 +855,7 @@ function applyState(state) {
       if (stored && key) { stored.rungCallKey = key; writeTicket(); }
     }
     if (!wasTurn || !document.querySelector('.trn')) renderTurnView(state);
+    else updateTurnText(state); // recall while the turn screen is open: new caller shows too
     acquireWakeLock();
     return;
   }
@@ -817,21 +890,23 @@ function stopLive() {
   releaseWakeLock();
 }
 
-function schedulePoll() {
-  if (!live || live.stopped || live.streamOpen) return;
-  if (live.pollTimer) clearTimeout(live.pollTimer);
-  live.pollTimer = setTimeout(async () => {
+function schedulePoll(me = live) {
+  if (!me || me.stopped || me.streamOpen) return;
+  if (me.pollTimer) clearTimeout(me.pollTimer);
+  me.pollTimer = setTimeout(async () => {
+    if (me.stopped) return;
     await refreshState();
-    schedulePoll();
-  }, pollDelayMs(live.failures));
+    schedulePoll(me);
+  }, pollDelayMs(me.failures));
 }
 
-function queueRefresh() {
-  if (!live || live.stopped) return;
-  if (live.refreshing) { live.refreshPending = true; return; }
-  live.refreshing = refreshState().finally(() => {
-    if (live) live.refreshing = null;
-    if (live && live.refreshPending) { live.refreshPending = false; queueRefresh(); }
+function queueRefresh(me = live) {
+  if (!me || me.stopped) return;
+  if (me.refreshing) { me.refreshPending = true; return; }
+  me.refreshing = refreshState().finally(() => {
+    if (me.stopped) return;
+    me.refreshing = null;
+    if (me.refreshPending) { me.refreshPending = false; queueRefresh(me); }
   });
 }
 
@@ -846,8 +921,8 @@ async function refreshState() {
     const kind = e instanceof ApiError ? classifyApiError(e.status, e.message) : 'network';
     if (live) live.failures += 1;
     if (kind === 'unauthorized') {
-      const recovered = await rejoinOnce();
-      if (recovered) return;
+      forgetTicketToJoin();
+      return;
     }
     if (kind === 'banned') { renderEndedView(currentState, 'banned'); return; }
     if (kind === 'notfound') { renderEndedView(currentState, 'notfound'); return; }
@@ -855,31 +930,25 @@ async function refreshState() {
   }
 }
 
-async function rejoinOnce() {
-  if (!stored?.ticketId) return false;
-  try {
-    const resp = await api.join({
-      code: stored.queueCode,
-      deviceId: stored.deviceId ?? deviceId(),
-      guestName: stored.guestName ?? '',
-      locale,
-      subQueueId: currentState?.ticket?.subQueueId ?? undefined,
-    });
-    if (stored && resp.ticketToken) stored.ticketToken = resp.ticketToken;
-    writeTicket();
-    if (live) live.failures = 0;
-    applyState(resp);
-    return true;
-  } catch {
-    return false;
-  }
+/** 401: the stored Ticket is gone (or finished). Forget it, keep the typed name, and show
+ *  the join screen; joining there with the same device id returns the same active Ticket. */
+function forgetTicketToJoin() {
+  const keep = stored ? { guestName: stored.guestName, soundOn: stored.soundOn } : {};
+  stored = keep.guestName || keep.soundOn !== undefined ? keep : null;
+  try { localStorage.removeItem(TICKET_KEY); } catch {}
+  currentState = null;
+  prevTicket = null;
+  turnRefs = null;
+  stopLive();
+  loadLookupFlow();
 }
 
 async function streamLoop() {
+  const me = live; // this loop's own run; a restarted loop must not resurrect it
   let backoff = 1000;
-  while (live && !live.stopped) {
+  while (me && !me.stopped) {
     const controller = new AbortController();
-    live.abort = controller;
+    me.abort = controller;
     let opened = false;
     try {
       const res = await fetch(`${STREAM_BASE}/v2/stream/tickets/${encodeURIComponent(stored.ticketId)}`, {
@@ -896,18 +965,18 @@ async function streamLoop() {
       if (!res.ok || !res.body) throw new Error('stream unavailable');
       opened = true;
       backoff = 1000;
-      if (live) live.streamOpen = true;
-      if (live?.pollTimer) { clearTimeout(live.pollTimer); live.pollTimer = null; }
-      if (live?.everOpened) queueRefresh();
-      if (live) live.everOpened = true;
-      await readStream(res.body);
+      me.streamOpen = true;
+      if (me.pollTimer) { clearTimeout(me.pollTimer); me.pollTimer = null; }
+      if (me.everOpened) queueRefresh(me);
+      me.everOpened = true;
+      await readStream(res.body, me);
     } catch {
       // aborted or lost: fall through to reconnect + polling
     }
-    if (!live || live.stopped) return;
-    live.streamOpen = false;
-    schedulePoll();
-    if (opened) queueRefresh();
+    if (me.stopped) return;
+    me.streamOpen = false;
+    schedulePoll(me);
+    if (opened) queueRefresh(me);
     await sleep(backoff);
     backoff = Math.min(backoff * 2, 30000);
   }
@@ -915,14 +984,19 @@ async function streamLoop() {
 
 function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
-async function readStream(body) {
+async function readStream(body, me) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
+  // The edge heartbeats every 25s; 60s without bytes means a dead connection (network
+  // changed, NAT dropped it): abort, and the loop reconnects and refreshes.
+  const watcher = createSilenceWatcher({ onSilence: () => me.abort?.abort() });
+  watcher.poke();
   let buffer = '';
   try {
-    while (!live?.stopped) {
+    while (!me.stopped) {
       const { value, done } = await reader.read();
       if (done) break;
+      if (value && value.length) watcher.poke();
       buffer += decoder.decode(value, { stream: true });
       if (buffer.length > 256 * 1024) buffer = '';
       const frames = buffer.split(/\r?\n\r?\n/);
@@ -932,11 +1006,12 @@ async function readStream(body) {
         if (!dataLines.length) continue;
         try {
           const ev = JSON.parse(dataLines.join('\n'));
-          if (ev && typeof ev.type === 'string') queueRefresh();
+          if (ev && typeof ev.type === 'string') queueRefresh(me);
         } catch { /* ignore malformed frames; state is always re-read */ }
       }
     }
   } finally {
+    watcher.clear();
     try { await reader.cancel(); } catch {}
   }
 }
@@ -988,8 +1063,8 @@ function boot() {
       } catch (e) {
         const kind = e instanceof ApiError ? classifyApiError(e.status, e.message) : 'network';
         if (kind === 'unauthorized') {
-          const ok = await rejoinOnce();
-          if (ok) { startLive(); return; }
+          forgetTicketToJoin();
+          return;
         }
         if (kind === 'banned') { renderEndedView(currentState, 'banned'); return; }
         if (kind === 'notfound') { renderEndedView(currentState, 'notfound'); return; }
@@ -1004,5 +1079,16 @@ function boot() {
   }
   loadLookupFlow();
 }
+
+// After a reload there was no "Take a number" tap: the first touch anywhere unlocks the
+// one audio element, so a later call can ring even then.
+let pageUnlockDone = false;
+const unlockOnce = () => {
+  if (pageUnlockDone) return;
+  pageUnlockDone = true;
+  sound.unlock();
+};
+document.addEventListener('touchend', unlockOnce, { passive: true });
+document.addEventListener('click', unlockOnce);
 
 boot();

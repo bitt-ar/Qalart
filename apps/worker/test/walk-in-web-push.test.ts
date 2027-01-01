@@ -506,6 +506,7 @@ describe('Walk-In Tickets, addGuests permission and Web Push (#57)', () => {
       ticketId: joined.ticket.id,
       ticketCode: joined.ticket.code,
       queueName: 'Terrace',
+      queueCode: queue.code,
       caller: 'Counter 1',
     });
   });

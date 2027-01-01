@@ -598,6 +598,8 @@ if (fs.existsSync(path.join(distDir, 'site.webmanifest'))) {
   if (!fs.existsSync(joinJsDir)) fail('dist/assets/js/join missing');
   else {
     const names = fs.readdirSync(joinJsDir);
+    const hashes = new Set(names.map((n) => (n.match(/\.([0-9a-f]{8})\.mjs$/) || [])[1]));
+    if (hashes.size !== 1 || [...hashes][0] === undefined) fail(`join JS modules must share ONE hash, found ${[...hashes].join(', ')}`);
     for (const need of ['page', 'api', 'state', 'strings', 'push', 'sound', 'look', 'assets']) {
       if (!names.some((n) => n.startsWith(need + '.'))) fail(`join JS missing module ${need}`);
     }
@@ -631,7 +633,7 @@ if (fs.existsSync(path.join(distDir, 'site.webmanifest'))) {
   if (cspSets.length !== 1) fail(`worker.mjs: expected exactly one CSP set, found ${cspSets.length}`);
   for (const need of [
     "connect-src 'self' https://qalart-22edwadwq134r.quantomatter.uk",
-    "worker-src 'self'", "manifest-src 'self'", "media-src 'self'",
+    "worker-src 'self'", "manifest-src 'self'", "media-src 'self' data:", 'new URL("/join", url.origin)',
     'headers.delete("x-real-ip")', 'headers.set("x-real-ip", cfIp)',
     'cf-connecting-ip',
   ]) if (!workerSrc.includes(need)) fail(`worker.mjs missing: ${need}`);

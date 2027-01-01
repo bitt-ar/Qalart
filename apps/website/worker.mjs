@@ -2,7 +2,7 @@ const JOIN_CODE_RE = /^\/j\/([A-Za-z0-9]{6,16})$/;
 // Exactly one Content-Security-Policy is sent for /j/<CODE>: it is set here (not in
 // _headers, whose rules follow the requested asset path) so the /* policy never adds a second one.
 const JOIN_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self'; connect-src 'self' https://qalart-22edwadwq134r.quantomatter.uk; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self' data:; connect-src 'self' https://qalart-22edwadwq134r.quantomatter.uk; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 export default {
   async fetch(request, env) {
@@ -22,7 +22,8 @@ export default {
     if ((request.method === "GET" || request.method === "HEAD") && JOIN_CODE_RE.test(pathname)) {
       // Serve the one static join page at this URL: no redirect, so the code and any
       // `#` fragment the browser holds stay untouched.
-      const assetRequest = new Request(new URL("/join.html", url.origin), {
+      // Ask for /join, not /join.html: html_handling "drop-trailing-slash" 307s /join.html to /join.
+      const assetRequest = new Request(new URL("/join", url.origin), {
         method: request.method,
         headers: request.headers,
       });

@@ -44,11 +44,12 @@ input:focus{outline:0}
 .bt{min-height:56px;border-radius:28px;padding:12px 24px;font-weight:800;font-size:17px;line-height:1.25;display:flex;align-items:center;justify-content:center;gap:10px;width:100%;text-align:center;text-decoration:none;transition:transform .12s}
 .bt:active{transform:scale(.97)}
 .bt.p{background:var(--k,var(--in));color:var(--b,var(--ip))}
+.jf .bt.p,.endwrap .msgbox .bt.p{background:var(--in);color:var(--ip)}
 .bt.s{background:color-mix(in srgb,currentColor 11%,transparent)}
 .bt.d{background:color-mix(in srgb,var(--rd) 13%,transparent);color:var(--rd)}
 .bt .i{width:20px;height:20px}
 
-.pi{border:2px solid;border-radius:16px;padding:1px 11px;display:inline-flex;gap:5px;align-items:center;min-height:30px;max-width:190px;white-space:nowrap;font-weight:700}
+.pi{border:2px solid;border-radius:16px;padding:1px 11px;display:inline-flex;gap:5px;align-items:center;min-height:30px;max-width:190px;white-space:nowrap}
 .pi.act{background:var(--k);color:var(--b);border-color:var(--k)}
 
 .bnr{margin:0 0 10px;background:color-mix(in srgb,var(--ac) 18%,#FFF9EF);color:#1C130C;border-radius:20px;padding:10px 14px;min-height:54px;font-size:13.5px;font-weight:700;display:flex;gap:10px;align-items:center;width:100%}
@@ -68,7 +69,7 @@ input:focus{outline:0}
 .jf .sub{font-size:14px;font-weight:600;color:var(--mu);line-height:1.55}
 .fd{display:block;position:relative}
 .fd>span{display:block;font-size:13.5px;font-weight:800;margin:0 2px 4px}
-.fd input{width:100%;height:54px;border-radius:18px;background:var(--cd);padding:0 16px;font-weight:700;font-size:16px;color:var(--tx)}
+.fd input{width:100%;height:54px;border-radius:18px;background:var(--cd);padding:0 16px;font-weight:700;font-size:16px;color:var(--tx);border:0}
 .fd input::placeholder{color:var(--mu);opacity:1;font-weight:600}
 .chs{display:flex;gap:7px;flex-wrap:wrap}
 .chs button{min-height:42px;padding:0 15px;border-radius:21px;font-weight:800;font-size:14.5px;border:2px solid var(--tx);display:flex;align-items:center;gap:7px;background:transparent;color:var(--tx)}
@@ -123,7 +124,8 @@ input:focus{outline:0}
 
 /* ---------- ended / message ---------- */
 .endwrap{flex:1;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 16px calc(26px + env(safe-area-inset-bottom,0px));color:var(--k)}
-.endwrap .hro{width:100%;padding:2px 0 14px}
+.endwrap .hro{width:100%;padding:2px 0 14px;text-align:start}
+.endwrap .hrn{text-align:start}
 .endwrap .msgbox{width:100%;background:var(--pg);color:var(--tx);border-radius:28px;padding:20px 16px;display:grid;gap:12px;text-align:start;margin-top:auto}
 .endwrap .msgbox .msg{font-size:16.5px;font-weight:800;line-height:1.5}
 .endwrap .hrn em{color:inherit;opacity:.85}
@@ -160,7 +162,7 @@ input:focus{outline:0}
 
 /* ---------- sheets ---------- */
 .ov{position:fixed;inset:0;z-index:60;background:#0009;display:flex;align-items:flex-end}
-.sheet{position:relative;width:100%;max-width:480px;margin-inline:auto;max-height:92%;overflow-y:auto;background:var(--pg);color:var(--tx);padding:18px 18px calc(26px + env(safe-area-inset-bottom,0px));border-radius:32px 32px 0 0;text-align:start}
+.sheet{position:relative;width:100%;max-width:480px;margin-inline:auto;max-height:92%;overflow-y:auto;background:#FFE2D3;color:var(--tx);padding:18px 18px calc(26px + env(safe-area-inset-bottom,0px));border-radius:32px 32px 0 0;text-align:start}
 .sheet .grab{width:38px;height:5px;border-radius:3px;background:color-mix(in srgb,currentColor 25%,transparent);margin:0 auto 14px}
 .sheet h2{font-size:25px;font-weight:900;line-height:1.35;margin-bottom:12px}
 .sheet .lead{font-size:15.5px;line-height:1.65;margin-bottom:12px}
@@ -170,7 +172,8 @@ input:focus{outline:0}
 .sheet .tkh h2{text-align:center;margin-top:6px}
 .rws2{display:grid;margin-bottom:16px}
 .rws2>*+*{border-top:1px solid var(--ln)}
-.rws2 .rw{min-height:56px}
+.rws2 .rw{min-height:56px;font-weight:800}
+.rws2 .rt{font-weight:800;font-size:16.5px}
 
 .loading{flex:1;display:grid;place-items:center;color:var(--k);font-weight:800;padding:40px 20px;text-align:center}
 .noscript-note{padding:24px 18px;text-align:center;font-weight:700}

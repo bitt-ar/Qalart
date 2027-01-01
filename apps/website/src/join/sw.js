@@ -34,21 +34,35 @@ self.addEventListener('push', (event) => {
       icon: '__ICON192__',
       badge: '__ICON32__',
       tag: 'qalart-turn',
-      data: { ticketId: typeof data.ticketId === 'string' ? data.ticketId : '' },
+      data: {
+        ticketId: typeof data.ticketId === 'string' ? data.ticketId : '',
+        queueCode: typeof data.queueCode === 'string' ? data.queueCode : '',
+      },
     }),
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const code = event.notification.data?.queueCode;
   event.waitUntil(
     (async () => {
       const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const client of clients) {
-        if ('focus' in client) {
+        let pathname = '';
+        try {
+          pathname = new URL(client.url).pathname;
+        } catch {
+          pathname = '';
+        }
+        if (pathname.startsWith('/j/') && 'focus' in client) {
           await client.focus();
           return;
         }
+      }
+      if (typeof code === 'string' && /^[A-Za-z0-9]{6,16}$/.test(code)) {
+        await self.clients.openWindow('/j/' + code);
+        return;
       }
       await self.clients.openWindow('/');
     })(),

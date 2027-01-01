@@ -44,6 +44,28 @@ export function shouldRing({ prev, next, soundOn, unlocked, answeredKey }) {
   return key !== prevKey;
 }
 
+/** The stream edge heartbeats every 25s; 60s of silence means the connection is dead. */
+export const STREAM_SILENCE_MS = 60000;
+
+/** Arms a one-shot timer; poke() on every received chunk, clear() when the stream ends. */
+export function createSilenceWatcher({ timeoutMs = STREAM_SILENCE_MS, onSilence, setTimeoutImpl = setTimeout, clearTimeoutImpl = clearTimeout }) {
+  let timer = null;
+  const clear = () => {
+    if (timer !== null) {
+      clearTimeoutImpl(timer);
+      timer = null;
+    }
+  };
+  const poke = () => {
+    clear();
+    timer = setTimeoutImpl(() => {
+      timer = null;
+      onSilence();
+    }, timeoutMs);
+  };
+  return { poke, clear };
+}
+
 /** Fallback polling: every 20s, doubling on errors up to 2 minutes. */
 export function pollDelayMs(failures) {
   const step = Math.min(Math.max(0, failures | 0), 3);

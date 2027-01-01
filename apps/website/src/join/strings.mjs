@@ -22,6 +22,8 @@ const NEW = {
     genericError: 'Something went wrong. Please try again.',
     getApp: 'Get the Qalart app on Google Play',
     chooseSub: 'Choose a sub-queue',
+    gotIt: 'Got it',
+    iosTitle: 'Notify me when locked',
   },
   ar: {
     take: 'خذ رقمًا',
@@ -39,6 +41,8 @@ const NEW = {
     genericError: 'حدث خطأ. حاول مرة أخرى.',
     getApp: 'احصل على تطبيق Qalart على Google Play',
     chooseSub: 'اختر طابورًا فرعيًا',
+    gotIt: 'فهمت',
+    iosTitle: 'إشعار والهاتف مقفل',
   },
   fr: {
     take: 'Prendre un numéro',
@@ -56,6 +60,8 @@ const NEW = {
     genericError: 'Une erreur s’est produite. Veuillez réessayer.',
     getApp: 'Télécharger l’application Qalart sur Google Play',
     chooseSub: 'Choisir une sous-file',
+    gotIt: 'Compris',
+    iosTitle: 'Me prévenir quand l’écran est verrouillé',
   },
   es: {
     take: 'Tomar un número',
@@ -73,6 +79,8 @@ const NEW = {
     genericError: 'Algo salió mal. Inténtalo de nuevo.',
     getApp: 'Obtén la app de Qalart en Google Play',
     chooseSub: 'Elige una subfila',
+    gotIt: 'Entendido',
+    iosTitle: 'Avísame con la pantalla bloqueada',
   },
   de: {
     take: 'Nummer ziehen',
@@ -90,6 +98,8 @@ const NEW = {
     genericError: 'Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.',
     getApp: 'Holen Sie sich die Qalart-App bei Google Play',
     chooseSub: 'Wählen Sie eine Unterwarteschlange',
+    gotIt: 'Verstanden',
+    iosTitle: 'Benachrichtigen, wenn gesperrt',
   },
   tr: {
     take: 'Numara al',
@@ -107,6 +117,8 @@ const NEW = {
     genericError: 'Bir şeyler ters gitti. Lütfen tekrar deneyin.',
     getApp: 'Qalart uygulamasını Google Play’den edinin',
     chooseSub: 'Bir alt sıra seçin',
+    gotIt: 'Anladım',
+    iosTitle: 'Kilitliyken bildir',
   },
 };
 
@@ -133,7 +145,7 @@ const WAITING = {
     zero: 'لا ينتظر أحد الآن',
     one: 'شخص واحد ينتظر الآن',
     two: 'شخصان ينتظران الآن',
-    few: '{count} أشخاص ينتظرون الآن',
+    few: '{count} ينتظرون الآن',
     many: '{count} شخصًا ينتظر الآن',
     other: '{count} شخص ينتظر الآن',
   },
