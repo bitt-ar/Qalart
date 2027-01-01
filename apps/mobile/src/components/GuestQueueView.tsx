@@ -238,6 +238,8 @@ function waitMinutesLabel(minutes: number, locale: LocaleCode): string {
 function mapGuestError(locale: LocaleCode, err: unknown): string {
   if (err instanceof D1AdapterError) {
     if (err.status === 401) return t(locale, 'auth.sessionExpired');
+    // The product's name is inside these messages, so they are matched before the words below.
+    if (/^(item|catalog item|variant) "/i.test(err.message)) return t(locale, 'order.itemGone');
     if (err.status === 404) return t(locale, 'guest.errorNotFound');
     if (err.status === 403) return t(locale, 'guest.errorBanned');
     if (err.status === 409) {

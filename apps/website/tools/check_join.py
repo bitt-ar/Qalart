@@ -518,6 +518,27 @@ def run_menu_flow(browser, base, loc, w, h):
     page.locator('[data-item-id="it2"]').click()
     if page.locator('.mn-it:has(> .mn-it-main[data-item-id="it2"]) .mn-minus').is_visible() is False:
         ERRORS.append(f'{tag}: no-choice product shows no visible minus on its card')
+    # a long name with a quantity: never under the picture, price never under the minus; minus takes it away
+    page.locator('[data-item-id="it4"]').click()
+    page.wait_for_timeout(250)
+    shot(page, f'menu-chosen-{loc}-{w}.png')
+    hit = page.evaluate("""() => {
+        const r = (e) => e.getBoundingClientRect();
+        const cross = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        const out = [];
+        for (const c of document.querySelectorAll('.mn-it')) {
+            const id = c.querySelector('.mn-it-main').dataset.itemId;
+            if (cross(r(c.querySelector('strong')), r(c.querySelector('.mn-pic')))) out.push(id + ' name/picture');
+            const m = c.querySelector('.mn-minus');
+            if (!m.hidden && cross(r(m), r(c.querySelector('.mny')))) out.push(id + ' minus/price');
+        }
+        const gap = r(document.querySelector('.mn-chips')).top - r(document.querySelector('.mn-scroll')).top;
+        if (gap > 1) out.push('strip above chips ' + gap);
+        return out;
+    }""")
+    if hit:
+        ERRORS.append(f'{tag}: {hit[:4]}')
+    page.locator('.mn-it:has(> .mn-it-main[data-item-id="it4"]) .mn-minus').click()
     # choice product: sheet, Large x2 + Small x1, browser back closes the sheet to the menu
     page.locator('[data-item-id="it1"]').click()
     if not visible(page, '.mn-sheet', tag + ' sheet'):

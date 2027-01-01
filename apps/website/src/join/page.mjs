@@ -122,6 +122,7 @@ function errorText(kind) {
     case 'sub-occupied': return t(locale, 'subq.errorOccupied');
     case 'sub-hidden': return t(locale, 'subq.errorHidden');
     case 'sub-full': return t(locale, 'subq.errorFull');
+    case 'item-gone': return t(locale, 'order.itemGone');
     case 'notfound': return t(locale, 'guest.errorNotFound');
     case 'ratelimit': return t(locale, 'tooMany');
     case 'network': return t(locale, 'network');
@@ -622,6 +623,7 @@ function renderMenuView() {
       chips.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.catId === c.id)));
       renderMenuGrid();
       refreshTrayUI();
+      scroller.scrollTop = 0;
     });
     chip.dataset.catId = c.id;
     chip.setAttribute('aria-pressed', String(c.id === (s.activeCatId ?? 'all')));
@@ -644,7 +646,7 @@ function renderMenuView() {
     refreshTrayUI();
     if (detailItemId) refreshDetailUI();
   });
-  tft.append(el('span', null, t(locale, 'order.confirmOrderLabel')), totalHolder, clearBtn);
+  tft.append(el('span', null, t(locale, 'order.totalLabel')), totalHolder, clearBtn);
   const dockBtn = btn('bt p', '', null, confirmDock);
   dock.append(tft, dockBtn);
 
@@ -683,7 +685,13 @@ async function confirmMenuJoin(orderItems) {
         s.tray = pruneTray(s.tray, fresh.items);
       }
     } catch { /* keep the tray as it was */ }
-    renderMenuView();
+    // The Sub-Queue choice on the join screen must be fresh when the guest goes back to it.
+    if (['sub-occupied', 'sub-full', 'sub-hidden'].includes(s.errorKind)) {
+      try { s.lookup = await api.lookup(urlCode); } catch { /* keep the old lookup */ }
+    }
+    if (menuSession !== s) return; // the guest left and opened the menu again
+    if (menuOpen) renderMenuView();
+    else renderJoinView(s.lookup, s.errorKind, { name: s.name, subId: s.subId });
     return;
   }
   menuSession = null;

@@ -54,8 +54,10 @@ function addGuestErrorMessage(locale: LocaleCode, err: unknown): string {
   if (err instanceof D1AdapterError) {
     if (err.status === 403) return t(locale, 'teams.noPermission');
     if (err.status === 429) return t(locale, 'addGuest.tooMany');
+    const msg = err.message.toLowerCase();
+    // The product's name is inside these messages, so they are matched before the words below.
+    if (/^(item|catalog item|variant) "/.test(msg)) return t(locale, 'order.itemGone');
     if (err.status === 409) {
-      const msg = err.message.toLowerCase();
       if (msg.includes('occupied')) return t(locale, 'subq.errorOccupied');
       if (msg.includes('hidden') || msg.includes('sub-queue is not accepting')) return t(locale, 'subq.errorHidden');
       if (msg.includes('sub-queue') && (msg.includes('capacity') || msg.includes('full'))) {

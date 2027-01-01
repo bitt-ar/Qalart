@@ -66,6 +66,8 @@ test('makeDeviceId passes DEVICE_ID_RE shape from injected random bytes', () => 
 test('classifyApiError maps status and server message to kinds', () => {
   assert.equal(classifyApiError(403, 'This device is banned from this queue.'), 'banned');
   assert.equal(classifyApiError(403, 'anything'), 'banned');
+  assert.equal(classifyApiError(409, 'Item "Full breakfast" is out of stock.'), 'item-gone');
+  assert.equal(classifyApiError(400, 'Catalog item "x" was not found.'), 'item-gone');
   assert.equal(classifyApiError(409, 'This queue is currently paused.'), 'paused');
   assert.equal(classifyApiError(409, 'This queue is closed.'), 'closed');
   assert.equal(classifyApiError(409, 'This queue has reached capacity.'), 'full');

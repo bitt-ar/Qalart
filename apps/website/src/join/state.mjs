@@ -17,6 +17,8 @@ export function makeDeviceId(randomBytes) {
 export function classifyApiError(status, message) {
   const msg = String(message ?? '').toLowerCase();
   if (status === 0) return 'network';
+  // Names of products are inside these messages ("Full breakfast"), so they are matched first.
+  if (/^(item|catalog item|variant) "/.test(msg)) return 'item-gone';
   if (msg.includes('token')) return 'unauthorized';
   if (status === 401) return 'unauthorized';
   if (status === 403) return 'banned';
