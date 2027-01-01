@@ -4,21 +4,22 @@ import { parseJoinPayload } from '@qalart/shared';
 import { RealQrCode } from '@/components/RealQrCode';
 import { buildJoinQrPayload, encodeQrPath, encodeQrRoundedData } from '@/lib/qr-encode';
 
-const KOTLIN_JOIN_REGEX = /^qalart:\/\/join\?code=([A-Z0-9]{6,16})(?:&t=([A-Za-z0-9_-]{8,64}))?$/;
+const KOTLIN_JOIN_REGEX =
+  /^(?:qalart:\/\/join\?code=([A-Z0-9]{6,16})(?:&t=([A-Za-z0-9_-]{8,64}))?|https:\/\/qalart\.quantomatter\.uk\/j\/([A-Z0-9]{6,16}))$/;
 
 describe('Real scannable QR codes', () => {
   it('builds main-queue and sub-queue payloads matching JoinPayloadParser.kt and @qalart/shared', () => {
-    const mainPayload = buildJoinQrPayload('cam4qc', 'inv_1234567890abcdef');
-    expect(mainPayload).toBe('qalart://join?code=CAM4QC&t=inv_1234567890abcdef');
+    const mainPayload = buildJoinQrPayload('cam4qc');
+    expect(mainPayload).toBe('https://qalart.quantomatter.uk/j/CAM4QC');
     expect(KOTLIN_JOIN_REGEX.test(mainPayload)).toBe(true);
     const parsedMain = parseJoinPayload(mainPayload);
     expect(parsedMain).toMatchObject({
       code: 'CAM4QC',
-      inviteToken: 'inv_1234567890abcdef',
     });
+    expect(parsedMain?.inviteToken).toBeUndefined();
 
     const subPayload = buildJoinQrPayload('win001');
-    expect(subPayload).toBe('qalart://join?code=WIN001');
+    expect(subPayload).toBe('https://qalart.quantomatter.uk/j/WIN001');
     expect(KOTLIN_JOIN_REGEX.test(subPayload)).toBe(true);
     const parsedSub = parseJoinPayload(subPayload);
     expect(parsedSub).toMatchObject({
@@ -29,7 +30,7 @@ describe('Real scannable QR codes', () => {
   });
 
   it('encodes valid SVG QR matrix paths offline and renders RealQrCode', () => {
-    const payload = buildJoinQrPayload('CAM4QC', 'inv_1234567890abcdef');
+    const payload = buildJoinQrPayload('CAM4QC');
     const encoded = encodeQrPath(payload, 2);
     expect(encoded).not.toBeNull();
     expect(encoded!.dim).toBeGreaterThan(21);

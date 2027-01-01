@@ -1,25 +1,18 @@
 import QRCode from 'qrcode';
 
 const SAFE_CODE_RE = /^[A-Z0-9]{6,16}$/;
-const SAFE_TOKEN_RE = /^[A-Za-z0-9_-]{8,64}$/;
 
 /**
- * Builds the canonical scannable `qalart://join` URI matching both
+ * Builds the canonical scannable web join link matching both
  * `JoinPayloadParser.kt` and `QrCodeMatrix.kt` byte-for-byte.
+ * The invite token is never embedded.
  */
-export function buildJoinQrPayload(
-  rawCode: string,
-  rawInviteToken?: string | null,
-): string {
+export function buildJoinQrPayload(rawCode: string): string {
   const code = rawCode.trim().toUpperCase();
   if (!SAFE_CODE_RE.test(code)) {
     return '';
   }
-  const token = rawInviteToken?.trim() ?? '';
-  if (token && SAFE_TOKEN_RE.test(token)) {
-    return `qalart://join?code=${code}&t=${token}`;
-  }
-  return `qalart://join?code=${code}`;
+  return `https://qalart.quantomatter.uk/j/${code}`;
 }
 
 export interface EncodedQrSvgPath {

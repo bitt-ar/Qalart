@@ -47,6 +47,7 @@ import {
   type QalartPrinterBridge,
 } from '@/lib/printer';
 import type { QrScannerBridge } from '@/lib/qr-scanner';
+import { buildJoinQrPayload } from '@/lib/qr-encode';
 import { mergeQueueCounts } from '@/lib/queue-counts';
 import {
   clearCachedHub,
@@ -2012,7 +2013,7 @@ export function AppShell({
         storeName: store?.displayName ?? 'Qalart',
         queueName: q.name,
         queueCode: q.code,
-        joinUrl: `qalart://join?code=${q.code}`,
+        joinUrl: buildJoinQrPayload(q.code),
         locale,
         isOffline: offline,
         isPaused: q.status === 'paused',

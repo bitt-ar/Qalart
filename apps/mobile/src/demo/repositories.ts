@@ -1,4 +1,5 @@
 import { capacitorAlertsBridge } from '@/lib/alerts';
+import { buildJoinQrPayload } from '@/lib/qr-encode';
 import type {
   ArchiveDeleteResponse,
   ArchiveQueuesResponse,
@@ -1693,7 +1694,7 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
         cancelled: false,
         fallbackToManual: false,
         code,
-        rawPayload: `qalart://join?code=${code}`,
+        rawPayload: buildJoinQrPayload(code),
       };
     },
     async getPendingDeepLink(): Promise<ParsedJoinPayload | null> {

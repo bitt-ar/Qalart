@@ -13,17 +13,11 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 object QrCodeMatrix {
     const val MAX_PAYLOAD_LENGTH = 512
     private val SAFE_CODE_RE = Regex("^[A-Za-z0-9_-]{4,20}$")
-    private val SAFE_TOKEN_RE = Regex("^[A-Za-z0-9_-]{8,64}$")
 
-    fun buildJoinPayload(rawCode: String, rawInviteToken: String? = null): String {
+    fun buildJoinPayload(rawCode: String): String {
         val code = rawCode.trim().uppercase()
         require(SAFE_CODE_RE.matches(code)) { "Invalid queue code for QR payload." }
-        val token = rawInviteToken?.trim().orEmpty()
-        return if (token.isNotEmpty() && SAFE_TOKEN_RE.matches(token)) {
-            "qalart://join?code=$code&t=$token"
-        } else {
-            "qalart://join?code=$code"
-        }
+        return "https://qalart.quantomatter.uk/j/$code"
     }
 
     fun encodeMatrix(

@@ -64,7 +64,7 @@ data class ReceiptDocument(
     val footer: String? = null,
     val locale: String = "en",
     val isTestPrint: Boolean = false,
-    /** `qalart://join?...` printed as a QR code at the end; null prints none. */
+    /** Web join link printed as a QR code at the end; null prints none. */
     val joinPayload: String? = null,
 ) {
     val isRtl: Boolean

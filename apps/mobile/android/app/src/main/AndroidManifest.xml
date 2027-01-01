@@ -30,6 +30,13 @@
                 <data android:scheme="qalart" android:host="join" />
             </intent-filter>
 
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="qalart.quantomatter.uk" android:pathPrefix="/j/" />
+            </intent-filter>
+
         </activity>
 
         <activity

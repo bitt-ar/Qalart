@@ -724,7 +724,7 @@ class ReceiptRenderer(private val context: Context) {
 
     /**
      * Generates an offline, vector-crisp QR counter/table poster PDF (`a4`, `a5`, or `table_tent`).
-     * Encodes strictly `qalart://join?code=...` via offline ZXing `BitMatrix` (zero external APIs).
+     * Encodes strictly the web join link via offline ZXing `BitMatrix` (zero external APIs).
      *
      * When neither `backgroundHex` nor `imageBytes` is supplied, preserves the exact classic
      * white + Forest Garden frame style. When either is supplied, renders the approved coloured
@@ -1220,8 +1220,12 @@ class ReceiptRenderer(private val context: Context) {
         /** Safety ceiling preventing extreme bitmap allocation OOMs (~1600mm long receipt). */
         const val MAX_RECEIPT_HEIGHT_PX = 6000
 
-        /** Widest QR code on a receipt; the real size is a whole number of dots per module. */
-        private const val RECEIPT_QR_PX = 150
+        /**
+         * Widest QR code on a receipt; the real size is a whole number of dots per module.
+         * 174 = 6 dots x 29 modules, the size of the web join link for a 6-char code,
+         * so the longer link keeps the module size the short link had on 80mm paper.
+         */
+        private const val RECEIPT_QR_PX = 174
 
         /** Thermal dots spread; without this neighbouring digits print as one block. */
         private const val DIGIT_SPACING = 0.035f
