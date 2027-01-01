@@ -217,6 +217,16 @@ describe('validation & sanitization', () => {
       inviteToken: 'inv_Tok-987654',
       rawPayload: 'qalart://join?code=ABCD1234EFGH5678&t=inv_Tok-987654',
     });
+    expect(parseJoinPayload('https://qalart.quantomatter.uk/j/ABC123')).toEqual({
+      code: 'ABC123',
+      rawPayload: 'https://qalart.quantomatter.uk/j/ABC123',
+    });
+    expect(
+      parseJoinPayload('https://qalart.quantomatter.uk/j/ABCD1234EFGH5678'),
+    ).toEqual({
+      code: 'ABCD1234EFGH5678',
+      rawPayload: 'https://qalart.quantomatter.uk/j/ABCD1234EFGH5678',
+    });
 
     // Rejects arbitrary schemes, bare codes, lowercase, percent-encoding, control chars, extras, >256B.
     for (const bad of [
@@ -242,6 +252,22 @@ describe('validation & sanitization', () => {
       'qalart://join?code=ABC\u0000123',
       ' qalart://join?code=ABC123',
       `qalart://join?code=ABC123&t=${'a'.repeat(235)}`,
+      'https://qalart.quantomatter.uk.evil.com/j/ABC123',
+      'https://qalart.quantomatter.uk@evil.com/j/ABC123',
+      'HTTPS://qalart.quantomatter.uk/j/ABC123',
+      'https://QALART.quantomatter.uk/j/ABC123',
+      'https://qalart.quantomatter.uk/j/ABC123/',
+      'https://qalart.quantomatter.uk/j/ABC123?code=ABC123',
+      'https://qalart.quantomatter.uk/j/ABC123#frag',
+      'https://qalart.quantomatter.uk:443/j/ABC123',
+      'http://qalart.quantomatter.uk/j/ABC123',
+      'https://qalart.quantomatter.uk/j/ABC12',
+      'https://qalart.quantomatter.uk/j/ABCDEFGHIJKLMNOPQ',
+      'https://qalart.quantomatter.uk/j/abc123',
+      'https://qalart.quantomatter.uk/j/ABC123&t=inv_Tok-987654',
+      'https://qalart.quantomatter.uk/j/ABC%31%32%33',
+      'https://qalart.quantomatter.uk/join?code=ABC123',
+      'https://qalart.quantomatter.uk/j/ABC123\n',
     ]) {
       expect(parseJoinPayload(bad as string | null | undefined), String(bad)).toBeNull();
     }

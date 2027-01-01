@@ -252,7 +252,7 @@ export function V3QueueQrSheet({
     >
       <div className="qrs">
         <RealQrCode
-          payload={buildJoinQrPayload(queue.code, queue.inviteToken)}
+          payload={buildJoinQrPayload(queue.code)}
           size={196}
           margin={4}
           label={t(locale, 'queue.qrCode')}

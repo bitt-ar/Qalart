@@ -111,7 +111,6 @@ class QalartPrinterPlugin : Plugin() {
         val storeName = ReceiptDocument.sanitize(call.getString("storeName"), 80).ifBlank { "Qalart" }
         val queueName = ReceiptDocument.sanitize(call.getString("queueName"), 80)
         val rawCode = call.getString("code")?.trim().orEmpty()
-        val inviteToken = call.getString("inviteToken")?.trim()
         val locale = call.getString("locale")?.trim().orEmpty().ifBlank { "en" }
         val size = PosterSize.fromWire(call.getString("size"))
         val backgroundHex = PosterColorPalette.normalizeHex(call.getString("colorHex"))
@@ -127,7 +126,7 @@ class QalartPrinterPlugin : Plugin() {
         }
 
         val joinPayload = try {
-            QrCodeMatrix.buildJoinPayload(rawCode, inviteToken)
+            QrCodeMatrix.buildJoinPayload(rawCode)
         } catch (e: Exception) {
             call.resolve(
                 JSObject()

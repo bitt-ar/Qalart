@@ -1,6 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { CurrencyCode, LocaleCode, Ticket, TicketOrderItem } from '@qalart/shared';
 import { formatMoneyText } from '@/v3/screens/operator/helpers';
+import { buildJoinQrPayload } from '@/lib/qr-encode';
 
 export type PosterSize = 'a4' | 'a5' | 'table_tent';
 
@@ -373,9 +374,7 @@ export const capacitorPrinterBridge: QalartPrinterBridge = {
 
   async printQrPoster(options: PrintQrPosterOptions): Promise<PrintQrPosterResult> {
     if (!Capacitor.isNativePlatform()) {
-      const joinPayload = options.inviteToken
-        ? `qalart://join?code=${options.code.toUpperCase()}&t=${options.inviteToken}`
-        : `qalart://join?code=${options.code.toUpperCase()}`;
+      const joinPayload = buildJoinQrPayload(options.code);
       return { ok: true, mode: 'pdf', size: options.size, joinPayload };
     }
     try {

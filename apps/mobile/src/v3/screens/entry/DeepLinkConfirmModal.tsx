@@ -41,7 +41,7 @@ export interface DeepLinkConfirmModalProps {
 }
 
 /**
- * Confirmation bottom sheet shown whenever an external `qalart://join` deep link arrives.
+ * Confirmation bottom sheet shown whenever an external join deep link (`qalart://join` or the https App Link) arrives.
  * Never auto-joins from external apps: displays the verified store & queue name first.
  */
 export function DeepLinkConfirmModal({

@@ -13,8 +13,8 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Hardened native Kotlin Capacitor plugin for embedded QR scanning and external `qalart://join`
- * deep-link handling.
+ * Hardened native Kotlin Capacitor plugin for embedded QR scanning and external join
+ * deep-link handling (`qalart://join` and the https App Link).
  *
  * Security invariants:
  * - Uses [JoinPayloadParser.parseJoinPayload] for both camera scans and external Intents.
@@ -135,7 +135,7 @@ class QalartQrScannerPlugin : Plugin() {
 
         /**
          * Safely inspect an incoming Android Intent and retain/emit only strictly valid
-         * `qalart://join?code=...` payloads. Invalid URIs are silently dropped.
+         * join payloads (legacy `qalart://join?code=...` or the https App Link). Invalid URIs are silently dropped.
          */
         @JvmStatic
         fun handleIncomingIntent(intent: Intent?): Boolean {

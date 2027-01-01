@@ -12,6 +12,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { QalartApp } from '@/components/QalartApp';
 import type { QalartTvBoardBridge } from '@/lib/tv-board';
+import { buildJoinQrPayload } from '@/lib/qr-encode';
 import {
   writeCachedActiveQueueId,
   writeCachedCatalog,
@@ -373,7 +374,7 @@ export function DemoClient() {
         const target = code ?? harness.world.state.queues[0]?.code ?? 'RB7K42';
         harness.qrScannerBridge.emitDeepLink({
           code: target,
-          rawPayload: `qalart://join?code=${target}`,
+          rawPayload: buildJoinQrPayload(target),
         });
       },
       resolveSteps(scenarioIdOrIndex, loc = parsed.locale) {

@@ -27,6 +27,40 @@ class JoinPayloadParserTest {
     }
 
     @Test
+    fun acceptsValidWebJoinLinkWithoutToken() {
+        val parsed = JoinPayloadParser.parseJoinPayload("https://qalart.quantomatter.uk/j/ABC123")
+        assertNotNull(parsed)
+        assertEquals("ABC123", parsed!!.code)
+        assertNull(parsed.inviteToken)
+        assertEquals("https://qalart.quantomatter.uk/j/ABC123", parsed.rawPayload)
+
+        val longParsed = JoinPayloadParser.parseJoinPayload("https://qalart.quantomatter.uk/j/ABCD1234EFGH5678")
+        assertNotNull(longParsed)
+        assertEquals("ABCD1234EFGH5678", longParsed!!.code)
+        assertNull(longParsed.inviteToken)
+    }
+
+    @Test
+    fun rejectsWebJoinLinkLookalikes() {
+        assertNull(JoinPayloadParser.parseJoinPayload("https://qalart.quantomatter.uk.evil.com/j/ABC123"))
+        assertNull(JoinPayloadParser.parseJoinPayload("https://qalart.quantomatter.uk@evil.com/j/ABC123"))
+        assertNull(JoinPayloadParser.parseJoinPayload("HTTPS://qalart.quantomatter.uk/j/ABC123"))
+        assertNull(JoinPayloadParser.parseJoinPayload("https://QALART.quantomatter.uk/j/ABC123"))
+        assertNull(JoinPayloadParser.parseJoinPayload("https://qalart.quantomatter.uk/j/ABC123/"))
+        assertNull(JoinPayloadParser.parseJoinPayload("https://qalart.quantomatter.uk/j/ABC123?code=ABC123"))
+        assertNull(JoinPayloadParser.parseJoinPayload("https://qalart.quantomatter.uk/j/ABC123#frag"))
+        assertNull(JoinPayloadParser.parseJoinPayload("https://qalart.quantomatter.uk:443/j/ABC123"))
+        assertNull(JoinPayloadParser.parseJoinPayload("http://qalart.quantomatter.uk/j/ABC123"))
+        assertNull(JoinPayloadParser.parseJoinPayload("https://qalart.quantomatter.uk/j/ABC12"))
+        assertNull(JoinPayloadParser.parseJoinPayload("https://qalart.quantomatter.uk/j/ABCDEFGHIJKLMNOPQ"))
+        assertNull(JoinPayloadParser.parseJoinPayload("https://qalart.quantomatter.uk/j/abc123"))
+        assertNull(JoinPayloadParser.parseJoinPayload("https://qalart.quantomatter.uk/j/ABC123&t=inv_Tok-987654"))
+        assertNull(JoinPayloadParser.parseJoinPayload("https://qalart.quantomatter.uk/j/ABC%31%32%33"))
+        assertNull(JoinPayloadParser.parseJoinPayload("https://qalart.quantomatter.uk/join?code=ABC123"))
+        assertNull(JoinPayloadParser.parseJoinPayload("https://qalart.quantomatter.uk/j/ABC123\n"))
+    }
+
+    @Test
     fun acceptsBoundaryLengthsForToken() {
         val minToken = "a".repeat(8)
         val maxToken = "Z_0-".repeat(16) // 64 chars

@@ -153,16 +153,13 @@ class QalartPrinterTest {
     @Test
     fun offlineZxingQrMatrixAndSvgEncodeStrictJoinPayload() {
         val payloadNoTok = QrCodeMatrix.buildJoinPayload("abc123")
-        assertEquals("qalart://join?code=ABC123", payloadNoTok)
+        assertEquals("https://qalart.quantomatter.uk/j/ABC123", payloadNoTok)
 
-        val payloadWithTok = QrCodeMatrix.buildJoinPayload("ABC123", "inv_Tok-123456")
-        assertEquals("qalart://join?code=ABC123&t=inv_Tok-123456", payloadWithTok)
-
-        val matrix = QrCodeMatrix.encodeMatrix(payloadWithTok)
+        val matrix = QrCodeMatrix.encodeMatrix(payloadNoTok)
         assertTrue(matrix.width >= 21)
         assertEquals(matrix.width, matrix.height)
 
-        val svg = QrCodeMatrix.renderSvg(payloadWithTok, sizePx = 220)
+        val svg = QrCodeMatrix.renderSvg(payloadNoTok, sizePx = 220)
         assertTrue(svg.startsWith("<svg "))
         assertTrue(svg.contains("<path fill=\"#1B241E\""))
         assertTrue(svg.contains("xmlns=\"http://www.w3.org/2000/svg\""))

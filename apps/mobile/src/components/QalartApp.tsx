@@ -184,7 +184,7 @@ export function QalartApp({
     null,
   );
 
-  // External `qalart://join` deep-link state (always requires store-name confirmation).
+  // External join deep-link state (`qalart://join` or the https App Link; always requires store-name confirmation).
   const deepLinkReqIdRef = useRef(0);
   const localeRef = useRef(locale);
   localeRef.current = locale;
