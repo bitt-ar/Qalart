@@ -35,6 +35,7 @@ export interface TeamDetailViewProps {
   ) => Promise<void>;
   onKickMember: (teamId: string, memberUid: string) => Promise<void>;
   onLeaveTeam: (teamId: string) => Promise<void>;
+  onDeleteTeam: (teamId: string) => Promise<void>;
   onOpenTeamQueue: (queue: MainQueue) => void;
   onOpenTeamQueueOptions: (queue: MainQueue) => void;
   onOpenTeamQueueQr: (queue: MainQueue) => void;
@@ -65,6 +66,7 @@ export function TeamDetailView({
   onUpdateMemberProfile,
   onKickMember,
   onLeaveTeam,
+  onDeleteTeam,
   onOpenTeamQueue,
   onOpenTeamQueueOptions,
   onOpenTeamQueueQr,
@@ -83,6 +85,7 @@ export function TeamDetailView({
   } | null>(null);
   const [kickTarget, setKickTarget] = useState<TeamMember | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const normalizedUserEmail = normalizeEmail(currentUserEmail);
 
@@ -120,6 +123,7 @@ export function TeamDetailView({
       editingMember={editingMember}
       kickTarget={kickTarget}
       leaveOpen={leaveOpen}
+      deleteOpen={deleteOpen}
       isSelfMember={isSelfMember}
       onBack={onBack}
       onOpenEditTeam={() => setEditTeamOpen(true)}
@@ -151,6 +155,9 @@ export function TeamDetailView({
       onOpenLeave={() => setLeaveOpen(true)}
       onCancelLeave={() => setLeaveOpen(false)}
       onConfirmLeave={onLeaveTeam}
+      onOpenDelete={() => setDeleteOpen(true)}
+      onCancelDelete={() => setDeleteOpen(false)}
+      onConfirmDelete={onDeleteTeam}
       onOpenTeamQueue={onOpenTeamQueue}
       onOpenTeamQueueOptions={onOpenTeamQueueOptions}
       onOpenTeamQueueQr={onOpenTeamQueueQr}

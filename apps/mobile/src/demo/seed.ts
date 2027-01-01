@@ -1,4 +1,5 @@
 import {
+  DEFAULT_TEAM_MEMBER_PERMISSIONS,
   type ArchivedQueue,
   type ArchivedTicket,
   type BurdenEntry,
@@ -672,6 +673,7 @@ export function createDemoSeed(
         displayName: pickLabel(PEOPLE[4]!, locale),
         callerIdentity: pickLabel(def.subs[1], locale),
         role: 'member',
+        permissions: { ...DEFAULT_TEAM_MEMBER_PERMISSIONS },
         joinedAtMs: monthsAgoMs(nowMs, 7),
       },
       {
@@ -681,6 +683,7 @@ export function createDemoSeed(
         displayName: pickLabel(PEOPLE[1]!, locale),
         callerIdentity: '',
         role: 'member',
+        permissions: { ...DEFAULT_TEAM_MEMBER_PERMISSIONS },
         joinedAtMs: monthsAgoMs(nowMs, 1),
       },
     ],

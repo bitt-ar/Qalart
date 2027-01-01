@@ -1295,6 +1295,17 @@ export function createDemoHarness(world: DemoWorld): DemoHarness {
       world.state.teams = world.state.teams.filter((t) => t.id !== teamId);
       delete world.state.teamMembers[teamId];
     },
+    async deleteTeam(teamId: string): Promise<void> {
+      await world.guard();
+      world.state.teams = world.state.teams.filter((t) => t.id !== teamId);
+      delete world.state.teamMembers[teamId];
+      world.state.teamInvitations = world.state.teamInvitations.filter(
+        (i) => i.teamId !== teamId,
+      );
+      for (const q of world.state.queues) {
+        if (q.teamId === teamId && q.status === 'closed') q.teamId = null;
+      }
+    },
     async mintUserStreamToken(): Promise<UserStreamTokenResponse> {
       await world.guard();
       return { streamToken: 'demo-user-stream', expiresAtMs: Date.now() + 300_000 };

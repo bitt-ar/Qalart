@@ -1198,3 +1198,65 @@ export async function handleLeaveTeam(
   await emitTeamKickedForActiveQueue(env.DB, teamId, user.uid, hooks);
   return jsonResponse({ left: true, teamId, memberUid: user.uid }, 200, request, env);
 }
+
+// ---------------------------------------------------------------------------
+// DELETE /api/teams/:teamId (owner only)
+// ---------------------------------------------------------------------------
+
+export async function handleDeleteTeam(
+  request: Request,
+  env: WorkerEnv,
+  user: VerifiedFirebaseUser,
+  teamId: string,
+): Promise<Response> {
+  const exists = await env.DB.prepare('SELECT 1 AS ok FROM teams WHERE id = ? LIMIT 1')
+    .bind(teamId)
+    .first<{ ok: number }>();
+  if (!exists) return errorResponse(404, 'Team not found.', request, env);
+
+  const member = await env.DB.prepare(
+    'SELECT * FROM team_members WHERE team_id = ? AND member_uid = ? LIMIT 1',
+  )
+    .bind(teamId, user.uid)
+    .first<TeamMemberRow>();
+  if (!member || member.role !== 'owner') {
+    return errorResponse(403, 'Only the team owner can delete the team.', request, env);
+  }
+
+  const openQueue = await env.DB.prepare(
+    "SELECT 1 AS ok FROM queues WHERE team_id = ? AND status != 'closed' LIMIT 1",
+  )
+    .bind(teamId)
+    .first<{ ok: number }>();
+  if (openQueue) {
+    return errorResponse(409, 'Close the team queue before deleting the team.', request, env);
+  }
+
+  // Every statement repeats the no-open-queue rule, so a queue opened while the
+  // batch runs stops the whole delete instead of landing in a deleted team.
+  const noOpenQueue =
+    "NOT EXISTS (SELECT 1 FROM queues q WHERE q.team_id = ? AND q.status != 'closed')";
+  await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE queues SET team_id = NULL WHERE team_id = ? AND status = 'closed' AND ${noOpenQueue}`,
+    ).bind(teamId, teamId),
+    env.DB.prepare(
+      `DELETE FROM team_invitations WHERE team_id = ? AND ${noOpenQueue}`,
+    ).bind(teamId, teamId),
+    env.DB.prepare(`DELETE FROM team_members WHERE team_id = ? AND ${noOpenQueue}`).bind(
+      teamId,
+      teamId,
+    ),
+    env.DB.prepare(
+      `DELETE FROM teams WHERE id = ? AND owner_uid = ? AND ${noOpenQueue}`,
+    ).bind(teamId, user.uid, teamId),
+  ]);
+
+  const stillExists = await env.DB.prepare('SELECT 1 AS ok FROM teams WHERE id = ? LIMIT 1')
+    .bind(teamId)
+    .first<{ ok: number }>();
+  if (stillExists) {
+    return errorResponse(409, 'Close the team queue before deleting the team.', request, env);
+  }
+  return jsonResponse({ deleted: true, teamId }, 200, request, env);
+}

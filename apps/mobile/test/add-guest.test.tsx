@@ -908,6 +908,7 @@ function makeTeamRepo(
     updateMemberProfile: vi.fn(async () => detail.members[1]!),
     removeMember: vi.fn(async () => undefined),
     leaveTeam: vi.fn(async () => undefined),
+    deleteTeam: vi.fn(async () => undefined),
     mintUserStreamToken: vi.fn(async () => ({
       streamToken: 'ut_test_token',
       expiresAtMs: Date.now() + 60_000,

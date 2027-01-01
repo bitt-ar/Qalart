@@ -11,7 +11,7 @@ import {
   type UpdateTeamInput,
   type UpdateTeamMemberByOwnerInput,
 } from '@qalart/shared';
-import type { FormEvent, ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { queueAccess } from '@/lib/team-access';
 import { Sheet } from '@/v3/motion';
 import { triggerHaptic } from '@/v3/motion/haptics';
@@ -49,6 +49,7 @@ export interface V3TeamDetailScreenProps {
   editingMember: { member: TeamMember; isSelf: boolean } | null;
   kickTarget: TeamMember | null;
   leaveOpen: boolean;
+  deleteOpen: boolean;
   isSelfMember: (m: TeamMember) => boolean;
   onBack: () => void;
   onOpenEditTeam: () => void;
@@ -66,6 +67,9 @@ export interface V3TeamDetailScreenProps {
   onOpenLeave: () => void;
   onCancelLeave: () => void;
   onConfirmLeave: (teamId: string) => Promise<void>;
+  onOpenDelete: () => void;
+  onCancelDelete: () => void;
+  onConfirmDelete: (teamId: string) => Promise<void>;
   onOpenTeamQueue: (queue: MainQueue) => void;
   onOpenTeamQueueOptions: (queue: MainQueue) => void;
   onOpenTeamQueueQr: (queue: MainQueue) => void;
@@ -92,6 +96,7 @@ export function V3TeamDetailScreen({
   editingMember,
   kickTarget,
   leaveOpen,
+  deleteOpen,
   isSelfMember,
   onBack,
   onOpenEditTeam,
@@ -109,6 +114,9 @@ export function V3TeamDetailScreen({
   onOpenLeave,
   onCancelLeave,
   onConfirmLeave,
+  onOpenDelete,
+  onCancelDelete,
+  onConfirmDelete,
   onOpenTeamQueue,
   onOpenTeamQueueOptions,
   onOpenTeamQueueQr,
@@ -119,6 +127,8 @@ export function V3TeamDetailScreen({
   onOpenSubQueueQr,
 }: V3TeamDetailScreenProps) {
   const bindTapHold = useTapHold();
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   if (!detail) {
     return (
@@ -165,6 +175,21 @@ export function V3TeamDetailScreen({
 
   const { team, members, invitations, activeQueue, subQueues } = detail;
   const isOwner = team.role === 'owner';
+  const hasOpenQueue = Boolean(activeQueue && activeQueue.status !== 'closed');
+
+  const handleConfirmDelete = async () => {
+    if (deleteBusy) return;
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await onConfirmDelete(team.id);
+      onCancelDelete();
+    } catch {
+      setDeleteError(t(locale, 'teams.errorGeneric'));
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
   const canManageSubQueues = queueAccess(activeQueue, [], team).can.manageSubQueues;
 
   const servingNum = String(activeQueue?.nowServingSeq || activeQueue?.nextTicketSeq || 1).padStart(
@@ -192,15 +217,6 @@ export function V3TeamDetailScreen({
               className="tmp"
               backLabel={t(locale, 'common.back')}
               onBack={onBack}
-              right={
-                isOwner ? (
-                  <IconButton
-                    icon="edit"
-                    ariaLabel={t(locale, 'teams.editTitle')}
-                    onClick={onOpenEditTeam}
-                  />
-                ) : undefined
-              }
             >
               {error && (
                 <p className="errt" role="alert">
@@ -265,19 +281,7 @@ export function V3TeamDetailScreen({
 
                   {(canManageSubQueues || subQueues.length > 0) && (
                     <>
-                      <Section
-                        title={t(locale, 'subq.sectionTitle')}
-                        end={
-                          canManageSubQueues ? (
-                            <IconButton
-                              icon="plus"
-                              ariaLabel={t(locale, 'subq.addBtn')}
-                              disabled={busy}
-                              onClick={() => onAddSubQueue(activeQueue.id)}
-                            />
-                          ) : undefined
-                        }
-                      />
+                      <Section title={t(locale, 'subq.sectionTitle')} />
                       {subQueues.length > 0 && (
                         <div className="rws">
                           {subQueues.map((sq) => (
@@ -303,6 +307,21 @@ export function V3TeamDetailScreen({
                               <Icon name="qr" />
                             </button>
                           ))}
+                        </div>
+                      )}
+                      {canManageSubQueues && (
+                        <div className="rws">
+                          <button
+                            type="button"
+                            className="rw"
+                            disabled={busy}
+                            onClick={() => onAddSubQueue(activeQueue.id)}
+                          >
+                            <Icon name="plus" />
+                            <span className="rt">
+                              <b>{t(locale, 'subq.addBtn')}</b>
+                            </span>
+                          </button>
                         </div>
                       )}
                     </>
@@ -476,6 +495,35 @@ export function V3TeamDetailScreen({
                       {inviteErr}
                     </p>
                   )}
+                  <div className="rws v3-tm-owner-actions">
+                    <button
+                      type="button"
+                      className="rw"
+                      data-testid="edit-team-btn"
+                      disabled={busy}
+                      onClick={onOpenEditTeam}
+                    >
+                      <Icon name="edit" />
+                      <span className="rt">
+                        <b>{t(locale, 'teams.editTitle')}</b>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="rw dgr"
+                      data-testid="delete-team-btn"
+                      disabled={busy}
+                      onClick={() => {
+                        setDeleteError(null);
+                        onOpenDelete();
+                      }}
+                    >
+                      <Icon name="trash" />
+                      <span className="rt">
+                        <b>{t(locale, 'teams.deleteTeam')}</b>
+                      </span>
+                    </button>
+                  </div>
                 </>
               ) : (
                 <button
@@ -580,6 +628,48 @@ export function V3TeamDetailScreen({
                 }}
               >
                 {t(locale, 'teams.leaveTeam')}
+              </Button>
+            </div>
+          </Sheet>
+
+          <Sheet
+            open={deleteOpen}
+            onClose={() => {
+              if (!deleteBusy) onCancelDelete();
+            }}
+            ariaLabel={t(locale, 'teams.deleteConfirmTitle')}
+            title={t(locale, 'teams.deleteConfirmTitle')}
+          >
+            <p className="lead">
+              <b>{team.name}</b>
+            </p>
+            <p className="lead">{t(locale, 'teams.deleteConfirmBody')}</p>
+            {hasOpenQueue && (
+              <p className="lead">{t(locale, 'teams.deleteConfirmBodyOpenQueue')}</p>
+            )}
+            {deleteError && (
+              <p className="errt" role="alert" data-testid="delete-error">
+                <Icon name="warn" />
+                {deleteError}
+              </p>
+            )}
+            <div className="b2">
+              <Button
+                variant="s"
+                disabled={busy || deleteBusy}
+                onClick={onCancelDelete}
+              >
+                {t(locale, 'common.cancel')}
+              </Button>
+              <Button
+                variant="d"
+                data-testid="confirm-delete-btn"
+                disabled={busy || deleteBusy}
+                onClick={() => void handleConfirmDelete()}
+              >
+                {hasOpenQueue
+                  ? t(locale, 'teams.deleteCloseQueueBtn')
+                  : t(locale, 'teams.deleteTeam')}
               </Button>
             </div>
           </Sheet>

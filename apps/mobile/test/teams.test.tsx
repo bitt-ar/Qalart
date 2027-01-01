@@ -242,6 +242,7 @@ function makeStubTeamRepo(overrides: Partial<TeamRepository> = {}): TeamReposito
     updateMemberProfile: vi.fn(async () => detail.members[1]!),
     removeMember: vi.fn(async () => undefined),
     leaveTeam: vi.fn(async () => undefined),
+    deleteTeam: vi.fn(async () => undefined),
     ...overrides,
   };
 }
@@ -418,6 +419,7 @@ describe('Teams, Caller Identity & instant leave/kick eviction UI (Ticket #24)',
         onUpdateMemberProfile={vi.fn(async () => undefined)}
         onKickMember={vi.fn(async () => undefined)}
         onLeaveTeam={vi.fn(async () => undefined)}
+        onDeleteTeam={vi.fn(async () => undefined)}
         onOpenTeamQueue={vi.fn()}
         onOpenTeamQueueOptions={vi.fn()}
         onOpenTeamQueueQr={vi.fn()}
@@ -698,5 +700,158 @@ describe('Teams, Caller Identity & instant leave/kick eviction UI (Ticket #24)',
       expect(content).not.toContain('qalart.quantomatter.uk');
       expect(content).not.toMatch(/setInterval\s*\(/);
     }
+  });
+
+  it('owner delete closes the open queue first, deletes the team, and lands on the teams list with a deleted notice', async () => {
+    const user = userEvent.setup();
+    const closedQueue = makeQueue({ status: 'closed' });
+    const queueRepo = makeStubQueueRepo({
+      updateQueue: vi.fn(async () => closedQueue),
+    });
+    const onDelete = vi.fn(async () => undefined);
+    const teamRepo = makeStubTeamRepo({
+      deleteTeam: onDelete,
+      listTeams: vi.fn(async () => ({
+        teams: [makeDetail('owner').team],
+        invitations: [],
+        ownedCount: 1,
+        maxOwned: 2,
+      })),
+    });
+
+    render(
+      <AppShell
+        role="operator"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled={true}
+        store={makeStubStore()}
+        storeStatus="synced"
+        queueRepository={queueRepo}
+        catalogRepository={makeStubCatalogRepo()}
+        teamRepository={teamRepo}
+        currentUserUid="uid-owner"
+        currentUserEmail="owner@garden.test"
+        initialTab="team_detail"
+        initialTeamDetail={makeDetail('owner')}
+        onChangeLocale={vi.fn()}
+        onChangeTheme={vi.fn()}
+        onToggleNotifications={vi.fn()}
+        onUpdateStore={vi.fn(async () => undefined)}
+        onSwitchRole={vi.fn()}
+        onReplayOnboarding={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByTestId('delete-team-btn'));
+    await user.click(screen.getByTestId('confirm-delete-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('teams-screen')).toBeInTheDocument();
+    });
+    expect(queueRepo.updateQueue).toHaveBeenCalledWith('q_team_1', { status: 'closed' });
+    expect(onDelete).toHaveBeenCalledWith('team_1');
+    const closeOrder = vi
+      .mocked(queueRepo.updateQueue)
+      .mock.invocationCallOrder[0]!;
+    const deleteOrder = onDelete.mock.invocationCallOrder[0]!;
+    expect(closeOrder).toBeLessThan(deleteOrder);
+    expect(screen.getByTestId('teams-notice')).toHaveTextContent('Team deleted.');
+    expect(screen.queryByText('You are no longer a member of this team.')).toBeNull();
+    expect(screen.queryByTestId('team-row-team_1')).toBeNull();
+  });
+
+  it('when closing the queue fails, nothing is deleted and the sheet shows the error', async () => {
+    const user = userEvent.setup();
+    const queueRepo = makeStubQueueRepo({
+      updateQueue: vi.fn(async () => {
+        throw new D1AdapterError(500, 'Could not close the queue.');
+      }),
+    });
+    const onDelete = vi.fn(async () => undefined);
+    const teamRepo = makeStubTeamRepo({ deleteTeam: onDelete });
+
+    render(
+      <AppShell
+        role="operator"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled={true}
+        store={makeStubStore()}
+        storeStatus="synced"
+        queueRepository={queueRepo}
+        catalogRepository={makeStubCatalogRepo()}
+        teamRepository={teamRepo}
+        currentUserUid="uid-owner"
+        currentUserEmail="owner@garden.test"
+        initialTab="team_detail"
+        initialTeamDetail={makeDetail('owner')}
+        onChangeLocale={vi.fn()}
+        onChangeTheme={vi.fn()}
+        onToggleNotifications={vi.fn()}
+        onUpdateStore={vi.fn(async () => undefined)}
+        onSwitchRole={vi.fn()}
+        onReplayOnboarding={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByTestId('delete-team-btn'));
+    await user.click(screen.getByTestId('confirm-delete-btn'));
+
+    expect(await screen.findByTestId('delete-error')).toHaveTextContent(
+      'Could not complete team action. Try again.',
+    );
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(screen.getByTestId('confirm-delete-btn')).toBeInTheDocument();
+  });
+
+  it('a 404 from delete counts as deleted', async () => {
+    const user = userEvent.setup();
+    const queueRepo = makeStubQueueRepo({
+      updateQueue: vi.fn(async () => makeQueue({ status: 'closed' })),
+    });
+    const teamRepo = makeStubTeamRepo({
+      deleteTeam: vi.fn(async () => {
+        throw new D1AdapterError(404, 'Team not found.');
+      }),
+      listTeams: vi.fn(async () => ({
+        teams: [makeDetail('owner').team],
+        invitations: [],
+        ownedCount: 1,
+        maxOwned: 2,
+      })),
+    });
+
+    render(
+      <AppShell
+        role="operator"
+        locale="en"
+        themeMode="light"
+        notificationsEnabled={true}
+        store={makeStubStore()}
+        storeStatus="synced"
+        queueRepository={queueRepo}
+        catalogRepository={makeStubCatalogRepo()}
+        teamRepository={teamRepo}
+        currentUserUid="uid-owner"
+        currentUserEmail="owner@garden.test"
+        initialTab="team_detail"
+        initialTeamDetail={makeDetail('owner')}
+        onChangeLocale={vi.fn()}
+        onChangeTheme={vi.fn()}
+        onToggleNotifications={vi.fn()}
+        onUpdateStore={vi.fn(async () => undefined)}
+        onSwitchRole={vi.fn()}
+        onReplayOnboarding={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByTestId('delete-team-btn'));
+    await user.click(screen.getByTestId('confirm-delete-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('teams-screen')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('teams-notice')).toHaveTextContent('Team deleted.');
   });
 });

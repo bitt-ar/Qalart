@@ -239,6 +239,7 @@ describe('Round 3 v3 port fixes', () => {
         editingMember={null}
         kickTarget={member}
         leaveOpen={false}
+        deleteOpen={false}
         isSelfMember={() => false}
         onBack={vi.fn()}
         onOpenEditTeam={vi.fn()}
@@ -256,6 +257,9 @@ describe('Round 3 v3 port fixes', () => {
         onOpenLeave={vi.fn()}
         onCancelLeave={vi.fn()}
         onConfirmLeave={vi.fn(async () => undefined)}
+        onOpenDelete={vi.fn()}
+        onCancelDelete={vi.fn()}
+        onConfirmDelete={vi.fn(async () => undefined)}
         onOpenTeamQueue={vi.fn()}
         onOpenTeamQueueOptions={vi.fn()}
         onOpenTeamQueueQr={vi.fn()}

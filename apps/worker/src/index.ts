@@ -118,6 +118,7 @@ import {
   handleCancelTeamInvitation,
   handleCreateTeam,
   handleCreateTeamInvitation,
+  handleDeleteTeam,
   handleGetTeamDetail,
   handleKickTeamMember,
   handleLeaveTeam,
@@ -915,6 +916,9 @@ export function createWorkerHandler(
           if (method === 'GET') return handleGetTeamDetail(request, env, authResult.user, teamId);
           if (method === 'PATCH') {
             return handleUpdateTeam(request, env, authResult.user, teamId, dispatchHooks);
+          }
+          if (method === 'DELETE') {
+            return handleDeleteTeam(request, env, authResult.user, teamId);
           }
           return errorResponse(405, 'Method not allowed.', request, env);
         }
